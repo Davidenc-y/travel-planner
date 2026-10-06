@@ -15,7 +15,7 @@ import com.travel.planning.service.ChatService;
 import com.travel.planning.service.ChatTurnPrewriteService;
 import com.travel.stream.service.TurnCancellationRegistry;
 import com.travel.stream.ChatStreamProperties;
-import com.travel.stream.StreamErrorMapper;
+import com.travel.common.exception.BusinessException;
 import com.travel.stream.SseStreamAdapter;
 import com.travel.planning.util.AuthUtils;
 import lombok.RequiredArgsConstructor;
@@ -138,7 +138,8 @@ public class ChatController {
 
     /**
      * M6：流式发送（SSE）。同步门禁（auth/guard/归属/幂等/归档）在返回 emitter 前完成，
-     * 错误语义与 JSON 端点一致（40904/40302/40902 等走 HTTP）；流水线异步输出
+     * 错误语义与 JSON 端点码值一致（BC-1 起以 text/event-stream error 帧返回，
+     * 避免 Accept:text/event-stream 单值下内容协商 406 掩盖业务码，见 sseError）；流水线异步输出
      * thinking/token/done/error 事件。
      *
      * <p>注意：SseEmitter 必须作为控制器方法返回值直接返回，由 Spring 的
@@ -156,16 +157,22 @@ public class ChatController {
         if (!chatStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
-        Long userId = AuthUtils.resolveUserId();
+        Long userId;
+        try {
+            userId = AuthUtils.resolveUserId();
+        } catch (BusinessException e) {
+            // BC-1：流式端点认证异常转 SSE error 帧（JSON body 在 Accept:text/event-stream 下内容协商 406）
+            return sseError(e.getCode(), e.getMessage());
+        }
         String message = body.getMessage();
         String clientMessageId = body.getClientMessageId();
         String model = body.getModel();
         // G-2：流式消息输入护栏（与同步端点 200 字上限对齐，空/超长友好拒绝）
         if (message == null || message.isBlank()) {
-            return ResponseEntity.ok().body(R.fail(40001, "消息内容为空"));
+            return sseError(40001, "消息内容为空");
         }
         if (message.trim().length() > 200) {
-            return ResponseEntity.ok().body(R.fail(40001, "消息过长（≤200字），请精简后重试"));
+            return sseError(40001, "消息过长（≤200字），请精简后重试");
         }
         // M28-12：偏好标签/锚定快照透传——此前流式链路只放 model，body 的
         // preferences/anchoredItineraryIds 被丢弃（ChatStreamService 读不到，
@@ -179,8 +186,7 @@ public class ChatController {
                 message, clientMessageId, attrs, lastEventId);
         StreamPreflight preflight = chatStreamService.preflight(request);
         if (!preflight.ok()) {
-            return ResponseEntity.status(StreamErrorMapper.httpStatus(preflight.code()))
-                    .body(R.fail(preflight.code(), preflight.message()));
+            return sseError(preflight.code(), preflight.message());
         }
         SseEmitter emitter = sseStreamAdapter.toEmitter(
                 chatStreamService.stream(request, preflight),
@@ -188,6 +194,17 @@ public class ChatController {
                 chatStreamProps.getKeepaliveMs(),
                 () -> cancellationRegistry.cancel(clientMessageId));
         return emitter;
+    }
+
+    /** BC-1：SSE 错误帧——流式端点业务异常以 text/event-stream error 事件返回（P0-BC⑴ 格式冻结），
+     * 替代 ResponseEntity<R> JSON body（Accept:text/event-stream 单值下内容协商 406 掩盖业务码的根因修复）。
+     * 前端 sse.ts 消费 error 事件后挂 err.response.data 模拟既有 httpErrorCode 契约。 */
+    private static ResponseEntity<String> sseError(int code, String message) {
+        String body = "event: error\ndata: {\"code\":" + code + ",\"message\":\""
+                + message.replace("\"", "'") + "\"}\n\n";
+        return ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
+                .body(body);
     }
 
     /**

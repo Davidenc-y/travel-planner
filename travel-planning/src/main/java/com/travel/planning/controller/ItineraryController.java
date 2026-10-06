@@ -12,7 +12,6 @@ import com.travel.planning.service.itinerary.ItineraryStreamingPipeline;
 import com.travel.planning.service.itinerary.ItineraryService;
 import com.travel.planning.service.itinerary.ItineraryVersionService;
 import com.travel.planning.stream.ItineraryStreamProperties;
-import com.travel.stream.StreamErrorMapper;
 import com.travel.stream.SseStreamAdapter;
 import com.travel.planning.util.AuthUtils;
 import jakarta.validation.Valid;
@@ -76,14 +75,24 @@ public class ItineraryController {
                 req.getClientRequestId(), Map.of("req", req), null);
         StreamPreflight pre = itineraryStreamingPipeline.preflight(request);
         if (!pre.ok()) {
-            return ResponseEntity.status(StreamErrorMapper.httpStatus(pre.code()))
-                    .body(R.fail(pre.code(), pre.message()));
+            return sseError(pre.code(), pre.message());
         }
         SseEmitter emitter = sseStreamAdapter.toEmitter(
                 itineraryStreamingPipeline.stream(request, pre),
                 itineraryStreamProps.getTimeoutMs(),
                 itineraryStreamProps.getKeepaliveMs());
         return emitter;
+    }
+
+    /** BC-1：SSE 错误帧——流式端点业务异常以 text/event-stream error 事件返回（P0-BC⑴ 格式冻结），
+     * 替代 ResponseEntity<R> JSON body（Accept:text/event-stream 单值下内容协商 406 掩盖业务码的根因修复）。
+     * 前端 sse.ts 消费 error 事件后挂 err.response.data 模拟既有 httpErrorCode 契约。 */
+    private static ResponseEntity<String> sseError(int code, String message) {
+        String body = "event: error\ndata: {\"code\":" + code + ",\"message\":\""
+                + message.replace("\"", "'") + "\"}\n\n";
+        return ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
+                .body(body);
     }
 
     /**

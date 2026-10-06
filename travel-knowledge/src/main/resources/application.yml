@@ -123,3 +123,12 @@ travel:
   etl:
     # M21-3（SEC-02-05）：导入白名单根目录（空缺省=导入功能关闭；本地/回归环境显式配置）
     import-base-dir: ${ETL_IMPORT_BASE_DIR:}
+
+# ============ OpenAPI 文档（BC-2）============
+# P0-BC⑶：生产禁用开关——springdoc 默认 enabled:true，不显式关闭则 /v3/api-docs 匿名暴露
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${SPRINGDOC_ENABLED:false}

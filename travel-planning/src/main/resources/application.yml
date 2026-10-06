@@ -164,3 +164,13 @@ management:
     rabbit:
       enabled: false
 
+# ============ OpenAPI 文档（BC-2）============
+# P0-BC⑶：生产禁用开关——SPRINGDOC_ENABLED 不设=false，api-docs 与 swagger-ui 零注册，
+# 管理面 Controller 契约不匿名暴露；本地/开发以环境变量显式开启
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${SPRINGDOC_ENABLED:false}
+

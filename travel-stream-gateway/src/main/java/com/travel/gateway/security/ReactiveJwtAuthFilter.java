@@ -50,6 +50,11 @@ public class ReactiveJwtAuthFilter implements WebFilter {
         if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
             return chain.filter(exchange);
         }
+        // BC-2：Swagger 文档路径放行（生产 SPRINGDOC_ENABLED=false 时 springdoc 零注册，路径自然 404）
+        if (path.startsWith("/v3/api-docs") || path.startsWith("/swagger-ui")
+                || path.equals("/doc.html") || path.startsWith("/webjars")) {
+            return chain.filter(exchange);
+        }
         String auth = exchange.getRequest().getHeaders().getFirst("Authorization");
         if (auth == null || !auth.startsWith(BEARER_PREFIX)) {
             return unauthorized(exchange, "missing bearer token");

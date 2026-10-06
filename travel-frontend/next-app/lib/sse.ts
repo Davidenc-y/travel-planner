@@ -102,7 +102,7 @@ async function consumeSseStreamOnce(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
+      Accept: 'text/event-stream, application/json',
       ...headers,
     },
     body: JSON.stringify(body),
