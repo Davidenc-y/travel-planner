@@ -18,6 +18,10 @@ COPY travel-planning travel-planning
 COPY travel-knowledge travel-knowledge
 COPY travel-stream-gateway travel-stream-gateway
 COPY travel-crawl travel-crawl
+# BD-audit3（2026-10-07 VM 实弹修复）：根 pom <modules> 声明 travel-frontend（Maven 占位模块），
+# reactor 解析要求全部声明模块存在于上下文——仅拷其 pom 桩即满足（-pl 不构建它；
+# "Child module /src/travel-frontend does not exist" 实锤），前端源码/产物仍不入后端镜像。
+COPY travel-frontend/pom.xml travel-frontend/pom.xml
 RUN mvn -B -T 1C -DskipTests -pl ${MODULE} -am package
 FROM eclipse-temurin:21-jre
 ARG MODULE=travel-planning
