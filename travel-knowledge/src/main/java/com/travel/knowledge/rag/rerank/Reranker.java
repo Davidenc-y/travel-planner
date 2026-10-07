@@ -1,6 +1,6 @@
 package com.travel.knowledge.rag.rerank;
 
-import com.travel.knowledge.rag.model.SearchResult;
+import com.agentic.framework.rag.model.SearchResult;
 
 import java.util.List;
 

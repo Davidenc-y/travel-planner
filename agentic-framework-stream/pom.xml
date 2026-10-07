@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- BE-5b（E-61）：core.stream 中性包同包平移 + chat-stream（com.travel.stream，E-60 禁包名）
+         同单元改名合流 com.agentic.framework.stream[.service]；travel-chat-stream 模块解散 -->
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-stream</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-stream</name>
+    <description>框架流式件：流水线/载荷/指标/预检/轮次门（同包平移）+ SSE 适配/载荷映射/轮次取消/聊天轮次服务（改名合流）</description>
+
+    <dependencies>
+        <!-- StreamErrorMapper/ChatStreamServiceImpl 的 ErrorCode/BusinessException/ControlFlowException/PreferenceTagsDTO -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+        </dependency>
+        <!-- Spring Boot 基础（@Component/@Configuration/autoconfigure 随行） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <!-- SseStreamAdapter 的 MVC SSE 类型（原 chat-stream 精确依赖，原样搬移） -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webmvc</artifactId>
+        </dependency>
+        <!-- StreamingPipeline/AbstractStreamingPipeline 的 Flux（自 travel-core 搬移声明） -->
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,5 +1,6 @@
 package com.travel.planning.memory.pipeline;
 
+import com.agentic.framework.memory.pipeline.ChatPipelineStep;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
 import com.travel.memory.MemoryFacade;
@@ -97,8 +98,8 @@ public class ChatBudgetStep implements ChatPipelineStep {
                                  String anchorSection, java.util.List<Long> anchorIds,
                                  String preferenceSection, String preferenceQuerySuffix) {
         // S-B6a：预算/注入段 span（requestId 取自既有 TraceContext 同线程上下文——不新增 ThreadLocal）
-        String rid = com.travel.planning.trace.TraceContext.active()
-                ? com.travel.planning.trace.TraceContext.current().requestId : null;
+        String rid = com.agentic.framework.trace.TraceContext.active()
+                ? com.agentic.framework.trace.TraceContext.current().requestId : null;
         SpanCollector.Span span = rid == null ? null : spanCollector.startSpan(rid, "budget", "pipeline");
         try {
             BudgetContext ctx = composeInternal(sessionId, userId, intent, message, profileContext,

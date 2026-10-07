@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- BE-2（E-61）：common 锁件中性包同包平移 + chat-domain planning.lock 业务命名包同单元改名合流；
+         Java 包双轨：com.travel.common.lock（修订③过渡态）+ com.agentic.framework.lock -->
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-lock</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-lock</name>
+    <description>框架锁件：LockPort/NoOp/RedisSetnx/@TravelLock/Aspect（同包平移）+ RedissonLockConfig/RedissonLockPort（改名合流）</description>
+
+    <dependencies>
+        <!-- RedisSetnxLockPort/TravelLockAspect 的 BusinessException -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+        </dependency>
+        <!-- Spring Boot 基础（context/autoconfigure/expression-SpEL 随行） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <!-- TravelLockAspect 的 AspectJ 注解与织入 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+        <!-- RedisSetnxLockPort 的 StringRedisTemplate -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- RedissonLockPort/Config（既有依赖树 artifact：chat-domain 原样搬移声明，版本由根管理） -->
+        <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

@@ -5,7 +5,7 @@ import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.dto.ItineraryResponseDTO.AttractionVisit;
 import com.travel.common.dto.ItineraryResponseDTO.DayPlan;
 import com.travel.common.entity.Attraction;
-import com.travel.planning.agent.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.support.AttractionGroundingChecker;
 import com.travel.planning.repository.AttractionCoordinateLookupMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- BE-10b（E-61）：memory 机制件双轨平移——travel-memory 12 文件中性包同包平移
+         （com.travel.memory.* 保包名）+ chat-domain 8 文件改名合流 com.agentic.framework.memory.*；
+         Mapper/SessionStoreServiceImpl/MemoryFacade 等滞留（分界依据=BE10-memory分界勘查.md+首步精验） -->
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-memory</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-memory</name>
+    <description>框架记忆件：短时记忆机制/会话端口/事实巩固抽象 + MemorySlot SPI（附录 A）</description>
+
+    <dependencies>
+        <!-- ChatMessage/ChatSession/ChatRole/JsonUtils（中性件） -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+        </dependency>
+        <!-- Spring Boot 基础 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <!-- RedisSummaryStoreAdapter（既有 artifact） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

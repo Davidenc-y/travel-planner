@@ -34,6 +34,11 @@
             <groupId>com.travel.common</groupId>
             <artifactId>travel-common</artifactId>
         </dependency>
+        <!-- BE-10b：memory 机制件平移至 agentic-framework-memory（同包平移，留守件经此引用） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-memory</artifactId>
+        </dependency>
         <!-- M7：模型网关（LlmGovernor 治理所依赖的模型注册/工厂口径） -->
         <dependency>
             <groupId>com.travel.aigateway</groupId>

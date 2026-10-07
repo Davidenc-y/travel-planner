@@ -1,13 +1,13 @@
 package com.travel.knowledge.rag.strategy;
 
-import com.travel.knowledge.rag.model.QueryIntent;
-import com.travel.knowledge.rag.model.SearchResult;
-import com.travel.knowledge.rag.quality.CandidateQualityFilter;
-import com.travel.knowledge.rag.quality.ExactMatchBoostRule;
-import com.travel.knowledge.rag.quality.QualityProperties;
-import com.travel.knowledge.rag.retrieval.QueryExpander;
+import com.agentic.framework.rag.model.QueryIntent;
+import com.agentic.framework.rag.model.SearchResult;
+import com.agentic.framework.rag.quality.CandidateQualityFilter;
+import com.agentic.framework.rag.quality.ExactMatchBoostRule;
+import com.agentic.framework.rag.quality.QualityProperties;
+import com.agentic.framework.rag.retrieval.QueryExpander;
 import com.travel.knowledge.rag.support.AttractionEnricher;
-import com.travel.knowledge.rag.support.RagRoutingMetrics;
+import com.agentic.framework.rag.support.RagRoutingMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 

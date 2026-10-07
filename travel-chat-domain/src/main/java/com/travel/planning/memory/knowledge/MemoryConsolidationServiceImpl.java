@@ -1,5 +1,6 @@
 package com.travel.planning.memory.knowledge;
 
+import com.agentic.framework.memory.knowledge.MemoryConsolidationService;
 import com.travel.memory.MemoryFacade;
 import com.travel.memory.prompt.PromptTemplates;
 import com.travel.memory.repository.ConsolidationLedger;

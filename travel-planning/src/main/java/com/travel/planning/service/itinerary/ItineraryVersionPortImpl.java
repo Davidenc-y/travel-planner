@@ -14,7 +14,7 @@ import com.travel.common.entity.Itinerary;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.util.JsonUtils;
-import com.travel.planning.agent.support.ItineraryVersionPort;
+import com.agentic.framework.workflow.support.ItineraryVersionPort;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.service.writeback.ExplicitInputParser;
 import com.travel.planning.service.writeback.WritebackEventPublisher;

@@ -1,5 +1,7 @@
 package com.travel.planning.memory.pipeline;
 
+import com.agentic.framework.memory.pipeline.ChatIdempotencyProperties;
+import com.agentic.framework.memory.pipeline.ChatPipelineStep;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;

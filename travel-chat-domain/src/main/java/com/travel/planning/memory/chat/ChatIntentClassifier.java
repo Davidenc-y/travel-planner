@@ -68,8 +68,8 @@ public class ChatIntentClassifier {
      */
     public ChatIntent classify(String message) {
         // S-B6a：意图分类段 span（requestId 取自既有 TraceContext 同线程上下文）
-        String rid = com.travel.planning.trace.TraceContext.active()
-                ? com.travel.planning.trace.TraceContext.current().requestId : null;
+        String rid = com.agentic.framework.trace.TraceContext.active()
+                ? com.agentic.framework.trace.TraceContext.current().requestId : null;
         SpanCollector.Span span = rid == null ? null : spanCollector.startSpan(rid, "intent", "pipeline");
         try {
             ChatIntent intent = doClassify(message);

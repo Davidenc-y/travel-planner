@@ -1,14 +1,16 @@
 package com.travel.planning.memory.pipeline;
 
+import com.agentic.framework.memory.pipeline.ChatPipelineStep;
+import com.agentic.framework.memory.knowledge.RagQualityCounters;
 import com.travel.planning.service.ResponseTexts;
 import com.travel.planning.agent.supervisor.TravelSupervisorAgent;
 import com.travel.planning.agent.supervisor.StreamRouteSupport;
-import com.travel.planning.agent.supervisor.SupervisorResponseSupport;
-import com.travel.planning.agent.support.AttractionGroundingChecker;
-import com.travel.planning.agent.support.ChatWeatherContextPort;
-import com.travel.planning.agent.support.DestinationContext;
-import com.travel.planning.agent.support.ItineraryConflictPort;
-import com.travel.planning.agent.support.ItineraryVersionPort;
+import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
+import com.agentic.framework.workflow.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.support.ChatWeatherContextPort;
+import com.agentic.framework.workflow.support.DestinationContext;
+import com.agentic.framework.workflow.support.ItineraryConflictPort;
+import com.agentic.framework.workflow.support.ItineraryVersionPort;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,9 +18,9 @@ import com.travel.planning.memory.knowledge.SessionContextChunker;
 import com.travel.planning.memory.knowledge.SessionKnowledgeWriter;
 import com.travel.planning.service.ModelQuotaExceptionSupport;
 import com.travel.planning.service.ModelCircuitExceptionSupport;
-import com.travel.stream.service.TurnCancellation;
-import com.travel.stream.service.TurnInterruptedException;
-import com.travel.stream.ChatStreamProperties;
+import com.agentic.framework.stream.service.TurnCancellation;
+import com.agentic.framework.stream.service.TurnInterruptedException;
+import com.agentic.framework.stream.ChatStreamProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,10 +43,10 @@ import java.util.function.Consumer;
 public class ChatRoutingStep implements ChatPipelineStep {
 
     /** S-D2：幻觉标注计数（optional 注入，null=计数关闭） */
-    private com.travel.planning.memory.knowledge.RagQualityCounters ragQualityCounters;
+    private com.agentic.framework.memory.knowledge.RagQualityCounters ragQualityCounters;
 
     @Autowired(required = false)
-    void setRagQualityCounters(com.travel.planning.memory.knowledge.RagQualityCounters ragQualityCounters) {
+    void setRagQualityCounters(com.agentic.framework.memory.knowledge.RagQualityCounters ragQualityCounters) {
         this.ragQualityCounters = ragQualityCounters;
     }
 
@@ -210,8 +212,8 @@ public class ChatRoutingStep implements ChatPipelineStep {
                     }
                     if (!cityPrecheckHit) {
                         // S-C2b：意图写入 trace 上下文——supervisor 墙钟按预算档收紧（只紧不松）
-                        if (com.travel.planning.trace.TraceContext.active()) {
-                            com.travel.planning.trace.TraceContext.current().budgetIntent = intent.name();
+                        if (com.agentic.framework.trace.TraceContext.active()) {
+                            com.agentic.framework.trace.TraceContext.current().budgetIntent = intent.name();
                         }
                         TravelSupervisorAgent.PlanningResult result =
                                 supervisorAgent.executePlanningWithUsage(
@@ -252,8 +254,8 @@ public class ChatRoutingStep implements ChatPipelineStep {
                     diagMsg.length() > 80 ? diagMsg.substring(0, 80) : diagMsg);
             log.error("Agent 调用失败", e);
             // W-1a：错误详情补记进 span（TraceContext 未激活时空安全跳过）
-            spanCollector.recordError(com.travel.planning.trace.TraceContext.active()
-                    ? com.travel.planning.trace.TraceContext.current().requestId : null,
+            spanCollector.recordError(com.agentic.framework.trace.TraceContext.active()
+                    ? com.agentic.framework.trace.TraceContext.current().requestId : null,
                     "route", diagMsg);
             response = ResponseTexts.GENERIC_ROUTE_FAILURE;
             fallback = true;
@@ -402,8 +404,8 @@ public class ChatRoutingStep implements ChatPipelineStep {
                     diagMsg.length() > 80 ? diagMsg.substring(0, 80) : diagMsg);
             log.error("Agent 流式调用失败", e);
             // W-1a：SSE 兜底路径对齐补记（route() 同款）
-            spanCollector.recordError(com.travel.planning.trace.TraceContext.active()
-                    ? com.travel.planning.trace.TraceContext.current().requestId : null,
+            spanCollector.recordError(com.agentic.framework.trace.TraceContext.active()
+                    ? com.agentic.framework.trace.TraceContext.current().requestId : null,
                     "route.stream", diagMsg);
             return new StreamRouteResult(ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true, false);
         }

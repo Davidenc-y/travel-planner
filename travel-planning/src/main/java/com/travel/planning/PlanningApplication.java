@@ -2,7 +2,11 @@ package com.travel.planning;
 
 import com.travel.common.CommonMarker;
 import com.travel.memory.MemoryModuleMarker;
-import com.travel.stream.ChatStreamMarker;
+import com.agentic.framework.stream.ChatStreamMarker;
+import com.agentic.framework.workflow.FrameworkWorkflowMarker;
+import com.agentic.framework.cancellation.FrameworkCancellationMarker;
+import com.agentic.framework.trace.FrameworkTraceMarker;
+import com.agentic.framework.memory.FrameworkMemoryMarker;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
@@ -31,9 +35,13 @@ import org.mybatis.spring.annotation.MapperScan;
 @SpringBootApplication(scanBasePackageClasses = {
         PlanningMarker.class,       // travel-planning 本模块
         ChatDomainMarker.class,     // travel-chat-domain（同根包 com.travel.planning，跨 jar）
-        ChatStreamMarker.class,     // travel-chat-stream（com.travel.stream）
+        ChatStreamMarker.class,     // travel-chat-stream（com.agentic.framework.stream）
         CommonMarker.class,         // travel-common（TokenAuthService/MybatisPlusConfig/FileStorageProperties）
-        MemoryModuleMarker.class})  // travel-memory（com.travel.memory，E-1c 新增：V1 契约/治理件 LlmGovernor 等）
+        MemoryModuleMarker.class,   // travel-memory（com.travel.memory，E-1c 新增：V1 契约/治理件 LlmGovernor 等）
+        FrameworkWorkflowMarker.class,      // agentic-framework-workflow（BE-9b，com.agentic.framework.workflow）
+        FrameworkCancellationMarker.class,  // agentic-framework-workflow（BE-9b，com.agentic.framework.cancellation）
+        FrameworkTraceMarker.class,
+        FrameworkMemoryMarker.class})  // agentic-framework-memory（BE-10b，com.agentic.framework.memory）        // agentic-framework-workflow（BE-9b，com.agentic.framework.trace）
 // E-2fix（二次审批 2026-09-18）：E-1a 三 mapper 迁 com.travel.memory.repository 后超出 MyBatis-Plus
 // 自动扫描根（com.travel.planning），8081 启动即 ReliabilityStatsService 缺 AgentTraceMapper bean——
 // 显式双包扫描对齐 webflux（TravelStreamWebfluxApplication 同款），单测不起全上下文故漏检，双进程冒烟拦截。

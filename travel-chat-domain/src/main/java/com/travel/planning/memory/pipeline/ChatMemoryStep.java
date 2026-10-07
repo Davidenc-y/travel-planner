@@ -1,5 +1,6 @@
 package com.travel.planning.memory.pipeline;
 
+import com.agentic.framework.memory.pipeline.ChatPipelineStep;
 import com.travel.common.prompt.Markers;
 import com.travel.memory.MemoryFacade;
 import com.travel.planning.memory.longterm.ProfileContextAssembler;

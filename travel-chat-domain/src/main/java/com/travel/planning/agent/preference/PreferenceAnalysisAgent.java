@@ -1,8 +1,8 @@
 package com.travel.planning.agent.preference;
 
 import com.travel.planning.agent.AbstractReactSubAgent;
-import com.travel.planning.agent.supervisor.TokenUsageInterceptor;
-import com.travel.planning.agent.supervisor.ModelRouteInterceptor;
+import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
+import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.travel.planning.agent.supervisor.QuotaShortCircuitInterceptor;
 import com.travel.planning.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;

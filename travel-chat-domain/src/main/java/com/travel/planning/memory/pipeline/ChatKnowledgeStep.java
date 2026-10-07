@@ -1,5 +1,6 @@
 package com.travel.planning.memory.pipeline;
 
+import com.agentic.framework.memory.pipeline.ChatPipelineStep;
 import com.travel.planning.memory.knowledge.SessionContextChunker;
 import com.travel.planning.memory.knowledge.SessionKnowledgeWriter;
 import lombok.RequiredArgsConstructor;

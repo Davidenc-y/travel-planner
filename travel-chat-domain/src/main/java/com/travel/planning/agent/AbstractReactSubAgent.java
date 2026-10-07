@@ -1,11 +1,12 @@
 package com.travel.planning.agent;
 
+import com.agentic.framework.workflow.supervisor.DedupSubAgentHook;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
-import com.travel.planning.agent.supervisor.SpanModelInterceptor;
-import com.travel.planning.agent.supervisor.ModelRouteInterceptor;
+import com.agentic.framework.workflow.supervisor.SpanModelInterceptor;
+import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.travel.planning.agent.supervisor.QuotaShortCircuitInterceptor;
-import com.travel.planning.agent.supervisor.TokenUsageInterceptor;
+import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
@@ -44,7 +45,7 @@ public abstract class AbstractReactSubAgent {
                 builder.tools(tools);
             }
             if (dispatchDedupEnabled) {
-                builder.hooks(new com.travel.planning.agent.supervisor.DedupSubAgentHook(outputKey()));
+                builder.hooks(new com.agentic.framework.workflow.supervisor.DedupSubAgentHook(outputKey()));
             }
             ModelInterceptor tokenInterceptor = interceptor();
             ModelInterceptor routeInterceptor = modelRouteInterceptor();

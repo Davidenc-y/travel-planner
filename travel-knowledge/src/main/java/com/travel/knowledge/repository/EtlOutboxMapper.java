@@ -1,7 +1,7 @@
 package com.travel.knowledge.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.knowledge.etl.EtlOutbox;
+import com.agentic.framework.etl.EtlOutbox;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

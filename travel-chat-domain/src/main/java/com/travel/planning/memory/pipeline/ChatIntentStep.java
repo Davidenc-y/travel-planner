@@ -1,8 +1,9 @@
 package com.travel.planning.memory.pipeline;
 
+import com.agentic.framework.memory.pipeline.ChatPipelineStep;
 import com.travel.common.config.ChatIntent;
 import com.travel.planning.memory.chat.ChatIntentClassifier;
-import com.travel.planning.trace.TraceContext;
+import com.agentic.framework.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

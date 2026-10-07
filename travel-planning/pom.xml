@@ -29,10 +29,35 @@
             <groupId>com.travel.common</groupId>
             <artifactId>travel-common</artifactId>
         </dependency>
+        <!-- BE-1：缓存件平移至 agentic-framework-cache（E-61 中性包同包平移，import 零改动） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-cache</artifactId>
+        </dependency>
+        <!-- BE-2：锁件合流至 agentic-framework-lock（common 锁件同包平移+planning.lock 改名 com.agentic.framework.lock） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-lock</artifactId>
+        </dependency>
+        <!-- BE-3：异步件平移至 agentic-framework-async（E-61 中性包同包平移，import 零改动） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
         <!-- M6-6-R1 Step 0：聊天流中立模块（StreamingPipeline/端口/payload 映射） -->
         <dependency>
-            <groupId>com.travel.chatstream</groupId>
-            <artifactId>travel-chat-stream</artifactId>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-stream</artifactId>
+        </dependency>
+        <!-- BE-9b：workflow 框架件平移改名（滞留件与消费方经此依赖引用框架新包名） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-workflow</artifactId>
+        </dependency>
+        <!-- BE-10b：memory 机制件双轨平移（同包平移+改名合流） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-memory</artifactId>
         </dependency>
         <!-- M6-31：聊天领域中立模块（ChatService 九步流水线/Agent/记忆/防护/仓储） -->
         <dependency>

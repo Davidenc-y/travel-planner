@@ -1,5 +1,6 @@
 package com.travel.planning.memory.knowledge;
 
+import com.agentic.framework.memory.knowledge.SessionChunk;
 import com.travel.common.util.JsonUtils;
 import com.travel.common.config.ChatWordLists;
 import lombok.extern.slf4j.Slf4j;

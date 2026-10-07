@@ -21,6 +21,8 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Arch check (ci/arch-check.sh, E-60/E-64)
+        run: bash ci/arch-check.sh
       - name: Backend build (ci/10)
         run: bash ci/10_backend_build.sh
   frontend-build:

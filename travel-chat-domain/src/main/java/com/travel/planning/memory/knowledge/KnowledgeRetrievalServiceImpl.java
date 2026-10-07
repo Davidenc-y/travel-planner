@@ -1,8 +1,9 @@
 package com.travel.planning.memory.knowledge;
 
+import com.agentic.framework.memory.knowledge.RagQualityCounters;
 import com.travel.common.util.JsonUtils;
 import com.travel.planning.client.KnowledgeSearchPort;
-import com.travel.planning.trace.TraceContext;
+import com.agentic.framework.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

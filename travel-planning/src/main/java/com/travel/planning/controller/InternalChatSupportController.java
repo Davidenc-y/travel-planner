@@ -3,7 +3,7 @@ package com.travel.planning.controller;
 import com.travel.common.config.GrayFlags;
 import com.travel.common.web.support.InternalTokenSupport;
 import com.travel.common.result.R;
-import com.travel.planning.agent.support.ChatWeatherContextPort;
+import com.agentic.framework.workflow.support.ChatWeatherContextPort;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
 import com.travel.planning.service.itinerary.ItineraryService;

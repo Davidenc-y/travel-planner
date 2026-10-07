@@ -1,11 +1,12 @@
 package com.travel.planning.agent.supervisor;
 
+import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
-import com.travel.planning.agent.support.AttractionGroundingChecker;
-import com.travel.planning.agent.support.ItineraryConflictPort;
-import com.travel.planning.agent.support.ItineraryVersionPort;
-import com.travel.planning.memory.knowledge.RagQualityCounters;
+import com.agentic.framework.workflow.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.support.ItineraryConflictPort;
+import com.agentic.framework.workflow.support.ItineraryVersionPort;
+import com.agentic.framework.memory.knowledge.RagQualityCounters;
 import lombok.extern.slf4j.Slf4j;
 import com.travel.planning.memory.knowledge.SessionContextChunker;
 import com.travel.planning.memory.knowledge.SessionKnowledgeWriter;
@@ -109,8 +110,8 @@ public final class StreamRouteSupport {
             return null;
         }
         // S-B6c：回写桥 span（requestId 取自既有 TraceContext 同线程读——不新增 ThreadLocal）
-        String rid = com.travel.planning.trace.TraceContext.active()
-                ? com.travel.planning.trace.TraceContext.current().requestId : null;
+        String rid = com.agentic.framework.trace.TraceContext.active()
+                ? com.agentic.framework.trace.TraceContext.current().requestId : null;
         SpanCollector.Span wbSpan = rid == null ? null : spanCollector.startSpan(rid, "writeback", "bridge");
         try {
             java.util.Optional<Long> itineraryId = itineraryVersionPort.syncAfterPlanning(

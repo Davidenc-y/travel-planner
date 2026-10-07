@@ -4,7 +4,7 @@ import com.travel.common.auth.TokenAuthService;
 import com.travel.common.entity.ChatMessageIdem;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
-import com.travel.planning.memory.pipeline.ChatIdempotencyProperties;
+import com.agentic.framework.memory.pipeline.ChatIdempotencyProperties;
 import com.travel.planning.memory.pipeline.ChatPersistenceStep;
 import com.travel.planning.repository.ChatMessageIdemMapper;
 import com.travel.planning.util.AccessTokenBlacklistService;

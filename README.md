@@ -435,6 +435,49 @@ npm run build      # production
 
 ---
 
+## 9. Framework Modules Guide (agentic-framework-*)
+
+Eight reusable middleware modules ("project-internal middleware" — like Redis or RabbitMQ, they only know interfaces and configuration, never "travel"). Business services are thin assembly layers on top.
+
+| Module | Contents |
+|---|---|
+| agentic-framework-cache | RedisResultCache / TtlJitter / RedisKeyRegistry |
+| agentic-framework-lock | LockPort (NoOp/Setnx/Redisson) / @TravelLock / TravelLockAspect |
+| agentic-framework-async | TravelExecutors / ExecutorRegistry |
+| agentic-framework-stream | StreamingPipeline / SSE adapter / turn cancellation |
+| agentic-framework-rag | Retrieval/quality/web-search mechanics + Retriever/GatePolicy SPI |
+| agentic-framework-etl | Outbox entity / invalidation contract + EtlChannel SPI |
+| agentic-framework-workflow | React base / supervisor executors / cancellation state machine / tracing |
+| agentic-framework-memory | Short-term memory mechanics + MemorySlot SPI |
+
+Architecture guard: `bash ci/arch-check.sh` (E-60 zero-business-import + package double check + dependency matrix; wired into CI before backend build).
+
+### New business onboarding in three steps
+
+1. **Add the dependency** (managed by the root pom):
+
+```xml
+<dependency>
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-cache</artifactId>
+</dependency>
+```
+
+2. **Implement the SPI** for extension points (Retriever / EtlChannel / WorkflowNode / MemorySlot) — plain `@Component`, picked up by your service's component scan:
+
+```java
+@Component
+public class MyRetriever implements Retriever {
+    public String segment() { return "my-segment"; }
+    public List<RetrievedDoc> retrieve(RagQuery query, int topK) { return List.of(); }
+}
+```
+
+3. **Write configuration** — framework switches default to current behavior (`agentic.framework.<name>.enabled`, default `true`); override per environment as needed.
+
+
+---
+
 ## License
 
 All Rights Reserved

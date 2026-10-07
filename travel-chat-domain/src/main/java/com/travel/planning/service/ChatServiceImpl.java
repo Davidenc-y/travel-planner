@@ -10,17 +10,17 @@ import com.travel.common.enums.SessionStatus;
 import com.travel.core.stream.TurnGate;
 import com.travel.aigateway.core.ModelRegistry;
 import com.travel.aigateway.route.ModelRoutingContext;
-import com.travel.planning.cancellation.TurnCancellationBroadcaster;
-import com.travel.planning.cancellation.TurnState;
-import com.travel.planning.cancellation.TurnStateMachine;
-import com.travel.stream.service.ChatProgressListener;
-import com.travel.stream.service.TurnCancellation;
-import com.travel.stream.service.TurnInterruptedException;
-import com.travel.stream.service.ChatStreamExecutor;
-import com.travel.stream.service.TurnCancellationRegistry;
+import com.agentic.framework.cancellation.TurnCancellationBroadcaster;
+import com.agentic.framework.cancellation.TurnState;
+import com.agentic.framework.cancellation.TurnStateMachine;
+import com.agentic.framework.stream.service.ChatProgressListener;
+import com.agentic.framework.stream.service.TurnCancellation;
+import com.agentic.framework.stream.service.TurnInterruptedException;
+import com.agentic.framework.stream.service.ChatStreamExecutor;
+import com.agentic.framework.stream.service.TurnCancellationRegistry;
 import com.travel.common.config.ChatIntent;
 import com.travel.memory.sessionstore.SessionStorePort;
-import com.travel.planning.memory.pipeline.ChatBreakpointStore;
+import com.agentic.framework.memory.pipeline.ChatBreakpointStore;
 import com.travel.planning.memory.pipeline.ChatGuardStep;
 import com.travel.planning.memory.pipeline.ChatPersistenceStep;
 import com.travel.planning.memory.pipeline.ChatPreferenceStep;
@@ -29,12 +29,12 @@ import com.travel.planning.memory.pipeline.ChatIntentStep;
 import com.travel.planning.memory.pipeline.ChatMemoryStep;
 import com.travel.planning.memory.pipeline.ChatBudgetStep;
 import com.travel.planning.memory.pipeline.ChatRoutingStep;
-import com.travel.planning.memory.pipeline.ChatSessionGuardProperties;
-import com.travel.planning.memory.pipeline.ChatTitleProperties;
+import com.agentic.framework.memory.pipeline.ChatSessionGuardProperties;
+import com.agentic.framework.memory.pipeline.ChatTitleProperties;
 import com.travel.memory.shortterm.SessionFinalizer;
-import com.travel.planning.trace.ModelRouteTracker;
-import com.travel.planning.trace.TtftChannel;
-import com.travel.planning.trace.TraceContext;
+import com.agentic.framework.trace.ModelRouteTracker;
+import com.agentic.framework.trace.TtftChannel;
+import com.agentic.framework.trace.TraceContext;
 import io.lettuce.core.RedisCommandInterruptedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -129,10 +129,10 @@ public class ChatServiceImpl implements ChatService {
     private final ChatGateSupport chatGateSupport = new ChatGateSupport();
     /** MI-4：trace 门面（可选注入；缺省时 recordRoutedModel 降级为 modelRouteTracker 直连——观测通道不阻断业务）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.travel.planning.trace.TraceGateway traceGateway;
+    private com.agentic.framework.trace.TraceGateway traceGateway;
     /** MI-4：轮次取消链状态机（可选注入；缺省时跳过接线断言）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.travel.planning.cancellation.TurnStateMachine stateMachine;
+    private com.agentic.framework.cancellation.TurnStateMachine stateMachine;
 
     /** AC-3a：画像采集门面（AB-5 增量面拆出，optional 注入；null=未注入零采集，同 flag 关等价）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -474,7 +474,7 @@ public class ChatServiceImpl implements ChatService {
         java.util.List<Long> anchorIds = prepared.anchorIds() == null
                 ? java.util.List.of() : prepared.anchorIds();
         // M25（E4 收尾）：偏好冲突信号（gate 块内赋值；方法级声明供 Result 组装）
-        com.travel.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict preferenceConflict = null;
+        com.agentic.framework.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict preferenceConflict = null;
         String sessionId = prepared.sessionId();
         String message = prepared.message();
         Long userId = prepared.userId();
@@ -528,8 +528,8 @@ public class ChatServiceImpl implements ChatService {
                 }
                 // M27（S5/E3 观测支撑）：隔离生效标记进 trace（callPath 编码；开关关时不记录）
                 if (detourSkip) {
-                    com.travel.planning.trace.TraceContext.Holder traceHolder =
-                            com.travel.planning.trace.TraceContext.current();
+                    com.agentic.framework.trace.TraceContext.Holder traceHolder =
+                            com.agentic.framework.trace.TraceContext.current();
                     if (traceHolder != null) {
                         traceHolder.detourSkipped = true;
                     }
@@ -563,8 +563,8 @@ public class ChatServiceImpl implements ChatService {
                 log.info("[ChatFocus] sessionId={}, intent={}, focus={}, anchorCount={}",
                         sessionId, intent, focus, anchorIds.size());
                 // M27（S5/E3 观测支撑）：焦点判定进 trace（callPath 编码，供达标检查脚本/看板量化）
-                com.travel.planning.trace.TraceContext.Holder traceHolder =
-                        com.travel.planning.trace.TraceContext.current();
+                com.agentic.framework.trace.TraceContext.Holder traceHolder =
+                        com.agentic.framework.trace.TraceContext.current();
                 if (traceHolder != null) {
                     traceHolder.focusKind = focus.name();
                 }
@@ -720,7 +720,7 @@ public class ChatServiceImpl implements ChatService {
             // 原"询问卡"在该场景冗余——已默认锚定，后续轮 getAnchors 非空不再触发。
             // 询问卡载荷/前端卡片保留为兼容死代码，不再发送）
             Long routedItineraryId = routed == null ? null : routed.writtenItineraryId();
-            com.travel.stream.service.ChatStreamExecutor.ChatStreamResult.AnchorSuggestion suggestion = null;
+            com.agentic.framework.stream.service.ChatStreamExecutor.ChatStreamResult.AnchorSuggestion suggestion = null;
             if (routedItineraryId != null
                     && chatAnchorPolicy.shouldAutoAnchor(anchorIds) // M28-13：用户已显式携带锚定（含新会话预选）时不被新行程覆盖
                     && memoryFacade.getAnchors(prepared.sessionId()).isEmpty()
@@ -735,10 +735,10 @@ public class ChatServiceImpl implements ChatService {
             // M28-3：含 start_date——聊天建行程/改签时从 routePlan 首日提取）
             // M28-12：含 interests（行程 interests 列）；filter 补 party/interests——
             // 此前仅有 party 时整个 sync 被过滤为 null（同行人单独回写场景标签不同步）
-            com.travel.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceSync preferenceSync = null;
+            com.agentic.framework.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceSync preferenceSync = null;
             if (routedItineraryId != null) {
                 preferenceSync = itineraryBriefPort.briefOf(userId, routedItineraryId)
-                        .map(b -> new com.travel.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceSync(
+                        .map(b -> new com.agentic.framework.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceSync(
                                 b.destination(), b.days(), b.budget(), b.party(),
                                 b.interests() == null || b.interests().isEmpty()
                                         ? null : b.interests(),
@@ -826,7 +826,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /** M25（E4 收尾）：偏好目的地 vs 锚定目的地冲突（确定性；无冲突/无偏好 → null）。 */
-    private com.travel.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict preferenceConflictOf(
+    private com.agentic.framework.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict preferenceConflictOf(
             com.travel.common.dto.PreferenceTagsDTO preferences, String anchorSection) {
         if (preferences == null || preferences.getDestination() == null || preferences.getDestination().isBlank()) {
             return null;
@@ -835,7 +835,7 @@ public class ChatServiceImpl implements ChatService {
         if (anchored == null || anchored.equals(preferences.getDestination())) {
             return null;
         }
-        return new com.travel.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict(
+        return new com.agentic.framework.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict(
                 preferences.getDestination(), anchored, "anchor");
     }
 
@@ -843,7 +843,7 @@ public class ChatServiceImpl implements ChatService {
      * M28-4：无锚定会话的回退冲突比对——偏好目的地 vs 会话最新行程目的地。
      * 降级语义：任一失败返回 null（可见性信号不阻断主链路）。source=itinerary。
      */
-    private com.travel.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict
+    private com.agentic.framework.stream.service.ChatStreamExecutor.ChatStreamResult.PreferenceConflict
     conflictAgainstSessionItinerary(Long userId, String sessionId, String preferred) {
         try {
             java.util.List<Long> ids = itineraryBriefPort.findSessionItineraryIds(sessionId);
@@ -853,7 +853,7 @@ public class ChatServiceImpl implements ChatService {
             return itineraryBriefPort.briefOf(userId, ids.get(0))
                     .map(b -> b.destination())
                     .filter(d -> d != null && !d.isBlank() && !d.equals(preferred))
-                    .map(d -> new com.travel.stream.service.ChatStreamExecutor
+                    .map(d -> new com.agentic.framework.stream.service.ChatStreamExecutor
                             .ChatStreamResult.PreferenceConflict(preferred, d, "itinerary"))
                     .orElse(null);
         } catch (Exception e) {

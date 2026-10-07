@@ -2,10 +2,11 @@ package com.travel.knowledge.rag.support;
 
 import com.travel.common.entity.Attraction;
 import com.travel.knowledge.rag.config.RagEnrichmentProperties;
-import com.travel.knowledge.rag.model.SearchResult;
-import com.travel.knowledge.rag.websearch.WebEnrichExtractor;
-import com.travel.knowledge.rag.websearch.WebSearchPort;
-import com.travel.knowledge.rag.websearch.WebSearchProperties;
+import com.agentic.framework.rag.support.RagRoutingMetrics;
+import com.agentic.framework.rag.model.SearchResult;
+import com.agentic.framework.rag.websearch.WebEnrichExtractor;
+import com.agentic.framework.rag.websearch.WebSearchPort;
+import com.agentic.framework.rag.websearch.WebSearchProperties;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.service.WebEnrichWritebackService;
 import lombok.RequiredArgsConstructor;

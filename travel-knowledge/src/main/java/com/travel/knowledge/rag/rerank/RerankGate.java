@@ -1,6 +1,6 @@
 package com.travel.knowledge.rag.rerank;
 
-import com.travel.knowledge.rag.model.SearchResult;
+import com.agentic.framework.rag.model.SearchResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 

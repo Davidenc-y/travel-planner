@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- BE-6b（E-61）：rag 可净移动集 38 文件同单元改名 com.agentic.framework.rag.*；
+         strategy/rerank/router/graph/RagDispatcher/AttractionEnricher 等 26 文件滞留
+         knowledge（分界依据=BE6-rag分界勘查.md） -->
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-rag</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-rag</name>
+    <description>框架 RAG 件：模型/检索/重排门控/质量/联网搜索/查询理解（自 knowledge 分界平移改名）</description>
+
+    <dependencies>
+        <!-- JsonUtils/OpenHoursParser/PromptFiles/SpanCollector/RagRetrievalException（中性件） -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+        </dependency>
+        <!-- CircuitBreaker/RateLimiter（中性件） -->
+        <dependency>
+            <groupId>com.travel.core</groupId>
+            <artifactId>travel-core</artifactId>
+        </dependency>
+        <!-- Spring Boot 基础 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <!-- LlmQueryExpander/HydeQueryRewriter 的 ChatModel（既有 artifact，版本由 spring-ai-bom 管理） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
+        </dependency>
+        <!-- McpWebSearchAdapter（既有 artifact） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-client</artifactId>
+        </dependency>
+        <!-- SearchResult 的 SearchHit（既有 artifact） -->
+        <dependency>
+            <groupId>org.elasticsearch.client</groupId>
+            <artifactId>elasticsearch-rest-high-level-client</artifactId>
+        </dependency>
+        <!-- Tavily/MCP 适配器 HTTP 客户端类型 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

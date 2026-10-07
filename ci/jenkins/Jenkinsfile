@@ -8,6 +8,7 @@ pipeline {
   }
   stages {
     stage('Checkout')    { steps { checkout scm } }
+    stage('ArchCheck')   { steps { sh 'bash ci/arch-check.sh' } }
     stage('Backend')     { steps { sh 'bash ci/10_backend_build.sh' } }
     stage('Frontend')    { steps { sh 'bash ci/11_frontend_build.sh' } }
     stage('Docker')      { steps { sh 'bash ci/20_docker_build.sh && bash ci/30_push.sh' } }

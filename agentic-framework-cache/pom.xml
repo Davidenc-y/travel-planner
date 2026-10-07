@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- BE-1（E-61 中性包同包平移）：模块名/groupId 框架化（修订①），
+         Java 包暂留 com.travel.common.cache（修订③：彻底包中立化推迟到对外发布批） -->
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-cache</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-cache</name>
+    <description>框架缓存件：RedisResultCache/TtlJitter/RedisKeyRegistry（自 travel-common 同包平移，import 零改动）</description>
+
+    <dependencies>
+        <!-- Spring Boot 基础（autoconfigure 随行，供 AutoConfiguration 壳） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <!-- RedisResultCache 的 StringRedisTemplate（既有依赖树 artifact，非新三方） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- Jackson（缓存值序列化） -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

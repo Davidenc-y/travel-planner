@@ -26,7 +26,7 @@ import com.travel.planning.memory.longterm.ProfileContextAssembler;
 import com.travel.memory.MemoryFacade;
 import com.travel.memory.prompt.PromptTemplates;
 import com.travel.planning.repository.ItineraryMapper;
-import com.travel.planning.trace.TraceContext;
+import com.agentic.framework.trace.TraceContext;
 import com.travel.planning.weather.WeatherContextBuilder;
 import com.travel.planning.workflow.ItineraryStateMachineProperties;
 import com.travel.planning.workflow.TravelWorkflowBuilder;

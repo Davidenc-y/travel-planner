@@ -3,7 +3,7 @@ package com.travel.planning.service;
 import com.travel.common.dto.ChatResponseDTO;
 import com.travel.common.entity.ChatMessage;
 import com.travel.common.entity.ChatSession;
-import com.travel.stream.service.ChatStreamExecutor;
+import com.agentic.framework.stream.service.ChatStreamExecutor;
 
 import java.util.List;
 

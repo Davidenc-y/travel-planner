@@ -29,12 +29,32 @@
             <groupId>com.travel.common</groupId>
             <artifactId>travel-common</artifactId>
         </dependency>
+        <!-- BE-1：缓存件平移至 agentic-framework-cache（E-61 中性包同包平移，import 零改动） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-cache</artifactId>
+        </dependency>
+        <!-- BE-2：锁件合流至 agentic-framework-lock（common 锁件同包平移+planning.lock 改名 com.agentic.framework.lock） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-lock</artifactId>
+        </dependency>
         <!-- M6-9 P2：MVC 横切组件（全局异常/限流拦截器） -->
         <!-- M22-2：横切组件已下沉 travel-common/web，web-mvc 依赖移除（D-01-001） -->
         <!-- M6-19：RAG 流式（StreamPayloadMapper / 流式框架） -->
         <dependency>
-            <groupId>com.travel.chatstream</groupId>
-            <artifactId>travel-chat-stream</artifactId>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-stream</artifactId>
+        </dependency>
+        <!-- BE-6b：rag 移动集平移至 agentic-framework-rag（滞留件与消费方经此依赖引用框架新包名） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-rag</artifactId>
+        </dependency>
+        <!-- BE-8：etl 移动集平移至 agentic-framework-etl（滞留件与 Mapper 经此依赖引用框架新包名） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-etl</artifactId>
         </dependency>
 
         <!-- Spring Boot Web -->

@@ -6,8 +6,8 @@ import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.travel.common.exception.ItineraryGenerationException;
-import com.travel.planning.agent.supervisor.TokenUsageInterceptor;
-import com.travel.planning.trace.TraceContext;
+import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
+import com.agentic.framework.trace.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -82,10 +82,10 @@ public class ItineraryGraphExecutor {
                     .addMetadata("_stream_", false);
             // T-1（缺口③）：表单路径锚定目的地（ItineraryService.generate 嵌套 runWith 设值）
             // 同点写入 metadata——attraction_search 工具城市约束在行程路径同样生效
-            String destination = com.travel.planning.agent.support.DestinationContext.routed();
+            String destination = com.agentic.framework.workflow.support.DestinationContext.routed();
             if (destination != null && !destination.isBlank()) {
                 configBuilder.addMetadata(
-                        com.travel.planning.agent.support.DestinationContext.DESTINATION_METADATA_KEY,
+                        com.agentic.framework.workflow.support.DestinationContext.DESTINATION_METADATA_KEY,
                         destination);
             }
             if (collectTokens) {

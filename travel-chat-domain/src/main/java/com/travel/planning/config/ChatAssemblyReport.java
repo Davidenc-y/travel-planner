@@ -1,10 +1,10 @@
 package com.travel.planning.config;
 
-import com.travel.planning.agent.support.ChatWeatherContextPort;
-import com.travel.planning.agent.support.ItineraryConflictPort;
-import com.travel.planning.agent.support.ItineraryVersionPort;
+import com.agentic.framework.workflow.support.ChatWeatherContextPort;
+import com.agentic.framework.workflow.support.ItineraryConflictPort;
+import com.agentic.framework.workflow.support.ItineraryVersionPort;
 import com.travel.planning.guard.GuardProperties;
-import com.travel.stream.ChatStreamProperties;
+import com.agentic.framework.stream.ChatStreamProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;

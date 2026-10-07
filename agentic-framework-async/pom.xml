@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- BE-3（E-61 中性包同包平移）：模块名/groupId 框架化（修订①），
+         Java 包暂留 com.travel.common.async（修订③过渡态） -->
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-async</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-async</name>
+    <description>框架异步件：TravelExecutors/ExecutorRegistry/ExecutorRegistryLifecycle（自 travel-common 同包平移）</description>
+
+    <dependencies>
+        <!-- Spring Boot 基础（@Component/@PreDestroy 随行；三类零其他依赖） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+    </dependencies>
+</project>

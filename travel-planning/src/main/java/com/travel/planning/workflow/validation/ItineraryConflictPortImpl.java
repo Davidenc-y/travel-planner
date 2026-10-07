@@ -1,6 +1,6 @@
 package com.travel.planning.workflow.validation;
 
-import com.travel.planning.agent.support.ItineraryConflictPort;
+import com.agentic.framework.workflow.support.ItineraryConflictPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

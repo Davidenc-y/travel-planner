@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.travel.planning.agent.support.ChatWeatherContextPort;
+import com.agentic.framework.workflow.support.ChatWeatherContextPort;
 import com.travel.planning.weather.WeatherContextBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -17,7 +17,7 @@ import com.travel.planning.agent.attraction.AttractionFilterAgent;
 import com.travel.planning.agent.budget.BudgetEstimationAgent;
 import com.travel.planning.agent.preference.PreferenceAnalysisAgent;
 import com.travel.planning.agent.route.RouteArrangementAgent;
-import com.travel.planning.agent.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.support.AttractionGroundingChecker;
 import com.travel.planning.config.ItineraryConflictCheckProperties;
 import com.travel.planning.memory.knowledge.KnowledgeRetrievalService;
 import com.travel.planning.workflow.validation.ItineraryConflictValidator;

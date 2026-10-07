@@ -5,7 +5,7 @@ import com.travel.common.config.GrayReleaseManager;
 import com.travel.common.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.result.R;
-import com.travel.planning.memory.knowledge.RagQualityCounters;
+import com.agentic.framework.memory.knowledge.RagQualityCounters;
 import com.travel.planning.service.AdminAccessService;
 import com.travel.planning.service.monitoring.DataQualityService;
 import com.travel.planning.service.monitoring.ReliabilityStatsService;

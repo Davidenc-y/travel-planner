@@ -1,5 +1,8 @@
 package com.travel.planning.trace;
 
+import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.TraceGateway;
+import com.agentic.framework.trace.TraceProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -76,7 +79,7 @@ public class TraceAspect {
         } catch (Throwable e) {
             // M7-8：轮次中断（TurnInterruptedException）不记 FAILED trace——
             // 与“中断不落库”语义一致；成功/其他异常照常记录
-            if (!(e instanceof com.travel.stream.service.TurnInterruptedException)) {
+            if (!(e instanceof com.agentic.framework.stream.service.TurnInterruptedException)) {
                 traceGateway.end(holder, statusOf(e), e.getMessage() == null
                         ? e.getClass().getSimpleName() : e.getMessage().substring(0,
                         Math.min(500, e.getMessage().length())));

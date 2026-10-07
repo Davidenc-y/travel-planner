@@ -25,8 +25,15 @@
     <modules>
         <module>travel-core</module>
         <module>travel-common</module>
+        <module>agentic-framework-cache</module>
+        <module>agentic-framework-lock</module>
+        <module>agentic-framework-async</module>
         <module>travel-memory</module>
-        <module>travel-chat-stream</module>
+        <module>agentic-framework-stream</module>
+        <module>agentic-framework-rag</module>
+        <module>agentic-framework-etl</module>
+        <module>agentic-framework-workflow</module>
+        <module>agentic-framework-memory</module>
         <module>travel-chat-domain</module>
         <module>travel-ai-gateway</module>
         <module>travel-planning</module>
@@ -172,18 +179,62 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.travel.chatstream</groupId>
-                <artifactId>travel-chat-stream</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
                 <groupId>com.travel.domain</groupId>
                 <artifactId>travel-chat-domain</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-5b：agentic-framework-stream 框架模块登记（内部模块坐标管理，非新三方依赖）；
+                 travel-chat-stream 登记随模块解散移除 -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-stream</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-6b：agentic-framework-rag 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-rag</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-8：agentic-framework-etl 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-etl</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-9b：agentic-framework-workflow 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-workflow</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-10b：agentic-framework-memory 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-memory</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.travel.aigateway</groupId>
                 <artifactId>travel-ai-gateway</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-1：agentic-framework-cache 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-cache</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-2：agentic-framework-lock 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-lock</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BE-3：agentic-framework-async 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-async</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

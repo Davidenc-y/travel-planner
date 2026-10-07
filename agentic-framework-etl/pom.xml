@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- BE-8（E-61）：etl 可净移动集 3 文件改名 com.agentic.framework.etl（OutboxService/
+         ChangeScanService/ChangeEventConsumer 因 Mapper/Store 业务依赖滞留 knowledge——实测分界） -->
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-etl</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-etl</name>
+    <description>框架 ETL 件：outbox 实体/缓存失效契约/扫描配置 + EtlChannel SPI（附录 A）</description>
+
+    <dependencies>
+        <!-- EtlOutbox 的 @TableName/@TableId/@IdType（既有 artifact，版本由根 depMgmt 管理） -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+        </dependency>
+        <!-- Spring Boot 基础（@Component/@ConfigurationProperties/autoconfigure） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

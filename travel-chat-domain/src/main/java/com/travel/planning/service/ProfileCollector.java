@@ -2,9 +2,9 @@ package com.travel.planning.service;
 
 import com.travel.aigateway.route.ModelRoutingContext;
 import com.travel.memory.longterm.ProfileSlotPort;
-import com.travel.planning.trace.TtftChannel;
-import com.travel.planning.trace.TraceContext;
-import com.travel.stream.service.ChatStreamExecutor;
+import com.agentic.framework.trace.TtftChannel;
+import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.stream.service.ChatStreamExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;

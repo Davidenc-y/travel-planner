@@ -1,10 +1,13 @@
 package com.travel.planning.agent.supervisor;
 
+import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
+import com.agentic.framework.workflow.supervisor.SupervisorTraceSupport;
+import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.travel.common.prompt.Markers;
 import com.travel.core.guard.CircuitBreaker;
 import com.travel.memory.prompt.PromptTemplates;
-import com.travel.stream.service.TurnCancellation;
-import com.travel.planning.trace.TraceContext;
+import com.agentic.framework.stream.service.TurnCancellation;
+import com.agentic.framework.trace.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -216,7 +219,7 @@ public final class DirectAnswerExecutor {
             // T-3a：通道兜底双写（直答线程无独立 requestId 源，best-effort 取 holder——
             // holder 不可用时无键可记，通道在该场景结构性受限，留痕审计）
             if (TraceContext.active()) {
-                com.travel.planning.trace.TtftChannel.record(
+                com.agentic.framework.trace.TtftChannel.record(
                         TraceContext.current().requestId, firstTokenAt[0] - t0);
             }
         }

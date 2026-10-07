@@ -12,7 +12,7 @@ import com.travel.planning.service.itinerary.ItineraryStreamingPipeline;
 import com.travel.planning.service.itinerary.ItineraryService;
 import com.travel.planning.service.itinerary.ItineraryVersionService;
 import com.travel.planning.stream.ItineraryStreamProperties;
-import com.travel.stream.SseStreamAdapter;
+import com.agentic.framework.stream.SseStreamAdapter;
 import com.travel.planning.util.AuthUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
