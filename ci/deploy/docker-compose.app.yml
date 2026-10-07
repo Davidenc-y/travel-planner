@@ -8,7 +8,7 @@ services:
   travel-planning:
     image: ${REGISTRY_ADDR:-192.168.253.129:5000}/travel-planning:${APP_TAG:?APP_TAG 必填（git-<sha> 或 semver，禁 latest）}
     container_name: travel-planning
-    env_file: .env
+    env_file: ../../.env
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
       JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
@@ -28,7 +28,7 @@ services:
   travel-knowledge:
     image: ${REGISTRY_ADDR:-192.168.253.129:5000}/travel-knowledge:${APP_TAG:?APP_TAG 必填（git-<sha> 或 semver，禁 latest）}
     container_name: travel-knowledge
-    env_file: .env
+    env_file: ../../.env
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
       JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
@@ -48,7 +48,7 @@ services:
   travel-stream-gateway:
     image: ${REGISTRY_ADDR:-192.168.253.129:5000}/travel-stream-gateway:${APP_TAG:?APP_TAG 必填（git-<sha> 或 semver，禁 latest）}
     container_name: travel-stream-gateway
-    env_file: .env
+    env_file: ../../.env
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
       JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
