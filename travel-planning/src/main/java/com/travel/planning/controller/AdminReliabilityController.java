@@ -1,5 +1,6 @@
 package com.travel.planning.controller;
 
+import com.travel.common.async.ExecutorRegistry;
 import com.travel.common.config.GrayReleaseManager;
 import com.travel.common.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
@@ -234,6 +235,31 @@ public class AdminReliabilityController {
         body.put("enabled", budgetEnabled);
         body.put("dayKey", dayKey);
         body.put("hourKey", hourKey);
+        body.put("degraded", degraded);
+        return R.ok(body);
+    }
+
+    /**
+     * BD-3：线程池注册表观测面（只读快照）——每池 name/poolSize/active/queueSize/completed；
+     * 注册表空转（无池注册）时返回空表（方案回滚表预设形态）；snapshot 异常 fail-open：
+     * pools=[] + degraded=true（照 AY-2 budget 防线形态）。
+     */
+    @GetMapping("/executors")
+    public R<Map<String, Object>> executors() {
+        Long userId = AuthUtils.resolveUserId();
+        if (!adminAccessService.isAdmin(userId)) {
+            throw new BusinessException(40302, "无权访问可靠性看板");
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        boolean degraded = false;
+        List<Map<String, Object>> pools;
+        try {
+            pools = ExecutorRegistry.snapshot();
+        } catch (Exception e) {
+            degraded = true;
+            pools = List.of();
+        }
+        body.put("pools", pools);
         body.put("degraded", degraded);
         return R.ok(body);
     }

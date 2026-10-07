@@ -1,0 +1,14 @@
+# ci/docker/Dockerfile.frontend —— Next.js standalone（BD-6；output:'standalone' 已入 next.config.js）
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY travel-frontend/next-app/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY travel-frontend/next-app .
+RUN npm run build
+FROM node:20-alpine
+ENV TZ=Asia/Shanghai PORT=3000 HOSTNAME=0.0.0.0
+COPY --from=build /app/.next/standalone /app
+COPY --from=build /app/.next/static /app/.next/static
+COPY --from=build /app/public /app/public
+EXPOSE 3000
+CMD ["node","/app/server.js"]

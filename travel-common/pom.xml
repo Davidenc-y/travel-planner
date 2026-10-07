@@ -68,6 +68,14 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
+        <!-- BD-audit1（2026-10-07 用户授权）：AOP 基建——TravelLockAspect(@Aspect) 编译依赖；
+            starter 形态（Boot BOM 管版本，aspectjweaver 随行），各服务 AOP 代理激活由
+            Boot 自动配置承接（proxyTargetClass 默认 true），common 侧零额外配置 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
         <!-- JJWT（TokenAuthService 签发/校验，M6-25 自 travel-planning 下沉；
             版本由父 pom dependencyManagement 统一管理） -->
         <!-- M22-2（D-01-001 下沉）：web 横切组件（GlobalExceptionHandler/RateLimitInterceptor）

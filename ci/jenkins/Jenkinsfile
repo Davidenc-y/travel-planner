@@ -1,0 +1,21 @@
+// ci/jenkins/Jenkinsfile —— 声明式薄壳（迁移=装 Jenkins+此文件+Docker host，脚本零改动）
+// E-57：本文件零凭据（凭据走 Jenkins credentials 注入；REGISTRY_ADDR 非凭据=E-57 明示缺省）
+// 六 stage 与 ci/ 脚本一一对应（矩阵见 ci/README.md §Jenkins 迁移矩阵）。
+pipeline {
+  agent any
+  environment {
+    REGISTRY_ADDR = '192.168.253.129:5000'
+  }
+  stages {
+    stage('Checkout')    { steps { checkout scm } }
+    stage('Backend')     { steps { sh 'bash ci/10_backend_build.sh' } }
+    stage('Frontend')    { steps { sh 'bash ci/11_frontend_build.sh' } }
+    stage('Docker')      { steps { sh 'bash ci/20_docker_build.sh && bash ci/30_push.sh' } }
+    stage('Deploy')      { steps { sh 'bash ci/40_deploy.sh' } }
+    // 健康终验（40 内已轮询，此为独立失败信号面）；前提=agent 与 docker host 同机（内网 VM 形态）
+    stage('HealthCheck') { steps { sh 'for p in 8081 8082 8083; do curl -fsS http://127.0.0.1:$p/actuator/health; done' } }
+  }
+  post {
+    failure { echo '回滚：APP_TAG=<上一可用tag> bash ci/50_rollback.sh' }
+  }
+}

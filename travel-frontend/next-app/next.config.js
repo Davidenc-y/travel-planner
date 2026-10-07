@@ -48,6 +48,9 @@ const securityHeaders = [
 
 const nextConfig = {
   reactStrictMode: true,
+  // BD-6：standalone 产物（.next/standalone/server.js）供 Dockerfile.frontend 使用；
+  // dev/build 本地行为不变（唯一改动，方案字面）
+  output: 'standalone',
   env: {
     NEXT_PUBLIC_API_PLANNING: process.env.NEXT_PUBLIC_API_PLANNING || 'http://localhost:8081',
     NEXT_PUBLIC_API_KNOWLEDGE: process.env.NEXT_PUBLIC_API_KNOWLEDGE || 'http://localhost:8082',

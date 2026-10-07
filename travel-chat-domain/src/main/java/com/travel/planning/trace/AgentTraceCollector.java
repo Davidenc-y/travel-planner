@@ -1,5 +1,6 @@
 package com.travel.planning.trace;
 
+import com.travel.common.async.TravelExecutors;
 import com.travel.common.entity.AgentTrace;
 import com.travel.common.trace.SpanCollector;
 import com.travel.common.trace.TraceStore;
@@ -53,11 +54,9 @@ public class AgentTraceCollector {
             return;
         }
         queue = new LinkedBlockingQueue<>(Math.max(1, properties.getBufferSize()));
-        scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "agent-trace-flusher");
-            t.setDaemon(true);
-            return t;
-        });
+        // BD-audit1（P0-⑤）：经 TravelExecutors.createScheduled 纳管（守护线程+命名+注册表指标），
+        // 语义与原 newSingleThreadScheduledExecutor 等价（core=1 守护调度）
+        scheduler = TravelExecutors.createScheduled("agent-trace", 1);
         scheduler.scheduleWithFixedDelay(this::flush, properties.getFlushIntervalMs(),
                 properties.getFlushIntervalMs(), TimeUnit.MILLISECONDS);
         log.info("[AgentTrace] 采集器启动: store={}, buffer={}, flush={}ms",

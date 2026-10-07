@@ -1,6 +1,10 @@
-# M22-4 最小 CI（S4 修订版）：编译门禁。
-# D-V8-6d 裁定 tests/scripts 不入库，故 CI 不跑单测（单测由本地离线 mock 体系 +
-# scripts/regression/*.ps1 承担）；CI 价值 = push 即验证主源码自洽可编译。
+# BD-5 薄壳重写：CI 逻辑全部收敛到 ci/ 脚本（runner 无关），本文件只做调度。
+# （前版 M22-4 compile-gate 的 mvn/npm 内联命令上移至 ci/10、ci/11；D-V8-6d 裁定维持：
+#   tests/scripts 不入库，CI 不跑单测。）
+#
+# ⛔ DORMANT 声明：本仓库单 remote=origin(gitee)，gitee 不执行 GitHub Actions——
+#    此文件当前【不执行】（dormant）。激活方式=添加 GitHub 镜像 remote 并推送
+#    （用户可选授权项，不在本批执行；激活后本文件即为完整可跑管线）。
 name: compile-gate
 on:
   push:
@@ -8,7 +12,7 @@ on:
   pull_request:
     branches: [main]
 jobs:
-  backend-compile:
+  backend-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,8 +21,8 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Build (compile gate)
-        run: mvn -B -T 1C package -DskipTests
+      - name: Backend build (ci/10)
+        run: bash ci/10_backend_build.sh
   frontend-build:
     runs-on: ubuntu-latest
     steps:
@@ -28,8 +32,5 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: travel-frontend/next-app/package-lock.json
-      - name: Build (compile gate)
-        working-directory: travel-frontend/next-app
-        run: |
-          npm ci
-          npm run build
+      - name: Frontend build (ci/11)
+        run: bash ci/11_frontend_build.sh

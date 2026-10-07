@@ -1,0 +1,81 @@
+# ci/deploy/docker-compose.app.yml —— 应用四件套编排（BD-8）
+# E-59：入库 compose 唯一本文件；中间件（mysql/redis/nacos/...）=根 docker-compose.yml 本地资产
+# （禁入库禁改动）。app 容器挂 VM 既有 external 网络（实际网络名以 VM `docker network ls` 为准，
+# 缺省 travel-planner_travel-net 可 env 覆盖 NETWORK_NAME——审计窗确认）。
+# E-58：镜像 tag 全部取 ${APP_TAG}（git-<sha> 或 semver；禁 latest，40/50 脚本强制）。
+# SW_AGENT_ENABLED 缺省 false（agent 挂载启用见附录 B 手册，默认不启用）。
+services:
+  travel-planning:
+    image: ${REGISTRY_ADDR:-192.168.253.129:5000}/travel-planning:${APP_TAG:?APP_TAG 必填（git-<sha> 或 semver，禁 latest）}
+    container_name: travel-planning
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
+      SW_AGENT_ENABLED: ${SW_AGENT_ENABLED:-false}
+    ports:
+      - "${PLANNING_PORT:-8081}:8081"
+    networks: [app-net]
+    restart: unless-stopped
+    healthcheck:
+      # BD-audit1：探针=bash /dev/tcp（eclipse-temurin:21-jre 无 curl，P0-⑩）；端口=local profile 实际监听口
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1:8081' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  travel-knowledge:
+    image: ${REGISTRY_ADDR:-192.168.253.129:5000}/travel-knowledge:${APP_TAG:?APP_TAG 必填（git-<sha> 或 semver，禁 latest）}
+    container_name: travel-knowledge
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
+      SW_AGENT_ENABLED: ${SW_AGENT_ENABLED:-false}
+    ports:
+      - "${KNOWLEDGE_PORT:-8082}:8082"
+    networks: [app-net]
+    restart: unless-stopped
+    healthcheck:
+      # BD-audit1：探针=bash /dev/tcp（eclipse-temurin:21-jre 无 curl，P0-⑩）；端口=local profile 实际监听口
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1:8082' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  travel-stream-gateway:
+    image: ${REGISTRY_ADDR:-192.168.253.129:5000}/travel-stream-gateway:${APP_TAG:?APP_TAG 必填（git-<sha> 或 semver，禁 latest）}
+    container_name: travel-stream-gateway
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
+      SW_AGENT_ENABLED: ${SW_AGENT_ENABLED:-false}
+    ports:
+      - "${STREAM_GATEWAY_PORT:-8083}:8083"
+    networks: [app-net]
+    restart: unless-stopped
+    healthcheck:
+      # BD-audit1：探针=bash /dev/tcp（eclipse-temurin:21-jre 无 curl，P0-⑩）；端口=local profile 实际监听口
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1:8083' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  travel-frontend:
+    image: ${REGISTRY_ADDR:-192.168.253.129:5000}/travel-frontend:${APP_TAG:?APP_TAG 必填（git-<sha> 或 semver，禁 latest）}
+    container_name: travel-frontend
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    networks: [app-net]
+    restart: unless-stopped
+
+networks:
+  app-net:
+    name: ${NETWORK_NAME:-travel-planner_travel-net}
+    external: true

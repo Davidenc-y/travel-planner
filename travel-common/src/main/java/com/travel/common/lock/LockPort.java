@@ -22,4 +22,30 @@ public interface LockPort {
      * @return action 的返回值
      */
     <T> T executeWithLock(String key, Supplier<T> action);
+
+    /**
+     * BD-1 接口 v2：带等待/租期/失败分流参数的扩展锁语义（默认退化为既有 executeWithLock=向后兼容，
+     * 实现方按自身能力覆写——NoOp 走本 default，Redisson/RedisSetnx 各自覆写）。
+     *
+     * @param key              锁业务键（适配器可加命名空间前缀）
+     * @param waitSeconds      获取锁最长等待秒数（0=立即尝试一次）
+     * @param leaseSeconds     租期秒数（-1=看门狗/实现兜底语义）
+     * @param proceedOnFailure 获取失败时是否照常执行（true=fail-open，false=抛业务异常）
+     * @param action           受保护动作
+     * @param <T>              action 返回类型
+     * @return action 的返回值
+     */
+    default <T> T trySupply(String key, long waitSeconds, long leaseSeconds, boolean proceedOnFailure,
+                            Supplier<T> action) {
+        return executeWithLock(key, action);
+    }
+
+    /**
+     * BD-audit1（P0-③ 定稿）：SKIP 语义第三通道——获锁执行 action；未获锁【不执行】返回 null。
+     * 三通道语义完备化：proceedOnFailure=true（照常执行）/false（抛 40901）/本方法（让位返回 null）。
+     * 定时任务防重（SKIP_AFTER_RETRY）的"他实例在跑即本轮让位"依赖本方法。
+     */
+    default <T> T trySupplyOrSkip(String key, long waitSeconds, long leaseSeconds, Supplier<T> action) {
+        return executeWithLock(key, action);
+    }
 }

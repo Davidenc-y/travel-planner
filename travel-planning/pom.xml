@@ -18,6 +18,12 @@
     <description>核心规划模块：Agent + StateGraph + 工具 + Controller</description>
 
     <dependencies>
+        <!-- BD-4：%tid 日志链路 toolkit（版本由根 dependencyManagement 管理） -->
+        <dependency>
+            <groupId>org.apache.skywalking</groupId>
+            <artifactId>apm-toolkit-logback-1.x</artifactId>
+        </dependency>
+
         <!-- 内部依赖：travel-common -->
         <dependency>
             <groupId>com.travel.common</groupId>

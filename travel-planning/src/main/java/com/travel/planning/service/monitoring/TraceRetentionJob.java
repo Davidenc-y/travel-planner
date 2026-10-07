@@ -2,6 +2,8 @@ package com.travel.planning.service.monitoring;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.travel.common.entity.AgentTrace;
+import com.travel.common.lock.annotation.LockStrategy;
+import com.travel.common.lock.annotation.TravelLock;
 import com.travel.common.repository.AgentTraceMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,7 +38,11 @@ public class TraceRetentionJob {
         this.cleanupBatch = cleanupBatch;
     }
 
+    /** BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
+    static final String LOCK_TRACE_RETENTION = "job:trace-retention";
+
     @Scheduled(cron = "${travel.trace.cleanup-cron:0 30 4 * * *}")
+    @TravelLock(name = LOCK_TRACE_RETENTION, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void cleanup() {
         if (retentionDays <= 0 || cleanupBatch <= 0) {
             return;

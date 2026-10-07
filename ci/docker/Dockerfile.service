@@ -1,0 +1,27 @@
+# ci/docker/Dockerfile.service —— 后端通用多阶段（单模板+JAVA_OPTS 注入约定，多阶段+build-arg 形态）
+# 修订 2026-10-06：COPY 清单=根 pom <modules> 全量 Java 模块（实测 10 个；frontend 不入后端镜像；
+# 禁出现 travel-stream-webflux——不存在）。构建上下文=仓库根（20_docker_build.sh 传参）。
+# 缺省部署编排（BD-8 compose）仅 planning/knowledge/stream-gateway 三服务 + 前端；
+# crawl 等其余模块清单内保留（MODULE build-arg 按需构建），不入缺省编排。
+# 红线⑸/E-58：tag 三重制由 20/30 脚本承担，本文件不内置 tag。
+FROM maven:3.9-eclipse-temurin-21 AS build
+ARG MODULE=travel-planning
+WORKDIR /src
+COPY pom.xml .
+COPY travel-core travel-core
+COPY travel-common travel-common
+COPY travel-memory travel-memory
+COPY travel-chat-stream travel-chat-stream
+COPY travel-chat-domain travel-chat-domain
+COPY travel-ai-gateway travel-ai-gateway
+COPY travel-planning travel-planning
+COPY travel-knowledge travel-knowledge
+COPY travel-stream-gateway travel-stream-gateway
+COPY travel-crawl travel-crawl
+RUN mvn -B -T 1C -DskipTests -pl ${MODULE} -am package
+FROM eclipse-temurin:21-jre
+ARG MODULE=travel-planning
+ENV TZ=Asia/Shanghai JAVA_OPTS=""
+COPY --from=build /src/${MODULE}/target/${MODULE}-*.jar /app/app.jar
+EXPOSE 8080
+ENTRYPOINT ["sh","-c","java $JAVA_OPTS -jar /app/app.jar"]

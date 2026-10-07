@@ -1,5 +1,6 @@
 package com.travel.planning.memory.knowledge;
 
+import com.travel.common.async.TravelExecutors;
 import com.travel.planning.client.KnowledgeSearchPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +29,9 @@ import java.util.concurrent.Executors;
 @RequiredArgsConstructor
 public class SessionKnowledgeWriter {
 
-    private static final ExecutorService WRITE_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    // BD-audit1（P0-⑤）：经 TravelExecutors.createVirtual 纳管——语义逐字等价（虚拟线程每任务一），
+    // 仅增命名 factory 与注册表可见性；静态初始化时机不变
+    private static final ExecutorService WRITE_EXECUTOR = TravelExecutors.createVirtual("session-knowledge-writer");
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     /** M4-5b：二次取父单次取回上限（覆盖超长多日行程；knowledge 侧另有夹逼） */

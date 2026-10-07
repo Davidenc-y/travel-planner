@@ -132,3 +132,16 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
+
+# ============ BD-2：SETNX 分布式锁开关（仅 local profile 激活；修订 2026-10-06 四问复审）============
+# 本地开发即真实生效（单实例拿锁必成功=零行为变化，双实例保护到位）；CI/容器形态维持缺省 false，
+# 开启走 env TRAVEL_LOCK_SETNX_ENABLED 等价键（ci/00_env 注释说明）
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+travel:
+  lock:
+    setnx:
+      enabled: true

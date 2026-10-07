@@ -1,0 +1,15 @@
+# ci/docker/.dockerignore —— 构建上下文瘦身（两 Dockerfile 共用；上下文=仓库根）
+.git
+.github
+.idea
+docs
+scripts
+ci
+**/target
+**/node_modules
+**/.next
+**/src/test
+**/__tests__
+**/*.log
+.env
+.env.*

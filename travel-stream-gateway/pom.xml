@@ -20,6 +20,12 @@
         业务全在 planning 进程，网关仅 WebClient 消费 /messages/stream 并转发。</description>
 
     <dependencies>
+        <!-- BD-4：%tid 日志链路 toolkit（版本由根 dependencyManagement 管理） -->
+        <dependency>
+            <groupId>org.apache.skywalking</groupId>
+            <artifactId>apm-toolkit-logback-1.x</artifactId>
+        </dependency>
+
         <!-- 唯一内部依赖：横切组件（common TokenAuthService/GrayFlags/RateLimiter） -->
         <dependency>
             <groupId>com.travel.common</groupId>

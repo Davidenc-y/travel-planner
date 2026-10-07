@@ -1,6 +1,8 @@
 package com.travel.knowledge.etl;
 
 import com.travel.common.entity.Attraction;
+import com.travel.common.lock.annotation.LockStrategy;
+import com.travel.common.lock.annotation.TravelLock;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.store.EsDocumentStore;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +34,11 @@ public class EtlChangeScanService {
     private final EsDocumentStore esDocumentStore;     // 既有封装，search(index, queryBuilder, size)
     private final EtlChangeScanProperties properties;
 
+    /** BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
+    static final String LOCK_ETL_SCAN = "job:etl-scan";
+
     @Scheduled(fixedDelayString = "${travel.etl.change-scan.interval-ms:86400000}")
+    @TravelLock(name = LOCK_ETL_SCAN, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void scheduledScan() {
         if (!properties.isEnabled()) return;
         scan(properties.getBatchSize());
