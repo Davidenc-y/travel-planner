@@ -121,7 +121,7 @@ spring:
     # AZ-4：集群/可靠性配置面（缺省=单节点现状零变更；quorum 队列迁移路径见部署手册，代码不做）
     addresses: ${RABBITMQ_ADDRESSES:}
     publisher-confirm-type: ${RABBITMQ_CONFIRM_TYPE:none}
-    publisher-returns: ${RABBITMQ_PUBLISHER_RETURNS:false}
+    publisher-returns: ${RABBITMQ_PUBLISHER_RETURNS:true}  # fix(v2.0.9.2): 开启——不可路由消息须有回调通知，不再静默丢失
     listener:
       simple:
         prefetch: ${RABBITMQ_PREFETCH:250}

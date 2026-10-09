@@ -23,7 +23,7 @@ spring:
     # Y-2a：Sentinel 主闸（r1 修复：starter 默认自动注册 Web 拦截器，缺主闸=依赖上桌即行为变化；
     # 默认关=全链路不初始化，E-33 关闭态字节等价；开启+dashboard 不可达=fail-open 不影响服务）
     sentinel:
-      enabled: ${SENTINEL_ENABLED:false}
+      enabled: ${SENTINEL_ENABLED:true}  # fix(v2.0.9.2): 网关漏修——v2.0.9.1 只修了 knowledge/planning，网关作为流量入口无限流保护
       transport:
         dashboard: ${SENTINEL_DASHBOARD:192.168.253.129:8858}
       eager: false

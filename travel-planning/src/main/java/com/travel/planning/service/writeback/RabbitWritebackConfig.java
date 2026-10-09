@@ -67,6 +67,7 @@ import java.util.Map;
 @ConditionalOnProperty(name = "travel.eventbus.type", havingValue = "rabbit")
 public class RabbitWritebackConfig {
 
+
     /** StreamBridge 动态 destination（Y-3b 发端同名）；Topic 交换机（AR-4 修型，绑定 '#' 通配） */
     public static final String EXCHANGE = "travel-event";
     /** writeback rabbit 消费队列（带 DLX 声明） */
@@ -122,6 +123,10 @@ public class RabbitWritebackConfig {
             @Value("${spring.rabbitmq.listener.simple.prefetch:250}") int prefetch) {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         factory.setConnectionFactory(connectionFactory);
+        // fix(v2.0.9.2): publisher-returns 回调——不可路由消息记录日志，不再静默丢失
+        rabbitTemplate.setReturnsCallback(returned -> log.warn(
+                "[RabbitWriteback] 消息不可路由: exchange={} routingKey={} replyText={}",
+                returned.getExchange(), returned.getRoutingKey(), returned.getReplyText()));
         factory.setConcurrentConsumers(1);
         factory.setPrefetchCount(prefetch);
         RetryTemplate retryTemplate = new RetryTemplate();
