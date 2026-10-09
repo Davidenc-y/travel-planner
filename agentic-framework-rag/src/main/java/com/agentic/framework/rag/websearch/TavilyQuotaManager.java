@@ -2,6 +2,8 @@ package com.agentic.framework.rag.websearch;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+
+// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -48,10 +50,10 @@ public class TavilyQuotaManager {
      * 预算面）完全独立，fail-open 语义各自独立无交互。</p>
      */
     public TavilyQuotaManager(StringRedisTemplate redis,
-                              @Value("${travel.rag.web-search.monthly-credit-limit:1000}") int monthlyCreditLimit,
-                              @Value("${travel.rag.web-search.monthly-warn-threshold:800}") int monthlyWarnThreshold,
-                              @Value("${travel.rag.web-search.monthly-degrade-threshold:500}") int monthlyDegradeThreshold,
-                              @Value("${travel.rag.web-search.quota-mode:strict}") String quotaMode) {
+                              @Value("${agentic.rag.rag.web-search.monthly-credit-limit:${travel.rag.rag.web-search.monthly-credit-limit:1000}}") int monthlyCreditLimit,
+                              @Value("${agentic.rag.rag.web-search.monthly-warn-threshold:${travel.rag.rag.web-search.monthly-warn-threshold:800}}") int monthlyWarnThreshold,
+                              @Value("${agentic.rag.rag.web-search.monthly-degrade-threshold:${travel.rag.rag.web-search.monthly-degrade-threshold:500}}") int monthlyDegradeThreshold,
+                              @Value("${agentic.rag.rag.web-search.quota-mode:${travel.rag.rag.web-search.quota-mode:strict}}") String quotaMode) {
         this.redis = redis;
         this.monthlyCreditLimit = monthlyCreditLimit;
         this.monthlyWarnThreshold = monthlyWarnThreshold;

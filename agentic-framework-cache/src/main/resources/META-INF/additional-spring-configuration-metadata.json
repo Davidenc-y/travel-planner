@@ -1,0 +1,17 @@
+{
+  "properties": [
+    {
+      "name": "agentic.cache.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架缓存装配总开关（@ConditionalOnAgenticCache 同源）"
+    },
+    {
+      "name": "agentic.cache.ttl-jitter-percent",
+      "type": "java.lang.Integer",
+      "defaultValue": "20",
+      "description": "TTL 抖动百分比声明面（TtlJitter 现行常量镜像，操作接线随后续批）"
+    }
+  ],
+  "hints": []
+}

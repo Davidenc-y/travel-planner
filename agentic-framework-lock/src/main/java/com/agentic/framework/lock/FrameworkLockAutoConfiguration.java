@@ -1,24 +1,34 @@
 package com.agentic.framework.lock;
 
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
- * 框架锁装配（BE-2 壳，BF-2 实质化；装配风格参照
+ * 框架锁装配（BE-2 壳，BF-2 实质化，BG-2 条件化；装配风格参照
  * spring-boot-autoconfigure:RedisAutoConfiguration——E-70 禁偏离自行设计）。
  *
  * <p>容器面：NoOpLockPort 常驻兜底；RedisSetnxLockPort 按 {@code travel.lock.setnx.enabled}
  * 条件装配（@Primary 接管注入）；Redisson 通道经 @Import 接管 RedissonLockConfig——其自带
  * {@code travel.lock.redisson.enabled} 条件原样生效；@TravelLock 切面常驻（无 LockPort 时零拦截放行）。
  * 消费方扫描面扩展仅为 belt-and-braces 双通道保底，主通道=AutoConfiguration.imports。</p>
+ *
+ * <p>类级条件由复合注解 {@link ConditionalOnAgenticLock} 统一承载（E-73）：类路径
+ * StringRedisTemplate + {@code agentic.lock.enabled}（原 agentic.framework.lock 键自 BF-9
+ * 引入以来全仓零引用，键面随 E-71 前缀方案统一为 agentic.lock，matchIfMissing 语义不变）。
+ * 既有 travel.lock.* 通道开关零触碰（E-71/红线⑧）。</p>
  */
 @AutoConfiguration
-@ConditionalOnProperty(prefix = "agentic.framework.lock", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnAgenticLock
+@EnableConfigurationProperties(AgenticLockProperties.class)
 @Import(RedissonLockConfig.class)
 public class FrameworkLockAutoConfiguration {
 
@@ -58,5 +68,21 @@ public class FrameworkLockAutoConfiguration {
     @ConditionalOnMissingBean(TravelLockAspect.class)
     public TravelLockAspect travelLockAspect() {
         return new TravelLockAspect();
+    }
+
+    /**
+     * 健康探针嵌套装配：仅当 actuator 在类路径时注册（消费方无 actuator 不受累）；
+     * LockPort ping=主适配器一次即获即释（BG-2；探针键经 AgenticLockProperties 可配）。
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
+    static class LockHealthConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        public AgenticLockHealthIndicator agenticLockHealthIndicator(ObjectProvider<LockPort> lockPortProvider,
+                                                                     AgenticLockProperties properties) {
+            return new AgenticLockHealthIndicator(lockPortProvider, properties.getHealthProbeKey());
+        }
     }
 }

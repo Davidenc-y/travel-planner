@@ -467,23 +467,26 @@ Architecture guard: `bash ci/arch-check.sh` (E-60 zero-business-import + **E-66 
 
 ```java
 // Retriever — production refs: NaiveRagStrategy("bm25") / HybridRagStrategy("hybrid");
-// collected by RagDispatcher via constructor List<Retriever> (Spring-native, E-69)
+// collected by RagDispatcher via Spring Map injection (key=beanName) then re-keyed by
+// name() (default = segment()) into the business index — E-72 two-step (BG-6)
 @Component
 public class MyRetriever implements Retriever {
-    public String segment() { return "my-segment"; }
+    public String segment() { return "my-segment"; }        // business key (name() defaults to this)
     public List<RetrievedDoc> retrieve(RagQuery query, int topK) { return List.of(); }
 }
 
 // WorkflowNode — production refs: the four ReAct agents (attraction_filter / preference_analysis /
-// route_arrangement / budget_estimation); collected by TravelSupervisorAgent via List<WorkflowNode>
+// route_arrangement / budget_estimation); collected by TravelSupervisorAgent via Spring Map
+// injection (key=beanName) re-keyed by name() into the orchestration registry — E-72 (BG-8)
 @Component
 public class MyNode implements WorkflowNode {
     public String name() { return "my_node"; }
     public ReactAgent agent() { return /* your ReactAgent */; }
 }
 
-// EtlChannel — production refs: ReindexEtlChannel(order 0) / CacheInvalidateEtlChannel(order 10);
-// applied in order by EtlChangeEventConsumer via List<EtlChannel>
+// EtlChannel — production refs: ReindexEtlChannel("es-milvus-reindex", order 0) /
+// CacheInvalidateEtlChannel("cache-invalidate", order 10); collected by EtlChangeEventConsumer
+// via Spring Map injection (key=beanName) re-keyed by name(); still applied in order() — E-72 (BG-7)
 @Component
 public class MyChannel implements EtlChannel {
     public String name() { return "my-channel"; }
@@ -491,7 +494,8 @@ public class MyChannel implements EtlChannel {
 }
 
 // MemorySlot — production ref: BehaviorProfileServiceImpl ("profile.behavior");
-// collected by DefaultMemoryFacade via Map<String, MemorySlot> keyed by slotName()
+// collected by DefaultMemoryFacade via Spring Map injection (key=beanName) re-keyed by
+// slotName() — E-72 two-step (BG-9)
 @Component
 public class MySlot implements MemorySlot {
     public String slotName() { return "my.slot"; }
@@ -501,7 +505,42 @@ public class MySlot implements MemorySlot {
 }
 ```
 
-3. **Write configuration** — framework switches default to current behavior (`agentic.framework.<name>.enabled`, default `true`); override per environment as needed.
+3. **Write configuration** — framework switches default to current behavior (`agentic.<name>.enabled`, default `true`); override per environment as needed. Legacy `travel.*` keys keep working through the BG-5 compat layer (`@Value` nested defaults `${agentic.X:${travel.X:default}}`); new deployments should use `agentic.*` (type-safe + IDE hints via `additional-spring-configuration-metadata.json` in each module). Do not mix both mechanisms at the same decision point (transition disclosure, plan §6).
+
+#### Properties inventory (agentic.* — BG series, E-71)
+
+| Module | Keys (defaults) |
+|---|---|
+| agentic.cache | `enabled=true`, `ttl-jitter-percent=20` (declarative mirror of TtlJitter constant) |
+| agentic.async | `enabled=true`, `health-detail-limit=20` |
+| agentic.lock | `enabled=true`, `health-probe-key=agentic:health:lock` |
+| agentic.stream | `enabled=true`, `timeout-ms=330000`, `keepalive-ms=15000`, `chunk-max-chars=16` (mirror legacy `travel.chat.stream.*`) |
+| agentic.rag | `enabled=true`, `quality-enabled=false`, `query-understanding-enabled=true`, `planning-expansion-enabled=false` (top-knob facade over three legacy classes, kept intact) |
+| agentic.etl | `enabled=true`, `scan-enabled=false`, `scan-batch-size=500`, `scan-interval-ms=86400000` (mirror `travel.etl.change-scan.*`) |
+| agentic.workflow | `enabled=true`, `trace-enabled=true`, `trace-store=mysql`, `trace-buffer-size=1024` (mirror `travel.trace.*`) |
+| agentic.memory | `enabled=true`, `shortterm-enabled=true`, `max-turns=10`, `history-max-tokens=2000` (mirror `travel.memory.shortterm.*`), `llm.background-max-concurrent=2`, `llm.acquire-timeout-ms=5000` (BG-5 double-read over `travel.llm.*`) |
+
+Each module's AutoConfiguration is guarded by a composite annotation (`@ConditionalOnAgentic<Name>`:
+classpath marker + `agentic.<name>.enabled`, `matchIfMissing=true`) and registers its Properties via
+`@EnableConfigurationProperties`; health probes live in nested configs registered only when actuator
+is on the classpath. Arch gates: `bash ci/arch-check.sh` now FAILs on E-71 (missing `agentic.*`
+Properties) and E-73 (unguarded AutoConfiguration `@Bean` methods) — BG-10.
+
+#### HealthIndicator integration (BG series)
+
+Eight probes, one per module, all registered through nested configurations gated on actuator presence
+(`@ConditionalOnClass(HealthIndicator)`) and `@ConditionalOnMissingBean`:
+
+| Indicator | Probe | Absent-dependency behavior |
+|---|---|---|
+| AgenticCacheHealthIndicator | Redis PING (no key counting, plan revision) | `unknown` when no StringRedisTemplate bean |
+| AgenticAsyncHealthIndicator | ExecutorRegistry snapshot, detail capped by `agentic.async.health-detail-limit` | always UP (in-memory) |
+| AgenticLockHealthIndicator | one acquire-release cycle through the primary LockPort | `unknown` when no LockPort bean |
+| AgenticStreamHealthIndicator | transport-parameter sanity (`timeout > keepalive`) + echo | config-state only (knowledge selective-assembly constraint) |
+| AgenticRagHealthIndicator | ES HLRC ping (simplified) + Milvus `not-probed` disclosure (no client in framework classpath) | `unknown` when no RestHighLevelClient bean |
+| AgenticEtlHealthIndicator | scan-channel parameter state (scan disabled = legal steady state) | config-state only (channel executors stay business-side) |
+| AgenticWorkflowHealthIndicator | trace store validity (mysql/log) + positive buffer | config-state only (trace executors host-scanned) |
+| AgenticMemoryHealthIndicator | SessionStorePort read-only lookup (zero-write probe) | `unknown` when no SessionStorePort bean |
 
 ### Overriding framework beans
 

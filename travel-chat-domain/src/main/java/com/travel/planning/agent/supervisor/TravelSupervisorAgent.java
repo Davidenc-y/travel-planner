@@ -87,7 +87,9 @@ public class TravelSupervisorAgent {
     private final SupervisorGraphExecutor graphExecutor;
     private final SupervisorStreamExecutor streamExecutor;
 
-    /** BF-7b（E-69）：Spring 原生 List 注入全部 WorkflowNode（四业务节点），按 name 索引=编排注册表 */
+    /** BG-8（E-72 两步法）：Spring 原生 Map 注入全部 WorkflowNode（key=beanName，四业务节点）——节点收集点位 */
+    private final Map<String, WorkflowNode> nodesByBeanName;
+    /** BG-8（E-72 两步法）：按 WorkflowNode.name() re-key 的编排注册表（业务键=节点名，beanName 退位） */
     private final Map<String, WorkflowNode> nodesByName;
 
     private SupervisorAgent supervisor;
@@ -131,7 +133,7 @@ public class TravelSupervisorAgent {
                                   @org.springframework.beans.factory.annotation.Value(
                                           "${travel.chat.supervisor.resume-ledger.enabled:false}")
                                   boolean resumeLedgerEnabled,
-                                  List<WorkflowNode> workflowNodes) {
+                                  Map<String, WorkflowNode> workflowNodesByBeanName) {
         this.chatModel = chatModel;
         this.prefAgent = prefAgent;
         this.attrAgent = attrAgent;
@@ -141,12 +143,14 @@ public class TravelSupervisorAgent {
         this.modelRouteInterceptor = modelRouteInterceptor;
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
+        // BG-8（E-72 两步法）：注入 key=beanName 的 Map → 按 name() 显式 re-key（构造器收口，直构路径兼容——r9/r10 同披露）
+        this.nodesByBeanName = workflowNodesByBeanName == null ? Map.of() : workflowNodesByBeanName;
         this.nodesByName = new LinkedHashMap<>();
-        for (WorkflowNode node : workflowNodes) {
+        this.nodesByBeanName.forEach((beanName, node) -> {
             if (this.nodesByName.putIfAbsent(node.name(), node) != null) {
-                log.warn("WorkflowNode '{}' 重复注册，保留先到实现", node.name());
+                log.warn("WorkflowNode '{}' (bean={}) 重复注册，保留先到实现", node.name(), beanName);
             }
-        }
+        });
         log.info("TravelSupervisorAgent WorkflowNode 注册表: {}", this.nodesByName.keySet());
         this.directAnswerExecutor =
                 new DirectAnswerExecutor(chatModel, promptTemplates, circuitBreakerRegistry);

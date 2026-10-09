@@ -8,6 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+
+// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -44,7 +46,7 @@ public class LlmQueryExpander implements QueryExpander {
 
     private final ChatModel lightModel;
 
-    @Value("${travel.rag.query.llm-expand.variants:3}")
+    @Value("${agentic.rag.rag.query.llm-expand.variants:${travel.rag.rag.query.llm-expand.variants:3}}")
     private int variants;
 
     public LlmQueryExpander(@Qualifier("lightModel") ChatModel lightModel) {

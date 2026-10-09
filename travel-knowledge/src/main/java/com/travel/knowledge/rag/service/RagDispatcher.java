@@ -56,10 +56,10 @@ public class RagDispatcher {
     private final RagSupervisorAgent ragSupervisorAgent;
     private final RagRoutingMetrics metrics;
     private final QueryTtlCache queryTtlCache;
-    /** BF-6（E-69）：Spring 原生 List 注入全部 Retriever 实现，按段（segment）索引——按段编排的收集点位 */
+    /** BG-6（E-72 两步法）：Spring 原生 Map 注入（key=beanName）后按 SPI name()（=segment()）re-key 的业务索引——按段编排的收集点位 */
     private final Map<String, Retriever> retrieversBySegment;
-    /** BF-6（E-69）：Spring 原生 Map 注入全部 GatePolicy 实现（beanName→策略）——门控裁决收集点位 */
-    private final Map<String, GatePolicy> gatePolicies;
+    /** BG-6（E-72 两步法）：Spring 原生 Map 注入（key=beanName）后按 GatePolicy.name() re-key 的业务索引——禁直接用 beanName 做业务键 */
+    private final Map<String, GatePolicy> gatePoliciesByName;
 
     @Value("${travel.rag.default-type:hybrid}")
     private String defaultType;
@@ -144,22 +144,44 @@ public class RagDispatcher {
                          RagSupervisorAgent ragSupervisorAgent,
                          RagRoutingMetrics metrics,
                          QueryTtlCache queryTtlCache,
-                         List<Retriever> retrievers,
-                         Map<String, GatePolicy> gatePolicies) {
+                         Map<String, Retriever> retrieversByBeanName,
+                         Map<String, GatePolicy> gatePoliciesByBeanName) {
         this.strategies = strategies;
         this.autoRagRouterAgent = autoRagRouterAgent;
         this.ragSupervisorAgent = ragSupervisorAgent;
         this.metrics = metrics;
         this.queryTtlCache = queryTtlCache;
-        this.retrieversBySegment = new LinkedHashMap<>();
-        for (Retriever r : retrievers) {
-            if (this.retrieversBySegment.putIfAbsent(r.segment(), r) != null) {
-                log.warn("Retriever 段 '{}' 重复注册，保留先到实现", r.segment());
-            }
-        }
-        this.gatePolicies = gatePolicies == null ? Map.of() : gatePolicies;
+        this.retrieversBySegment = rekeyRetrievers(retrieversByBeanName == null ? Map.of() : retrieversByBeanName);
+        this.gatePoliciesByName = rekeyGatePolicies(gatePoliciesByBeanName == null ? Map.of() : gatePoliciesByBeanName);
         log.info("RagDispatcher 初始化, 已注册策略: {}, Retriever 段: {}, GatePolicy: {}",
-                strategies.keySet(), this.retrieversBySegment.keySet(), this.gatePolicies.keySet());
+                strategies.keySet(), this.retrieversBySegment.keySet(), this.gatePoliciesByName.keySet());
+    }
+
+    /**
+     * BG-6（E-72 两步法）re-key 第一步已由 Spring 完成（Map 注入 key=beanName）；
+     * 第二步=按 SPI name()（Retriever 缺省同 segment()）重建业务索引。
+     * 构造器注入等价实现：@PostConstruct 在直构（单测 new）路径不触发，re-key 收口于构造器，
+     * 语义等价（注入 Map → 显式按 SPI 标识重建），审计披露 2026-10-09 r9。
+     */
+    private static Map<String, Retriever> rekeyRetrievers(Map<String, Retriever> byBeanName) {
+        Map<String, Retriever> bySegment = new LinkedHashMap<>();
+        byBeanName.forEach((beanName, r) -> {
+            if (bySegment.putIfAbsent(r.name(), r) != null) {
+                log.warn("Retriever 段 '{}' (bean={}) 重复注册，保留先到实现", r.name(), beanName);
+            }
+        });
+        return bySegment;
+    }
+
+    /** BG-6（E-72 两步法）：GatePolicy 按 name()（缺省=类简名）re-key——beanName 不再做业务键。 */
+    private static Map<String, GatePolicy> rekeyGatePolicies(Map<String, GatePolicy> byBeanName) {
+        Map<String, GatePolicy> byName = new LinkedHashMap<>();
+        byBeanName.forEach((beanName, g) -> {
+            if (byName.putIfAbsent(g.name(), g) != null) {
+                log.warn("GatePolicy '{}' (bean={}) 重复注册，保留先到实现", g.name(), beanName);
+            }
+        });
+        return byName;
     }
 
     /**

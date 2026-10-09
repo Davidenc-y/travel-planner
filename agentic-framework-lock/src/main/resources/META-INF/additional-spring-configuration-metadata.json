@@ -1,0 +1,17 @@
+{
+  "properties": [
+    {
+      "name": "agentic.lock.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架锁装配总开关（travel.lock.* 通道开关不在本面）"
+    },
+    {
+      "name": "agentic.lock.health-probe-key",
+      "type": "java.lang.String",
+      "defaultValue": "agentic:health:lock",
+      "description": "LockPort ping 探针键"
+    }
+  ],
+  "hints": []
+}

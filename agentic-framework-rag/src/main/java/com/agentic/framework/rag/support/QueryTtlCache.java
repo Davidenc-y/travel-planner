@@ -4,6 +4,8 @@ import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.model.SearchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+
+// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -45,8 +47,8 @@ public class QueryTtlCache {
     private final long ttlMs;
 
     public QueryTtlCache(
-            @Value("${travel.rag.query-cache.enabled:true}") boolean enabled,
-            @Value("${travel.rag.query-cache.ttl-ms:60000}") long ttlMs) {
+            @Value("${agentic.rag.rag.query-cache.enabled:${travel.rag.rag.query-cache.enabled:true}}") boolean enabled,
+            @Value("${agentic.rag.rag.query-cache.ttl-ms:${travel.rag.rag.query-cache.ttl-ms:60000}}") long ttlMs) {
         this.enabled = enabled;
         this.ttlMs = ttlMs;
     }

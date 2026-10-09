@@ -1,0 +1,29 @@
+{
+  "properties": [
+    {
+      "name": "agentic.etl.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架 ETL 装配总开关"
+    },
+    {
+      "name": "agentic.etl.scan-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "false",
+      "description": "变更扫描通道镜像（travel.etl.change-scan.enabled）"
+    },
+    {
+      "name": "agentic.etl.scan-batch-size",
+      "type": "java.lang.Integer",
+      "defaultValue": "500",
+      "description": "扫描批大小镜像"
+    },
+    {
+      "name": "agentic.etl.scan-interval-ms",
+      "type": "java.lang.Long",
+      "defaultValue": "86400000",
+      "description": "扫描间隔毫秒镜像"
+    }
+  ],
+  "hints": []
+}

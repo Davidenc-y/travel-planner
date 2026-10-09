@@ -4,7 +4,6 @@ import com.agentic.framework.etl.ChangeBatch;
 import com.agentic.framework.etl.ChannelResult;
 import com.agentic.framework.etl.EtlChannel;
 import com.travel.knowledge.repository.EtlOutboxMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -15,7 +14,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * DG-3c：ETL 变更事件消费者（Redis Stream 消费组模式，E-15 裁定通道）。
@@ -30,7 +31,6 @@ import java.util.List;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class EtlChangeEventConsumer {
 
     /** 变更事件 Stream key（生产端见 EtlOutboxService.STREAM_KEY） */
@@ -47,8 +47,33 @@ public class EtlChangeEventConsumer {
     private final AttractionEtlService etlService;
     /** DG-3c-fix：消费成功后回写 outbox consumed 标记 */
     private final EtlOutboxMapper outboxMapper;
-    /** BF-7a（E-69）：Spring 原生 List 注入全部 EtlChannel 通道（按 order 排序应用） */
-    private final List<EtlChannel> channels;
+    /** BG-7（E-72 两步法）：Spring 原生 Map 注入全部 EtlChannel（key=beanName）——通道收集点位 */
+    private final Map<String, EtlChannel> channelsByBeanName;
+    /** BG-7（E-72 两步法）：按 EtlChannel.name()（es-milvus-reindex/cache-invalidate）re-key 的业务索引——beanName 不再做业务键 */
+    private final Map<String, EtlChannel> channelsByName;
+
+    /**
+     * BG-7（E-72 两步法）：显式构造器承接 re-key——Spring Map 注入（key=beanName）后按
+     * EtlChannel.name() 重建业务索引（重复通道名 warn 保留先到）。构造器收口等价于
+     * 方案 @PostConstruct 形态（直构单测路径 @PostConstruct 不触发，r9 同披露）。
+     * 应用次序仍按 order() 排序（process 内），name() 仅作索引键不改变执行次序语义。
+     */
+    public EtlChangeEventConsumer(StringRedisTemplate redisTemplate,
+                                  AttractionEtlService etlService,
+                                  EtlOutboxMapper outboxMapper,
+                                  Map<String, EtlChannel> channelsByBeanName) {
+        this.redisTemplate = redisTemplate;
+        this.etlService = etlService;
+        this.outboxMapper = outboxMapper;
+        this.channelsByBeanName = channelsByBeanName == null ? Map.of() : channelsByBeanName;
+        Map<String, EtlChannel> byName = new LinkedHashMap<>();
+        this.channelsByBeanName.forEach((beanName, channel) -> {
+            if (byName.putIfAbsent(channel.name(), channel) != null) {
+                log.warn("[EtlChangeEventConsumer] 通道名 '{}' (bean={}) 重复注册，保留先到实现", channel.name(), beanName);
+            }
+        });
+        this.channelsByName = byName;
+    }
 
     /**
      * 消费一轮（生产由 @Scheduled 轮询；单测直接调用）。
@@ -85,7 +110,7 @@ public class EtlChangeEventConsumer {
             // E-33 等价载体：version 现网流无此字段（-1 占位）；payload=changeType
             ChangeBatch batch = new ChangeBatch(attractionId, -1L,
                     changeType == null ? "" : String.valueOf(changeType));
-            List<EtlChannel> ordered = channels.stream()
+            List<EtlChannel> ordered = channelsByName.values().stream()
                     .sorted(Comparator.comparingInt(EtlChannel::order))
                     .toList();
             for (EtlChannel channel : ordered) {

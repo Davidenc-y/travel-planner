@@ -2,6 +2,8 @@ package com.agentic.framework.rag.support;
 
 import com.agentic.framework.rag.model.SearchResult;
 import org.springframework.beans.factory.annotation.Value;
+
+// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -49,7 +51,7 @@ public class QueryCoalescer {
     private final boolean enabled;
 
     public QueryCoalescer(
-            @Value("${travel.rag.query-coalesce.enabled:false}") boolean enabled) {
+            @Value("${agentic.rag.rag.query-coalesce.enabled:${travel.rag.rag.query-coalesce.enabled:false}}") boolean enabled) {
         this.enabled = enabled;
     }
 

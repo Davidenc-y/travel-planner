@@ -1,0 +1,29 @@
+{
+  "properties": [
+    {
+      "name": "agentic.stream.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架流式装配总开关"
+    },
+    {
+      "name": "agentic.stream.timeout-ms",
+      "type": "java.lang.Long",
+      "defaultValue": "330000",
+      "description": "SSE 响应超时（镜像 travel.chat.stream.timeout-ms 缺省）"
+    },
+    {
+      "name": "agentic.stream.keepalive-ms",
+      "type": "java.lang.Long",
+      "defaultValue": "15000",
+      "description": "keepalive 间隔（镜像旧键缺省）"
+    },
+    {
+      "name": "agentic.stream.chunk-max-chars",
+      "type": "java.lang.Integer",
+      "defaultValue": "16",
+      "description": "分块最大字符（镜像旧键缺省）"
+    }
+  ],
+  "hints": []
+}

@@ -3,6 +3,8 @@ package com.agentic.framework.memory.config;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 
+// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -34,8 +36,8 @@ public class LlmGovernor {
     private final AtomicLong accepted = new AtomicLong();
     private final AtomicLong rejected = new AtomicLong();
 
-    public LlmGovernor(@Value("${travel.llm.background-max-concurrent:2}") int maxConcurrent,
-                       @Value("${travel.llm.acquire-timeout-ms:5000}") long acquireTimeoutMs) {
+    public LlmGovernor(@Value("${agentic.memory.llm.background-max-concurrent:${travel.llm.background-max-concurrent:2}}") int maxConcurrent,
+                       @Value("${agentic.memory.llm.acquire-timeout-ms:${travel.llm.acquire-timeout-ms:5000}}") long acquireTimeoutMs) {
         this.semaphore = new Semaphore(Math.max(1, maxConcurrent), true);
         this.acquireTimeoutMs = Math.max(100, acquireTimeoutMs);
     }

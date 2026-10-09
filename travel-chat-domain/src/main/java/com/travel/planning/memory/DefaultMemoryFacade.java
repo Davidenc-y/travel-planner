@@ -11,10 +11,11 @@ import com.agentic.framework.memory.shortterm.SessionMemoryPort;
 import com.travel.memory.MemoryFacade;
 import com.agentic.framework.memory.MemorySlot;
 import com.travel.planning.service.TravelProfileService;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,8 +33,8 @@ import java.util.Optional;
  * 全部纯委托既有实现类公共入口（零逻辑、零命名/日志变更）；新增注入
  * {@link BehaviorProfileService}（无接口类直注，映射表附注 3：无接口适配成本）。</p>
  */
+@Slf4j
 @Component
-@RequiredArgsConstructor
 public class DefaultMemoryFacade implements MemoryFacade {
 
     private final SessionAnchorStore sessionAnchorStore;
@@ -42,8 +43,35 @@ public class DefaultMemoryFacade implements MemoryFacade {
     /** RK-11/D-2：类型改 Port（实现仍为 SessionFactConsolidator，@RequiredArgsConstructor 按类型注入） */
     private final FactConsolidatorPort sessionFactConsolidator;
     private final BehaviorProfileService behaviorProfileService;
-    /** BF-8（E-69）：Spring 原生 Map 注入全部 MemorySlot（slotName→槽位，UserDetailsService 变体收集点位） */
+    /** BG-9（E-72 两步法）：Spring Map 注入（key=beanName）后按 MemorySlot.slotName() re-key 的槽位收集点位（原 beanName 键空间退位；BF-8 起零消费面，键空间规范化为后续消费预留） */
     private final Map<String, MemorySlot> memorySlots;
+
+    /**
+     * BG-9（E-72 两步法）：显式构造器承接 re-key——Spring Map 注入（key=beanName）后按
+     * MemorySlot.slotName()（profile.preference 等业务键）重建槽位索引（重复槽名 warn 保留先到）。
+     * 构造器收口等价方案 @PostConstruct 形态（直构单测路径不触发——r9/r10/r11 同披露）。
+     * 本字段 BF-8 起零消费面：re-key 仅规范键空间，零行为变化。
+     */
+    public DefaultMemoryFacade(SessionAnchorStore sessionAnchorStore,
+                               TravelProfileService travelProfileService,
+                               SessionMemoryPort sessionMemoryPort,
+                               FactConsolidatorPort sessionFactConsolidator,
+                               BehaviorProfileService behaviorProfileService,
+                               Map<String, MemorySlot> memorySlotsByBeanName) {
+        this.sessionAnchorStore = sessionAnchorStore;
+        this.travelProfileService = travelProfileService;
+        this.sessionMemoryPort = sessionMemoryPort;
+        this.sessionFactConsolidator = sessionFactConsolidator;
+        this.behaviorProfileService = behaviorProfileService;
+        Map<String, MemorySlot> byName = new LinkedHashMap<>();
+        (memorySlotsByBeanName == null ? Map.<String, MemorySlot>of() : memorySlotsByBeanName)
+                .forEach((beanName, slot) -> {
+                    if (byName.putIfAbsent(slot.slotName(), slot) != null) {
+                        log.warn("[MemoryFacade] 槽名 '{}' (bean={}) 重复注册，保留先到实现", slot.slotName(), beanName);
+                    }
+                });
+        this.memorySlots = byName;
+    }
 
     @Override
     public List<Long> getAnchors(String sessionId) {

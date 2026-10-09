@@ -1,0 +1,29 @@
+{
+  "properties": [
+    {
+      "name": "agentic.workflow.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架工作流装配总开关"
+    },
+    {
+      "name": "agentic.workflow.trace-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "追踪开关镜像（travel.trace.enabled）"
+    },
+    {
+      "name": "agentic.workflow.trace-store",
+      "type": "java.lang.String",
+      "defaultValue": "mysql",
+      "description": "追踪存储 mysql|log"
+    },
+    {
+      "name": "agentic.workflow.trace-buffer-size",
+      "type": "java.lang.Integer",
+      "defaultValue": "1024",
+      "description": "追踪缓冲区镜像"
+    }
+  ],
+  "hints": []
+}

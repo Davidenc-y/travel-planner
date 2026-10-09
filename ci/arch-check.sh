@@ -47,6 +47,39 @@ else
   echo "E-67 gate: SPI WorkflowNode MISSING"; FAIL=1
 fi
 
+# ⑤ E-71 Properties 前缀覆盖（BG-10 硬门：每框架 ≥1 @ConfigurationProperties(prefix="agentic.<module>")；
+#    既有 travel.* 键零触碰由红线⑧人工纪律+测试守卫，本门只查新增声明面在位）
+for m in agentic-framework-*; do
+  n=$(grep -rl '@ConfigurationProperties(prefix = "agentic\.' "$m/src/main" 2>/dev/null | wc -l || true)
+  echo "E-71 gate: $m agentic.* Properties=$n"
+  [ "$n" -ge 1 ] || { echo "E-71 properties violation in $m: 0 agentic.* @ConfigurationProperties"; FAIL=1; }
+done
+
+# ⑥ E-73 三注解覆盖（BG-10 硬门：AutoConfig 类级=复合注解 @ConditionalOnAgentic* 或
+#    @ConditionalOnClass+@ConditionalOnProperty 双条件；AutoConfiguration 文件内每 @Bean 带
+#    @ConditionalOnMissingBean。作用域裁决（BG-10 审计）：E-73 参照 RedisAutoConfiguration=
+#    AutoConfiguration 自身 @Bean 面；业务迁移 @Configuration（RedissonLockConfig 的
+#    travel.lock.redisson 条件接管/ChatCancellationPubSubConfig）守卫=其显式条件（E-33），
+#    强加 MissingBean=改语义违功能不变红线——不入本门）
+for m in agentic-framework-*; do
+  ac=$(find "$m/src/main" -name "*AutoConfiguration.java" 2>/dev/null | head -1 || true)
+  if [ -z "$ac" ]; then
+    echo "E-73 violation in $m: no AutoConfiguration class"; FAIL=1; continue
+  fi
+  comp=$(grep -c "@ConditionalOnAgentic" "$ac" 2>/dev/null || true)
+  cls=$(grep -c "@ConditionalOnClass" "$ac" 2>/dev/null || true)
+  prop=$(grep -c "@ConditionalOnProperty" "$ac" 2>/dev/null || true)
+  if [ "$comp" -ge 1 ] || { [ "$cls" -ge 1 ] && [ "$prop" -ge 1 ]; }; then
+    :
+  else
+    echo "E-73 conditional violation in $m ($ac): comp=$comp class=$cls property=$prop"; FAIL=1
+  fi
+  beans=$(grep -cn "^[[:space:]]*@Bean" "$ac" 2>/dev/null || true)
+  guarded=$(grep -c "@ConditionalOnMissingBean" "$ac" 2>/dev/null || true)
+  echo "E-73 gate: $m autoco beans=$beans guarded=$guarded"
+  [ "$guarded" -ge "$beans" ] || { echo "E-73 missingBean violation in $m: beans=$beans guarded=$guarded"; FAIL=1; }
+done
+
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"
 else

@@ -1,6 +1,8 @@
 package com.agentic.framework.rag.support;
 
 import org.springframework.beans.factory.annotation.Value;
+
+// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -17,11 +19,11 @@ import java.util.Map;
 public class QueryVectorCache {
 
     /** AO-1a：容量键（默认 256=缓存默认开=纯读优化，方案 §2.1 差异性声明；0=关 E-33；包内可见=单测直设面） */
-    @Value("${travel.rag.embedding.cache-size:256}")
+    @Value("${agentic.rag.rag.embedding.cache-size:${travel.rag.rag.embedding.cache-size:256}}")
     int cacheSize = 256;
 
     /** AO-1a：TTL 键（默认 86400000=24h，模型换代防混用；包内可见=单测直设面） */
-    @Value("${travel.rag.embedding.cache-ttl-ms:86400000}")
+    @Value("${agentic.rag.rag.embedding.cache-ttl-ms:${travel.rag.rag.embedding.cache-ttl-ms:86400000}}")
     long cacheTtlMs = 86400000L;
 
     private final RagRoutingMetrics metrics;

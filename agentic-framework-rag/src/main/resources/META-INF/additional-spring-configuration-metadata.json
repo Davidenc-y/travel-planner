@@ -1,0 +1,29 @@
+{
+  "properties": [
+    {
+      "name": "agentic.rag.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架 RAG 装配总开关"
+    },
+    {
+      "name": "agentic.rag.quality-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "false",
+      "description": "质量门旋钮镜像（travel.rag.quality.enabled）"
+    },
+    {
+      "name": "agentic.rag.query-understanding-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "查询理解旋钮镜像"
+    },
+    {
+      "name": "agentic.rag.planning-expansion-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "false",
+      "description": "规划扩查旋钮镜像"
+    }
+  ],
+  "hints": []
+}
