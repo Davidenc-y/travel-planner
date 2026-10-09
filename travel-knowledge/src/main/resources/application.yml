@@ -12,7 +12,7 @@ server:
     threads:
       max: 400  # AE 审计 AR-2：200→400 对齐 planning（VT 开启下按需创建零代价）
     max-connections: 8192  # 默认值显式（Boot 默认=8192）
-    accept-count: 100  # 默认值显式（Boot 默认=100，OS backlog）
+    accept-count: 200  # fix(v2.0.9.1): 100→200——80VU 极端并发下 OS backlog 溢出=全崩（L13），200 给 Sentinel 限流生效留出排队缓冲
 
 spring:
   # AE-1a: Virtual Threads 键名修正（spring.threads.virtual.enabled 嵌套结构；AD-4b 平铺 virtual: true 为无效键=Boot 不识别，VT 从未生效）
@@ -40,7 +40,7 @@ spring:
     # Y-2a：Sentinel 主闸（r1 修复：starter 默认自动注册 Web 拦截器，缺主闸=依赖上桌即行为变化；
     # 默认关=全链路不初始化，E-33 关闭态字节等价；开启+dashboard 不可达=fail-open 不影响服务）
     sentinel:
-      enabled: ${SENTINEL_ENABLED:false}
+      enabled: ${SENTINEL_ENABLED:true}  # fix(v2.0.9.1): 默认开——AB 批两层保护之第二层从未生效（配置否决），system-rule+flow-rule 需 Sentinel 客户端启动才被消费
       transport:
         dashboard: ${SENTINEL_DASHBOARD:192.168.253.129:8858}
       eager: false
