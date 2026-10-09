@@ -3,7 +3,7 @@ package com.travel.planning.memory.longterm;
 import com.travel.common.prompt.Markers;
 import com.travel.common.entity.TravelProfile;
 import com.travel.memory.MemoryFacade;
-import com.travel.memory.shortterm.ShortTermMemoryProperties;
+import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 

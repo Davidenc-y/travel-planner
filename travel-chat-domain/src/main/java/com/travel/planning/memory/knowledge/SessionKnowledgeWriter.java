@@ -2,7 +2,7 @@ package com.travel.planning.memory.knowledge;
 
 import com.agentic.framework.memory.knowledge.SessionChunk;
 import com.agentic.framework.memory.knowledge.MemoryConsolidationService;
-import com.travel.common.async.TravelExecutors;
+import com.agentic.framework.async.TravelExecutors;
 import com.travel.planning.client.KnowledgeSearchPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -1,17 +1,24 @@
 package com.agentic.framework.workflow;
 
+import com.agentic.framework.cancellation.ChatCancellationPubSubProperties;
+import com.agentic.framework.trace.TraceProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 
 /**
- * BE-9b：框架工作流装配壳（方案附录 A 同构；E-63 防双注册）。
+ * 框架工作流装配（BE-9b 壳，BF-9 实质化；E-68/E-70）。
  *
- * <p>零 @Bean：移动件经 PlanningApplication 增挂三扫描锚（FrameworkWorkflowMarker/
- * FrameworkCancellationMarker/FrameworkTraceMarker）沿用组件扫描（E-63"扫描仍在"恒真陈述），
- * 壳仅叠加 agentic.framework.workflow.enabled 总开关（缺省 true=现状等价）。</p>
+ * <p>Properties 通道：TraceProperties（{@code travel.trace.*}）+
+ * ChatCancellationPubSubProperties（{@code travel.chat.cancellation.*}）既有键绑定（键零触碰），
+ * 注册迁至本类 @EnableConfigurationProperties（原 @Component 走三扫描锚退役）。
+ * 零 @Bean 维持：拦截器族（TokenUsage/ModelRoute/QuotaShortCircuit）需 ChatModel/网关上下文，
+ * WorkflowNode SPI 实现滞留业务侧（BF-7b 四节点）——在无模型上下文的应用强注册=启动风险，
+ * 移动件经宿主扫描锚原样。</p>
  */
 @AutoConfiguration
 @ConditionalOnProperty(prefix = "agentic.framework.workflow", name = "enabled", havingValue = "true", matchIfMissing = true)
+@EnableConfigurationProperties({ChatCancellationPubSubProperties.class, TraceProperties.class})
 public class FrameworkWorkflowAutoConfiguration {
-    // 修订2：仅装配 com.agentic.framework.* 新包 SPI；平移类保留 @Component 走组件扫描；一切 @Bean 加 @ConditionalOnMissingBean 防双注册
+    // BF-9：E-68 实质化=Properties 通道（零 @Bean 原因盘点见类 Javadoc）
 }

@@ -1,7 +1,7 @@
 package com.agentic.framework.lock;
 
 import com.travel.common.exception.BusinessException;
-import com.travel.common.lock.LockPort;
+import com.agentic.framework.lock.LockPort;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 

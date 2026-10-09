@@ -1,7 +1,7 @@
 package com.travel.planning.service.monitoring;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.travel.common.cache.RedisResultCache;
+import com.agentic.framework.cache.RedisResultCache;
 import com.travel.common.entity.AgentTrace;
 import com.travel.common.util.JsonUtils;
 import com.travel.planning.map.guard.MapQuotaGuardService;

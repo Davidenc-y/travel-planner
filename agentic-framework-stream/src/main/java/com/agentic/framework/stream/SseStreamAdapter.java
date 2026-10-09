@@ -1,7 +1,7 @@
 package com.agentic.framework.stream;
 
-import com.travel.core.stream.StreamEvent;
-import com.travel.core.stream.StreamMeta;
+import com.agentic.framework.stream.StreamEvent;
+import com.agentic.framework.stream.StreamMeta;
 import com.agentic.framework.stream.StreamPayloadMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

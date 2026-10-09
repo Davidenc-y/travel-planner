@@ -2,16 +2,15 @@ package com.agentic.framework.trace;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 /**
  * Agent 追溯配置（F89）。
  *
- * <p>对应 yml：{@code travel.trace.*}；enabled=false 时采集全链路 no-op，
- * 业务零影响。</p>
+ * <p>对应 yml：{@code travel.trace.*}（既有键零触碰）；enabled=false 时采集全链路 no-op，
+ * 业务零影响。BF-9（E-68）：注册迁至 FrameworkWorkflowAutoConfiguration
+ * #EnableConfigurationProperties 通道（原 @Component 退役防双注册——E-63）。</p>
  */
 @Data
-@Component
 @ConfigurationProperties(prefix = "travel.trace")
 public class TraceProperties {
 

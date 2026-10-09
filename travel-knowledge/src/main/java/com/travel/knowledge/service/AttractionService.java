@@ -2,7 +2,7 @@ package com.travel.knowledge.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.travel.common.cache.RedisResultCache;
+import com.agentic.framework.cache.RedisResultCache;
 import com.travel.common.entity.Attraction;
 import com.travel.common.exception.AttractionNotFoundException;
 import com.travel.common.result.PageResult;

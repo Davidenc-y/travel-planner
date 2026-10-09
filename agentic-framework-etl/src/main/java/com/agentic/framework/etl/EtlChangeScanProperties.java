@@ -2,16 +2,14 @@ package com.agentic.framework.etl;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 /**
- * RK-4：ETL 内容 hash 对账扫描配置（travel.etl.change-scan.*）。
+ * RK-4：ETL 内容 hash 对账扫描配置（travel.etl.change-scan.*，既有键零触碰）。
  *
- * <p>注册方式对照同模块 EtlProperties 先例（@Data @Component @ConfigurationProperties）；
- * 三键默认值=期望终态，yml 键由 B-2 落盘（enabled 默认关，E-33 纯净）。</p>
+ * <p>BF-9（E-68）：注册迁至 {@code FrameworkEtlAutoConfiguration}
+ * #EnableConfigurationProperties 通道（原 @Component 退役防双注册——E-63）。</p>
  */
 @Data
-@Component
 @ConfigurationProperties(prefix = "travel.etl.change-scan")
 public class EtlChangeScanProperties {
 

@@ -11,7 +11,7 @@
     </parent>
 
     <!-- BE-2（E-61）：common 锁件中性包同包平移 + chat-domain planning.lock 业务命名包同单元改名合流；
-         Java 包双轨：com.travel.common.lock（修订③过渡态）+ com.agentic.framework.lock -->
+         Java 包已统一 com.agentic.framework.lock（BF-2 完成，E-66） -->
     <groupId>com.agentic</groupId>
     <artifactId>agentic-framework-lock</artifactId>
     <packaging>jar</packaging>

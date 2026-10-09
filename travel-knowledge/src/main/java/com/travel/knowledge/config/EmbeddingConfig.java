@@ -2,9 +2,9 @@ package com.travel.knowledge.config;
 
 import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
 import com.alibaba.cloud.ai.dashscope.embedding.DashScopeEmbeddingModel;
-import com.travel.aigateway.core.GatewayException;
-import com.travel.aigateway.core.ModelDescriptor;
-import com.travel.aigateway.core.ModelRegistry;
+import com.agentic.framework.gateway.core.GatewayException;
+import com.agentic.framework.gateway.core.ModelDescriptor;
+import com.agentic.framework.gateway.core.ModelRegistry;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

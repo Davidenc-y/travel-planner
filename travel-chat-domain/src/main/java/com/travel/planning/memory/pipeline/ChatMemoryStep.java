@@ -7,7 +7,7 @@ import com.travel.planning.memory.longterm.ProfileContextAssembler;
 import com.travel.memory.longterm.behavior.BehaviorProfileService;
 import com.travel.memory.longterm.behavior.BehaviorProfileProperties;
 import com.travel.memory.longterm.behavior.BehaviorSections;
-import com.travel.memory.shortterm.ShortTermMemoryProperties;
+import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

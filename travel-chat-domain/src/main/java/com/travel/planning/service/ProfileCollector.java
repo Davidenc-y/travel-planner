@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.travel.aigateway.route.ModelRoutingContext;
+import com.agentic.framework.gateway.route.ModelRoutingContext;
 import com.travel.memory.longterm.ProfileSlotPort;
 import com.agentic.framework.trace.TtftChannel;
 import com.agentic.framework.trace.TraceContext;

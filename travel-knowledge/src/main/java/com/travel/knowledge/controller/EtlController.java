@@ -1,6 +1,6 @@
 package com.travel.knowledge.controller;
 
-import com.travel.common.cache.RedisResultCache;
+import com.agentic.framework.cache.RedisResultCache;
 import com.travel.common.result.R;
 import com.travel.knowledge.etl.AttractionEtlService;
 import com.agentic.framework.etl.CacheInvalidationContract;

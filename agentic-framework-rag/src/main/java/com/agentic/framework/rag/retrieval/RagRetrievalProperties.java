@@ -2,19 +2,20 @@ package com.agentic.framework.rag.retrieval;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 /**
- * M8-9e：检索层配置（对应 yml {@code travel.rag.retrieval.*}）。
+ * M8-9e：检索层配置（对应 yml {@code travel.rag.retrieval.*}，既有键零触碰）。
  *
  * <p>步骤 1：city 从“只过滤”升级为“过滤 + 参与评分”，修复名称/描述不含查询词
  * 但城市命中文档（如故宫博物院）的 BM25 召回缺口；
  * 步骤 2：PLANNING 类查询规则化扩展检索文本（零 LLM，同时作用于 BM25 与 KNN）。</p>
+ *
+ * <p>BF-9（E-68）：注册迁至 {@code FrameworkRagAutoConfiguration}
+ * #EnableConfigurationProperties 通道（原 @Component 退役防双注册——E-63）。</p>
  */
 @Data
-@Component
 @ConfigurationProperties(prefix = "travel.rag.retrieval")
 public class RagRetrievalProperties {
 

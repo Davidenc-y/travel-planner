@@ -1,6 +1,6 @@
 package com.agentic.framework.stream.service;
 
-import com.travel.core.stream.TurnGate;
+import com.agentic.framework.stream.TurnGate;
 
 /**
  * M6-6-R1 Step 0：聊天流执行端口——由 travel-planning 的 {@code ChatService}

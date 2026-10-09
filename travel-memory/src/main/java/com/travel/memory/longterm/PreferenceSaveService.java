@@ -1,7 +1,7 @@
 package com.travel.memory.longterm;
 
 import com.travel.common.util.JsonUtils;
-import com.travel.memory.config.LlmGovernor;
+import com.agentic.framework.memory.config.LlmGovernor;
 import com.travel.memory.longterm.ProfilePort;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;

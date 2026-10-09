@@ -1,12 +1,12 @@
-package com.travel.memory.shortterm;
+package com.agentic.framework.memory.shortterm;
 
 import com.travel.common.entity.ChatMessage;
 import com.travel.common.util.JsonUtils;
-import com.travel.memory.shortterm.SessionMemoryPort;
-import com.travel.memory.shortterm.ShortTermMemoryProperties;
-import com.travel.memory.shortterm.SummaryStorePort;
-import com.travel.memory.shortterm.WindowComposer;
-import com.travel.memory.config.LlmGovernor;
+import com.agentic.framework.memory.shortterm.SessionMemoryPort;
+import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
+import com.agentic.framework.memory.shortterm.SummaryStorePort;
+import com.agentic.framework.memory.shortterm.WindowComposer;
+import com.agentic.framework.memory.config.LlmGovernor;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;

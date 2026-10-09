@@ -1,10 +1,10 @@
-package com.travel.memory.shortterm;
+package com.agentic.framework.memory.shortterm;
 
 import com.travel.common.entity.ChatSession;
-import com.travel.memory.config.LlmGovernor;
+import com.agentic.framework.memory.config.LlmGovernor;
 import com.travel.memory.MemoryFacade;
-import com.travel.memory.sessionstore.SessionStorePort;
-import com.travel.memory.shortterm.ShortTermMemoryProperties;
+import com.agentic.framework.memory.sessionstore.SessionStorePort;
+import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;

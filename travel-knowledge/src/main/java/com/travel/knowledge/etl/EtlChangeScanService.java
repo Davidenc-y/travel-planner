@@ -1,8 +1,8 @@
 package com.travel.knowledge.etl;
 
 import com.travel.common.entity.Attraction;
-import com.travel.common.lock.annotation.LockStrategy;
-import com.travel.common.lock.annotation.TravelLock;
+import com.agentic.framework.lock.annotation.LockStrategy;
+import com.agentic.framework.lock.annotation.TravelLock;
 import com.agentic.framework.etl.EtlChangeScanProperties;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.store.EsDocumentStore;

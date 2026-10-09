@@ -1,7 +1,7 @@
 package com.travel.planning.service.monitoring;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.travel.common.cache.RedisResultCache;
+import com.agentic.framework.cache.RedisResultCache;
 import com.travel.common.dto.UsageStatsDTO;
 import com.travel.common.entity.AgentTrace;
 import com.travel.common.repository.AgentTraceMapper;

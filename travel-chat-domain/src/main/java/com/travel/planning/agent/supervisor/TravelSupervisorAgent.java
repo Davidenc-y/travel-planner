@@ -1,5 +1,6 @@
 package com.travel.planning.agent.supervisor;
 
+import com.agentic.framework.workflow.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.agentic.framework.workflow.supervisor.RoutingChatClient;
@@ -24,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -85,6 +87,9 @@ public class TravelSupervisorAgent {
     private final SupervisorGraphExecutor graphExecutor;
     private final SupervisorStreamExecutor streamExecutor;
 
+    /** BF-7b（E-69）：Spring 原生 List 注入全部 WorkflowNode（四业务节点），按 name 索引=编排注册表 */
+    private final Map<String, WorkflowNode> nodesByName;
+
     private SupervisorAgent supervisor;
 
     /**
@@ -125,7 +130,8 @@ public class TravelSupervisorAgent {
                                   com.travel.common.trace.SpanCollector spanCollector,
                                   @org.springframework.beans.factory.annotation.Value(
                                           "${travel.chat.supervisor.resume-ledger.enabled:false}")
-                                  boolean resumeLedgerEnabled) {
+                                  boolean resumeLedgerEnabled,
+                                  List<WorkflowNode> workflowNodes) {
         this.chatModel = chatModel;
         this.prefAgent = prefAgent;
         this.attrAgent = attrAgent;
@@ -135,6 +141,13 @@ public class TravelSupervisorAgent {
         this.modelRouteInterceptor = modelRouteInterceptor;
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
+        this.nodesByName = new LinkedHashMap<>();
+        for (WorkflowNode node : workflowNodes) {
+            if (this.nodesByName.putIfAbsent(node.name(), node) != null) {
+                log.warn("WorkflowNode '{}' 重复注册，保留先到实现", node.name());
+            }
+        }
+        log.info("TravelSupervisorAgent WorkflowNode 注册表: {}", this.nodesByName.keySet());
         this.directAnswerExecutor =
                 new DirectAnswerExecutor(chatModel, promptTemplates, circuitBreakerRegistry);
         this.graphExecutor = new SupervisorGraphExecutor(

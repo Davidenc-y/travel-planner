@@ -1,5 +1,8 @@
 package com.travel.knowledge.rag.strategy;
 
+import com.agentic.framework.rag.RagQuery;
+import com.agentic.framework.rag.RetrievedDoc;
+import com.agentic.framework.rag.Retriever;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.support.RagFilterBuilder;
 import com.agentic.framework.rag.model.SearchResult;
@@ -26,7 +29,7 @@ import java.util.List;
 @Slf4j
 @Component("naiveRag")
 @SuppressWarnings("deprecation")
-public class NaiveRagStrategy extends AbstractRagStrategy {
+public class NaiveRagStrategy extends AbstractRagStrategy implements Retriever {
 
     private static final String INDEX_NAME = "attraction_index";
 
@@ -61,5 +64,27 @@ public class NaiveRagStrategy extends AbstractRagStrategy {
     @Override
     public String getType() {
         return "naive";
+    }
+
+    /** BF-6（E-67）：Retriever SPI 段名——naive=单路 BM25/ES 文本检索。 */
+    @Override
+    public String segment() {
+        return "bm25";
+    }
+
+    /**
+     * BF-6（E-67）：Retriever SPI 入口——委托既有 doRetrieve（BM25/ES），
+     * 文本查询构造最小 QueryIntent（无 city/type 过滤语义）；失败返回空列表（SPI 契约禁抛业务异常）。
+     */
+    @Override
+    public List<RetrievedDoc> retrieve(RagQuery query, int topK) {
+        try {
+            return doRetrieve(new QueryIntent(null, null, List.of(), false, query.text()), topK).stream()
+                    .map(r -> new RetrievedDoc(r.getDocId(), r.getSnippet(), (float) r.getScore()))
+                    .toList();
+        } catch (Exception e) {
+            log.warn("[NaiveRagStrategy] bm25 段检索失败返回空: {}", e.getMessage());
+            return List.of();
+        }
     }
 }

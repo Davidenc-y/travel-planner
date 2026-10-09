@@ -11,8 +11,8 @@
     </parent>
 
     <!-- BE-10b（E-61）：memory 机制件双轨平移——travel-memory 12 文件中性包同包平移
-         （com.travel.memory.* 保包名）+ chat-domain 8 文件改名合流 com.agentic.framework.memory.*；
-         Mapper/SessionStoreServiceImpl/MemoryFacade 等滞留（分界依据=BE10-memory分界勘查.md+首步精验） -->
+         (BF-4 起 com.travel.memory.{config,knowledge,sessionstore,shortterm} 11 文件已统一 com.agentic.framework.memory.*；
+         Mapper/SessionStoreServiceImpl/MemoryFacade/anchor/longterm 等业务面滞留 travel-memory（分界依据=BE10-memory分界勘查.md+首步精验） -->
     <groupId>com.agentic</groupId>
     <artifactId>agentic-framework-memory</artifactId>
     <packaging>jar</packaging>

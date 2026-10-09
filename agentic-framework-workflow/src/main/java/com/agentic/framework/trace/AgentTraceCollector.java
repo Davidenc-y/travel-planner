@@ -1,6 +1,6 @@
 package com.agentic.framework.trace;
 
-import com.travel.common.async.TravelExecutors;
+import com.agentic.framework.async.TravelExecutors;
 import com.travel.common.entity.AgentTrace;
 import com.travel.common.trace.SpanCollector;
 import com.travel.common.trace.TraceStore;

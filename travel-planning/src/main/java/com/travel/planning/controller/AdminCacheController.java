@@ -1,6 +1,6 @@
 package com.travel.planning.controller;
 
-import com.travel.common.cache.RedisKeyRegistry;
+import com.agentic.framework.cache.RedisKeyRegistry;
 import com.travel.planning.service.AdminAccessService;
 import com.travel.planning.util.AuthUtils;
 import com.travel.common.exception.BusinessException;

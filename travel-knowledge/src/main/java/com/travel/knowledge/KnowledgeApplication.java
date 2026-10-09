@@ -25,14 +25,15 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 // 修复落在 ChatWordLists 自身 @ConditionalOnResource（classpath:application-chat.yml）——knowledge
 // 类路径无该资源自动跳过装配，planning/webflux 经 chat-domain 依赖条件成立，本类无需感知。
 @SpringBootApplication(scanBasePackages = {
-        "com.travel.knowledge", "com.travel.common", "com.agentic.framework.rag", "com.agentic.framework.etl"})
+        "com.travel.knowledge", "com.travel.common", "com.agentic.framework.rag", "com.agentic.framework.etl",
+        "com.agentic.framework.async", "com.agentic.framework.cache", "com.agentic.framework.lock"}) // BF-1/BF-2：框架包名统一扫描面（belt-and-braces，AutoConfig.imports 为主通道）
 // RK-15/E-5：AgentTraceMapper 收敛至 com.travel.common.repository（E-4 删 knowledge 副本）——
 // 显式双包扫描注册原两 mapper+common 单副本（显式 @MapperScan 在场时 mybatis-plus 自动扫描退位，
 // 原两 mapper 必须显式列出，防漏注册）
 @MapperScan({"com.travel.knowledge.repository", "com.travel.common.repository"})
 @EnableScheduling
 // M7 Batch 4：模型网关装配（travel.ai.model-registry.enabled=true 时提供 chatModel/lightModel）
-@Import({com.travel.aigateway.config.GatewayAutoConfig.class,
+@Import({com.agentic.framework.gateway.config.GatewayAutoConfig.class,
         com.agentic.framework.stream.SseStreamAdapter.class,
         com.agentic.framework.stream.StreamPayloadMapper.class,
         com.agentic.framework.stream.ChatStreamProperties.class})

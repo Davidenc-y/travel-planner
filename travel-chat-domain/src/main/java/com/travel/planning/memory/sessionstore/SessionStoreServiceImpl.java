@@ -1,6 +1,6 @@
 package com.travel.planning.memory.sessionstore;
 
-import com.travel.common.cache.RedisResultCache;
+import com.agentic.framework.cache.RedisResultCache;
 import com.travel.common.entity.ChatMessage;
 import com.travel.common.entity.ChatSession;
 import com.travel.common.enums.ChatRole;
@@ -8,7 +8,7 @@ import com.travel.common.enums.SessionStatus;
 import com.travel.common.util.JsonUtils;
 import com.travel.planning.repository.ChatMessageMapper;
 import com.travel.memory.repository.ChatSessionMapper;
-import com.travel.memory.sessionstore.SessionStorePort;
+import com.agentic.framework.memory.sessionstore.SessionStorePort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;

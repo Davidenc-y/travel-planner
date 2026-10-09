@@ -19,7 +19,7 @@ import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.trace.TraceContext;
 import com.agentic.framework.trace.TtftChannel;
-import com.travel.aigateway.route.ModelRoutingContext;
+import com.agentic.framework.gateway.route.ModelRoutingContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;

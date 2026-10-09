@@ -6,7 +6,7 @@ import com.travel.memory.MemoryFacade;
 import org.springframework.beans.factory.annotation.Autowired;
 import java.util.Map;
 import com.travel.planning.memory.longterm.ProfileContextAssembler;
-import com.travel.memory.shortterm.ShortTermMemoryProperties;
+import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

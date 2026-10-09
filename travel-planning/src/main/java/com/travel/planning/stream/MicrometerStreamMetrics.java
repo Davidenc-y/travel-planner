@@ -1,6 +1,6 @@
 package com.travel.planning.stream;
 
-import com.travel.core.stream.StreamMetrics;
+import com.agentic.framework.stream.StreamMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;

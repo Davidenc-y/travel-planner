@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.travel.aigateway.core.ModelCircuitOpenException;
+import com.agentic.framework.gateway.core.ModelCircuitOpenException;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 

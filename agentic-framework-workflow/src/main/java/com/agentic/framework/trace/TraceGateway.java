@@ -1,6 +1,6 @@
 package com.agentic.framework.trace;
 
-import com.travel.aigateway.route.ModelRoutingContext;
+import com.agentic.framework.gateway.route.ModelRoutingContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

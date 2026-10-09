@@ -1,5 +1,8 @@
 package com.travel.knowledge.etl;
 
+import com.agentic.framework.etl.ChangeBatch;
+import com.agentic.framework.etl.ChannelResult;
+import com.agentic.framework.etl.EtlChannel;
 import com.travel.knowledge.repository.EtlOutboxMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +14,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -39,9 +43,12 @@ public class EtlChangeEventConsumer {
     private final StringRedisTemplate redisTemplate;
     /** S-E4：建组一次性标志——成功（含 BUSYGROUP=组已存在）后不再逐轮 XGROUP CREATE */
     private final java.util.concurrent.atomic.AtomicBoolean groupEnsured = new java.util.concurrent.atomic.AtomicBoolean(false);
+    /** BF-7a 后主链路经 channels 通道化；本字段保留=通道内部件的直接观察面与既有构造锚 */
     private final AttractionEtlService etlService;
     /** DG-3c-fix：消费成功后回写 outbox consumed 标记 */
     private final EtlOutboxMapper outboxMapper;
+    /** BF-7a（E-69）：Spring 原生 List 注入全部 EtlChannel 通道（按 order 排序应用） */
+    private final List<EtlChannel> channels;
 
     /**
      * 消费一轮（生产由 @Scheduled 轮询；单测直接调用）。
@@ -66,16 +73,34 @@ public class EtlChangeEventConsumer {
         return processed;
     }
 
-    /** 单条处理：重索引 → 标记 outbox consumed=1（DG-3c-fix）→ XACK；异常不 ACK 留待重投 */
+    /**
+     * 单条处理（BF-7a 通道化）：ChangeBatch → 按 order 依次过 EtlChannel 通道 →
+     * 标记 outbox consumed=1（DG-3c-fix）→ XACK；任一通道 success=false 不 ACK 留待重投
+     * （缓存通道自愈 fail-open 恒 success=true，见 CacheInvalidateEtlChannel 契约）。
+     */
     private boolean process(MapRecord<String, Object, Object> record) {
         String attractionId = String.valueOf(record.getValue().get("attractionId"));
+        Object changeType = record.getValue().get("changeType");
         try {
-            etlService.reindexOne(Long.parseLong(attractionId));
+            // E-33 等价载体：version 现网流无此字段（-1 占位）；payload=changeType
+            ChangeBatch batch = new ChangeBatch(attractionId, -1L,
+                    changeType == null ? "" : String.valueOf(changeType));
+            List<EtlChannel> ordered = channels.stream()
+                    .sorted(Comparator.comparingInt(EtlChannel::order))
+                    .toList();
+            for (EtlChannel channel : ordered) {
+                ChannelResult result = channel.apply(batch);
+                if (!result.success()) {
+                    log.warn("[EtlChangeEventConsumer] 通道 {} 应用失败不 ACK（留待重投）: record={}, attractionId={}, msg={}",
+                            channel.name(), record.getId(), attractionId, result.message());
+                    return false;
+                }
+            }
             // DG-3c-fix：XACK 前标记 outbox consumed=1（PD-1 断言①；markConsumed 异常同走不 ACK 重投）
             outboxMapper.markConsumed(Long.parseLong(attractionId));
             redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
-            log.info("[EtlChangeEventConsumer] 事件已消费并重索引: record={}, attractionId={}",
-                    record.getId(), attractionId);
+            log.info("[EtlChangeEventConsumer] 事件已消费并重索引: record={}, attractionId={}, channels={}",
+                    record.getId(), attractionId, ordered.stream().map(EtlChannel::name).toList());
             return true;
         } catch (Exception e) {
             log.warn("[EtlChangeEventConsumer] 消费失败不 ACK（留待重投）: record={}, attractionId={}, err={}",

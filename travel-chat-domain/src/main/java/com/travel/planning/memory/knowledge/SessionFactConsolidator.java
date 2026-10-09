@@ -1,9 +1,9 @@
 package com.travel.planning.memory.knowledge;
 
 import com.travel.common.dto.PreferenceVocabulary;
-import com.travel.memory.knowledge.FactConsolidatorPort;
-import com.travel.memory.knowledge.dto.ConsensusEntry;
-import com.travel.memory.knowledge.dto.Topic;
+import com.agentic.framework.memory.knowledge.FactConsolidatorPort;
+import com.agentic.framework.memory.knowledge.dto.ConsensusEntry;
+import com.agentic.framework.memory.knowledge.dto.Topic;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -31,7 +31,7 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
     }
 
 
-    // E-2b：Topic/ConsensusEntry 嵌套类型提升至 com.travel.memory.knowledge.dto（C 案，原语义逐字迁移），
+    // E-2b：Topic/ConsensusEntry 嵌套类型提升至 com.agentic.framework.memory.knowledge.dto（C 案，原语义逐字迁移），
     // 本留驻类改产出 memory 契约 DTO；E-30 授权 Facade 签名同步。
 
     /**

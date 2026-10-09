@@ -3,12 +3,13 @@ package com.travel.planning.memory;
 import com.travel.common.entity.TravelProfile;
 import com.travel.common.entity.UserBehaviorProfile;
 import com.travel.memory.anchor.SessionAnchorStore;
-import com.travel.memory.knowledge.FactConsolidatorPort;
-import com.travel.memory.knowledge.dto.ConsensusEntry;
+import com.agentic.framework.memory.knowledge.FactConsolidatorPort;
+import com.agentic.framework.memory.knowledge.dto.ConsensusEntry;
 import com.travel.planning.memory.knowledge.SessionFactConsolidator;
 import com.travel.memory.longterm.behavior.BehaviorProfileService;
-import com.travel.memory.shortterm.SessionMemoryPort;
+import com.agentic.framework.memory.shortterm.SessionMemoryPort;
 import com.travel.memory.MemoryFacade;
+import com.agentic.framework.memory.MemorySlot;
 import com.travel.planning.service.TravelProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -41,6 +42,8 @@ public class DefaultMemoryFacade implements MemoryFacade {
     /** RK-11/D-2：类型改 Port（实现仍为 SessionFactConsolidator，@RequiredArgsConstructor 按类型注入） */
     private final FactConsolidatorPort sessionFactConsolidator;
     private final BehaviorProfileService behaviorProfileService;
+    /** BF-8（E-69）：Spring 原生 Map 注入全部 MemorySlot（slotName→槽位，UserDetailsService 变体收集点位） */
+    private final Map<String, MemorySlot> memorySlots;
 
     @Override
     public List<Long> getAnchors(String sessionId) {

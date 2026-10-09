@@ -2,8 +2,8 @@ package com.travel.planning.service.monitoring;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.travel.common.entity.AgentTrace;
-import com.travel.common.lock.annotation.LockStrategy;
-import com.travel.common.lock.annotation.TravelLock;
+import com.agentic.framework.lock.annotation.LockStrategy;
+import com.agentic.framework.lock.annotation.TravelLock;
 import com.travel.common.repository.AgentTraceMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

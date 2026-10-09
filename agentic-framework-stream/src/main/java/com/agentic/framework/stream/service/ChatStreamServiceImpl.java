@@ -1,13 +1,13 @@
 package com.agentic.framework.stream.service;
 
 import com.travel.common.exception.BusinessException;
-import com.travel.core.stream.AbstractStreamingPipeline;
-import com.travel.core.stream.StreamEvent;
-import com.travel.core.stream.StreamMeta;
-import com.travel.core.stream.StreamMetrics;
-import com.travel.core.stream.StreamPreflight;
-import com.travel.core.stream.StreamRequest;
-import com.travel.core.stream.StreamingChunker;
+import com.agentic.framework.stream.AbstractStreamingPipeline;
+import com.agentic.framework.stream.StreamEvent;
+import com.agentic.framework.stream.StreamMeta;
+import com.agentic.framework.stream.StreamMetrics;
+import com.agentic.framework.stream.StreamPreflight;
+import com.agentic.framework.stream.StreamRequest;
+import com.agentic.framework.stream.StreamingChunker;
 import com.agentic.framework.stream.ChatStreamProperties;
 import com.agentic.framework.stream.StreamErrorMapper;
 import lombok.extern.slf4j.Slf4j;

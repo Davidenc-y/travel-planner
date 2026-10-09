@@ -1,8 +1,8 @@
 package com.agentic.framework.stream.service;
 
-import com.travel.core.stream.StreamEvent;
-import com.travel.core.stream.StreamPreflight;
-import com.travel.core.stream.StreamRequest;
+import com.agentic.framework.stream.StreamEvent;
+import com.agentic.framework.stream.StreamPreflight;
+import com.agentic.framework.stream.StreamRequest;
 import reactor.core.publisher.Flux;
 
 /**

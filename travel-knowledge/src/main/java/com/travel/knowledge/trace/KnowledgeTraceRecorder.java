@@ -1,6 +1,6 @@
 package com.travel.knowledge.trace;
 
-import com.travel.aigateway.route.ModelRoutingContext;
+import com.agentic.framework.gateway.route.ModelRoutingContext;
 import com.travel.common.entity.AgentTrace;
 import com.travel.common.repository.AgentTraceMapper;
 import com.travel.common.util.JsonUtils;

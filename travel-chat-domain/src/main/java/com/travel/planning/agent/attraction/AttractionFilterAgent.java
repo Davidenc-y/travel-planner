@@ -4,6 +4,7 @@ import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.tools.ToolContextHelper;
 import com.travel.common.util.JsonUtils;
 import com.travel.planning.agent.AbstractReactSubAgent;
+import com.agentic.framework.workflow.WorkflowNode;
 import com.agentic.framework.workflow.support.DestinationContext;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
@@ -12,6 +13,7 @@ import com.travel.planning.client.KnowledgeSearchPort;
 import com.travel.planning.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
+import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -29,7 +31,7 @@ import java.util.Optional;
  */
 @Slf4j
 @Component
-public class AttractionFilterAgent extends AbstractReactSubAgent {
+public class AttractionFilterAgent extends AbstractReactSubAgent implements WorkflowNode {
 
     private final ChatModel chatModel;
     private final TokenUsageInterceptor tokenUsageInterceptor;
@@ -64,9 +66,16 @@ public class AttractionFilterAgent extends AbstractReactSubAgent {
         return chatModel;
     }
 
+    /** BF-7b：可见性放宽 protected→public（WorkflowNode SPI 契约，机械披露）。 */
     @Override
-    protected String name() {
+    public String name() {
         return "attraction_filter";
+    }
+
+    /** BF-7b（E-67）：WorkflowNode SPI——节点承载的可执行 ReAct 代理。 */
+    @Override
+    public ReactAgent agent() {
+        return getAgent();
     }
 
     @Override

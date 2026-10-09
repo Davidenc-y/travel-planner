@@ -11,7 +11,7 @@
     </parent>
 
     <!-- BE-1（E-61 中性包同包平移）：模块名/groupId 框架化（修订①），
-         Java 包暂留 com.travel.common.cache（修订③：彻底包中立化推迟到对外发布批） -->
+         Java 包已统一 com.agentic.framework.cache（BF-1 完成，E-66） -->
     <groupId>com.agentic</groupId>
     <artifactId>agentic-framework-cache</artifactId>
     <packaging>jar</packaging>

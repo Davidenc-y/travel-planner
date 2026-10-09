@@ -3,6 +3,8 @@ package com.travel.knowledge.rag.service;
 import com.travel.common.exception.RagRetrievalException;
 import com.travel.common.util.JsonUtils;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
+import com.agentic.framework.rag.GatePolicy;
+import com.agentic.framework.rag.Retriever;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.model.SearchResult;
 import com.travel.knowledge.rag.router.AutoRagRouterAgent;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -53,6 +56,10 @@ public class RagDispatcher {
     private final RagSupervisorAgent ragSupervisorAgent;
     private final RagRoutingMetrics metrics;
     private final QueryTtlCache queryTtlCache;
+    /** BF-6（E-69）：Spring 原生 List 注入全部 Retriever 实现，按段（segment）索引——按段编排的收集点位 */
+    private final Map<String, Retriever> retrieversBySegment;
+    /** BF-6（E-69）：Spring 原生 Map 注入全部 GatePolicy 实现（beanName→策略）——门控裁决收集点位 */
+    private final Map<String, GatePolicy> gatePolicies;
 
     @Value("${travel.rag.default-type:hybrid}")
     private String defaultType;
@@ -136,13 +143,23 @@ public class RagDispatcher {
                          AutoRagRouterAgent autoRagRouterAgent,
                          RagSupervisorAgent ragSupervisorAgent,
                          RagRoutingMetrics metrics,
-                         QueryTtlCache queryTtlCache) {
+                         QueryTtlCache queryTtlCache,
+                         List<Retriever> retrievers,
+                         Map<String, GatePolicy> gatePolicies) {
         this.strategies = strategies;
         this.autoRagRouterAgent = autoRagRouterAgent;
         this.ragSupervisorAgent = ragSupervisorAgent;
         this.metrics = metrics;
         this.queryTtlCache = queryTtlCache;
-        log.info("RagDispatcher 初始化, 已注册策略: {}", strategies.keySet());
+        this.retrieversBySegment = new LinkedHashMap<>();
+        for (Retriever r : retrievers) {
+            if (this.retrieversBySegment.putIfAbsent(r.segment(), r) != null) {
+                log.warn("Retriever 段 '{}' 重复注册，保留先到实现", r.segment());
+            }
+        }
+        this.gatePolicies = gatePolicies == null ? Map.of() : gatePolicies;
+        log.info("RagDispatcher 初始化, 已注册策略: {}, Retriever 段: {}, GatePolicy: {}",
+                strategies.keySet(), this.retrieversBySegment.keySet(), this.gatePolicies.keySet());
     }
 
     /**

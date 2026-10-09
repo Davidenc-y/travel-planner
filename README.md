@@ -450,7 +450,7 @@ Eight reusable middleware modules ("project-internal middleware" — like Redis 
 | agentic-framework-workflow | React base / supervisor executors / cancellation state machine / tracing |
 | agentic-framework-memory | Short-term memory mechanics + MemorySlot SPI |
 
-Architecture guard: `bash ci/arch-check.sh` (E-60 zero-business-import + package double check + dependency matrix; wired into CI before backend build).
+Architecture guard: `bash ci/arch-check.sh` (E-60 zero-business-import + **E-66 zero `com.travel.*` package prefix in framework mains** + E-64 dependency matrix + **E-67 SPI activation report**; wired into CI before backend build).
 
 ### New business onboarding in three steps
 
@@ -463,17 +463,62 @@ Architecture guard: `bash ci/arch-check.sh` (E-60 zero-business-import + package
 </dependency>
 ```
 
-2. **Implement the SPI** for extension points (Retriever / EtlChannel / WorkflowNode / MemorySlot) — plain `@Component`, picked up by your service's component scan:
+2. **Implement the SPI** for extension points (Retriever / EtlChannel / WorkflowNode / MemorySlot) — plain `@Component`, picked up by your service's component scan. Live references in this repo:
 
 ```java
+// Retriever — production refs: NaiveRagStrategy("bm25") / HybridRagStrategy("hybrid");
+// collected by RagDispatcher via constructor List<Retriever> (Spring-native, E-69)
 @Component
 public class MyRetriever implements Retriever {
     public String segment() { return "my-segment"; }
     public List<RetrievedDoc> retrieve(RagQuery query, int topK) { return List.of(); }
 }
+
+// WorkflowNode — production refs: the four ReAct agents (attraction_filter / preference_analysis /
+// route_arrangement / budget_estimation); collected by TravelSupervisorAgent via List<WorkflowNode>
+@Component
+public class MyNode implements WorkflowNode {
+    public String name() { return "my_node"; }
+    public ReactAgent agent() { return /* your ReactAgent */; }
+}
+
+// EtlChannel — production refs: ReindexEtlChannel(order 0) / CacheInvalidateEtlChannel(order 10);
+// applied in order by EtlChangeEventConsumer via List<EtlChannel>
+@Component
+public class MyChannel implements EtlChannel {
+    public String name() { return "my-channel"; }
+    public ChannelResult apply(ChangeBatch batch) { return new ChannelResult(true, 0, "noop"); }
+}
+
+// MemorySlot — production ref: BehaviorProfileServiceImpl ("profile.behavior");
+// collected by DefaultMemoryFacade via Map<String, MemorySlot> keyed by slotName()
+@Component
+public class MySlot implements MemorySlot {
+    public String slotName() { return "my.slot"; }
+    public SlotSchema schema() { return new SlotSchema(Map.of("payload", "object"), 1); }
+    public String read(long userId) { return "{}"; }
+    public void write(long userId, String payload) { }
+}
 ```
 
 3. **Write configuration** — framework switches default to current behavior (`agentic.framework.<name>.enabled`, default `true`); override per environment as needed.
+
+### Overriding framework beans
+
+Default beans registered by the framework AutoConfigurations carry `@ConditionalOnMissingBean`
+(RedisAutoConfiguration semantics, E-68): declare your own bean of the same type and the framework
+backing off is automatic. Example — replace the default lock port:
+
+```java
+@Bean
+public NoOpLockPort noOpLockPort() { return new MyCustomLockPort(); } // framework's backstops off
+```
+
+Registration channels: substantive modules register via `@Bean` (async / lock / memory) or
+`@EnableConfigurationProperties` (rag / etl / workflow); constraint-disclosed modules keep
+component-scan registration documented in their AutoConfiguration Javadoc
+(cache has no container beans / stream = knowledge service-package hard constraint /
+ai-gateway = BE-4 no-double-registration ruling).
 
 
 ---

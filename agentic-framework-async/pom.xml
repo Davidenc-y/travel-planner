@@ -11,7 +11,7 @@
     </parent>
 
     <!-- BE-3（E-61 中性包同包平移）：模块名/groupId 框架化（修订①），
-         Java 包暂留 com.travel.common.async（修订③过渡态） -->
+         Java 包已统一 com.agentic.framework.async（BF-1 完成，E-66） -->
     <groupId>com.agentic</groupId>
     <artifactId>agentic-framework-async</artifactId>
     <packaging>jar</packaging>

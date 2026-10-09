@@ -55,7 +55,7 @@
             <groupId>com.alibaba.cloud.ai</groupId>
             <artifactId>spring-ai-alibaba-agent-framework</artifactId>
         </dependency>
-        <!-- TraceGateway 的 RoleRoutingChatModel 类型（com.travel.aigateway 非 E-60 禁包） -->
+        <!-- TraceGateway 的 RoleRoutingChatModel 类型（BF-5 起已中立化 com.agentic.framework.gateway） -->
         <dependency>
             <groupId>com.travel.aigateway</groupId>
             <artifactId>travel-ai-gateway</artifactId>

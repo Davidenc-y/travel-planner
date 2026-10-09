@@ -2,7 +2,7 @@ package com.agentic.framework.stream;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.core.stream.StreamEvent;
+import com.agentic.framework.stream.StreamEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

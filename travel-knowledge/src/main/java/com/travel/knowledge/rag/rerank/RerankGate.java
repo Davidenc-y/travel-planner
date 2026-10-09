@@ -1,5 +1,9 @@
 package com.travel.knowledge.rag.rerank;
 
+import com.agentic.framework.rag.GateContext;
+import com.agentic.framework.rag.GatePolicy;
+import com.agentic.framework.rag.GateVerdict;
+import com.agentic.framework.rag.RetrievedDoc;
 import com.agentic.framework.rag.model.SearchResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +27,7 @@ import java.util.List;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class RerankGate {
+public class RerankGate implements GatePolicy {
 
     private final RerankProperties properties;
 
@@ -36,6 +40,24 @@ public class RerankGate {
     /**
      * 门控判定：阈值 0.0（关闭）恒 not-gated；开启时空分数集按 topScore=0 判定。
      */
+    /**
+     * BF-6（E-67）：GatePolicy SPI 裁决——复用 evaluate() 阈值语义映射四值裁决
+     * （gate 关闭或空候选=PASS；topScore&lt;threshold=LOW_CONFIDENCE；否则 PASS）。
+     * 保持非 Spring bean 设计（类 javadoc：防构造签名与测试锚点变更），GatePolicy
+     * 消费收集点位由 RagDispatcher 的 Map 注入承接。
+     */
+    @Override
+    public GateVerdict judge(GateContext ctx) {
+        double threshold = properties.getGateThreshold();
+        if (threshold <= 0.0 || ctx.candidates().isEmpty()) {
+            return new GateVerdict(GateVerdict.Decision.PASS, "gate-off-or-empty");
+        }
+        double topScore = ctx.candidates().stream().mapToDouble(RetrievedDoc::score).max().orElse(0.0);
+        return topScore < threshold
+                ? new GateVerdict(GateVerdict.Decision.LOW_CONFIDENCE, "topScore=" + topScore + " < " + threshold)
+                : new GateVerdict(GateVerdict.Decision.PASS, "topScore=" + topScore);
+    }
+
     public GateResult evaluate(List<Double> scores) {
         double threshold = properties.getGateThreshold();
         double topScore = (scores == null || scores.isEmpty())

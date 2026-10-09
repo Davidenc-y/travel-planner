@@ -1,6 +1,6 @@
 package com.agentic.framework.lock;
 
-import com.travel.common.lock.LockPort;
+import com.agentic.framework.lock.LockPort;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;

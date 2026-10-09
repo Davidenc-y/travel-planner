@@ -5,7 +5,7 @@ import com.travel.common.result.R;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
 import com.travel.memory.MemoryFacade;
-import com.travel.memory.sessionstore.SessionStorePort;
+import com.agentic.framework.memory.sessionstore.SessionStorePort;
 import com.travel.planning.util.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -5,7 +5,7 @@ import com.travel.common.entity.ChatMessageIdem;
 import com.travel.common.entity.ChatSession;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
-import com.travel.memory.sessionstore.SessionStorePort;
+import com.agentic.framework.memory.sessionstore.SessionStorePort;
 import com.agentic.framework.cancellation.TurnCancellationBroadcaster;
 import com.agentic.framework.memory.pipeline.ChatBreakpointStore;
 import com.travel.planning.memory.pipeline.ChatPersistenceStep;

@@ -1,0 +1,54 @@
+package com.travel.knowledge.etl;
+
+import com.agentic.framework.etl.ChangeBatch;
+import com.agentic.framework.etl.ChannelResult;
+import com.agentic.framework.etl.EtlChannel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * BF-7a：缓存失效通道（EtlChannel SPI 第二生产实现，E-67；order=10 后置于索引通道——
+ * 方案 order() javadoc「先索引后缓存失效」的字面落地）。
+ *
+ * <p>失效范围=RedisKeyRegistry 登记 WRITE_EVICT 语义的单键 {@code travel:attr:cities}
+ * （景点集合变更后城市列表应刷新）；通配键（travel:attr:coords:*）留待需要时扩通道。
+ * <b>自愈 fail-open 契约</b>：失效失败恒返回 success=true（缓存陈旧可由 TTL 自愈，
+ * 不得阻断索引通道的 ACK 主链路）；键集见 RedisKeyRegistry（BB-5）。</p>
+ *
+ * @author david_ency
+ * @since BF-7a
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class CacheInvalidateEtlChannel implements EtlChannel {
+
+    /** 失效目标（RedisKeyRegistry 登记的 WRITE_EVICT 单键） */
+    static final String CITIES_CACHE_KEY = "travel:attr:cities";
+
+    private final StringRedisTemplate redisTemplate;
+
+    @Override
+    public String name() {
+        return "cache-invalidate";
+    }
+
+    /** order=10：索引通道（默认 0）之后执行。 */
+    @Override
+    public int order() {
+        return 10;
+    }
+
+    @Override
+    public ChannelResult apply(ChangeBatch batch) {
+        try {
+            redisTemplate.delete(CITIES_CACHE_KEY);
+            return new ChannelResult(true, 1, "evicted " + CITIES_CACHE_KEY);
+        } catch (Exception e) {
+            log.warn("[CacheInvalidateEtlChannel] 缓存失效失败（fail-open 不阻断主链路）: err={}", e.getMessage());
+            return new ChannelResult(true, 0, "evict-fail-open: " + e.getMessage());
+        }
+    }
+}
