@@ -1,5 +1,7 @@
 package com.travel.knowledge;
 
+import com.agentic.framework.stream.config.ChatStreamProperties;
+
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -34,9 +36,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 // M7 Batch 4：模型网关装配（travel.ai.model-registry.enabled=true 时提供 chatModel/lightModel）
 @Import({com.agentic.framework.gateway.config.GatewayAutoConfig.class,
-        com.agentic.framework.stream.SseStreamAdapter.class,
-        com.agentic.framework.stream.StreamPayloadMapper.class,
-        com.agentic.framework.stream.ChatStreamProperties.class})
+        com.agentic.framework.stream.service.SseStreamAdapter.class,
+        com.agentic.framework.stream.service.StreamPayloadMapper.class,
+        com.agentic.framework.stream.config.ChatStreamProperties.class})
 public class KnowledgeApplication {
 
     public static void main(String[] args) {

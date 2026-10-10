@@ -3,7 +3,7 @@ package com.travel.planning.service.itinerary;
 import com.travel.planning.service.itinerary.ItineraryGraphExecutor;
 import com.travel.planning.service.itinerary.ItineraryPersistenceService;
 import com.travel.planning.service.itinerary.ItineraryResumeCoordinator;
-import com.travel.planning.service.itinerary.MindmapGenerator;
+import com.travel.planning.service.export.MindmapGenerator;
 
 import com.travel.planning.service.itinerary.ItineraryService;
 
@@ -21,9 +21,9 @@ import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ItineraryGenerationException;
 import com.travel.common.util.JsonUtils;
-import com.travel.planning.guard.GuardService;
-import com.travel.planning.memory.longterm.ProfileContextAssembler;
-import com.travel.memory.MemoryFacade;
+import com.travel.domain.guard.GuardService;
+import com.travel.domain.memory.longterm.ProfileContextAssembler;
+import com.travel.memory.facade.MemoryFacade;
 import com.travel.memory.prompt.PromptTemplates;
 import com.travel.planning.repository.ItineraryMapper;
 import com.agentic.framework.trace.TraceContext;

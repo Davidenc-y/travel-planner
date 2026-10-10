@@ -2,7 +2,7 @@ package com.travel.knowledge.rag.support;
 
 import com.travel.common.entity.Attraction;
 import com.travel.knowledge.rag.config.RagEnrichmentProperties;
-import com.agentic.framework.rag.support.RagRoutingMetrics;
+import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.agentic.framework.rag.model.SearchResult;
 import com.agentic.framework.rag.websearch.WebEnrichExtractor;
 import com.agentic.framework.rag.websearch.WebSearchPort;

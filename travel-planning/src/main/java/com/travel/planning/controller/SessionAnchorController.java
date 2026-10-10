@@ -4,7 +4,7 @@ import com.travel.common.exception.BusinessException;
 import com.travel.common.result.R;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
-import com.travel.memory.MemoryFacade;
+import com.travel.memory.facade.MemoryFacade;
 import com.agentic.framework.memory.sessionstore.SessionStorePort;
 import com.travel.planning.util.AuthUtils;
 import lombok.RequiredArgsConstructor;

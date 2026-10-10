@@ -562,6 +562,13 @@ ai-gateway = BE-4 no-double-registration ruling).
 
 ---
 
+## 10. Package Structure Conventions (BH-10)
+
+- **业务模块（travel-*）**：根包（如 `com.travel.planning`）直放类仅限 `Application`/`Marker`/`package-info`（E-77）；根包下最多二级包（E-76）；单包 ≤15 类（E-78）。
+- **框架模块（agentic-framework-*）**：根包下最多三级包（如 `com.agentic.framework.stream.service.executor`）；stream 模块示范形态：root 仅 Marker+AutoConfiguration，`core/`（SPI+事件+管道）、`config/`（Properties+HealthIndicator+条件注解）、`service/{executor,cancellation}/`。
+- **守卫**：`ci/arch-check.sh` 扩展⑧硬门 E-76/E-78 + E-77（业务侧）；E-80 冗余口径=静态工具方法且方法体实质同源（SPI 实现与委托薄壳不计数）。
+- **查询构造**：行程查询统一 `ItineraryQueryWrapper.itinerary().userId(..).build()`（列名单源，旧直构路径保留）。
+
 ## License
 
 All Rights Reserved

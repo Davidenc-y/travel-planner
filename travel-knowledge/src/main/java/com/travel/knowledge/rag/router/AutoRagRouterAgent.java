@@ -3,7 +3,7 @@ package com.travel.knowledge.rag.router;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.travel.common.util.JsonUtils;
-import com.agentic.framework.rag.support.RagJsonExtractor;
+import com.agentic.framework.rag.support.misc.RagJsonExtractor;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.model.SearchResult;
 import jakarta.annotation.PostConstruct;

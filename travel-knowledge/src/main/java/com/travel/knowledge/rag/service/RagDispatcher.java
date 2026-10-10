@@ -9,11 +9,11 @@ import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.model.SearchResult;
 import com.travel.knowledge.rag.router.AutoRagRouterAgent;
 import com.travel.knowledge.rag.router.RagSupervisorAgent;
-import com.travel.knowledge.rag.strategy.RagStrategy;
-import com.agentic.framework.rag.support.HedgeInFlightRegistry;
-import com.agentic.framework.rag.support.QueryCoalescer;
-import com.agentic.framework.rag.support.QueryTtlCache;
-import com.agentic.framework.rag.support.RagRoutingMetrics;
+import com.travel.knowledge.strategy.RagStrategy;
+import com.agentic.framework.rag.support.misc.HedgeInFlightRegistry;
+import com.agentic.framework.rag.support.cache.QueryCoalescer;
+import com.agentic.framework.rag.support.cache.QueryTtlCache;
+import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.travel.common.trace.SpanCollector;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -398,7 +398,4 @@ public class RagDispatcher {
     /**
      * 获取已注册的策略列表
      */
-    public Map<String, RagStrategy> getStrategies() {
-        return strategies;
-    }
 }

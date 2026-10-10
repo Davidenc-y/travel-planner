@@ -29,14 +29,4 @@ public enum ItineraryStatus {
     /**
      * 从字符串解析枚举（不区分大小写，异常返回 DRAFT）
      */
-    public static ItineraryStatus fromString(String s) {
-        if (s == null) {
-            return DRAFT;
-        }
-        try {
-            return ItineraryStatus.valueOf(s.toUpperCase());
-        } catch (Exception e) {
-            return DRAFT;
-        }
-    }
 }

@@ -1,22 +1,24 @@
 package com.travel.planning.controller;
 
+import com.travel.domain.service.chat.ChatService;
+
 import com.travel.common.dto.ChatResponseDTO;
 import com.travel.common.dto.ChatMessageRequest;
 import com.travel.common.entity.ChatMessage;
 import com.travel.common.entity.ChatSession;
 import com.travel.common.result.R;
 import jakarta.validation.Valid;
-import com.agentic.framework.stream.StreamPreflight;
-import com.agentic.framework.stream.StreamRequest;
-import com.agentic.framework.stream.service.ChatStreamService;
-import com.agentic.framework.stream.service.ChatTransportAttrs;
+import com.agentic.framework.stream.core.StreamPreflight;
+import com.agentic.framework.stream.core.StreamRequest;
+import com.agentic.framework.stream.service.executor.ChatStreamService;
+import com.agentic.framework.stream.service.executor.ChatTransportAttrs;
 import com.agentic.framework.memory.sessionstore.SessionStorePort;
-import com.travel.planning.service.ChatService;
+
 import com.travel.planning.service.ChatTurnPrewriteService;
-import com.agentic.framework.stream.service.TurnCancellationRegistry;
-import com.agentic.framework.stream.ChatStreamProperties;
+import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
+import com.agentic.framework.stream.config.ChatStreamProperties;
 import com.travel.common.exception.BusinessException;
-import com.agentic.framework.stream.SseStreamAdapter;
+import com.agentic.framework.stream.service.SseStreamAdapter;
 import com.travel.planning.util.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

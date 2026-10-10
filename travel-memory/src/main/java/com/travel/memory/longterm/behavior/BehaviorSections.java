@@ -64,7 +64,7 @@ public final class BehaviorSections {
         String prefix = "【行为特征】";
         while (!items.isEmpty()) {
             String candidate = prefix + String.join("；", items);
-            if (estimateTokens(candidate) <= maxTokens) {
+            if (hanTokenCost(candidate) <= maxTokens) {
                 return candidate;
             }
             items.remove(items.size() - 1);
@@ -119,7 +119,7 @@ public final class BehaviorSections {
         return v.stripTrailingZeros().toPlainString();
     }
 
-    private static int estimateTokens(String text) {
+    private static int hanTokenCost(String text) {
         double cost = 0;
         for (char c : text.toCharArray()) {
             cost += Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN ? 1.0 : 0.25;

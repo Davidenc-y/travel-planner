@@ -2,7 +2,7 @@ package com.agentic.framework.memory.shortterm;
 
 import com.travel.common.entity.ChatSession;
 import com.agentic.framework.memory.config.LlmGovernor;
-import com.travel.memory.MemoryFacade;
+import com.travel.memory.facade.MemoryFacade;
 import com.agentic.framework.memory.sessionstore.SessionStorePort;
 import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
 import lombok.RequiredArgsConstructor;

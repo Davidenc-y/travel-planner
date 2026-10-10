@@ -2,7 +2,7 @@ package com.agentic.framework.cancellation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.common.event.EventConsumerRegistry;
-import com.agentic.framework.stream.service.TurnCancellationRegistry;
+import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;

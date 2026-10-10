@@ -1,6 +1,6 @@
 package com.travel.planning.service.itinerary;
 
-import com.travel.planning.service.itinerary.ItineraryVersionService;
+import com.travel.planning.service.export.ItineraryVersionService;
 
 import com.travel.planning.service.itinerary.ItineraryService;
 

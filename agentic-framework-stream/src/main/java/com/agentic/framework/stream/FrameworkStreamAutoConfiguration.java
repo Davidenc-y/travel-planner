@@ -1,5 +1,9 @@
 package com.agentic.framework.stream;
 
+import com.agentic.framework.stream.config.AgenticStreamHealthIndicator;
+import com.agentic.framework.stream.config.AgenticStreamProperties;
+import com.agentic.framework.stream.config.ConditionalOnAgenticStream;
+
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;

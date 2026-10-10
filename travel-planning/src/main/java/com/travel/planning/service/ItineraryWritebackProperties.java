@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.travel.planning.service.itinerary.ItineraryVersionPortImpl;
+import com.travel.planning.service.export.ItineraryVersionPortImpl;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;

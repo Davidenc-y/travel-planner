@@ -1,0 +1,63 @@
+package com.agentic.framework.stream.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * 框架流式配置属性（BG-2，前缀 {@code agentic.stream.*}——E-71 全覆盖铁律）。
+ *
+ * <p>面向新部署的声明面，缺省值镜像既有 {@code travel.chat.stream.*}（ChatStreamProperties，
+ * 旧类保留不删——红线⑬ 精神：BG 只加不删防断链）。既有部署旧键经 BG-5 兼容层双读继续生效（§六：
+ * 同一决策点禁混用两种机制）。planningGraphStreamEnabled 为业务侧开关不纳入框架声明面。</p>
+ *
+ * @author david_ency
+ * @since 1.0-SNAPSHOT
+ */
+@Validated
+@ConfigurationProperties(prefix = "agentic.stream")
+public class AgenticStreamProperties {
+
+    /** 框架流式装配总开关（缺省 true=现状开；复合注解 @ConditionalOnAgenticStream 同源消费）。 */
+    private boolean enabled = true;
+
+    /** SSE 响应超时毫秒（镜像 travel.chat.stream.timeout-ms 缺省 330000）。 */
+    private long timeoutMs = 330_000;
+
+    /** keepalive 推送间隔毫秒（镜像 travel.chat.stream.keepalive-ms 缺省 15000）。 */
+    private long keepaliveMs = 15_000;
+
+    /** 分块最大字符数（镜像 travel.chat.stream.chunk-max-chars 缺省 16）。 */
+    private int chunkMaxChars = 16;
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public long getTimeoutMs() {
+        return timeoutMs;
+    }
+
+    public void setTimeoutMs(long timeoutMs) {
+        this.timeoutMs = timeoutMs;
+    }
+
+    public long getKeepaliveMs() {
+        return keepaliveMs;
+    }
+
+    public void setKeepaliveMs(long keepaliveMs) {
+        this.keepaliveMs = keepaliveMs;
+    }
+
+    public int getChunkMaxChars() {
+        return chunkMaxChars;
+    }
+
+    public void setChunkMaxChars(int chunkMaxChars) {
+        this.chunkMaxChars = chunkMaxChars;
+    }
+}

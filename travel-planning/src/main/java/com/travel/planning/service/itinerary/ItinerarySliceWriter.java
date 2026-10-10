@@ -2,8 +2,8 @@ package com.travel.planning.service.itinerary;
 
 import com.travel.planning.service.itinerary.ItineraryService;
 
-import com.travel.planning.memory.knowledge.SessionContextChunker;
-import com.travel.planning.memory.knowledge.SessionKnowledgeWriter;
+import com.travel.domain.memory.SessionContextChunker;
+import com.travel.domain.memory.SessionKnowledgeWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

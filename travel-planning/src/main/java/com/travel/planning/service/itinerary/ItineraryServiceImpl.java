@@ -1,12 +1,13 @@
 package com.travel.planning.service.itinerary;
 
+
 import com.travel.planning.service.ItineraryDetailCache;
 import com.travel.planning.service.itinerary.ItineraryGenerationOrchestrator;
 import com.travel.planning.service.itinerary.ItineraryGraphExecutor;
 import com.travel.planning.service.itinerary.ItineraryPersistenceService;
 import com.travel.planning.service.itinerary.ItineraryResumeCoordinator;
-import com.travel.planning.service.itinerary.ItineraryVersionService;
-import com.travel.planning.service.itinerary.MindmapGenerator;
+import com.travel.planning.service.export.ItineraryVersionService;
+import com.travel.planning.service.export.MindmapGenerator;
 
 import com.travel.planning.service.itinerary.ItineraryService;
 
@@ -24,10 +25,10 @@ import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ItineraryGenerationException;
 import com.travel.common.result.PageResult;
 import com.travel.common.util.JsonUtils;
-import com.travel.planning.guard.GuardService;
-import com.travel.planning.memory.knowledge.SessionContextChunker;
-import com.travel.planning.memory.knowledge.SessionKnowledgeWriter;
-import com.travel.planning.memory.longterm.ProfileContextAssembler;
+import com.travel.domain.guard.GuardService;
+import com.travel.domain.memory.SessionContextChunker;
+import com.travel.domain.memory.SessionKnowledgeWriter;
+import com.travel.domain.memory.longterm.ProfileContextAssembler;
 import com.travel.memory.prompt.PromptTemplates;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.workflow.ItineraryStateMachineProperties;
@@ -209,8 +210,8 @@ public class ItineraryServiceImpl implements ItineraryService {
         if (sessionId == null || sessionId.isBlank()) {
             return java.util.List.of();
         }
-        return itineraryMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Itinerary>()
-                        .eq("session_id", sessionId).select("id"))
+        return itineraryMapper.selectList(ItineraryQueryWrapper.itinerary()
+                        .sessionId(sessionId).selectId().build())
                 .stream().map(Itinerary::getId).toList();
     }
 

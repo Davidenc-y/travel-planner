@@ -80,6 +80,63 @@ for m in agentic-framework-*; do
   [ "$guarded" -ge "$beans" ] || { echo "E-73 missingBean violation in $m: beans=$beans guarded=$guarded"; FAIL=1; }
 done
 
+# ⑧ E-76/E-77/E-78 包结构守卫（BH-10 2026-10-10）：
+#   E-76 深度=业务根包下≤2 级（斜杠层 5）/框架≤3 级（7）；E-78 单包≤15 类；
+#   E-77 根包纯净=业务模块硬门。框架根 SPI/Properties/AutoConfig 根置位=BG/BF 既有形态
+#   （闸门 A 2026-10-10 搁置披露待审计裁决）→ E-77 框架侧暂豁免。
+#   E-78 已知豁免：travel-common.entity=16 类（批前既有，闸门 A 搁置披露同上）。
+# ⑧ E-76/E-77/E-78 包结构守卫（BH-10 2026-10-10；python 单进程免疫 set -e/pipefail 管道陷阱）：
+#   E-76 深度=业务根包下≤2 级/框架≤3 级；E-78 单包≤15 类；E-77 根包纯净=业务模块硬门。
+#   框架根 SPI/Properties/AutoConfig 根置位=BG/BF 既有形态（闸门 A 搁置披露待审计）→ E-77 框架侧豁免。
+#   E-78 已知豁免：travel-common.entity=16 类（批前既有，闸门 A 搁置披露同上）。
+PY=python
+command -v python >/dev/null 2>&1 || PY=python3
+"$PY" - <<'PYEOF' || FAIL=1
+import os, sys, collections
+fail = 0
+EXEMPT_DENSITY = {'com.travel.common.entity'}
+for m in sorted(os.listdir('.')):
+    j = os.path.join(m, 'src', 'main', 'java')
+    if not os.path.isdir(j):
+        continue
+    framework = m.startswith('agentic-framework-') or m == 'travel-ai-gateway'
+    pkgs = collections.defaultdict(int)
+    for dp, _, fns in os.walk(j):
+        rel = os.path.relpath(dp, j).replace(os.sep, '/')
+        if rel == '.':
+            continue
+        for fn in fns:
+            if fn.endswith('.java') and fn != 'package-info.java':
+                pkgs[rel] += 1
+    for rel, n in sorted(pkgs.items()):
+        segs = rel.split('/')
+        if framework:
+            root_len = 4 if segs[0] == 'com' and segs[1] == 'agentic' and segs[2] == 'framework' else 0
+        else:
+            root_len = 3 if segs[0] == 'com' and segs[1] == 'travel' else 0
+        if not root_len:
+            continue
+        depth = len(segs) - root_len
+        if depth > (3 if framework else 2):
+            print('E-76 depth violation in %s: %s (%d levels)' % (m, rel, depth)); fail = 1
+        if n > 15 and rel.replace('/', '.') not in EXEMPT_DENSITY:
+            print('E-78 density violation in %s: %s=%d' % (m, rel, n)); fail = 1
+    if framework:
+        continue
+    base = os.path.join(j, 'com', 'travel')
+    if not os.path.isdir(base):
+        continue
+    for entry in os.listdir(base):
+        rd = os.path.join(base, entry)
+        if not os.path.isdir(rd):
+            continue
+        for fn in os.listdir(rd):
+            if fn.endswith('.java') and not fn.endswith(('Application.java', 'Marker.java', 'package-info.java')):
+                print('E-77 root purity violation in %s: %s' % (m, fn)); fail = 1
+    print('E-76/77/78 gate: %s OK' % m)
+sys.exit(1 if fail else 0)
+PYEOF
+
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"
 else

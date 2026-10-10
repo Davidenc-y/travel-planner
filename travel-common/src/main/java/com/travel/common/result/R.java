@@ -67,7 +67,4 @@ public class R<T> implements Serializable {
     /**
      * 判断是否成功
      */
-    public boolean isSuccess() {
-        return code == CODE_OK;
-    }
 }

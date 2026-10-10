@@ -1,6 +1,7 @@
 package com.travel.planning.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.travel.planning.service.itinerary.ItineraryQueryWrapper;
 import com.travel.common.entity.Itinerary;
 import com.travel.common.entity.ItineraryVersion;
 import com.travel.memory.longterm.behavior.TripFactsPort;
@@ -35,11 +36,12 @@ public class TripFactsPortImpl implements TripFactsPort {
 
     @Override
     public List<TripFact> recentTrips(Long userId, LocalDateTime since) {
-        List<Itinerary> rows = itineraryMapper.selectList(new QueryWrapper<Itinerary>()
-                .eq("user_id", userId)
-                .ge("created_at", since)
-                .select("id", "destination", "days", "budget", "party", "created_at")
-                .last("LIMIT " + TRIP_LIMIT));
+        List<Itinerary> rows = itineraryMapper.selectList(ItineraryQueryWrapper.itinerary()
+                .userId(userId)
+                .createdSince(since)
+                .select(ItineraryQueryWrapper.TRIP_FACT_COLUMNS.toArray(new String[0]))
+                .limit(TRIP_LIMIT)
+                .build());
         if (rows.isEmpty()) {
             return List.of();
         }

@@ -1,5 +1,9 @@
 package com.travel.planning.service.itinerary;
 
+import com.travel.domain.config.ChatBudgetPresets;
+import com.travel.domain.memory.longterm.ProfileToolProvider;
+import com.travel.domain.trace.TraceAspect;
+
 import com.travel.planning.service.itinerary.ItineraryService;
 
 import com.alibaba.cloud.ai.graph.CompiledGraph;
@@ -37,11 +41,11 @@ public class ItineraryGraphExecutor {
     private final TokenUsageInterceptor tokenUsageInterceptor;
 
     /** W-2c：意图分级预算（缺省自给=内置档；Supervisor 执行器同款模式，未装配 Bean 时零行为差异） */
-    private com.travel.planning.config.ChatBudgetPresets chatBudgetPresets =
-            new com.travel.planning.config.ChatBudgetPresets();
+    private com.travel.domain.config.ChatBudgetPresets chatBudgetPresets =
+            new com.travel.domain.config.ChatBudgetPresets();
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setChatBudgetPresets(com.travel.planning.config.ChatBudgetPresets chatBudgetPresets) {
+    void setChatBudgetPresets(com.travel.domain.config.ChatBudgetPresets chatBudgetPresets) {
         this.chatBudgetPresets = chatBudgetPresets;
     }
 
@@ -74,7 +78,7 @@ public class ItineraryGraphExecutor {
             // F64/B2：把 userId 写入 RunnableConfig.metadata，供画像工具从 ToolContext 读取
             Object uid = initialState.get("userId");
             RunnableConfig.Builder configBuilder = RunnableConfig.builder()
-                    .addMetadata(com.travel.planning.memory.longterm.ProfileToolProvider.USER_ID_METADATA_KEY,
+                    .addMetadata(com.travel.domain.memory.longterm.ProfileToolProvider.USER_ID_METADATA_KEY,
                             uid == null ? 0L : uid)
                     // M6-51：AgentLlmNode 默认按 metadata("_stream_") 走流式（输出 Flux），
                     // 导致 SnapshotNodeWrapper 快照 payload 泄漏为 "FluxFlatMap"（toString）。

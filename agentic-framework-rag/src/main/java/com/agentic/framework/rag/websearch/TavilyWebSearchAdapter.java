@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.travel.common.util.JsonUtils;
 import com.travel.core.guard.CircuitBreaker;
 import com.travel.core.guard.RateLimiter;
-import com.agentic.framework.rag.support.RagRoutingMetrics;
+import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;

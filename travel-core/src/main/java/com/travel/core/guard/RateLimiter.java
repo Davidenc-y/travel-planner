@@ -74,10 +74,6 @@ public class RateLimiter {
     }
 
     /** 当前窗口计数（观测用） */
-    public int countOf(String key) {
-        Window w = windows.get(key);
-        return w == null ? 0 : w.count.get();
-    }
 
     private record Window(long minute, AtomicInteger count) {
     }

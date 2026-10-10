@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.common.entity.Itinerary;
+import com.travel.planning.service.itinerary.ItineraryQueryWrapper;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
 import com.travel.planning.repository.ItineraryMapper;
@@ -91,10 +92,11 @@ public class ItineraryBriefPortImpl implements ItineraryBriefPort {
         if (sessionId == null || sessionId.isBlank()) {
             return List.of();
         }
-        return itineraryMapper.selectList(new QueryWrapper<Itinerary>()
-                        .eq("session_id", sessionId)
-                        .orderByDesc("updated_at")
-                        .select("id"))
+        return itineraryMapper.selectList(ItineraryQueryWrapper.itinerary()
+                        .sessionId(sessionId)
+                        .selectId()
+                        .orderByUpdatedAtDesc()
+                        .build())
                 .stream().map(Itinerary::getId).toList();
     }
 

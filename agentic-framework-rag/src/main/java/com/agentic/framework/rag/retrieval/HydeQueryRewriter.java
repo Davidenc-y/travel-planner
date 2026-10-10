@@ -2,7 +2,7 @@ package com.agentic.framework.rag.retrieval;
 
 import com.travel.common.util.PromptFiles;
 import com.agentic.framework.rag.model.QueryIntent;
-import com.agentic.framework.rag.support.RagRoutingMetrics;
+import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;

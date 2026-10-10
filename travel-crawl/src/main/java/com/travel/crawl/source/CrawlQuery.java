@@ -7,9 +7,6 @@ public record CrawlQuery(String city, String adcode, String location, String typ
         return new CrawlQuery(city, adcode, null, types);
     }
 
-    public static CrawlQuery ofLocation(String location, String types) {
-        return new CrawlQuery(null, null, location, types);
-    }
 
     public String region() {
         return adcode != null && !adcode.isBlank() ? adcode : city;

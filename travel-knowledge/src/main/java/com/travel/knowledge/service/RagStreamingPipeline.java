@@ -1,13 +1,13 @@
 package com.travel.knowledge.service;
 
-import com.agentic.framework.stream.AbstractStreamingPipeline;
-import com.agentic.framework.stream.NoopStreamMetrics;
-import com.agentic.framework.stream.StreamEvent;
-import com.agentic.framework.stream.StreamMeta;
-import com.agentic.framework.stream.StreamMetrics;
-import com.agentic.framework.stream.StreamPreflight;
-import com.agentic.framework.stream.StreamRequest;
-import com.agentic.framework.stream.StreamingChunker;
+import com.agentic.framework.stream.core.AbstractStreamingPipeline;
+import com.agentic.framework.stream.core.NoopStreamMetrics;
+import com.agentic.framework.stream.core.StreamEvent;
+import com.agentic.framework.stream.core.StreamMeta;
+import com.agentic.framework.stream.core.StreamMetrics;
+import com.agentic.framework.stream.core.StreamPreflight;
+import com.agentic.framework.stream.core.StreamRequest;
+import com.agentic.framework.stream.core.StreamingChunker;
 import com.agentic.framework.rag.model.SearchResult;
 import com.travel.knowledge.stream.RagStreamProperties;
 import org.springframework.beans.factory.annotation.Autowired;

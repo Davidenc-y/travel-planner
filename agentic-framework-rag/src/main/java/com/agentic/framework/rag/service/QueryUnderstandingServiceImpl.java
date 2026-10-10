@@ -3,7 +3,7 @@ package com.agentic.framework.rag.service;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.config.QueryUnderstandingProperties;
-import com.agentic.framework.rag.support.RagRoutingMetrics;
+import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.travel.common.trace.SpanCollector;
 import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;

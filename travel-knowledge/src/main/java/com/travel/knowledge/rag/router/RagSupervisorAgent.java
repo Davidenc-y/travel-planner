@@ -8,7 +8,7 @@ import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
 import com.alibaba.cloud.ai.graph.checkpoint.config.SaverConfig;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.travel.common.util.JsonUtils;
-import com.agentic.framework.rag.support.RagJsonExtractor;
+import com.agentic.framework.rag.support.misc.RagJsonExtractor;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.model.SearchResult;
 import jakarta.annotation.PostConstruct;

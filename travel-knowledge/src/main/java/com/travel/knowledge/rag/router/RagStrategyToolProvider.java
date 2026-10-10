@@ -1,10 +1,16 @@
 package com.travel.knowledge.rag.router;
 
+import com.travel.knowledge.strategy.CorrectiveRagStrategy;
+import com.travel.knowledge.strategy.HybridRagStrategy;
+import com.travel.knowledge.strategy.NaiveRagStrategy;
+import com.travel.knowledge.strategy.RagStrategy;
+import com.travel.knowledge.strategy.SelfRagStrategy;
+
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.model.RagToolRequest;
 import com.agentic.framework.rag.model.SearchResult;
-import com.travel.knowledge.rag.strategy.*;
+import com.travel.knowledge.strategy.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
