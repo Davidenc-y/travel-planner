@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-trace</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-trace</name>
+    <description>BI-5 自 workflow 拆出的链路追踪模块（E-84 独立：不依赖 workflow；
+        AgentTraceCollector/TraceGateway/TtftChannel 采集面 + Mysql/Log TraceStore 存储面 +
+        TraceProperties(travel.trace.*) 配置面；依赖 gateway 仅 spi.ModelRoutingContext 契约）</description>
+
+    <dependencies>
+        <!-- E-84 修订 P2：依赖 gateway 仅取 spi.ModelRoutingContext 契约类 -->
+        <dependency>
+            <groupId>com.travel.aigateway</groupId>
+            <artifactId>agentic-framework-gateway</artifactId>
+        </dependency>
+        <!-- AgentTraceCollector 执行器面（TravelExecutors 注册表） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
+        <!-- AgentTrace 实体 + AgentTraceMapper + com.travel.common.trace.TraceStore/SpanCollector 契约（中性面） -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+        </dependency>
+        <!-- Spring Boot 基础（配置/DI/条件注解，非 Web 栈） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

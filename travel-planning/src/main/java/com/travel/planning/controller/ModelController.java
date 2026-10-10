@@ -1,7 +1,7 @@
 package com.travel.planning.controller;
 
 import com.agentic.framework.gateway.core.ModelRegistry;
-import com.agentic.framework.gateway.route.ModelCircuitGuard;
+import com.agentic.framework.gateway.guard.ModelCircuitGuard;
 import com.travel.common.dto.ModelOptionDTO;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.result.R;

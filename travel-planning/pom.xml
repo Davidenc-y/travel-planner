@@ -52,6 +52,10 @@
         <!-- BE-9b：workflow 框架件平移改名（滞留件与消费方经此依赖引用框架新包名） -->
         <dependency>
             <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-trace</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-workflow</artifactId>
         </dependency>
         <!-- BE-10b：memory 机制件双轨平移（同包平移+改名合流） -->

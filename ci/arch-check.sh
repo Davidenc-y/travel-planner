@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # ci/arch-check.sh —— BE-12 架构守卫固化（E-60/E-64；方案附录 A 脚本基线 + 三扩展）
 #   + BF 批【闸门 A】E-66 升级（2026-10-08，基线 14485bd）：
-#   扩展④（E-66）：框架模块（agentic-framework-* + travel-ai-gateway）src/main 零 com.travel
+#   扩展④（E-66）：框架模块（agentic-framework-* + agentic-framework-gateway）src/main 零 com.travel
 #   前缀包——取代原扩展②（E-60 业务命名包双查之二，E-66 严格覆盖之）；扩展②的 memory
 #   特例分支（E-61 中性包同包平移合法持有 com.travel.memory.*）随 BF-4 包名统一完成而废止。
 #   扩展⑤（E-67 SPI 活化度，报告态）：闸门 A 仅计数输出不 FAIL（SPI implements 于 BF-6~8
 #   落地，闸门 A 硬查=自锁矛盾）；闸门 B 升格硬门（E-67 时点=批末）。
-# 扩展①（修订②）：守卫模块清单显式含 travel-ai-gateway（glob 漏补）。
+# 扩展①（修订②）：守卫模块清单显式含 agentic-framework-gateway（glob 漏补）。
 # 扩展③：模块依赖矩阵——框架模块禁依赖业务模块（planning/knowledge/chat-domain/crawl/gateway 消费面除外）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 FAIL=0
-MODULES=$(ls -d agentic-framework-* 2>/dev/null; echo travel-ai-gateway)
+MODULES=$(ls -d agentic-framework-* 2>/dev/null; echo agentic-framework-gateway)
 
 # ① E-60：业务 import 扫描（双查之一；中性 com.travel.common/core 的 import 不在禁列——E-66 管包不管 import）
 for m in $MODULES; do
@@ -99,7 +99,7 @@ for m in sorted(os.listdir('.')):
     j = os.path.join(m, 'src', 'main', 'java')
     if not os.path.isdir(j):
         continue
-    framework = m.startswith('agentic-framework-') or m == 'travel-ai-gateway'
+    framework = m.startswith('agentic-framework-') or m == 'agentic-framework-gateway'
     pkgs = collections.defaultdict(int)
     for dp, _, fns in os.walk(j):
         rel = os.path.relpath(dp, j).replace(os.sep, '/')

@@ -109,7 +109,7 @@ The system provides an intelligent travel planning assistant that:
 |---|---|---|---|
 | `travel-core` | — | Shared domain entities, utilities | `entity`, `guard` |
 | `travel-common` | — | Cross-cutting concerns | `config`, `event`, `result`, `util`, `web` |
-| `travel-ai-gateway` | — | LLM provider abstraction (library) | `core` (registry/factory), `route` (role routing, budget guard) |
+| `agentic-framework-gateway` | — | LLM provider abstraction (library) | `core` (registry/factory), `route` (role routing, budget guard) |
 | `travel-memory` | — | Session memory management (library) | `repository`, `service` |
 | `travel-chat-stream` | — | SSE streaming utilities (library) | `service` |
 | `travel-chat-domain` | — | Multi-agent chat domain logic | `agent` (supervisor), `memory` (pipeline, knowledge), `cancellation` |

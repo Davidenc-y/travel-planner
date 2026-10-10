@@ -32,10 +32,11 @@
         <module>agentic-framework-stream</module>
         <module>agentic-framework-rag</module>
         <module>agentic-framework-etl</module>
+        <module>agentic-framework-trace</module>
         <module>agentic-framework-workflow</module>
         <module>agentic-framework-memory</module>
         <module>travel-chat-domain</module>
-        <module>travel-ai-gateway</module>
+        <module>agentic-framework-gateway</module>
         <module>travel-planning</module>
         <module>travel-knowledge</module>
         <module>travel-stream-gateway</module>
@@ -202,6 +203,12 @@
                 <artifactId>agentic-framework-etl</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <!-- BI-5：agentic-framework-trace 框架模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-trace</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- BE-9b：agentic-framework-workflow 框架模块登记（内部模块坐标管理，非新三方依赖） -->
             <dependency>
                 <groupId>com.agentic</groupId>
@@ -216,7 +223,7 @@
             </dependency>
             <dependency>
                 <groupId>com.travel.aigateway</groupId>
-                <artifactId>travel-ai-gateway</artifactId>
+                <artifactId>agentic-framework-gateway</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- BE-1：agentic-framework-cache 框架模块登记（内部模块坐标管理，非新三方依赖） -->

@@ -13,7 +13,7 @@ COPY travel-common travel-common
 COPY travel-memory travel-memory
 COPY travel-chat-stream travel-chat-stream
 COPY travel-chat-domain travel-chat-domain
-COPY travel-ai-gateway travel-ai-gateway
+COPY agentic-framework-gateway agentic-framework-gateway
 COPY travel-planning travel-planning
 COPY travel-knowledge travel-knowledge
 COPY travel-stream-gateway travel-stream-gateway

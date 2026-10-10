@@ -1,6 +1,6 @@
 package com.travel.domain.service.support;
 
-import com.agentic.framework.gateway.core.ModelCircuitOpenException;
+import com.agentic.framework.gateway.guard.ModelCircuitOpenException;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 

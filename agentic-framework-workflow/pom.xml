@@ -57,8 +57,12 @@
         </dependency>
         <!-- TraceGateway 的 RoleRoutingChatModel 类型（BF-5 起已中立化 com.agentic.framework.gateway） -->
         <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-trace</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.travel.aigateway</groupId>
-            <artifactId>travel-ai-gateway</artifactId>
+            <artifactId>agentic-framework-gateway</artifactId>
         </dependency>
         <!-- Flux（既有 artifact） -->
         <dependency>

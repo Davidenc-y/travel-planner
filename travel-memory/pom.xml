@@ -18,11 +18,11 @@
     <description>E-19①/E-26：会话记忆存储域物理抽取（V1 同包搬运——shortterm/longterm/anchor/
         sessionstore + MemoryFacade 双件 + LlmGovernor + 3 mapper 接口；包名 com.travel.planning.*
         跨 jar 并存，classpath 合法、Spring/@MapperScan 按包扫描不受影响）。
-        依赖方向：travel-memory → {travel-common, travel-core, travel-ai-gateway}；
+        依赖方向：travel-memory → {travel-common, travel-core, agentic-framework-gateway}；
         chat-domain → travel-memory。不引入任何 Web Starter。</description>
 
     <dependencies>
-        <!-- E-27 依赖白名单：travel-common / travel-core / travel-ai-gateway + mybatis-plus
+        <!-- E-27 依赖白名单：travel-common / travel-core / agentic-framework-gateway + mybatis-plus
              （版本均由父 pom dependencyManagement 统一管理，禁新增三方依赖） -->
         <!-- 中立内核（熔断/限流/归一化） -->
         <dependency>
@@ -42,7 +42,7 @@
         <!-- M7：模型网关（LlmGovernor 治理所依赖的模型注册/工厂口径） -->
         <dependency>
             <groupId>com.travel.aigateway</groupId>
-            <artifactId>travel-ai-gateway</artifactId>
+            <artifactId>agentic-framework-gateway</artifactId>
         </dependency>
         <!-- MyBatis Plus（repository 3 mapper 接口随迁 D-4d；D-4f 起测试用 spring-boot-starter-test
              按需以既有版本补入） -->

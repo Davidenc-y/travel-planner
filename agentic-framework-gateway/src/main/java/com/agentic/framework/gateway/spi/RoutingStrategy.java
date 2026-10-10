@@ -1,0 +1,28 @@
+package com.agentic.framework.gateway.spi;
+
+import org.springframework.ai.chat.prompt.Prompt;
+
+/**
+ * BI-2：模型路由 SPI（E-81；参照 Spring Cloud RouteLocator——路由决策与执行面分离）。
+ *
+ * <p>生产 implements：{@code route.RoleRoutingStrategy}（角色路由）。消费方注入
+ * {@code Map<String,RoutingStrategy>} 后按 {@link #name()} business key re-key
+ * （E-72 两步：Spring beanName 键→name() 业务键；GatewayAutoConfig 提供已 re-key 的
+ * 收集点 Bean）。fallback 缺省 null=无静默回退，入口快速失败（D6 语义）。</p>
+ *
+ * @author david_ency
+ * @since 1.0-SNAPSHOT
+ */
+public interface RoutingStrategy {
+
+    /** SPI 业务键（E-72 re-key 源；同一实现多实例共享键，实现切换不破坏消费方）。 */
+    String name();
+
+    /** 路由决策：角色+请求级 prompt → 目标模型键（实现方负责解析规则；守卫面不在本 SPI）。 */
+    String route(String role, Prompt prompt);
+
+    /** 路由失败时的回退模型键（缺省 null=无回退，快速失败）。 */
+    default String fallback() {
+        return null;
+    }
+}
