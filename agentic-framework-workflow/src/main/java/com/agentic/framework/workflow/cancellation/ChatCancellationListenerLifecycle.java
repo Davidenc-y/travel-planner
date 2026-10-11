@@ -8,7 +8,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
  * M6-46：取消广播监听容器容错启动器。
@@ -27,7 +27,7 @@ public class ChatCancellationListenerLifecycle implements SmartLifecycle, Runnab
     private final RedisMessageListenerContainer container;
     private final long retryMillis;
     private final ScheduledExecutorService scheduler =
-            TravelExecutors.createScheduled("workflow-chatcancel-pubsub", 1);
+            AgenticExecutors.createScheduled("workflow-chatcancel-pubsub", 1);
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean connected = new AtomicBoolean(false);
 

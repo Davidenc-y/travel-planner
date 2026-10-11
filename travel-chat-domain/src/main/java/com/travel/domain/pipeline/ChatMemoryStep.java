@@ -1,13 +1,13 @@
 package com.travel.domain.pipeline;
 
-import com.agentic.framework.memory.pipeline.ChatPipelineStep;
+import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.prompt.Markers;
 import com.travel.memory.facade.MemoryFacade;
 import com.travel.domain.memory.longterm.ProfileContextAssembler;
 import com.travel.memory.longterm.behavior.BehaviorProfileService;
 import com.travel.memory.longterm.behavior.BehaviorProfileProperties;
 import com.travel.memory.longterm.behavior.BehaviorSections;
-import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
+import com.travel.memory.shortterm.ShortTermMemoryProperties;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -70,7 +70,7 @@ public class ChatMemoryStep implements ChatPipelineStep {
 
     /** HC-4：记忆两读段专用 Executor（2 线程对应两读段；禁用公共 ForkJoinPool；守护线程）。 */
     private final ExecutorService parallelExecutor =
-            TravelExecutors.create("chat-memory-parallel", 2, 2, Integer.MAX_VALUE, null);
+            AgenticExecutors.create("chat-memory-parallel", 2, 2, Integer.MAX_VALUE, null);
 
     /** Bean 关闭时回收专用 Executor（方案修订版：生命周期随 Bean）。 */
     @PreDestroy

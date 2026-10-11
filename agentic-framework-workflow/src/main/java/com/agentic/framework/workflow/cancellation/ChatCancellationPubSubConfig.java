@@ -1,6 +1,5 @@
 package com.agentic.framework.workflow.cancellation;
 
-import com.travel.common.event.EventConsumerRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -36,15 +35,15 @@ public class ChatCancellationPubSubConfig {
             RedisConnectionFactory connectionFactory,
             TurnCancellationSubscriber subscriber,
             ChatCancellationPubSubProperties props,
-            ObjectProvider<EventConsumerRegistry> consumerRegistryProvider) throws Exception {
+            ObjectProvider<CancellationListenerObserver> cancellationObserverProvider) throws Exception {
         RedisMessageListenerContainer container =
                 buildContainer(connectionFactory, subscriber, props.getChannel());
         ChatCancellationListenerLifecycle lifecycle = new ChatCancellationListenerLifecycle(container);
         // AK-1d：观测面挂接（ObjectProvider 软化——窄测试上下文缺 bean=降级跳过，
         // 生产面 EventConsumerRegistry 经组件扫描必在）
-        EventConsumerRegistry consumerRegistry = consumerRegistryProvider.getIfAvailable();
-        if (consumerRegistry != null) {
-            consumerRegistry.register("redis-pubsub", "chat-cancellation",
+        CancellationListenerObserver observer = cancellationObserverProvider.getIfAvailable();
+        if (observer != null) {
+            observer.register("redis-pubsub", "chat-cancellation",
                     "travel.chat.cancellation.enabled", lifecycle::start, lifecycle::stop);
         }
         return lifecycle;

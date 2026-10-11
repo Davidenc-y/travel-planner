@@ -1,11 +1,10 @@
 package com.agentic.framework.workflow.supervisor;
 
+import com.agentic.framework.trace.spi.SpanSink;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelCallHandler;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelRequest;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelResponse;
-import com.travel.common.trace.SpanCollector;
-import com.travel.common.trace.SpanCollector.Span;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -32,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @RequiredArgsConstructor
 public class SpanModelInterceptor extends ModelInterceptor {
 
-    private final SpanCollector spanCollector;
+    private final SpanSink spanSink;
 
     @Override
     public String getName() {
@@ -48,7 +47,7 @@ public class SpanModelInterceptor extends ModelInterceptor {
         if (!(rid instanceof String requestId) || requestId.isBlank()) {
             return handler.call(request);
         }
-        Span span = spanCollector.startSpan(requestId, "llm", "llm");
+        Object span = spanSink.startSpan(requestId, "llm", "llm");
         try {
             ModelResponse response = handler.call(request);
             if (response != null && response.getMessage() instanceof Flux<?> flux) {
@@ -59,20 +58,20 @@ public class SpanModelInterceptor extends ModelInterceptor {
                                 Map.of("error", String.valueOf(e.getMessage()))))
                         .doOnCancel(() -> endOnce(requestId, span, ended, "cancelled", null)));
             }
-            spanCollector.endSpan(requestId, span, "ok", null);
+            spanSink.endSpan(requestId, span, "ok", null);
             return response;
         } catch (RuntimeException e) {
-            spanCollector.endSpan(requestId, span, "error",
+            spanSink.endSpan(requestId, span, "error",
                     Map.of("error", String.valueOf(e.getMessage())));
             throw e;
         }
     }
 
     /** 流式三终态恰好一次收口（complete/error/cancel 互斥，AtomicBoolean 防重复入队） */
-    private void endOnce(String requestId, Span span, AtomicBoolean ended,
+    private void endOnce(String requestId, Object span, AtomicBoolean ended,
                          String status, Map<String, Object> attrs) {
         if (ended.compareAndSet(false, true)) {
-            spanCollector.endSpan(requestId, span, status, attrs);
+            spanSink.endSpan(requestId, span, status, attrs);
         }
     }
 }

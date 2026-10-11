@@ -1,6 +1,6 @@
 package com.agentic.framework.workflow.supervisor;
 
-import com.travel.common.util.JsonUtils;
+import com.agentic.framework.workflow.util.JsonOps;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -40,6 +40,13 @@ public final class RoutingChatClient {
 
     /** M20-2：串行化守卫开关（默认开；关闭恢复 M7-8 仅归一化行为）。 */
     private static final AtomicBoolean SERIALIZE_DISPATCH = new AtomicBoolean(true);
+    /** BK-3b：规范序运行期覆盖（agentic.workflow.subagents.* 注入点；null=缺省 CANONICAL_ORDER）。 */
+    private static volatile java.util.List<String> CANONICAL_ORDER_OVERRIDE;
+
+    private static java.util.List<String> effectiveOrder() {
+        java.util.List<String> o = CANONICAL_ORDER_OVERRIDE;
+        return o != null ? o : CANONICAL_ORDER;
+    }
 
     private RoutingChatClient() {
     }
@@ -53,8 +60,18 @@ public final class RoutingChatClient {
      * 用规范化客户端包装主模型 ChatClient（仅用于 Supervisor 主代理路由决策）。
      */
     public static ChatClient wrap(ChatModel chatModel) {
+        // BK-audit2（2026-10-11）：BK-3b1 曾把本方法改为委托 2 参重载，而 2 参又回调
+        // 本方法——互递归任何调用即 StackOverflowError（travelSupervisorAgent init
+        // 实弹拦截；单测未覆盖本工具方法故 1533 全绿漏网）。修复=恢复 3a74655 构造体，
+        // 2 参重载仅设 override 后委托本终端方法。
         ChatClient raw = ChatClient.builder(chatModel).build();
         return wrapClient(raw);
+    }
+
+    /** BK-3b：子代理规范序可配置重载（agentic.workflow.subagents.*；缺省=CANONICAL_ORDER 现值；随既有 SERIALIZE_DISPATCH 静态开关形态）。 */
+    public static ChatClient wrap(ChatModel chatModel, java.util.List<String> canonicalOrder) {
+        CANONICAL_ORDER_OVERRIDE = java.util.List.copyOf(canonicalOrder);
+        return wrap(chatModel);
     }
 
     private static ChatClient wrapClient(ChatClient raw) {
@@ -170,7 +187,7 @@ public final class RoutingChatClient {
         }
         List<?> items;
         try {
-            items = JsonUtils.fromJson(arrayJson, List.class);
+            items = JsonOps.fromJson(arrayJson, List.class);
         } catch (Exception e) {
             return arrayJson; // 不可解析：保持 M7-8 归一化结果
         }
@@ -193,7 +210,7 @@ public final class RoutingChatClient {
         final String q = String.valueOf('"');  // 日志中的字面双引号
         int bestRank = Integer.MAX_VALUE;
         for (String name : agents) {
-            int rank = CANONICAL_ORDER.indexOf(name);
+            int rank = effectiveOrder().indexOf(name);
             if (rank >= 0 && rank < bestRank) {
                 bestRank = rank;
                 keep = name;
@@ -210,7 +227,7 @@ public final class RoutingChatClient {
 
     private static boolean isJsonArray(String candidate) {
         try {
-            return JsonUtils.fromJson(candidate, List.class) instanceof List;
+            return JsonOps.fromJson(candidate, List.class) instanceof List;
         } catch (Exception e) {
             return false;
         }

@@ -1,6 +1,5 @@
 package com.agentic.framework.rag.support.misc;
 
-import com.agentic.framework.rag.model.SearchResult;
 
 import org.springframework.stereotype.Component;
 
@@ -31,18 +30,18 @@ import java.util.concurrent.ConcurrentMap;
  * @since 1.0-SNAPSHOT
  */
 @Component
-public class HedgeInFlightRegistry {
+public class HedgeInFlightRegistry<T> {
 
     /** cacheKey → 在飞对冲 future。 */
-    private final ConcurrentMap<String, CompletableFuture<List<SearchResult>>> inFlight = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, CompletableFuture<List<T>>> inFlight = new ConcurrentHashMap<>();
 
     /**
      * 单飞注册：键空闲则登记 future（并挂钩完成自移除）返回之；键在飞则忽略入参、
      * 返回既有 future（调用方应复用其结果，不重复执行检索）。
      */
-    public CompletableFuture<List<SearchResult>> register(String cacheKey,
-                                                          CompletableFuture<List<SearchResult>> future) {
-        CompletableFuture<List<SearchResult>> existing = inFlight.putIfAbsent(cacheKey, future);
+    public CompletableFuture<List<T>> register(String cacheKey,
+                                                          CompletableFuture<List<T>> future) {
+        CompletableFuture<List<T>> existing = inFlight.putIfAbsent(cacheKey, future);
         if (existing != null) {
             return existing;
         }
@@ -51,7 +50,7 @@ public class HedgeInFlightRegistry {
     }
 
     /** 复用查询：返回该键的在飞 future（无则 empty）。 */
-    public Optional<CompletableFuture<List<SearchResult>>> find(String cacheKey) {
+    public Optional<CompletableFuture<List<T>>> find(String cacheKey) {
         return Optional.ofNullable(inFlight.get(cacheKey));
     }
 
@@ -60,7 +59,7 @@ public class HedgeInFlightRegistry {
      * 对已完成 future 为安全 no-op（cancel 返回 false）。
      */
     public boolean cancelAndRemove(String cacheKey) {
-        CompletableFuture<List<SearchResult>> future = inFlight.remove(cacheKey);
+        CompletableFuture<List<T>> future = inFlight.remove(cacheKey);
         return future != null && future.cancel(true);
     }
 

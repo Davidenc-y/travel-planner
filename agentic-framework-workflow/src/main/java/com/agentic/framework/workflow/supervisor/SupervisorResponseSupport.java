@@ -1,11 +1,12 @@
 package com.agentic.framework.workflow.supervisor;
 
+import com.agentic.framework.workflow.supervisor.IntentHeuristics;
 import com.travel.common.prompt.Markers;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.travel.common.util.AgentOutputUtils;
-import com.travel.common.util.JsonUtils;
-import com.agentic.framework.workflow.support.ItineraryConflictPort;
-import com.agentic.framework.workflow.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.util.JsonOps;
+import com.agentic.framework.workflow.support.ArtifactConflictPort;
+import com.agentic.framework.workflow.support.GroundingChecker;
 import com.agentic.framework.trace.core.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -90,7 +91,7 @@ public final class SupervisorResponseSupport {
                 if (text == null || text.isBlank()) {
                     continue;
                 }
-                if (PlanningHeuristics.looksLikeRoutingDecision(text)) {
+                if (IntentHeuristics.looksLikeRoutingDecision(text)) {
                     continue;
                 }
                 return text;
@@ -157,7 +158,7 @@ public final class SupervisorResponseSupport {
      * 对"推荐景点"段（缺失则全文）做 strict-attraction 行级标注，返回标注后全文。
      * 观测模式不阻断：checker 空候选/开关关 → 原样返回。
      */
-    public static String annotateGrounding(AttractionGroundingChecker checker,
+    public static String annotateGrounding(GroundingChecker checker,
                                            String composed, String response) {
         if (checker == null || response == null || response.isBlank()) {
             return response;
@@ -175,7 +176,7 @@ public final class SupervisorResponseSupport {
         return marked.equals(attractionsText) ? response : response.replace(attractionsText, marked);
     }
 
-    public static void recordGrounding(AttractionGroundingChecker checker,
+    public static void recordGrounding(GroundingChecker checker,
                                        String composed, String response) {
         if (checker == null || !TraceContext.active()) {
             return;
@@ -191,14 +192,14 @@ public final class SupervisorResponseSupport {
         // M8-7：改为 checkText——真实回答是 SupervisorResponseFormatter 渲染的
         // 编号列表（如 "1. 宽窄巷子（文化·…）"），原 check 只能解析 JSON 数组，
         // 导致观测静默跳过（groundingRate 从未落库）。
-        AttractionGroundingChecker.GroundingReport report =
+        GroundingChecker.GroundingReport report =
                 checker.checkText(candidates, attractionsText);
         if (report == null || !report.checked()) {
             return;
         }
         TraceContext.Holder holder = TraceContext.current();
         holder.groundingRate = report.rate();
-        holder.groundingUnmatched = JsonUtils.toJson(report.unmatchedNames());
+        holder.groundingUnmatched = JsonOps.toJson(report.unmatchedNames());
         log.info("[Grounding] rate={} ({}/{}), unmatched={}",
                 String.format("%.2f", report.rate()), report.matched(), report.total(),
                 report.unmatchedNames());
@@ -210,7 +211,7 @@ public final class SupervisorResponseSupport {
      * <p>原行程名从会话知识 itinerary_day 切片提取，新输出名从回答【推荐景点】段提取；
      * 结果仅记录（retentionRate + lost），为未来升级为完整调解 loop 提供数据依据。</p>
      */
-    public static void recordRetention(AttractionGroundingChecker checker,
+    public static void recordRetention(GroundingChecker checker,
                                        List<Map<String, Object>> sessionHits,
                                        String response) {
         if (checker == null || !TraceContext.active()
@@ -225,16 +226,16 @@ public final class SupervisorResponseSupport {
         if (attractionsText == null) {
             attractionsText = response;
         }
-        List<String> extracted = checker.extractAttractionNames(attractionsText);
+        List<String> extracted = GroundingChecker.extractAttractionNames(attractionsText);
         Set<String> newNames = extracted == null ? Set.of() : new LinkedHashSet<>(extracted);
-        AttractionGroundingChecker.RetentionReport report =
+        GroundingChecker.RetentionReport report =
                 checker.checkRetention(previous, newNames);
         if (report == null) {
             return;
         }
         TraceContext.Holder holder = TraceContext.current();
         holder.retentionRate = report.rate();
-        holder.retentionLost = JsonUtils.toJson(report.lostNames());
+        holder.retentionLost = JsonOps.toJson(report.lostNames());
         log.info("[Retention] rate={} ({}/{}), lost={}",
                 String.format("%.2f", report.rate()), report.kept(), report.total(),
                 report.lostNames());
@@ -243,11 +244,11 @@ public final class SupervisorResponseSupport {
     /**
      * M9-4：聊天规划路径冲突观测（复用 grounding 观测级先行模式）。
      *
-     * <p>routePlan 存在且开关开启时经 {@link ItineraryConflictPort} 校验，
+     * <p>routePlan 存在且开关开启时经 {@link ArtifactConflictPort} 校验，
      * 违规列表写 TraceContext.chatConflictViolations（随 t_agent_trace 落库）；
      * 不阻断、不重试。输入缺失/解析失败/端口异常一律静默跳过。</p>
      */
-    public static void recordChatConflict(ItineraryConflictPort conflictPort,
+    public static void recordChatConflict(ArtifactConflictPort conflictPort,
                                           String routePlanJson, String composed) {
         if (conflictPort == null || !TraceContext.active()) {
             return;
@@ -265,9 +266,9 @@ public final class SupervisorResponseSupport {
             if (violations == null || violations.isEmpty()) {
                 return;
             }
-            TraceContext.current().chatConflictViolations = JsonUtils.toJson(violations);
+            TraceContext.current().chatConflictViolations = JsonOps.toJson(violations);
             log.info("[ChatConflict] 观测到 {} 条冲突: {}", violations.size(),
-                    JsonUtils.toJson(violations));
+                    JsonOps.toJson(violations));
         } catch (Exception e) {
             log.warn("[ChatConflict] 观测写入失败（不影响回答）: {}", e.getMessage());
         }
@@ -339,7 +340,7 @@ public final class SupervisorResponseSupport {
             }
             Object content = hit.get("content");
             if (content != null) {
-                names.addAll(AttractionGroundingChecker.extractAttractionNames(
+                names.addAll(GroundingChecker.extractAttractionNames(
                         String.valueOf(content)));
             }
         }
@@ -353,7 +354,7 @@ public final class SupervisorResponseSupport {
             return Set.of();
         }
         try {
-            List<?> list = JsonUtils.fromJson(json, List.class);
+            List<?> list = JsonOps.fromJson(json, List.class);
             if (list == null) {
                 return Set.of();
             }

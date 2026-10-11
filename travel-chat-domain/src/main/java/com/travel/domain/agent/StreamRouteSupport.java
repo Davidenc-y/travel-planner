@@ -3,10 +3,10 @@ package com.travel.domain.agent;
 import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
-import com.agentic.framework.workflow.support.AttractionGroundingChecker;
-import com.agentic.framework.workflow.support.ItineraryConflictPort;
-import com.agentic.framework.workflow.support.ItineraryVersionPort;
-import com.agentic.framework.memory.knowledge.RagQualityCounters;
+import com.agentic.framework.workflow.support.GroundingChecker;
+import com.agentic.framework.workflow.support.ArtifactConflictPort;
+import com.agentic.framework.workflow.support.ArtifactSyncPort;
+import com.travel.memory.knowledge.RagQualityCounters;
 import lombok.extern.slf4j.Slf4j;
 import com.travel.domain.memory.SessionContextChunker;
 import com.travel.domain.memory.SessionKnowledgeWriter;
@@ -42,7 +42,7 @@ public final class StreamRouteSupport {
      * M8-2 引用校验观测 + S-D1 strict-attraction 未命中标注 + S-D2 幻觉标注计数
      * （route() 与 routeStream() 图流分支共用段逐字合并；返回标注后全文）。
      */
-    public static String annotateGroundingWithCount(AttractionGroundingChecker groundingChecker,
+    public static String annotateGroundingWithCount(GroundingChecker groundingChecker,
                                                     String composed, String answer,
                                                     RagQualityCounters ragQualityCounters) {
         SupervisorResponseSupport.recordGrounding(groundingChecker, composed, answer);
@@ -50,7 +50,7 @@ public final class StreamRouteSupport {
         String annotatedAnswer = SupervisorResponseSupport.annotateGrounding(
                 groundingChecker, composed, answer);
         // S-D2：幻觉标注计数入 Redis metrics 族（RK-13 通道）
-        String mark = AttractionGroundingChecker.UNKNOW_SOURCE_MARK;
+        String mark = GroundingChecker.UNKNOW_SOURCE_MARK;
         int flagged = countOccurrences(annotatedAnswer, mark) - countOccurrences(beforeAnnotate, mark);
         if (flagged > 0 && ragQualityCounters != null) {
             ragQualityCounters.recordHallucinationFlagged(flagged);
@@ -92,7 +92,7 @@ public final class StreamRouteSupport {
     /** M13-2：聊天规划/REFINE 结果同步为行程资产（create-on-chat / REFINE 回写建版）。
      *  仅观测/资产层变化，不参与回答组装；失败静默降级。 */
     public static Long writebackIfEnabled(boolean itineraryWritebackEnabled,
-                                          ItineraryVersionPort itineraryVersionPort,
+                                          ArtifactSyncPort itineraryVersionPort,
                                           SpanCollector spanCollector,
                                           ChatIntent intent, Long userId, String sessionId,
                                           String userInput, String routePlanJson, String budgetJson) {
@@ -141,7 +141,7 @@ public final class StreamRouteSupport {
 
     /** M9-4：规划成功后做观测级冲突校验（只写 trace，不阻断、不重试）。 */
     public static void observeConflictIfEnabled(boolean conflictObserveEnabled,
-                                                ItineraryConflictPort itineraryConflictPort,
+                                                ArtifactConflictPort itineraryConflictPort,
                                                 String composed, String routePlanJson) {
         if (!conflictObserveEnabled || itineraryConflictPort == null) {
             return;

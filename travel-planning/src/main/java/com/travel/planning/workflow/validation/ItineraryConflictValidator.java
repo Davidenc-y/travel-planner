@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.travel.common.util.AgentOutputUtils;
 import com.travel.common.util.JsonUtils;
 import com.travel.common.util.OpenHoursParser;
-import com.agentic.framework.workflow.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.support.GroundingChecker;
 import com.travel.planning.config.ItineraryConflictCheckProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
  *       200 元/人/天，容差 ±30%），超区间提示「消费水平与预算不一致」。</li>
  * </ul>
  *
- * <p>名称匹配复用 {@link AttractionGroundingChecker#matches}（双向 contains + 后缀归一），
+ * <p>名称匹配复用 {@link GroundingChecker#matches}（双向 contains + 后缀归一），
  * 与 M8-2 生成端引用校验同源。</p>
  */
 @Slf4j
@@ -336,7 +336,7 @@ public class ItineraryConflictValidator {
 
     private static Candidate findCandidate(Map<String, Candidate> byName, String routeName) {
         return byName.values().stream()
-                .filter(c -> AttractionGroundingChecker.matches(c.name(), routeName))
+                .filter(c -> GroundingChecker.matches(c.name(), routeName))
                 .findFirst()
                 .orElse(null);
     }

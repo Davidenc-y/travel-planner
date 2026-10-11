@@ -20,7 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
  * 景点 ETL 管道服务
@@ -96,7 +96,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
             return 0;
         }
         long t0 = System.currentTimeMillis();
-        ExecutorService exec = TravelExecutors.createVirtual("knowledge-etl-batch");
+        ExecutorService exec = AgenticExecutors.createVirtual("knowledge-etl-batch");
         List<Future<Boolean>> futures = new ArrayList<>(rows.size());
         for (Attraction a : rows) {
             futures.add(exec.submit(() -> etlOneGuarded(a)));

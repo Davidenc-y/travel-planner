@@ -11,11 +11,11 @@ import com.travel.domain.service.support.ChatGateSupport;
 import com.travel.domain.service.chat.ChatTurnTitlePolicy;
 
 import com.agentic.framework.gateway.core.ModelRegistry;
-import com.agentic.framework.memory.pipeline.ChatBreakpointStore;
+import com.travel.memory.pipeline.ChatBreakpointStore;
 import com.agentic.framework.stream.service.cancellation.TurnGate;
-import com.agentic.framework.memory.pipeline.ChatSessionGuardProperties;
-import com.agentic.framework.memory.pipeline.ChatTitleProperties;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
+import com.travel.memory.pipeline.ChatSessionGuardProperties;
+import com.travel.memory.pipeline.ChatTitleProperties;
+import com.travel.memory.sessionstore.SessionStorePort;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
 import com.agentic.framework.stream.service.executor.ChatStreamExecutor;
 import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;

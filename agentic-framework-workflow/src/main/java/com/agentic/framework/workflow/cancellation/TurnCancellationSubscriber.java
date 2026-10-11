@@ -1,7 +1,6 @@
 package com.agentic.framework.workflow.cancellation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.common.event.EventConsumerRegistry;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +33,7 @@ public class TurnCancellationSubscriber implements MessageListener {
     private final ChatCancellationPubSubProperties props;
     private final ObjectMapper objectMapper;
     /** AR-5：观测面打点（getIfAvailable()=null 时零行为）。 */
-    private final ObjectProvider<EventConsumerRegistry> consumerRegistryProvider;
+    private final ObjectProvider<CancellationListenerObserver> cancellationObserverProvider;
 
     @Override
     @SuppressWarnings("unchecked")
@@ -57,16 +56,16 @@ public class TurnCancellationSubscriber implements MessageListener {
     }
 
     private void recordConsumed() {
-        EventConsumerRegistry registry = consumerRegistryProvider.getIfAvailable();
-        if (registry != null) {
-            registry.recordConsumed(CONSUMER_KEY);
+        CancellationListenerObserver observer = cancellationObserverProvider.getIfAvailable();
+        if (observer != null) {
+            observer.recordConsumed(CONSUMER_KEY);
         }
     }
 
     private void recordRejected() {
-        EventConsumerRegistry registry = consumerRegistryProvider.getIfAvailable();
-        if (registry != null) {
-            registry.recordRejected(CONSUMER_KEY);
+        CancellationListenerObserver observer = cancellationObserverProvider.getIfAvailable();
+        if (observer != null) {
+            observer.recordRejected(CONSUMER_KEY);
         }
     }
 }

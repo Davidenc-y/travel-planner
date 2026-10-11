@@ -5,7 +5,7 @@ import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.dto.ItineraryResponseDTO.AttractionVisit;
 import com.travel.common.dto.ItineraryResponseDTO.DayPlan;
 import com.travel.common.entity.attraction.Attraction;
-import com.agentic.framework.workflow.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.support.GroundingChecker;
 import com.travel.planning.repository.AttractionCoordinateLookupMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +20,7 @@ import java.util.Map;
  * M11-2：行程 DTO 坐标装饰器。
  *
  * <p>读取时按目的地城市一次性回查 t_attraction（lat/lng 非空），再用
- * {@link AttractionGroundingChecker#matches} 名称归一匹配行程景点，
+ * {@link GroundingChecker#matches} 名称归一匹配行程景点，
  * 为每个可匹配的 AttractionVisit 填充 latitude/longitude；缺失坐标保持 null，
  * 前端地图可降级为“无坐标景点”列表。</p>
  */
@@ -91,7 +91,7 @@ public class ItineraryCoordinateDecorator {
             return null;
         }
         return byName.values().stream()
-                .filter(a -> AttractionGroundingChecker.matches(a.getName(), routeName))
+                .filter(a -> GroundingChecker.matches(a.getName(), routeName))
                 .findFirst()
                 .orElse(null);
     }

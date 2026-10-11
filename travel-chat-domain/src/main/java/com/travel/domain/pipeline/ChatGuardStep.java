@@ -1,6 +1,6 @@
 package com.travel.domain.pipeline;
 
-import com.agentic.framework.memory.pipeline.ChatPipelineStep;
+import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.exception.BusinessException;
 import com.travel.domain.guard.GuardService;
 import lombok.RequiredArgsConstructor;

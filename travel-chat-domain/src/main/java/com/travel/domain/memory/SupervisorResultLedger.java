@@ -1,6 +1,6 @@
 package com.travel.domain.memory;
 
-import com.agentic.framework.memory.pipeline.ChatBreakpointStore;
+import com.travel.memory.pipeline.ChatBreakpointStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;

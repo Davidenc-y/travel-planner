@@ -94,7 +94,7 @@ command -v python >/dev/null 2>&1 || PY=python3
 "$PY" - <<'PYEOF' || FAIL=1
 import os, sys, collections
 fail = 0
-EXEMPT_DENSITY = {'com.travel.common.entity'}
+EXEMPT_DENSITY = set()  # BK-9：com.travel.common.entity 条目删（BH-11 拆 7 子包后根空=过期）
 for m in sorted(os.listdir('.')):
     j = os.path.join(m, 'src', 'main', 'java')
     if not os.path.isdir(j):
@@ -139,14 +139,14 @@ PYEOF
 
 # ⑪ E-89 库模块根包纯净（BJ-9 落：小四 cache/lock/async/etl；BJ-10 扩大四）：
 #   根包只容 Marker（或空=AutoConfig.imports 通道无锚形态，空态合规）；
-#   装配面归 config/、域类归域子包。trace/gateway 根装配类=BJ-8 既有形态不在本守卫域。
-for m in cache lock async etl stream rag workflow memory; do
+#   装配面归 config/、域类归域子包。BK-9 收紧：trace/gateway 入域（trace 根 3 类迁 core/、gateway Properties 迁 config/）。
+for m in cache lock async etl stream rag workflow memory trace gateway; do
   roots=$(find agentic-framework-$m/src/main/java/com/agentic/framework/$m -maxdepth 1 -name "*.java" 2>/dev/null)
   n=$(printf '%s' "$roots" | grep -c . || true)
   nonmarker=$(printf '%s\n' "$roots" | grep -v "Marker.java" | grep -c . || true)
   [ "$nonmarker" -eq 0 ] || { echo "E-89 root purity violation in $m: $n root class(es), $nonmarker non-marker"; FAIL=1; }
 done
-echo "E-89 gate: eight-module root purity=marker-only-or-empty"
+echo "E-89 gate: ten-module root purity=marker-only-or-empty (BK-9 tightened)"
 # ⑨ E-86 ObjectMapper 四形态守卫（BJ-1 2026-10-10，R22 定版）：主代码禁散装 new ObjectMapper()——
 #   ①业务=JsonUtils.getMapper()；②框架实例 Bean=构造注入 Boot mapper；③框架静态工具=类级
 #   static final 单例+javadoc 披露；④隔离业务模块（现仅 travel-crawl）@Component=构造注入
@@ -161,11 +161,18 @@ echo "E-86 gate: non-static-final new ObjectMapper()=0 (R22 four-form)"
 # ⑩ E-87 线程池收敛守卫（BJ-2 2026-10-10）：主代码线程池构建必须经 TravelExecutors
 #   （create/createScheduled/createVirtual，构建即入 ExecutorRegistry 命名纳管）——
 #   散装 Executors.new*/new ScheduledThreadPoolExecutor/new ThreadPoolExecutor 禁止；
-#   豁免=TravelExecutors 自身（工厂本体）+测试树。
-e87_violations=$(grep -rnE "Executors\.new|new ScheduledThreadPoolExecutor|new ThreadPoolExecutor" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v "TravelExecutors.java" || true)
+#   豁免=AgenticExecutors 自身（工厂本体，BK-7 改名）+测试树。
+e87_violations=$(grep -rnE "Executors\.new|new ScheduledThreadPoolExecutor|new ThreadPoolExecutor" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v "AgenticExecutors.java" || true)
 e87_n=$(printf '%s' "$e87_violations" | grep -c . || true)
 [ "$e87_n" -eq 0 ] || { echo "E-87 executor violation: $e87_n"; printf '%s\n' "$e87_violations"; FAIL=1; }
-echo "E-87 gate: main-code executor construction outside TravelExecutors=0"
+echo "E-87 gate: main-code executor construction outside AgenticExecutors=0"
+
+# E-94（BK-7）：com.agentic.* 禁业务前缀类名（Itinerary/Attraction/Trip/Travel/Destination；Chat* 按 Spring AI 官方词表豁免）。
+e94_violations=$(find agentic-framework-*/src/main -name "*.java" 2>/dev/null | grep -E "/(Itinerary|Attraction|Trip|Travel|Destination)[A-Za-z]*\.java$" || true)
+e94_n=$(printf '%s' "$e94_violations" | grep -c . || true)
+[ "$e94_n" -eq 0 ] || { echo "E-94 business-prefix violation: $e94_n"; printf '%s
+' "$e94_violations"; FAIL=1; }
+echo "E-94 gate: business-prefix class names in com.agentic.*=0 (Chat* exempt)"
 
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"

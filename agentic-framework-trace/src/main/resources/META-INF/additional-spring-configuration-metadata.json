@@ -5,6 +5,38 @@
       "type": "java.lang.Boolean",
       "defaultValue": "true",
       "description": "链路追踪装配总开关（BI-5 主闸门；store 选择键=travel.trace.store log|mysql 既有）"
+    },
+    {
+      "name": "travel.trace.store",
+      "type": "java.lang.String",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.trace.store"
+      }
+    },
+    {
+      "name": "travel.trace.buffer-size",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.trace.buffer-size"
+      }
+    },
+    {
+      "name": "travel.trace.flush-interval-ms",
+      "type": "java.lang.Long",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.trace.flush-interval-ms"
+      }
+    },
+    {
+      "name": "travel.trace.batch-size",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.trace.batch-size"
+      }
     }
   ],
   "hints": []

@@ -7,7 +7,7 @@ import com.travel.knowledge.etl.AttractionEtlService;
 import com.travel.knowledge.etl.AttractionFieldNormalizer;
 import com.travel.knowledge.etl.EtlOutboxService;
 import com.travel.knowledge.etl.FieldMergePolicy;
-import com.agentic.framework.rag.websearch.WebEnrichExtractor;
+import com.travel.knowledge.rag.support.WebEnrichExtractor;
 import com.agentic.framework.rag.websearch.WebSearchPort;
 import com.travel.knowledge.repository.AttractionMapper;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
  * M8-5：web_enrich 数据回写闭环（联网搜索退化为一次性补全工具）。
@@ -49,7 +49,7 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
 
     /** 回写后增量 ETL 专用虚拟线程（daemon，不阻塞检索主流程） */
     private static final ExecutorService ETL_EXECUTOR =
-            TravelExecutors.createVirtual("knowledge-webenrich-etl");
+            AgenticExecutors.createVirtual("knowledge-webenrich-etl");
 
     private final AttractionMapper attractionMapper;
     private final AttractionEtlService etlService;

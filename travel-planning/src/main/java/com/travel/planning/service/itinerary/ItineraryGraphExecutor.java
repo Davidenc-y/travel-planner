@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -60,7 +60,7 @@ public class ItineraryGraphExecutor {
      * 与 CompletableFuture.cancel(true) 配合可及时中断 graph.invoke 的阻塞等待。
      */
     private static final ExecutorService WORKFLOW_EXECUTOR =
-            TravelExecutors.createVirtual("planning-graphexecutor-workflow");
+            AgenticExecutors.createVirtual("planning-graphexecutor-workflow");
 
     /**
      * M4-8：图执行统一入口（orTimeout 300s + cancel 中断，F23/F24 语义不变）。
@@ -88,10 +88,10 @@ public class ItineraryGraphExecutor {
                     .addMetadata("_stream_", false);
             // T-1（缺口③）：表单路径锚定目的地（ItineraryService.generate 嵌套 runWith 设值）
             // 同点写入 metadata——attraction_search 工具城市约束在行程路径同样生效
-            String destination = com.agentic.framework.workflow.support.DestinationContext.routed();
+            String destination = com.travel.domain.agent.DestinationContext.routed();
             if (destination != null && !destination.isBlank()) {
                 configBuilder.addMetadata(
-                        com.agentic.framework.workflow.support.DestinationContext.DESTINATION_METADATA_KEY,
+                        com.travel.domain.agent.DestinationContext.DESTINATION_METADATA_KEY,
                         destination);
             }
             if (collectTokens) {

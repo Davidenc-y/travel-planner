@@ -29,8 +29,8 @@ import com.agentic.framework.stream.service.cancellation.TurnInterruptedExceptio
 import com.agentic.framework.stream.service.executor.ChatStreamExecutor;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
 import com.travel.common.config.ChatIntent;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
-import com.agentic.framework.memory.pipeline.ChatBreakpointStore;
+import com.travel.memory.sessionstore.SessionStorePort;
+import com.travel.memory.pipeline.ChatBreakpointStore;
 import com.travel.domain.pipeline.ChatGuardStep;
 import com.travel.domain.pipeline.ChatPersistenceStep;
 import com.travel.domain.pipeline.ChatPreferenceStep;
@@ -39,10 +39,10 @@ import com.travel.domain.pipeline.ChatIntentStep;
 import com.travel.domain.pipeline.ChatMemoryStep;
 import com.travel.domain.pipeline.ChatBudgetStep;
 import com.travel.domain.pipeline.ChatRoutingStep;
-import com.agentic.framework.memory.pipeline.ChatSessionGuardProperties;
-import com.agentic.framework.memory.pipeline.ChatTitleProperties;
-import com.agentic.framework.memory.shortterm.SessionFinalizer;
-import com.agentic.framework.trace.ModelRouteTracker;
+import com.travel.memory.pipeline.ChatSessionGuardProperties;
+import com.travel.memory.pipeline.ChatTitleProperties;
+import com.travel.memory.shortterm.SessionFinalizer;
+import com.agentic.framework.trace.core.ModelRouteTracker;
 import com.agentic.framework.trace.core.TtftChannel;
 import com.agentic.framework.trace.core.TraceContext;
 import io.lettuce.core.RedisCommandInterruptedException;
@@ -139,7 +139,7 @@ public class ChatServiceImpl implements ChatService {
     private final ChatGateSupport chatGateSupport = new ChatGateSupport();
     /** MI-4：trace 门面（可选注入；缺省时 recordRoutedModel 降级为 modelRouteTracker 直连——观测通道不阻断业务）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.agentic.framework.trace.TraceGateway traceGateway;
+    private com.agentic.framework.trace.core.TraceGateway traceGateway;
     /** MI-4：轮次取消链状态机（可选注入；缺省时跳过接线断言）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.agentic.framework.workflow.cancellation.TurnStateMachine stateMachine;

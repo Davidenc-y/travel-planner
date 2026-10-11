@@ -12,7 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -35,7 +35,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 public class RagJudge {
 
     /** 判定专用虚拟线程池（orTimeout 超时后底层调用可被丢弃，不占用平台线程） */
-    private static final ExecutorService JUDGE_EXECUTOR = TravelExecutors.createVirtual("chatdomain-ragjudge-judge");
+    private static final ExecutorService JUDGE_EXECUTOR = AgenticExecutors.createVirtual("chatdomain-ragjudge-judge");
 
     /** 单段注入内容的截断上限（字符），控制轻模型单次调用时延 */
     private static final int SEGMENT_MAX_CHARS = 4000;

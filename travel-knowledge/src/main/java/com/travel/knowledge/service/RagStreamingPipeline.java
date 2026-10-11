@@ -8,7 +8,7 @@ import com.agentic.framework.stream.core.StreamMetrics;
 import com.agentic.framework.stream.core.StreamPreflight;
 import com.agentic.framework.stream.core.StreamRequest;
 import com.agentic.framework.stream.core.StreamingChunker;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.stream.RagStreamProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;

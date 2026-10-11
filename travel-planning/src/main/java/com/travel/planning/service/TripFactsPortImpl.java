@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * M17-2：行程事实端口实现（planning 侧，供 chat-domain 行为画像聚合取数）。
  *
- * <p>中立端口范式（同 ItineraryVersionPort/KnowledgePort）：chat-domain 定义端口、
+ * <p>中立端口范式（同 ArtifactSyncPort/KnowledgePort）：chat-domain 定义端口、
  * planning 实现注入；仅查询必要列，窗口内行程数有界。</p>
  */
 @Component

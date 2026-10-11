@@ -31,7 +31,8 @@ import java.time.YearMonth;
 @Component
 public class TavilyQuotaManager {
 
-    private static final String KEY_PREFIX = "travel:tavily:credits:";
+    /** Redis 计数键前缀（BK-2b R4：配置化缺省=现值 travel:tavily:credits:——计数器零分裂零重置）。 */
+    private final String keyPrefix;
 
     private final StringRedisTemplate redis;
     private final int monthlyCreditLimit;
@@ -50,11 +51,13 @@ public class TavilyQuotaManager {
      * 预算面）完全独立，fail-open 语义各自独立无交互。</p>
      */
     public TavilyQuotaManager(StringRedisTemplate redis,
+                              @Value("${agentic.rag.tavily.credits-key-prefix:travel:tavily:credits:}") String keyPrefix,
                               @Value("${agentic.rag.rag.web-search.monthly-credit-limit:${travel.rag.rag.web-search.monthly-credit-limit:1000}}") int monthlyCreditLimit,
                               @Value("${agentic.rag.rag.web-search.monthly-warn-threshold:${travel.rag.rag.web-search.monthly-warn-threshold:800}}") int monthlyWarnThreshold,
                               @Value("${agentic.rag.rag.web-search.monthly-degrade-threshold:${travel.rag.rag.web-search.monthly-degrade-threshold:500}}") int monthlyDegradeThreshold,
                               @Value("${agentic.rag.rag.web-search.quota-mode:${travel.rag.rag.web-search.quota-mode:strict}}") String quotaMode) {
         this.redis = redis;
+        this.keyPrefix = keyPrefix;
         this.monthlyCreditLimit = monthlyCreditLimit;
         this.monthlyWarnThreshold = monthlyWarnThreshold;
         this.monthlyDegradeThreshold = monthlyDegradeThreshold;
@@ -62,7 +65,7 @@ public class TavilyQuotaManager {
     }
 
     private String currentMonthKey() {
-        return KEY_PREFIX + YearMonth.now();
+        return keyPrefix + YearMonth.now();
     }
 
     /**

@@ -1,12 +1,12 @@
 package com.travel.domain.memory;
 
-import com.agentic.framework.memory.knowledge.MemoryConsolidationService;
+import com.travel.memory.knowledge.MemoryConsolidationService;
 import com.travel.memory.facade.MemoryFacade;
 import com.travel.memory.prompt.PromptTemplates;
 import com.travel.memory.repository.ConsolidationLedger;
 import com.travel.memory.repository.ConsolidationLedgerMapper;
 import com.agentic.framework.lock.annotation.LockStrategy;
-import com.agentic.framework.lock.annotation.TravelLock;
+import com.agentic.framework.lock.annotation.AgenticLock;
 import com.travel.domain.client.KnowledgeSearchPort;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -211,7 +211,7 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
     static final String LOCK_MEMORY_CONSOLIDATION = "job:memory-consolidation";
 
     @Scheduled(cron = "${travel.memory.consolidation.cron:0 0 4 * * *}")
-    @TravelLock(name = LOCK_MEMORY_CONSOLIDATION, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
+    @AgenticLock(name = LOCK_MEMORY_CONSOLIDATION, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void scheduledConsolidate() {
         if (!enabled) {
             return;

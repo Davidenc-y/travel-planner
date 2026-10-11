@@ -4,8 +4,8 @@ import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.rag.support.misc.RagJsonExtractor;
-import com.agentic.framework.rag.model.QueryIntent;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.QueryIntent;
+import com.travel.knowledge.rag.model.SearchResult;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -39,7 +39,7 @@ public class AutoRagRouterAgent {
     /** S-A5/A-6（L1a）：墙钟 20s→6s——路由层预算低于 supervisor 执行层（8s），保证降级重试余量 */
     private static final long TIMEOUT_SECONDS = 6;
     /** F46：与 RagSupervisorAgent 一致使用虚拟线程，避免公共 ForkJoinPool 争用 */
-    private static final ExecutorService EXECUTOR = TravelExecutors.createVirtual("knowledge-autoragrouter-router");
+    private static final ExecutorService EXECUTOR = AgenticExecutors.createVirtual("knowledge-autoragrouter-router");
 
     private final ChatModel chatModel;
     private final RagStrategyToolProvider toolProvider;

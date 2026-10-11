@@ -5,11 +5,11 @@ import com.travel.domain.service.profile.TravelProfileService;
 import com.travel.common.entity.profile.TravelProfile;
 import com.travel.common.entity.profile.UserBehaviorProfile;
 import com.travel.memory.anchor.SessionAnchorStore;
-import com.agentic.framework.memory.knowledge.FactConsolidatorPort;
-import com.agentic.framework.memory.knowledge.dto.ConsensusEntry;
+import com.travel.memory.knowledge.FactConsolidatorPort;
+import com.travel.memory.knowledge.dto.ConsensusEntry;
 import com.travel.domain.memory.SessionFactConsolidator;
 import com.travel.memory.longterm.behavior.BehaviorProfileService;
-import com.agentic.framework.memory.shortterm.SessionMemoryPort;
+import com.travel.memory.shortterm.SessionMemoryPort;
 import com.travel.memory.facade.MemoryFacade;
 import com.agentic.framework.memory.core.MemorySlot;
 

@@ -60,4 +60,60 @@ public class AgenticWorkflowProperties {
     public void setTraceBufferSize(int traceBufferSize) {
         this.traceBufferSize = traceBufferSize;
     }
+
+    /** BK-3b：子代理规范序 4 键（agentic.workflow.subagents.*，缺省=现值——方案 §一白名单授权键族）。 */
+    private final Subagents subagents = new Subagents();
+
+    public Subagents getSubagents() {
+        return subagents;
+    }
+
+    /** 子代理名规范序（M20-2 数据依赖序：route 消费 attraction 输出、budget 消费 route 输出）。 */
+    public static class Subagents {
+
+        private String preferenceAnalysis = "preference_analysis";
+
+        private String attractionFilter = "attraction_filter";
+
+        private String routeArrangement = "route_arrangement";
+
+        private String budgetEstimation = "budget_estimation";
+
+        public String getPreferenceAnalysis() {
+            return preferenceAnalysis;
+        }
+
+        public void setPreferenceAnalysis(String preferenceAnalysis) {
+            this.preferenceAnalysis = preferenceAnalysis;
+        }
+
+        public String getAttractionFilter() {
+            return attractionFilter;
+        }
+
+        public void setAttractionFilter(String attractionFilter) {
+            this.attractionFilter = attractionFilter;
+        }
+
+        public String getRouteArrangement() {
+            return routeArrangement;
+        }
+
+        public void setRouteArrangement(String routeArrangement) {
+            this.routeArrangement = routeArrangement;
+        }
+
+        public String getBudgetEstimation() {
+            return budgetEstimation;
+        }
+
+        public void setBudgetEstimation(String budgetEstimation) {
+            this.budgetEstimation = budgetEstimation;
+        }
+
+        /** 规范序视图（与 RoutingChatClient CANONICAL_ORDER 缺省等价）。 */
+        public java.util.List<String> canonicalOrder() {
+            return java.util.List.of(preferenceAnalysis, attractionFilter, routeArrangement, budgetEstimation);
+        }
+    }
 }

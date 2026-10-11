@@ -1,7 +1,7 @@
 package com.travel.domain.pipeline;
 
-import com.agentic.framework.memory.pipeline.ChatIdempotencyProperties;
-import com.agentic.framework.memory.pipeline.ChatPipelineStep;
+import com.travel.memory.pipeline.ChatIdempotencyProperties;
+import com.travel.memory.pipeline.ChatPipelineStep;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -14,7 +14,7 @@ import com.travel.common.exception.BusinessException;
 import com.travel.common.util.TextTokens;
 import com.agentic.framework.stream.service.cancellation.TurnGate;
 import com.travel.memory.anchor.SessionAnchorStore;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
+import com.travel.memory.sessionstore.SessionStorePort;
 import com.travel.domain.repository.ChatMessageIdemMapper;
 import com.travel.domain.repository.ChatMessageMapper;
 import lombok.RequiredArgsConstructor;

@@ -6,7 +6,7 @@ import com.travel.common.result.R;
 import com.agentic.framework.stream.core.StreamPreflight;
 import com.agentic.framework.stream.core.StreamRequest;
 import com.travel.knowledge.service.RagStreamingPipeline;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.service.AttractionService;
 import com.travel.knowledge.stream.RagStreamProperties;
 import com.agentic.framework.stream.service.StreamErrorMapper;

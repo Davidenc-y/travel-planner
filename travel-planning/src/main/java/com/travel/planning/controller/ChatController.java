@@ -12,7 +12,7 @@ import com.agentic.framework.stream.core.StreamPreflight;
 import com.agentic.framework.stream.core.StreamRequest;
 import com.agentic.framework.stream.service.executor.ChatStreamService;
 import com.agentic.framework.stream.service.executor.ChatTransportAttrs;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
+import com.travel.memory.sessionstore.SessionStorePort;
 
 import com.travel.planning.service.ChatTurnPrewriteService;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
@@ -59,6 +59,9 @@ public class ChatController {
     private final ChatStreamProperties chatStreamProps;
     // M6-40：SSE 断开/超时取消在途轮次
     private final TurnCancellationRegistry cancellationRegistry;
+
+    /** BK-8：Streamable HTTP 附加动词通道（GET 续连/DELETE 幂等终结——与 POST 同闸面）。 */
+    private final com.agentic.framework.stream.transport.StreamableHttpChannel httpChannel;
 
     /**
      * 创建会话（AU-2：标题入参前置校验 >100 直拒 400——列溢出原本落 DB 异常 500）
@@ -230,6 +233,39 @@ public class ChatController {
     /**
      * M6-36：中断在途轮次（PENDING → FAILED + Redis 中断标记）。
      */
+    /**
+     * BK-8：GET 续连通道（Streamable HTTP MAY 动词——端点路径同 POST，Spring 按动词分派零冲突；
+     * 闸面与 POST 同源 chatStreamProps.isEnabled + agentic.stream.get-channel.enabled 叠加）。
+     * 三态：开关关=404（回 BJ 态）；Last-Event-ID（=clientMessageId）无在途=204；在途=200 状态告知流。
+     */
+    @GetMapping("/sessions/{sessionId}/messages/stream")
+    public ResponseEntity<String> getStream(@RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
+        if (!chatStreamProps.isEnabled()) {
+            return ResponseEntity.notFound().build();
+        }
+        var result = httpChannel.get(lastEventId);
+        return switch (result.outcome()) {
+            case DISABLED -> ResponseEntity.notFound().build();
+            case NO_IN_FLIGHT -> ResponseEntity.status(204).build();
+            case IN_FLIGHT -> ResponseEntity.ok()
+                    .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
+                    .body(result.sseBody());
+        };
+    }
+
+    /**
+     * BK-8：DELETE 幂等终结（Streamable HTTP SHOULD 动词——同路径同闸面；
+     * 取消在途轮=200；无在途=cancel false 仍 200 幂等语义披露）。
+     */
+    @DeleteMapping("/sessions/{sessionId}/messages/stream")
+    public ResponseEntity<Void> deleteStream(@RequestParam("clientMessageId") String clientMessageId) {
+        if (!chatStreamProps.isEnabled()) {
+            return ResponseEntity.notFound().build();
+        }
+        httpChannel.cancel(clientMessageId);
+        return ResponseEntity.ok().build();
+    }
+
     @PostMapping("/sessions/{sessionId}/turns/{clientMessageId}/interrupt")
     public R<Void> interruptTurn(@PathVariable String sessionId,
                                  @PathVariable String clientMessageId) {

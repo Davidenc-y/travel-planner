@@ -1,6 +1,5 @@
 package com.agentic.framework.trace.spi;
 
-import com.travel.common.entity.trace.AgentTrace;
 
 /**
  * Agent 追溯存储端口（F89）。
@@ -13,5 +12,5 @@ import com.travel.common.entity.trace.AgentTrace;
 public interface TraceStore {
 
     /** 保存一条追溯记录（实现方保证不抛异常，失败降级日志） */
-    void save(AgentTrace trace);
+    void save(TraceSpan span);
 }

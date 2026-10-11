@@ -9,8 +9,8 @@ import com.alibaba.cloud.ai.graph.checkpoint.config.SaverConfig;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.rag.support.misc.RagJsonExtractor;
-import com.agentic.framework.rag.model.QueryIntent;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.QueryIntent;
+import com.travel.knowledge.rag.model.SearchResult;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -26,7 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -47,7 +47,7 @@ public class RagSupervisorAgent {
     /** S-A5/A-6（L1a）：墙钟 30s→8s——复杂查询 auto 路由 p99 对齐 llm 层预算（F-1 45s 管线修正；cancel 补齐在 S-B/B-1） */
     private static final long TIMEOUT_SECONDS = 8;
     private static final int RECURSION_LIMIT = 12;
-    private static final ExecutorService EXECUTOR = TravelExecutors.createVirtual("knowledge-ragsupervisor-supervisor");
+    private static final ExecutorService EXECUTOR = AgenticExecutors.createVirtual("knowledge-ragsupervisor-supervisor");
 
     private final ChatModel chatModel;
     private final RagStrategyToolProvider toolProvider;

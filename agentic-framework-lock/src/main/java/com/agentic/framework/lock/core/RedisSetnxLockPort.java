@@ -1,6 +1,6 @@
 package com.agentic.framework.lock.core;
 
-import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.LockAcquireException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Duration;
@@ -15,7 +15,7 @@ import java.util.function.Supplier;
  * （类级条件注解对 @Bean 注册无效，必须同单元随迁防装配真空），NoOpLockPort 永远兜底；
  * {@code travel.lock.setnx.enabled} 缺省 false=E-33 现状等价，与 redisson 开关文档声明互斥
  * （同开=双 @Primary 启动失败快速暴露）。无 Redisson 依赖的场景（knowledge/gateway）与
- * @TravelLock 配套使用。</p>
+ * @AgenticLock 配套使用。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT
@@ -50,7 +50,7 @@ public class RedisSetnxLockPort implements LockPort {
             if (proceedOnFailure) {
                 return action.get();
             }
-            throw new BusinessException(40901, "操作频繁，请稍后重试");
+            throw new LockAcquireException(40901, "操作频繁，请稍后重试");
         }
         try {
             return action.get();

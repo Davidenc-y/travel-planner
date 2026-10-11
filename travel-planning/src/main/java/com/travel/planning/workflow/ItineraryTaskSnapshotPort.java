@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
  * 行程任务快照端口实现（M4-8/P1-5，R2 G1）。
@@ -24,7 +24,7 @@ import com.agentic.framework.async.core.TravelExecutors;
 @RequiredArgsConstructor
 public class ItineraryTaskSnapshotPort {
 
-    private static final ExecutorService SNAPSHOT_EXECUTOR = TravelExecutors.createVirtual("planning-tasksnapshot-snapshot");
+    private static final ExecutorService SNAPSHOT_EXECUTOR = AgenticExecutors.createVirtual("planning-tasksnapshot-snapshot");
 
     private final ItineraryTaskSnapshotMapper snapshotMapper;
 

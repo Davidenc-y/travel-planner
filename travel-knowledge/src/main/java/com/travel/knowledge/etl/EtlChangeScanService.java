@@ -2,7 +2,7 @@ package com.travel.knowledge.etl;
 
 import com.travel.common.entity.attraction.Attraction;
 import com.agentic.framework.lock.annotation.LockStrategy;
-import com.agentic.framework.lock.annotation.TravelLock;
+import com.agentic.framework.lock.annotation.AgenticLock;
 import com.agentic.framework.etl.config.EtlChangeScanProperties;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.store.EsDocumentStore;
@@ -39,7 +39,7 @@ public class EtlChangeScanService {
     static final String LOCK_ETL_SCAN = "job:etl-scan";
 
     @Scheduled(fixedDelayString = "${travel.etl.change-scan.interval-ms:86400000}")
-    @TravelLock(name = LOCK_ETL_SCAN, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
+    @AgenticLock(name = LOCK_ETL_SCAN, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void scheduledScan() {
         if (!properties.isEnabled()) return;
         scan(properties.getBatchSize());

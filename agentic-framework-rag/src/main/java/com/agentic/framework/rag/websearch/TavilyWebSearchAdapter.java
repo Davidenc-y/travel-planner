@@ -1,7 +1,7 @@
 package com.agentic.framework.rag.websearch;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.travel.common.util.JsonUtils;
+import com.agentic.framework.rag.util.JsonOps;
 import com.travel.core.guard.CircuitBreaker;
 import com.travel.core.guard.RateLimiter;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
@@ -89,7 +89,7 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
             return circuitBreaker.call("web_search_tavily", () -> {
                 String endpoint = p.getBaseUrl() == null || p.getBaseUrl().isBlank()
                         ? DEFAULT_BASE_URL : p.getBaseUrl();
-                String body = JsonUtils.toJson(Map.of(
+                String body = JsonOps.toJson(Map.of(
                         "api_key", apiKey,
                         "query", query,
                         "max_results", 3));
@@ -162,7 +162,7 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
             return Optional.empty();
         }
         try {
-            JsonNode node = JsonUtils.getMapper().readTree(raw);
+            JsonNode node = JsonOps.getMapper().readTree(raw);
             JsonNode results = node.path("results");
             if (results.isArray() && !results.isEmpty()) {
                 JsonNode first = results.get(0);

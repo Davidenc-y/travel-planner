@@ -1,7 +1,6 @@
 package com.agentic.framework.trace.core;
 
 import com.agentic.framework.trace.spi.TraceSpan;
-import com.travel.common.entity.trace.AgentTrace;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -19,7 +18,7 @@ public final class TraceContext {
     private static final ThreadLocal<Holder> HOLDER = new ThreadLocal<>();
 
     public static final class Holder {
-        public final AgentTrace trace = new AgentTrace();
+        public final TraceDraft trace = new TraceDraft();
         public String requestId;
         public long promptTokens;
         public long completionTokens;
@@ -50,7 +49,6 @@ public final class TraceContext {
 
         public void addPath(String node) {
             path.add(node);
-            trace.setCallPath(com.travel.common.util.JsonUtils.toJson(path));
         }
 
         /** BI-7：end 边界一次成像（不可变快照；采集器消费契约面） */

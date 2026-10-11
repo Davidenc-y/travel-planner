@@ -1,8 +1,8 @@
 package com.travel.domain.config;
 
-import com.agentic.framework.workflow.support.ChatWeatherContextPort;
-import com.agentic.framework.workflow.support.ItineraryConflictPort;
-import com.agentic.framework.workflow.support.ItineraryVersionPort;
+import com.agentic.framework.workflow.support.ContextEnrichmentPort;
+import com.agentic.framework.workflow.support.ArtifactConflictPort;
+import com.agentic.framework.workflow.support.ArtifactSyncPort;
 import com.travel.domain.guard.GuardProperties;
 import com.agentic.framework.stream.config.ChatStreamProperties;
 import lombok.extern.slf4j.Slf4j;
@@ -26,18 +26,18 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
 
     private final ChatStreamProperties chatStreamProps;
     private final GuardProperties guardProperties;
-    private final ObjectProvider<ItineraryVersionPort> versionPort;
-    private final ObjectProvider<ItineraryConflictPort> conflictPort;
-    private final ObjectProvider<ChatWeatherContextPort> weatherPort;
+    private final ObjectProvider<ArtifactSyncPort> versionPort;
+    private final ObjectProvider<ArtifactConflictPort> conflictPort;
+    private final ObjectProvider<ContextEnrichmentPort> weatherPort;
     private final boolean conflictObserveEnabled;
     private final boolean writebackEnabled;
     private final boolean dispatchDedupEnabled;
 
     public ChatAssemblyReport(ChatStreamProperties chatStreamProps,
                               GuardProperties guardProperties,
-                              ObjectProvider<ItineraryVersionPort> versionPort,
-                              ObjectProvider<ItineraryConflictPort> conflictPort,
-                              ObjectProvider<ChatWeatherContextPort> weatherPort,
+                              ObjectProvider<ArtifactSyncPort> versionPort,
+                              ObjectProvider<ArtifactConflictPort> conflictPort,
+                              ObjectProvider<ContextEnrichmentPort> weatherPort,
                               @org.springframework.beans.factory.annotation.Value(
                                       "${travel.chat.supervisor.conflict-observe.enabled:true}") boolean conflictObserveEnabled,
                               @org.springframework.beans.factory.annotation.Value(

@@ -6,9 +6,9 @@ import com.travel.domain.service.support.ModelCircuitExceptionSupport;
 import com.travel.domain.service.support.ModelQuotaExceptionSupport;
 import com.travel.domain.service.support.ResponseTexts;
 
-import com.agentic.framework.memory.pipeline.ChatPipelineStep;
+import com.travel.memory.pipeline.ChatPipelineStep;
 
-import com.agentic.framework.workflow.support.DestinationContext;
+import com.travel.domain.agent.DestinationContext;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
 import org.springframework.beans.factory.annotation.Autowired;

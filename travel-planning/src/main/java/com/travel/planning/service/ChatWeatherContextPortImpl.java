@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.agentic.framework.workflow.support.ChatWeatherContextPort;
+import com.agentic.framework.workflow.support.ContextEnrichmentPort;
 import com.travel.planning.weather.WeatherContextBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ChatWeatherContextPortImpl implements ChatWeatherContextPort {
+public class ChatWeatherContextPortImpl implements ContextEnrichmentPort {
 
     private final WeatherContextBuilder weatherContextBuilder;
     // M18-2：目的地/天数解析经 ItineraryWritebackProperties（与行程回写共用词表）

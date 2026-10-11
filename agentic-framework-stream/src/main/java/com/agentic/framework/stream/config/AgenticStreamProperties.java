@@ -32,6 +32,17 @@ public class AgenticStreamProperties {
     /** P-BJ1（BJ-5）：取消登记表 TTL 清扫声明面（键 agentic.stream.cancellation.*）。 */
     private final Cancellation cancellation = new Cancellation();
 
+    /** BK-8：GET 续连通道开关（agentic.stream.get-channel.enabled，缺省 true；false 回 BJ 态 404）。 */
+    private boolean getChannelEnabled = true;
+
+    public boolean isGetChannelEnabled() {
+        return getChannelEnabled;
+    }
+
+    public void setGetChannelEnabled(boolean getChannelEnabled) {
+        this.getChannelEnabled = getChannelEnabled;
+    }
+
     public Cancellation getCancellation() {
         return cancellation;
     }

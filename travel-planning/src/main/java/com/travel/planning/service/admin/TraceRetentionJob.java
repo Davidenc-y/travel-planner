@@ -3,7 +3,7 @@ package com.travel.planning.service.admin;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.travel.common.entity.trace.AgentTrace;
 import com.agentic.framework.lock.annotation.LockStrategy;
-import com.agentic.framework.lock.annotation.TravelLock;
+import com.agentic.framework.lock.annotation.AgenticLock;
 import com.travel.common.repository.AgentTraceMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,7 +42,7 @@ public class TraceRetentionJob {
     static final String LOCK_TRACE_RETENTION = "job:trace-retention";
 
     @Scheduled(cron = "${travel.trace.cleanup-cron:0 30 4 * * *}")
-    @TravelLock(name = LOCK_TRACE_RETENTION, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
+    @AgenticLock(name = LOCK_TRACE_RETENTION, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void cleanup() {
         if (retentionDays <= 0 || cleanupBatch <= 0) {
             return;

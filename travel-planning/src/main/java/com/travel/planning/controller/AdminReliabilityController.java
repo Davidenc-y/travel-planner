@@ -5,7 +5,7 @@ import com.travel.common.config.GrayReleaseManager;
 import com.travel.common.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.result.R;
-import com.agentic.framework.memory.knowledge.RagQualityCounters;
+import com.travel.memory.knowledge.RagQualityCounters;
 import com.travel.planning.service.AdminAccessService;
 import com.travel.planning.service.admin.DataQualityService;
 import com.travel.planning.service.admin.ReliabilityStatsService;
@@ -45,7 +45,9 @@ public class AdminReliabilityController {
     private final DataQualityService dataQualityService;
     /** E-5b：慢轮次端点聚合（t_agent_trace 按模型百分位+Top 明细）。 */
     private final TurnLatencyService turnLatencyService;
-    /** RK-13/D-5：RAG 质量指标 Redis 读（键前缀=chat-domain RagQualityCounters.KEY_PREFIX 唯一权威源）。 */
+    /** RK-13/D-5：RAG 质量指标 Redis 读（BK-4a：前缀经配置键 agentic.memory.rag-quality.key-prefix 双上下文同值，缺省=chat-domain 写侧现值）。 */
+    @org.springframework.beans.factory.annotation.Value("${agentic.memory.rag-quality.key-prefix:travel:rag:metrics:}")
+    private String ragQualityKeyPrefix;
     private final StringRedisTemplate stringRedisTemplate;
     /** AL-3（GL-3）：事件消费者注册中心（AR-5 计数器的进程内读取面，travel-common @Component 既有装配）。 */
     private final EventConsumerRegistry eventConsumerRegistry;
@@ -108,7 +110,7 @@ public class AdminReliabilityController {
             days.add(day);
             for (Map.Entry<String, List<Long>> e : metrics.entrySet()) {
                 String v = stringRedisTemplate.opsForValue()
-                        .get(RagQualityCounters.KEY_PREFIX + day + ":" + e.getKey());
+                        .get(ragQualityKeyPrefix + day + ":" + e.getKey());
                 e.getValue().add(parse0(v));
             }
         }

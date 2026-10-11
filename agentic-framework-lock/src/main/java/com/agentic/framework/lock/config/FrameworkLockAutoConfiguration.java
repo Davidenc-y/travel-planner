@@ -4,7 +4,7 @@ import com.agentic.framework.lock.core.LockPort;
 import com.agentic.framework.lock.core.NoOpLockPort;
 import com.agentic.framework.lock.core.RedissonLockPort;
 import com.agentic.framework.lock.core.RedisSetnxLockPort;
-import com.agentic.framework.lock.core.TravelLockAspect;
+import com.agentic.framework.lock.core.AgenticLockAspect;
 import com.agentic.framework.lock.core.RedissonLockConfig;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -24,7 +24,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  *
  * <p>容器面：NoOpLockPort 常驻兜底；RedisSetnxLockPort 按 {@code travel.lock.setnx.enabled}
  * 条件装配（@Primary 接管注入）；Redisson 通道经 @Import 接管 RedissonLockConfig——其自带
- * {@code travel.lock.redisson.enabled} 条件原样生效；@TravelLock 切面常驻（无 LockPort 时零拦截放行）。
+ * {@code travel.lock.redisson.enabled} 条件原样生效；@AgenticLock 切面常驻（无 LockPort 时零拦截放行）。
  * 消费方扫描面扩展仅为 belt-and-braces 双通道保底，主通道=AutoConfiguration.imports。</p>
  *
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticLock} 统一承载（E-73）：类路径
@@ -65,15 +65,15 @@ public class FrameworkLockAutoConfiguration {
     }
 
     /**
-     * @TravelLock 注解拦截切面：SpEL 锁名渲染 + LockStrategy 三通道分派。
+     * @AgenticLock 注解拦截切面：SpEL 锁名渲染 + LockStrategy 三通道分派。
      *
      * <p>何时生效：始终装配（上下文无 LockPort bean 时零拦截放行=防御性分支）。
-     * 如何覆盖：业务侧声明自己的 TravelLockAspect 类型 bean 即可让位。</p>
+     * 如何覆盖：业务侧声明自己的 AgenticLockAspect 类型 bean 即可让位。</p>
      */
     @Bean
-    @ConditionalOnMissingBean(TravelLockAspect.class)
-    public TravelLockAspect travelLockAspect() {
-        return new TravelLockAspect();
+    @ConditionalOnMissingBean(AgenticLockAspect.class)
+    public AgenticLockAspect travelLockAspect() {
+        return new AgenticLockAspect();
     }
 
     /**

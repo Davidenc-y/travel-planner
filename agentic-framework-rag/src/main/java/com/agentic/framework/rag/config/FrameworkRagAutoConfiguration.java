@@ -1,6 +1,5 @@
 package com.agentic.framework.rag.config;
 
-import com.agentic.framework.rag.retrieval.RagRetrievalProperties;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -28,7 +27,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @AutoConfiguration
 @ConditionalOnAgenticRag
-@EnableConfigurationProperties({RagRetrievalProperties.class, AgenticRagProperties.class})
+@EnableConfigurationProperties(AgenticRagProperties.class)
 public class FrameworkRagAutoConfiguration {
 
     /**

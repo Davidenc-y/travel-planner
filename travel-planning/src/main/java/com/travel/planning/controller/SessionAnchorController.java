@@ -5,7 +5,7 @@ import com.travel.common.result.R;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
 import com.travel.memory.facade.MemoryFacade;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
+import com.travel.memory.sessionstore.SessionStorePort;
 import com.travel.planning.util.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +24,7 @@ import java.util.List;
  *
  * <p>边界约束（契约锁定）：本控制器<b>只有</b>读取与锚定集合替换两个操作，
  * 无任何行程内容编辑语义——"用户不能直接编辑锚定行程"由架构保证
- * （行程内容变更唯一通道是 AI REFINE 生成新版本，见 ItineraryVersionPort）。</p>
+ * （行程内容变更唯一通道是 AI REFINE 生成新版本，见 ArtifactSyncPort）。</p>
  *
  * <p>归属：userId 由 JWT 决定（M16-1 单源）+ 会话归属断言；PUT 对每个
  * requested id 经 ItineraryBriefPort 校验（非本人/不存在自动剔除=自愈）。</p>

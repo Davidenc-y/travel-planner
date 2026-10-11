@@ -3,7 +3,7 @@ package com.travel.domain.trace;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
 
 import com.agentic.framework.trace.core.TraceContext;
-import com.agentic.framework.trace.TraceGateway;
+import com.agentic.framework.trace.core.TraceGateway;
 import com.agentic.framework.trace.config.TraceProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

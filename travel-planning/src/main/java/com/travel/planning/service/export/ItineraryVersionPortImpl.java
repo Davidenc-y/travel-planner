@@ -14,7 +14,7 @@ import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.util.JsonUtils;
-import com.agentic.framework.workflow.support.ItineraryVersionPort;
+import com.agentic.framework.workflow.support.ArtifactSyncPort;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.service.writeback.ExplicitInputParser;
 import com.travel.planning.service.writeback.WritebackEventPublisher;
@@ -32,7 +32,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * M13-2c：ItineraryVersionPort 的 planning 实现。
+ * M13-2c：ArtifactSyncPort 的 planning 实现。
  *
  * <p>职责链：按 session_id 找最近行程 → REFINE 回写（合并 routePlan 后走
  * {@code ItineraryPersistenceService.updateCompleted}，自动触发版本 v+1 与 diff）；
@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Component
-public class ItineraryVersionPortImpl implements ItineraryVersionPort {
+public class ItineraryVersionPortImpl implements ArtifactSyncPort {
 
     private final ItineraryMapper itineraryMapper;
     private final ItineraryPersistenceService persistenceService;

@@ -25,7 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
  * 爬取图片入 MinIO（F104 P1 导入联动）：抓取后、写文件前，把高德图床 URL
@@ -76,7 +76,7 @@ public class CrawlImageUploader {
         int parallelism = Math.max(1, Math.min(props.getImage().getParallelism(), 8));
         Semaphore gate = semaphore != null ? semaphore : new Semaphore(parallelism);
         ExecutorService exec = executor != null ? executor
-                : TravelExecutors.createVirtual("crawl-imageuploader-upload");
+                : AgenticExecutors.createVirtual("crawl-imageuploader-upload");
         List<String> originals = new ArrayList<>(items.size());
         List<Future<AttractionRaw>> futures = new ArrayList<>(items.size());
         for (AttractionRaw it : items) {

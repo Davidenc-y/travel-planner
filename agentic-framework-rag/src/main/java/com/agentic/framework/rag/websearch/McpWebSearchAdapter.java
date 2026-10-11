@@ -1,7 +1,7 @@
 package com.agentic.framework.rag.websearch;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.travel.common.util.JsonUtils;
+import com.agentic.framework.rag.util.JsonOps;
 import com.travel.core.guard.CircuitBreaker;
 import com.travel.core.guard.RateLimiter;
 import io.modelcontextprotocol.client.McpClient;
@@ -26,7 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -50,7 +50,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 public class McpWebSearchAdapter implements WebSearchPort {
 
     private static final ExecutorService SEARCH_EXECUTOR =
-            TravelExecutors.createVirtual("rag-mcpwebsearch-search");
+            AgenticExecutors.createVirtual("rag-mcpwebsearch-search");
 
     private final WebSearchProperties properties;
     private final RateLimiter rateLimiter;
@@ -200,7 +200,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
             return Optional.empty();
         }
         try {
-            JsonNode node = JsonUtils.getMapper().readTree(raw);
+            JsonNode node = JsonOps.getMapper().readTree(raw);
             JsonNode first = node.isArray() && !node.isEmpty() ? node.get(0) : node;
             String title = first.path("title").asText("");
             String snippet = first.hasNonNull("abstract")

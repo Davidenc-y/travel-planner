@@ -1,6 +1,6 @@
 package com.travel.domain.memory;
 
-import com.agentic.framework.memory.knowledge.RagQualityCounters;
+import com.travel.memory.knowledge.RagQualityCounters;
 import com.travel.common.util.JsonUtils;
 import com.travel.domain.client.KnowledgeSearchPort;
 import com.agentic.framework.trace.core.TraceContext;

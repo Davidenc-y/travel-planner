@@ -68,6 +68,10 @@
             <groupId>com.travel.domain</groupId>
             <artifactId>travel-chat-domain</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.travel.memory</groupId>
+            <artifactId>travel-memory</artifactId>
+        </dependency>
 
         <!-- Spring Boot Web -->
         <dependency>

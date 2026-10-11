@@ -8,7 +8,7 @@ import com.travel.common.enums.SessionStatus;
 import com.travel.common.util.JsonUtils;
 import com.travel.domain.repository.ChatMessageMapper;
 import com.travel.memory.repository.ChatSessionMapper;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
+import com.travel.memory.sessionstore.SessionStorePort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;

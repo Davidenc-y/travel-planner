@@ -2,11 +2,12 @@ package com.travel.knowledge.rag.service;
 
 import com.travel.common.exception.RagRetrievalException;
 import com.travel.common.util.JsonUtils;
+import com.travel.knowledge.rag.support.QueryCacheKeys;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
 import com.agentic.framework.rag.core.GatePolicy;
 import com.agentic.framework.rag.core.Retriever;
-import com.agentic.framework.rag.model.QueryIntent;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.QueryIntent;
+import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.rag.router.AutoRagRouterAgent;
 import com.travel.knowledge.rag.router.RagSupervisorAgent;
 import com.travel.knowledge.strategy.RagStrategy;
@@ -28,7 +29,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -78,7 +79,7 @@ public class RagDispatcher {
     private boolean hedgeEnabled;
 
     /** S-B2b：预启专用虚拟线程池（F46：与两 router 同 idiom，每类自有池，不共用公共 ForkJoinPool） */
-    private static final ExecutorService HEDGE_EXECUTOR = TravelExecutors.createVirtual("knowledge-ragdispatcher-hedge");
+    private static final ExecutorService HEDGE_EXECUTOR = AgenticExecutors.createVirtual("knowledge-ragdispatcher-hedge");
 
     /** S-B2b：预启预算（P0⑫ 红线 <10s；对齐 supervisor 执行层 8s） */
     private static final long HEDGE_BUDGET_SECONDS = 8;
@@ -199,7 +200,7 @@ public class RagDispatcher {
         // B1.2：查询级 TTL 缓存——命中且未过期直接返回，miss 走原逻辑后写入；
         // 开关关闭时 get/put 双直通（行为回到无缓存现状）。
         long start = System.currentTimeMillis();
-        String cacheKey = QueryTtlCache.buildKey(ragType, intent, topK);
+        String cacheKey = QueryCacheKeys.buildKey(ragType, intent, topK);
         // AP-A1：路由观测 queryHash（buildKey 短哈希，避免全量 key 含查询原文进日志）
         String queryHash = Integer.toHexString(cacheKey.hashCode());
         List<SearchResult> cached = queryTtlCache.get(cacheKey);
@@ -222,7 +223,7 @@ public class RagDispatcher {
 
     private List<SearchResult> doDispatch(String ragType, QueryIntent intent, int topK) {
         long start = System.currentTimeMillis();
-        String queryHash = Integer.toHexString(QueryTtlCache.buildKey(ragType, intent, topK).hashCode());
+        String queryHash = Integer.toHexString(QueryCacheKeys.buildKey(ragType, intent, topK).hashCode());
         String type = normalizeType(ragType);
         String router = "explicit";
         String strategyName = type;

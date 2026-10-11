@@ -8,7 +8,7 @@ import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.agentic.framework.workflow.supervisor.RoutingChatClient;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
-import com.agentic.framework.workflow.supervisor.PlanningHeuristics;
+import com.travel.domain.agent.PlanningHeuristics;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.alibaba.cloud.ai.graph.CompileConfig;
 import com.alibaba.cloud.ai.graph.OverAllState;
@@ -34,7 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
  * 旅游行程规划总协调器门面。
@@ -71,6 +71,7 @@ import com.agentic.framework.async.core.TravelExecutors;
 public class TravelSupervisorAgent {
 
     private final ChatModel chatModel;
+    private final com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties;
     private final PreferenceAnalysisAgent prefAgent;
     private final AttractionFilterAgent attrAgent;
     private final RouteArrangementAgent routeAgent;
@@ -116,7 +117,7 @@ public class TravelSupervisorAgent {
      * {@link java.util.concurrent.CompletableFuture#cancel(boolean)} 及时中断阻塞的
      * graph.invoke。M6-58/T9：包内可见，供 SupervisorGraphExecutor 使用。
      */
-    static final ExecutorService SUPERVISOR_EXECUTOR = TravelExecutors.createVirtual("chatdomain-travelsupervisor-agent");
+    static final ExecutorService SUPERVISOR_EXECUTOR = AgenticExecutors.createVirtual("chatdomain-travelsupervisor-agent");
 
     public TravelSupervisorAgent(ChatModel chatModel,
                                   PreferenceAnalysisAgent prefAgent,
@@ -136,8 +137,10 @@ public class TravelSupervisorAgent {
                                   @org.springframework.beans.factory.annotation.Value(
                                           "${travel.chat.supervisor.resume-ledger.enabled:false}")
                                   boolean resumeLedgerEnabled,
-                                  Map<String, WorkflowNode> workflowNodesByBeanName) {
+                                  Map<String, WorkflowNode> workflowNodesByBeanName,
+                                  com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties) {
         this.chatModel = chatModel;
+        this.workflowProperties = workflowProperties;
         this.prefAgent = prefAgent;
         this.attrAgent = attrAgent;
         this.routeAgent = routeAgent;
@@ -184,7 +187,7 @@ public class TravelSupervisorAgent {
                     // M7-8：主代理路由输出经 RoutingChatClient 归一化——模型偶发在
                     // 路由数组前输出散文时，框架 MainAgentNodeAction 整段解析会失败并
                     // 回退 FINISH，导致子 Agent 流程被跳过；出口层提取末尾数组可根治
-                    .chatClient(RoutingChatClient.wrap(chatModel))
+                    .chatClient(RoutingChatClient.wrap(chatModel, workflowProperties.getSubagents().canonicalOrder()))
                     .description("旅游行程规划总协调器,负责路由决策")
                     .systemPrompt(promptTemplates.supervisorSystem())
                     .instruction("用户的请求是: {input}")

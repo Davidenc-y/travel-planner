@@ -29,4 +29,48 @@ public class AgenticTraceProperties {
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
+
+    /** store 选择镜像（travel.trace.store 缺省 mysql——BK-2b 声明面；运行装配接线随 BK-5 R19 store 拆分）。 */
+    private String store = "mysql";
+
+    /** 缓冲区容量镜像（travel.trace.buffer-size 缺省 1024）。 */
+    private int bufferSize = 1024;
+
+    /** 刷新间隔毫秒镜像（travel.trace.flush-interval-ms 缺省 1000）。 */
+    private long flushIntervalMs = 1000;
+
+    /** 批大小镜像（travel.trace.batch-size 缺省 50）。 */
+    private int batchSize = 50;
+
+    public String getStore() {
+        return store;
+    }
+
+    public void setStore(String store) {
+        this.store = store;
+    }
+
+    public int getBufferSize() {
+        return bufferSize;
+    }
+
+    public void setBufferSize(int bufferSize) {
+        this.bufferSize = bufferSize;
+    }
+
+    public long getFlushIntervalMs() {
+        return flushIntervalMs;
+    }
+
+    public void setFlushIntervalMs(long flushIntervalMs) {
+        this.flushIntervalMs = flushIntervalMs;
+    }
+
+    public int getBatchSize() {
+        return batchSize;
+    }
+
+    public void setBatchSize(int batchSize) {
+        this.batchSize = batchSize;
+    }
 }

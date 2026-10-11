@@ -1,7 +1,7 @@
 package com.agentic.framework.workflow.supervisor;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.travel.common.util.JsonUtils;
+import com.agentic.framework.workflow.util.JsonOps;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +38,7 @@ final class SupervisorResponseFormatter {
 
     private static JsonNode parse(String text) {
         try {
-            return JsonUtils.getMapper().readTree(text);
+            return JsonOps.getMapper().readTree(text);
         } catch (Exception e) {
             return null;
         }

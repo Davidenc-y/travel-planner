@@ -1,9 +1,9 @@
-package com.agentic.framework.memory.shortterm;
+package com.travel.memory.shortterm;
 
 import com.travel.common.entity.chat.ChatMessage;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
-import com.agentic.framework.memory.shortterm.SessionMemoryPort;
-import com.agentic.framework.memory.shortterm.WindowComposer;
+import com.travel.memory.sessionstore.SessionStorePort;
+import com.travel.memory.shortterm.SessionMemoryPort;
+import com.travel.memory.shortterm.WindowComposer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 

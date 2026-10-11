@@ -1,6 +1,6 @@
 package com.agentic.framework.lock.core;
 
-import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.LockAcquireException;
 import com.agentic.framework.lock.core.LockPort;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -67,7 +67,7 @@ public class RedissonLockPort implements LockPort {
             if (proceedOnFailure) {
                 return action.get();
             }
-            throw new BusinessException(40901, "操作频繁，请稍后重试");
+            throw new LockAcquireException(40901, "操作频繁，请稍后重试");
         }
         try {
             return action.get();

@@ -1,6 +1,6 @@
 package com.travel.domain.pipeline;
 
-import com.agentic.framework.memory.pipeline.ChatPipelineStep;
+import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.memory.longterm.PreferenceSaveService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

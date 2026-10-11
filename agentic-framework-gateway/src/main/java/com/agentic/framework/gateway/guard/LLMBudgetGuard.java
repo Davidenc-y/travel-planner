@@ -97,11 +97,11 @@ public final class LLMBudgetGuard {
             if (used != null) {
                 if (used[0] >= dailyTokens) {
                     throw reject("LLM daily token budget exceeded (redis): used=" + used[0] + " limit=" + dailyTokens
-                            + " (travel.ai.budget.daily-tokens; E-55/AR-3)");
+                            + " (daily budget; E-55/AR-3)");
                 }
                 if (used[1] >= hourlyTokens) {
                     throw reject("LLM hourly token budget exceeded (redis): used=" + used[1] + " limit=" + hourlyTokens
-                            + " (travel.ai.budget.hourly-tokens; E-55/AR-3)");
+                            + " (hourly budget; E-55/AR-3)");
                 }
                 return;
             }
@@ -111,11 +111,11 @@ public final class LLMBudgetGuard {
         long h = hourUsed.get();
         if (d >= dailyTokens) {
             throw reject("LLM daily token budget exceeded: used=" + d + " limit=" + dailyTokens
-                    + " (travel.ai.budget.daily-tokens; E-55)");
+                    + " (daily budget; E-55)");
         }
         if (h >= hourlyTokens) {
             throw reject("LLM hourly token budget exceeded: used=" + h + " limit=" + hourlyTokens
-                    + " (travel.ai.budget.hourly-tokens; E-55)");
+                    + " (hourly budget; E-55)");
         }
     }
 

@@ -1,11 +1,9 @@
 package com.agentic.framework.trace.config;
 
-import com.agentic.framework.trace.AgentTraceCollector;
+import com.agentic.framework.trace.core.AgentTraceCollector;
 import com.agentic.framework.trace.store.LogTraceStore;
-import com.agentic.framework.trace.ModelRouteTracker;
-import com.agentic.framework.trace.store.MysqlTraceStore;
-import com.agentic.framework.trace.TraceGateway;
-import com.travel.common.repository.AgentTraceMapper;
+import com.agentic.framework.trace.core.ModelRouteTracker;
+import com.agentic.framework.trace.core.TraceGateway;
 
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -25,7 +23,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * （缺省 true=现状等价），为 BI-6 TraceStore SPI 收集点提供主闸门。</p>
  */
 @AutoConfiguration
-@ConditionalOnClass(name = "com.agentic.framework.trace.TraceGateway")
+@ConditionalOnClass(name = "com.agentic.framework.trace.core.TraceGateway")
 @ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(AgenticTraceProperties.class)
 public class TraceAutoConfiguration {
@@ -61,10 +59,4 @@ public class TraceAutoConfiguration {
         return new LogTraceStore();
     }
 
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(name = "travel.trace.store", havingValue = "mysql", matchIfMissing = true)
-    public MysqlTraceStore mysqlTraceStore(com.travel.common.repository.AgentTraceMapper agentTraceMapper) {
-        return new MysqlTraceStore(agentTraceMapper);
-    }
 }

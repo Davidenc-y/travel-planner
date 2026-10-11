@@ -1,6 +1,6 @@
 package com.travel.domain.pipeline;
 
-import com.agentic.framework.memory.pipeline.ChatPipelineStep;
+import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
 import com.travel.memory.facade.MemoryFacade;

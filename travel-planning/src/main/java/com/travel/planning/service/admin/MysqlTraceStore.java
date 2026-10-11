@@ -1,0 +1,90 @@
+package com.travel.planning.service.admin;
+
+import com.agentic.framework.trace.spi.TraceSpan;
+import com.agentic.framework.trace.spi.TraceStore;
+import com.travel.common.entity.trace.AgentTrace;
+import com.travel.common.repository.AgentTraceMapper;
+import com.travel.common.util.JsonUtils;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * MySQL 追溯存储（BK-5b R19：自 agentic-framework-trace 迁 planning 持久化包；
+ * TraceStore 契约升格 save(TraceSpan)——span→AgentTrace 实体映射自采集器 end() 逐字下沉，
+ * AgentTrace/AgentTraceMapper 留 travel-common，planning 消费面不变）。
+ */
+@Slf4j
+public class MysqlTraceStore implements TraceStore {
+
+    private final AgentTraceMapper agentTraceMapper;
+
+    public MysqlTraceStore(AgentTraceMapper agentTraceMapper) {
+        this.agentTraceMapper = agentTraceMapper;
+    }
+
+    @Override
+    public void save(TraceSpan span) {
+        try {
+            AgentTrace t = new AgentTrace();
+            t.setRequestId(span.getRequestId());
+            t.setStartTime(span.getStartTime());
+            t.setEndTime(span.getEndTime());
+            t.setDurationMs(span.getDurationMs());
+            t.setTraceType(span.getTraceType());
+            t.setEndpoint(span.getEndpoint());
+            t.setUserId(span.getUserId());
+            t.setSessionId(span.getSessionId());
+            t.setOutputLength(span.getOutputLength());
+            t.setTokenTotal(safeInt(span.getTotalTokens()));
+            t.setTokenPrompt(safeInt(span.getPromptTokens()));
+            t.setTokenCompletion(safeInt(span.getCompletionTokens()));
+            List<String> path = new ArrayList<>(span.getPath());
+            // M9-4/M9-3：观测扩展字段编码进 callPath JSON（不新增 DB 列，后端日志/DB 可查）
+            if (span.getChatConflictViolations() != null) {
+                path.add("chatConflictViolations=" + span.getChatConflictViolations());
+            }
+            if (span.getGraphFlowWarnings() != null) {
+                path.add("graphFlowWarnings=" + span.getGraphFlowWarnings());
+            }
+            // M27（S5/E3 观测支撑）：焦点判定与隔离生效编码进 callPath（观测期达标量化数据源）
+            if (span.getFocusKind() != null) {
+                path.add("focus=" + span.getFocusKind());
+            }
+            if (Boolean.TRUE.equals(span.getDetourSkipped())) {
+                path.add("detourSkip=true");
+            }
+            t.setCallPath(path.isEmpty() ? null : JsonUtils.toJson(path));
+            // M8-2：引用校验与降级观测字段（null 不覆盖）
+            if (span.getGroundingRate() != null) {
+                t.setGroundingRate(span.getGroundingRate());
+            }
+            if (span.getGroundingUnmatched() != null) {
+                t.setGroundingUnmatched(span.getGroundingUnmatched());
+            }
+            // M8-6：REFINE 保留性观测字段（null 不覆盖）
+            if (span.getRetentionRate() != null) {
+                t.setRetentionRate(span.getRetentionRate());
+            }
+            if (span.getRetentionLost() != null) {
+                t.setRetentionLost(span.getRetentionLost());
+            }
+            // S-B6a：Span 树透传（采集端已并入 span）
+            t.setSpans(span.getSpansJson());
+            // S-B7/T-3a：首 token 耗时（快照值优先、通道兜底已在采集端并入）
+            t.setTtftMs(span.getTtftMs());
+            t.setModelName(span.getModelName());
+            t.setStatus(span.getStatus());
+            t.setErrorMsg(span.getErrorMsg());
+            agentTraceMapper.insert(t);
+        } catch (Exception e) {
+            log.warn("[AgentTrace] 落库失败（降级日志）: requestId={}, error={}",
+                    span.getRequestId(), e.getMessage());
+        }
+    }
+
+    private static int safeInt(long v) {
+        return v > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) v;
+    }
+}

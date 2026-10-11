@@ -442,8 +442,8 @@ Eight reusable middleware modules ("project-internal middleware" — like Redis 
 | Module | Contents |
 |---|---|
 | agentic-framework-cache | RedisResultCache / TtlJitter / RedisKeyRegistry |
-| agentic-framework-lock | LockPort (NoOp/Setnx/Redisson) / @TravelLock / TravelLockAspect |
-| agentic-framework-async | TravelExecutors / ExecutorRegistry |
+| agentic-framework-lock | LockPort (NoOp/Setnx/Redisson) / @AgenticLock / AgenticLockAspect |
+| agentic-framework-async | AgenticExecutors / ExecutorRegistry |
 | agentic-framework-stream | StreamingPipeline / SSE adapter / turn cancellation |
 | agentic-framework-rag | Retrieval/quality/web-search mechanics + Retriever/GatePolicy SPI |
 | agentic-framework-etl | Outbox entity / invalidation contract + EtlChannel SPI |
@@ -558,6 +558,21 @@ Registration channels: substantive modules register via `@Bean` (async / lock / 
 component-scan registration documented in their AutoConfiguration Javadoc
 (cache has no container beans / stream = knowledge service-package hard constraint /
 ai-gateway = BE-4 no-double-registration ruling).
+
+### Pending architecture clauses (BK-10 ledger)
+
+1. **Cross-module `@ConditionalOnBean` / `@ConditionalOnMissingBean`** MUST declare
+   `@AutoConfiguration(before = ... / after = ...)` ordering — counters the BJ-audit1
+   failure class (bean consolidation without ordering broke downstream boot).
+2. **GuardChain extraction trigger**: the moment a third guard joins a call chain,
+   extract a GuardChain — guards compose through one funnel throat, not ad-hoc
+   sequences (funnel-intent architecture).
+3. **`Chat*` naming exemption basis**: Spring AI official vocabulary (ChatModel /
+   ChatClient / ChatOptions) — the `Chat*` prefix inside `com.agentic.*` is exempt
+   from the business-prefix ban; all other business prefixes (Itinerary / Attraction /
+   Trip / Travel / Destination) are banned by the **E-94** guard in `ci/arch-check.sh`.
+
+
 
 
 ---

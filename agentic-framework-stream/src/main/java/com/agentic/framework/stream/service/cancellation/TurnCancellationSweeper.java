@@ -4,7 +4,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.stream.config.AgenticStreamProperties;
 
 import java.util.concurrent.ScheduledExecutorService;
@@ -12,7 +12,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * P-BJ1（BJ-5）：取消登记表 TTL 定时清扫器（R8：调度线程经 TravelExecutors.createScheduled，
+ * P-BJ1（BJ-5）：取消登记表 TTL 定时清扫器（R8：调度线程经 AgenticExecutors.createScheduled，
  * E-87 合规；守护线程=后台清扫语义）。
  *
  * <p>键 agentic.stream.cancellation.ttl（缺省 600s）/sweep-interval（缺省 60s）均有代码缺省值；
@@ -40,7 +40,7 @@ public class TurnCancellationSweeper implements SmartLifecycle, DisposableBean {
     @Override
     public void start() {
         long intervalSeconds = Math.max(1, properties.getCancellation().getSweepInterval());
-        scheduler = TravelExecutors.createScheduled("stream-cancellation-sweep", 1);
+        scheduler = AgenticExecutors.createScheduled("stream-cancellation-sweep", 1);
         future = scheduler.scheduleWithFixedDelay(this::sweepOnce,
                 intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
         running = true;

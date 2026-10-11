@@ -1,6 +1,6 @@
 package com.travel.knowledge.etl;
 
-import com.agentic.framework.etl.core.EtlOutbox;
+import com.travel.knowledge.etl.EtlOutbox;
 import com.travel.knowledge.repository.EtlOutboxMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

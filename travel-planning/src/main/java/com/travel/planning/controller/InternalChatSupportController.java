@@ -3,7 +3,7 @@ package com.travel.planning.controller;
 import com.travel.common.config.GrayFlags;
 import com.travel.common.web.support.InternalTokenSupport;
 import com.travel.common.result.R;
-import com.agentic.framework.workflow.support.ChatWeatherContextPort;
+import com.agentic.framework.workflow.support.ContextEnrichmentPort;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
 import com.travel.planning.service.itinerary.ItineraryService;
@@ -44,13 +44,13 @@ public class InternalChatSupportController {
 
     private final ItineraryService itineraryService;
     private final ItineraryBriefPort itineraryBriefPort;
-    private final ChatWeatherContextPort chatWeatherContextPort;
+    private final ContextEnrichmentPort chatWeatherContextPort;
     /** RK-16：内部令牌校验单点（原 requireInternalToken 私有方法收敛，语义逐字） */
     private final InternalTokenSupport internalTokenSupport;
 
     public InternalChatSupportController(ItineraryService itineraryService,
                                          ItineraryBriefPort itineraryBriefPort,
-                                         ChatWeatherContextPort chatWeatherContextPort,
+                                         ContextEnrichmentPort chatWeatherContextPort,
                                          InternalTokenSupport internalTokenSupport) {
         this.itineraryService = itineraryService;
         this.itineraryBriefPort = itineraryBriefPort;

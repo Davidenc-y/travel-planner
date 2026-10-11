@@ -16,7 +16,7 @@ import java.util.List;
  * （身份覆盖+token+路径+M8/M9/M27/S-B7 观测扩展），零预留死字段。</p>
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class TraceSpan {
 
     /** 身份面（begin + 服务层/切面覆盖写入） */
@@ -62,4 +62,6 @@ public class TraceSpan {
     Long durationMs;
     String status;
     String errorMsg;
+    /** S-B6a：Span 树 JSON（BK-5b 升格：采集器端并入，映射下沉实现） */
+    String spansJson;
 }

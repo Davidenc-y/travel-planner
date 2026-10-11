@@ -3,7 +3,7 @@ package com.travel.knowledge.rerank;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
 import com.travel.common.util.JsonUtils;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.SearchResult;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -49,7 +49,7 @@ public class DashScopeReranker implements Reranker {
             "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank";
 
     /** 精排专用虚拟线程池（orTimeout 超时后底层调用可被丢弃） */
-    private static final ExecutorService RERANK_EXECUTOR = TravelExecutors.createVirtual("knowledge-dashscopererank-rerank");
+    private static final ExecutorService RERANK_EXECUTOR = AgenticExecutors.createVirtual("knowledge-dashscopererank-rerank");
 
     /** 全局并发限频（DashScope rerank 并发上限 2） */
     private static final Semaphore CONCURRENCY = new Semaphore(2);

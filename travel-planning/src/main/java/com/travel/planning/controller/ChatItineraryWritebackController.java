@@ -3,7 +3,7 @@ package com.travel.planning.controller;
 import com.travel.common.config.GrayFlags;
 import com.travel.common.result.R;
 import com.travel.common.web.support.InternalTokenSupport;
-import com.agentic.framework.workflow.support.ItineraryVersionPort;
+import com.agentic.framework.workflow.support.ArtifactSyncPort;
 import com.travel.planning.service.export.ItineraryVersionPortImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,11 +28,11 @@ import java.util.Map;
 @RequestMapping("/api/v1/itineraries")
 public class ChatItineraryWritebackController {
 
-    private final ItineraryVersionPort itineraryVersionPort;
+    private final ArtifactSyncPort itineraryVersionPort;
     /** RK-16：内部令牌校验单点（原内联校验块收敛，语义逐字） */
     private final InternalTokenSupport internalTokenSupport;
 
-    public ChatItineraryWritebackController(ItineraryVersionPort itineraryVersionPort,
+    public ChatItineraryWritebackController(ArtifactSyncPort itineraryVersionPort,
                                             InternalTokenSupport internalTokenSupport) {
         this.itineraryVersionPort = itineraryVersionPort;
         this.internalTokenSupport = internalTokenSupport;

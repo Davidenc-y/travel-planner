@@ -4,7 +4,6 @@ import com.agentic.framework.etl.core.EtlChannel;
 import com.agentic.framework.etl.core.ChangeBatch;
 import com.agentic.framework.etl.core.ChannelResult;
 import com.agentic.framework.etl.core.CacheInvalidationContract;
-import com.agentic.framework.etl.core.EtlOutbox;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;

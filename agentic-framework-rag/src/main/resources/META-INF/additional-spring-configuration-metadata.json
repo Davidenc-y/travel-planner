@@ -23,6 +23,38 @@
       "type": "java.lang.Boolean",
       "defaultValue": "false",
       "description": "规划扩查旋钮镜像"
+    },
+    {
+      "name": "travel.rag.web-search.enabled",
+      "type": "java.lang.Boolean",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.rag.web-search.enabled"
+      }
+    },
+    {
+      "name": "travel.rag.web-search.timeout-ms",
+      "type": "java.lang.Long",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.rag.web-search.timeout-ms"
+      }
+    },
+    {
+      "name": "travel.rag.web-search.rate-limit-per-minute",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.rag.web-search.rate-limit-per-minute"
+      }
+    },
+    {
+      "name": "travel.rag.web-search.daily-quota",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.rag.web-search.daily-quota"
+      }
     }
   ],
   "hints": []

@@ -1,11 +1,11 @@
-package com.agentic.framework.memory.shortterm;
+package com.travel.memory.shortterm;
 
 import com.travel.common.entity.chat.ChatMessage;
 import com.travel.common.util.JsonUtils;
-import com.agentic.framework.memory.shortterm.SessionMemoryPort;
-import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;
-import com.agentic.framework.memory.shortterm.SummaryStorePort;
-import com.agentic.framework.memory.shortterm.WindowComposer;
+import com.travel.memory.shortterm.SessionMemoryPort;
+import com.travel.memory.shortterm.ShortTermMemoryProperties;
+import com.travel.memory.shortterm.SummaryStorePort;
+import com.travel.memory.shortterm.WindowComposer;
 import com.agentic.framework.memory.config.LlmGovernor;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;

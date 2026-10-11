@@ -1,7 +1,7 @@
 package com.travel.knowledge.strategy;
 
-import com.agentic.framework.rag.model.QueryIntent;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.QueryIntent;
+import com.travel.knowledge.rag.model.SearchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;

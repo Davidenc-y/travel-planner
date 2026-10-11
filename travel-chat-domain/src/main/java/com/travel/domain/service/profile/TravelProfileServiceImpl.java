@@ -8,7 +8,7 @@ import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.lock.core.LockPort;
 import com.agentic.framework.lock.annotation.LockStrategy;
-import com.agentic.framework.lock.annotation.TravelLock;
+import com.agentic.framework.lock.annotation.AgenticLock;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.memory.config.LlmGovernor;
 import com.travel.memory.longterm.ProfilePort;
@@ -99,19 +99,19 @@ public class TravelProfileServiceImpl implements TravelProfileService {
     /**
      * 获取用户画像（不存在则创建空画像）
      */
-    // BD-audit1（P0-① 裁决）：公共入口方法注解化迁移示范位——@TravelLock SpEL 锁名 + FAIL_OPEN
+    // BD-audit1（P0-① 裁决）：公共入口方法注解化迁移示范位——@AgenticLock SpEL 锁名 + FAIL_OPEN
     // （=原 executeWithLock 语义锚：NoOp 下字节等价；setnx/redisson 开启=无感升级，获锁失败照常执行）。
     // 其余 4 处（update/recordTrip/compactHistory/applyInferredStyle）保留编程式 LockPort 一等公民用法：
     // compactHistory 为私有+后台 lambda 自调用（AOP 不可达），其余为嵌套锁点（P0-④ 语义已裁定）——
     // 强行全量注解化需自代理重构=纯样式收益，按四问复审反模式纪律不迁。
-    @TravelLock(name = "profile:#{#userId}", strategy = LockStrategy.FAIL_OPEN)
+    @AgenticLock(name = "profile:#{#userId}", strategy = LockStrategy.FAIL_OPEN)
     public TravelProfile getByUserId(Long userId) {
         // F52：防御脏 userId，避免以 user_id=0 新建垃圾画像。
         if (userId == null || userId <= 0) {
             throw new BusinessException(40101, "用户未登录");
         }
         // F69/B3-3：读-改-写整段按 userId 串行化（可重入），避免并发写同一画像行 lost update
-        // X-7b→BD-audit1：synchronized→LockPort→@TravelLock（同一 LockPort 端口，注解化=门面糖）
+        // X-7b→BD-audit1：synchronized→LockPort→@AgenticLock（同一 LockPort 端口，注解化=门面糖）
         TravelProfile profile = profileMapper.findByUserId(userId);
         if (profile == null) {
             profile = new TravelProfile();

@@ -21,14 +21,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
-import com.agentic.framework.workflow.support.AttractionGroundingChecker;
-import com.agentic.framework.workflow.support.ChatWeatherContextPort;
-import com.agentic.framework.workflow.support.ItineraryConflictPort;
-import com.agentic.framework.workflow.support.ItineraryVersionPort;
+import com.agentic.framework.workflow.support.GroundingChecker;
+import com.agentic.framework.workflow.support.ContextEnrichmentPort;
+import com.agentic.framework.workflow.support.ArtifactConflictPort;
+import com.agentic.framework.workflow.support.ArtifactSyncPort;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.service.support.ModelCircuitExceptionSupport;
 import com.travel.domain.service.support.ModelQuotaExceptionSupport;
-import com.agentic.framework.memory.knowledge.RagQualityCounters;
+import com.travel.memory.knowledge.RagQualityCounters;
 import com.travel.domain.memory.SessionKnowledgeWriter;
 import com.travel.domain.memory.SessionContextChunker;
 
@@ -48,7 +48,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     private final TravelSupervisorAgent supervisorAgent;
     private final com.travel.domain.pipeline.CityCorpusCache cityCorpusCache;
     private final com.agentic.framework.stream.config.ChatStreamProperties chatStreamProps;
-    private final AttractionGroundingChecker groundingChecker;
+    private final GroundingChecker groundingChecker;
     private final SessionKnowledgeWriter sessionKnowledgeWriter;
     private final SessionContextChunker sessionContextChunker;
     private final com.travel.common.trace.SpanCollector spanCollector;
@@ -64,16 +64,16 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
 
     private RagQualityCounters ragQualityCounters;
 
-    private ItineraryConflictPort itineraryConflictPort;
+    private ArtifactConflictPort itineraryConflictPort;
 
-    private ItineraryVersionPort itineraryVersionPort;
+    private ArtifactSyncPort itineraryVersionPort;
 
-    private ChatWeatherContextPort chatWeatherContextPort;
+    private ContextEnrichmentPort chatWeatherContextPort;
 
     public SupervisorRouteHandler(TravelSupervisorAgent supervisorAgent,
                                   CityCorpusCache cityCorpusCache,
                                   com.agentic.framework.stream.config.ChatStreamProperties chatStreamProps,
-                                  AttractionGroundingChecker groundingChecker,
+                                  GroundingChecker groundingChecker,
                                   SessionKnowledgeWriter sessionKnowledgeWriter,
                                   SessionContextChunker sessionContextChunker,
                                   com.travel.common.trace.SpanCollector spanCollector) {
@@ -92,18 +92,18 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     }
 
     @Autowired(required = false)
-    void setItineraryConflictPort(ItineraryConflictPort itineraryConflictPort) {
+    void setItineraryConflictPort(ArtifactConflictPort itineraryConflictPort) {
         this.itineraryConflictPort = itineraryConflictPort;
     }
 
     @Autowired(required = false)
-    public void setChatWeatherContextPort(ChatWeatherContextPort chatWeatherContextPort) {
+    public void setChatWeatherContextPort(ContextEnrichmentPort chatWeatherContextPort) {
         this.chatWeatherContextPort = chatWeatherContextPort;
     }
 
     @Autowired(required = false)
     @Qualifier("itineraryVersionPortImpl")
-    void setItineraryVersionPort(ItineraryVersionPort itineraryVersionPort) {
+    void setItineraryVersionPort(ArtifactSyncPort itineraryVersionPort) {
         this.itineraryVersionPort = itineraryVersionPort;
     }
 

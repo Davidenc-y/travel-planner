@@ -1,6 +1,5 @@
 package com.agentic.framework.rag.support.cache;
 
-import com.agentic.framework.rag.model.SearchResult;
 import org.springframework.beans.factory.annotation.Value;
 
 // BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
@@ -42,10 +41,10 @@ import java.util.function.Supplier;
  * @since 1.0-SNAPSHOT
  */
 @Component
-public class QueryCoalescer {
+public class QueryCoalescer<T> {
 
     /** cacheKey → 在飞协衡 future（leader 手动 complete/completeExceptionally）。 */
-    private final ConcurrentMap<String, CompletableFuture<List<SearchResult>>> inFlight =
+    private final ConcurrentMap<String, CompletableFuture<List<T>>> inFlight =
             new ConcurrentHashMap<>();
 
     private final boolean enabled;
@@ -63,12 +62,12 @@ public class QueryCoalescer {
      * @param computation 底层计算（允许抛运行时异常）
      * @return 计算结果（leader/joiner/直通三态同一返回契约）
      */
-    public List<SearchResult> coalesce(String key, Supplier<List<SearchResult>> computation) {
+    public List<T> coalesce(String key, Supplier<List<T>> computation) {
         if (!enabled) {
             return computation.get();
         }
-        CompletableFuture<List<SearchResult>> leader = new CompletableFuture<>();
-        CompletableFuture<List<SearchResult>> existing = inFlight.putIfAbsent(key, leader);
+        CompletableFuture<List<T>> leader = new CompletableFuture<>();
+        CompletableFuture<List<T>> existing = inFlight.putIfAbsent(key, leader);
         if (existing != null) {
             // joiner：同 key 在飞——共享 leader 结果；leader 失败→降级直搜（P0⑳）
             try {
@@ -79,7 +78,7 @@ public class QueryCoalescer {
         }
         leader.whenComplete((result, error) -> inFlight.remove(key));
         try {
-            List<SearchResult> result = computation.get();
+            List<T> result = computation.get();
             leader.complete(result);
             return result;
         } catch (RuntimeException | Error e) {

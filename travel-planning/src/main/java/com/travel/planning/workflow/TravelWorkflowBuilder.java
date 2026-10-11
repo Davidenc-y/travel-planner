@@ -17,7 +17,7 @@ import com.travel.domain.agent.attraction.AttractionFilterAgent;
 import com.travel.domain.agent.budget.BudgetEstimationAgent;
 import com.travel.domain.agent.preference.PreferenceAnalysisAgent;
 import com.travel.domain.agent.route.RouteArrangementAgent;
-import com.agentic.framework.workflow.support.AttractionGroundingChecker;
+import com.agentic.framework.workflow.support.GroundingChecker;
 import com.travel.planning.config.ItineraryConflictCheckProperties;
 import com.travel.domain.memory.KnowledgeRetrievalService;
 import com.travel.planning.workflow.validation.ItineraryConflictValidator;
@@ -405,7 +405,7 @@ public class TravelWorkflowBuilder {
                 result.put("messages", new UserMessage(Markers.ATTRACTION_CANDIDATES + "\n" + candidates));
                 // M8-3：结构化候选同步写 state（供 conflict_check 按名匹配开放时间/时长）；
                 // 剥离 M8-2 数据来源说明段，只存 JSON 数组（state 内保持纯结构化）
-                String candidatesJson = AttractionGroundingChecker.extractJsonArray(candidates);
+                String candidatesJson = GroundingChecker.extractJsonArray(candidates);
                 result.put("candidates", candidatesJson != null ? candidatesJson : candidates);
             }
             return result;
@@ -435,7 +435,7 @@ public class TravelWorkflowBuilder {
             try {
                 // M8-7：routePlan 是嵌套 days 结构（name 在 attractions[].name），
                 // 且最终回答可能被渲染成文本——统一用 checkText（递归 JSON + 文本行提取）
-                var report = new AttractionGroundingChecker().checkText(
+                var report = new GroundingChecker(){}.checkText(
                         extractCandidateNames(candidatesJson), attractionsText);
                 if (report.checked()) {
                     log.info("[Node:conflict_check] groundingRate={} ({}/{}), unmatched={}",
@@ -448,7 +448,7 @@ public class TravelWorkflowBuilder {
         }
 
         private static java.util.Set<String> extractCandidateNames(String candidatesJson) {
-            String json = AttractionGroundingChecker.extractJsonArray(candidatesJson);
+            String json = GroundingChecker.extractJsonArray(candidatesJson);
             if (json == null) {
                 return java.util.Set.of();
             }

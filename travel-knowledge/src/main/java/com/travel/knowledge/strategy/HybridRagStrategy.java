@@ -1,9 +1,10 @@
 package com.travel.knowledge.strategy;
 
+import com.travel.knowledge.rag.support.QueryCacheKeys;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
 import com.travel.knowledge.rag.graph.GraphExpander;
-import com.agentic.framework.rag.retrieval.HydeQueryRewriter;
-import com.agentic.framework.rag.retrieval.LlmQueryExpander;
+import com.travel.knowledge.rag.expander.HydeQueryRewriter;
+import com.travel.knowledge.rag.expander.LlmQueryExpander;
 import com.travel.knowledge.rerank.RerankGate;
 import com.travel.knowledge.rerank.Reranker;
 import com.travel.knowledge.rerank.RerankProperties;
@@ -16,10 +17,10 @@ import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.agentic.framework.rag.core.RagQuery;
 import com.agentic.framework.rag.core.RetrievedDoc;
 import com.agentic.framework.rag.core.Retriever;
-import com.agentic.framework.rag.model.QueryIntent;
-import com.agentic.framework.rag.support.metrics.AuthorityTieBreaker;
-import com.agentic.framework.rag.support.query.RagFilterBuilder;
-import com.agentic.framework.rag.model.SearchResult;
+import com.travel.knowledge.rag.model.QueryIntent;
+import com.travel.knowledge.rag.support.AuthorityTieBreaker;
+import com.travel.knowledge.rag.support.RagFilterBuilder;
+import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.store.EsDocumentStore;
 import com.travel.knowledge.store.MilvusVectorStore;
 import lombok.extern.slf4j.Slf4j;
@@ -46,7 +47,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
@@ -66,7 +67,7 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
     private static final String MILVUS_COLLECTION = "attraction_vectors";
 
     /** AJ-2a：并行检索虚拟线程执行器（静态单例，DashScopeReranker:50 先例同款） */
-    private static final ExecutorService VIRTUAL_EXECUTOR = TravelExecutors.createVirtual("knowledge-hybridrag-retrieval");
+    private static final ExecutorService VIRTUAL_EXECUTOR = AgenticExecutors.createVirtual("knowledge-hybridrag-retrieval");
 
     private final EsDocumentStore esStore;
     private final EmbeddingModel embeddingModel;
@@ -148,7 +149,7 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
                 if (retrievalIoPool != null) {
                     retrievalIoPool.shutdown();
                 }
-                retrievalIoPool = TravelExecutors.create("knowledge-hybridrag-retrievalio",
+                retrievalIoPool = AgenticExecutors.create("knowledge-hybridrag-retrievalio",
                         retrievalIoThreads, retrievalIoThreads, Integer.MAX_VALUE, null);
                 retrievalIoPoolThreads = retrievalIoThreads;
             }
@@ -225,7 +226,7 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
         if (!hedgeEnabled || hedgeRegistry == null) {
             return doRetrieveInternal(intent, poolSize);
         }
-        String hedgeKey = QueryTtlCache.buildKey("hybrid", intent, poolSize);
+        String hedgeKey = QueryCacheKeys.buildKey("hybrid", intent, poolSize);
         CompletableFuture<List<SearchResult>> created = new CompletableFuture<>();
         CompletableFuture<List<SearchResult>> existing = hedgeRegistry.register(hedgeKey, created);
         if (existing != created) {

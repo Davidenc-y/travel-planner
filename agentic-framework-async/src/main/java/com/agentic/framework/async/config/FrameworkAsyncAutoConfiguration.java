@@ -1,6 +1,6 @@
 package com.agentic.framework.async.config;
 
-import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.async.core.ExecutorRegistry;
 import com.agentic.framework.async.core.ExecutorRegistryLifecycle;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
  * 框架异步装配（BE-3 壳，BF-1 实质化，BG-1 条件化；装配风格参照
  * spring-boot-autoconfigure:RedisAutoConfiguration——E-70 禁偏离自行设计）。
  *
- * <p>容器面盘点：TravelExecutors/ExecutorRegistry 为纯静态工具类（无需容器注册），
+ * <p>容器面盘点：AgenticExecutors/ExecutorRegistry 为纯静态工具类（无需容器注册），
  * 唯一容器 bean 为停机钩子 ExecutorRegistryLifecycle——经 AutoConfiguration.imports 自动装配，
  * 消费方扫描面扩展（com.agentic.framework.async）仅为 belt-and-braces 双通道保底。</p>
  *

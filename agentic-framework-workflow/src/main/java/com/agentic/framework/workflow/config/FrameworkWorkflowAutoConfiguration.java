@@ -30,6 +30,18 @@ import org.springframework.context.annotation.Configuration;
         AgenticWorkflowProperties.class})
 public class FrameworkWorkflowAutoConfiguration {
 
+    /** BK-6c：取消观测 SPI 缺省 no-op（业务侧桥接 bean 声明后让位）。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public com.agentic.framework.workflow.cancellation.CancellationListenerObserver cancellationListenerObserver() {
+        return new com.agentic.framework.workflow.cancellation.CancellationListenerObserver() {
+            @Override public void register(String group, String name, String enabledKey, Runnable start, Runnable stop) { }
+            @Override public void recordConsumed(String consumerKey) { }
+            @Override public void recordRejected(String consumerKey) { }
+        };
+    }
+
+
     /**
      * 健康探针嵌套装配：仅当 actuator 在类路径时注册；追踪配置状态面零依赖
      * （BG-4b，追踪执行体走宿主扫描锚——论证见 AgenticWorkflowHealthIndicator）。

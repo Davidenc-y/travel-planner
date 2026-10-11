@@ -1,8 +1,8 @@
 package com.travel.domain.service.chat;
 
 import com.travel.common.exception.BusinessException;
-import com.agentic.framework.memory.pipeline.ChatTitleProperties;
-import com.agentic.framework.memory.sessionstore.SessionStorePort;
+import com.travel.memory.pipeline.ChatTitleProperties;
+import com.travel.memory.sessionstore.SessionStorePort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
