@@ -7,7 +7,7 @@ import com.travel.common.prompt.Markers;
 import com.travel.core.guard.CircuitBreaker;
 import com.travel.memory.prompt.PromptTemplates;
 import com.agentic.framework.stream.service.cancellation.TurnCancellation;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -219,7 +219,7 @@ public final class DirectAnswerExecutor {
             // T-3a：通道兜底双写（直答线程无独立 requestId 源，best-effort 取 holder——
             // holder 不可用时无键可记，通道在该场景结构性受限，留痕审计）
             if (TraceContext.active()) {
-                com.agentic.framework.trace.TtftChannel.record(
+                com.agentic.framework.trace.core.TtftChannel.record(
                         TraceContext.current().requestId, firstTokenAt[0] - t0);
             }
         }

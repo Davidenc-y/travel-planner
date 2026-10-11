@@ -1,7 +1,7 @@
 package com.travel.domain.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.common.entity.ChatMessage;
+import com.travel.common.entity.chat.ChatMessage;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;

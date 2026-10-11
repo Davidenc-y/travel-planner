@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.travel.common.util.JsonUtils;
 
 /**
  * Y-3b：事件总线 rabbit 通道装配（writeback 试点）。
@@ -34,7 +35,7 @@ public class RabbitEventBusConfig {
     /** rabbit 通道名（StreamBridge 目标 binding；队列拓扑与实弹归审计，见 RabbitMQ实弹手册） */
     public static final String TRAVEL_EVENT_CHANNEL = "travel-event";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonUtils.getMapper();
 
     /**
      * Y-3c：type 路由消解——type=rabbit 时 RedisStreamEventBus（@Component 无条件）与本 Bean

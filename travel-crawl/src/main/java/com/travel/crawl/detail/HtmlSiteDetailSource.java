@@ -46,7 +46,7 @@ public class HtmlSiteDetailSource implements DetailSource {
 
     @Override
     public DetailEnrichment enrich(AttractionRaw item) {
-        if (item == null || item.name() == null || item.name().isBlank()) {
+        if (!AttractionRaw.hasValidName(item)) {
             return DetailEnrichment.empty();
         }
         try {

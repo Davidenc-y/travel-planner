@@ -6,9 +6,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.common.entity.ChatMessage;
-import com.travel.common.entity.ChatMessageIdem;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.entity.chat.ChatMessageIdem;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.enums.ChatRole;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.util.TextTokens;
@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import com.travel.common.util.JsonUtils;
 
 /**
  * M3-11/M3-18：MessagePipeline 步骤 2「持久化」+ 步骤 9「落库」。
@@ -70,7 +71,7 @@ public class ChatPersistenceStep implements ChatPipelineStep {
      * optional-setter 先例），缺省（未注入）=快照零动作，既有 3 参构造点全部零 diff。 */
     private SessionAnchorStore sessionAnchorStore;
     private ChatMessageMapper chatMessageMapper;
-    private final ObjectMapper anchorSnapshotMapper = new ObjectMapper();
+    private final ObjectMapper anchorSnapshotMapper = JsonUtils.getMapper();
 
     @Autowired(required = false)
     void setSessionAnchorStore(SessionAnchorStore sessionAnchorStore) {

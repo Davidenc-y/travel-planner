@@ -1,7 +1,7 @@
 package com.travel.memory.facade;
 
-import com.travel.common.entity.TravelProfile;
-import com.travel.common.entity.UserBehaviorProfile;
+import com.travel.common.entity.profile.TravelProfile;
+import com.travel.common.entity.profile.UserBehaviorProfile;
 import com.agentic.framework.memory.knowledge.dto.ConsensusEntry;
 
 import java.math.BigDecimal;

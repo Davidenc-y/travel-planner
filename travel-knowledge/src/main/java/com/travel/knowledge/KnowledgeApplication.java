@@ -35,8 +35,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @MapperScan({"com.travel.knowledge.repository", "com.travel.common.repository"})
 @EnableScheduling
 // M7 Batch 4：模型网关装配（travel.ai.model-registry.enabled=true 时提供 chatModel/lightModel）
-@Import({com.agentic.framework.gateway.config.GatewayAutoConfig.class,
-        com.agentic.framework.stream.service.SseStreamAdapter.class,
+@Import({com.agentic.framework.stream.service.SseStreamAdapter.class,
         com.agentic.framework.stream.service.StreamPayloadMapper.class,
         com.agentic.framework.stream.config.ChatStreamProperties.class})
 public class KnowledgeApplication {

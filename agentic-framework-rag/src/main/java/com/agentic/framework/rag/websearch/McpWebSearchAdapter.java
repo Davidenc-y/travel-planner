@@ -26,6 +26,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * M8-4：MCP 联网搜索适配器（spring-ai-starter-mcp-client，web-search.enabled=true 时装配）。
@@ -48,7 +50,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class McpWebSearchAdapter implements WebSearchPort {
 
     private static final ExecutorService SEARCH_EXECUTOR =
-            Executors.newVirtualThreadPerTaskExecutor();
+            TravelExecutors.createVirtual("rag-mcpwebsearch-search");
 
     private final WebSearchProperties properties;
     private final RateLimiter rateLimiter;
@@ -156,9 +158,10 @@ public class McpWebSearchAdapter implements WebSearchPort {
         }
         try {
             return circuitBreaker.call("web_search", () -> {
-                CompletableFuture<String> future = CompletableFuture
-                        .supplyAsync(() -> invokeTool(client, toolName, query), SEARCH_EXECUTOR)
-                        .orTimeout(Math.max(100, properties.getTimeoutMs()), TimeUnit.MILLISECONDS);
+                CompletableFuture<String> future = LlmCallRunner.supplyWithTimeout(
+                        "rag-mcpwebsearch-invoke", SEARCH_EXECUTOR,
+                        Math.max(100, properties.getTimeoutMs()), TimeUnit.MILLISECONDS,
+                        () -> invokeTool(client, toolName, query));
                 String raw = future.join();
                 return parseResult(raw).map(r -> {
                     log.info("[WebSearch] 搜索成功: query={}, title={}", query, r.title());

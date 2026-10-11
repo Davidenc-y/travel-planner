@@ -3,10 +3,10 @@ package com.travel.gateway.web;
 import com.travel.gateway.security.ReactiveJwtAuthFilter;
 import com.travel.gateway.service.PlanningStreamClient;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 
-import java.time.Duration;
+import reactor.core.publisher.Mono;
 
 /**
  * V-3c：网关流式入口——POST /api/v1/chat/sessions/{sid}/messages/stream。
@@ -40,7 +40,7 @@ public class ChatStreamGatewayController {
     }
 
     @PostMapping("/sessions/{sessionId}/messages/stream")
-    public ResponseEntity<Flux<ServerSentEvent<String>>> stream(
+    public Mono<ResponseEntity<Flux<DataBuffer>>> stream(
             @PathVariable String sessionId,
             @RequestBody String rawBody,
             @RequestHeader(value = "Authorization", required = false) String authorization,
@@ -48,7 +48,7 @@ public class ChatStreamGatewayController {
             ServerWebExchange exchange) {
         Long userId = exchange.getAttribute(ReactiveJwtAuthFilter.ATTR_USER_ID);
         if (userId == null || userId <= 0) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
         }
         // 心跳=planning 原生 keepalive 透传（SseStreamAdapter 以 15s interval 合成进事件流，
         // 方案风险表"心跳与 planning 原生对齐"）；不叠加网关侧注入——merge+takeUntilOther
@@ -56,10 +56,10 @@ public class ChatStreamGatewayController {
         // 超时=元素间隔 330s（原生 15s 心跳持续喂流，静默 330s 判链路死亡）；
         // 断连取消=下游取消传播至 WebClient 连接关闭。
         // W-1b：X-Request-Id 透传（客户端未带由客户端层生成短 UUID；planning 零改动）。
-        return ResponseEntity.ok()
-                .contentType(MediaType.TEXT_EVENT_STREAM)
-                .body(planningStreamClient
-                        .stream(sessionId, rawBody, authorization, clientRequestId)
-                        .timeout(Duration.ofMillis(responseTimeoutMs)));
+        // BJ-audit2：DataBuffer 字节级透传（contentType 随上游；SSE 帧字节原样直达）；
+        // 客户端 Accept 逐字转发（缺省 SSE 单值=BJ-7 前行为；JSON 模式经网关可达）。
+        String clientAccept = exchange.getRequest().getHeaders().getFirst(HttpHeaders.ACCEPT);
+        return planningStreamClient
+                .stream(sessionId, rawBody, authorization, clientRequestId, clientAccept);
     }
 }

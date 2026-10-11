@@ -19,7 +19,7 @@ import com.travel.planning.service.itinerary.ItineraryCoordinateDecorator;
 
 import com.travel.common.dto.ItineraryGenerateRequestDTO;
 import com.travel.common.dto.ItineraryResponseDTO;
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ItineraryGenerationException;

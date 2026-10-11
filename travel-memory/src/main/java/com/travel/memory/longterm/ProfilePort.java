@@ -1,6 +1,6 @@
 package com.travel.memory.longterm;
 
-import com.travel.common.entity.TravelProfile;
+import com.travel.common.entity.profile.TravelProfile;
 
 import java.math.BigDecimal;
 

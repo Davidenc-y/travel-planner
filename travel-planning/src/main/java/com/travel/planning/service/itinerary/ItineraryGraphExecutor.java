@@ -11,7 +11,7 @@ import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.travel.common.exception.ItineraryGenerationException;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +24,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * M10-1c：行程工作流图执行器（自 ItineraryService 拆出）。
@@ -58,7 +60,7 @@ public class ItineraryGraphExecutor {
      * 与 CompletableFuture.cancel(true) 配合可及时中断 graph.invoke 的阻塞等待。
      */
     private static final ExecutorService WORKFLOW_EXECUTOR =
-            Executors.newVirtualThreadPerTaskExecutor();
+            TravelExecutors.createVirtual("planning-graphexecutor-workflow");
 
     /**
      * M4-8：图执行统一入口（orTimeout 300s + cancel 中断，F23/F24 语义不变）。
@@ -101,10 +103,9 @@ public class ItineraryGraphExecutor {
                         chatBudgetPresets.resolve("PLANNING").getMaxTokens());
             }
             RunnableConfig config = configBuilder.build();
-            future = CompletableFuture.supplyAsync(
-                    () -> graph.invoke(initialState, config), WORKFLOW_EXECUTOR);
-            return future.orTimeout(MAX_EXECUTION_SECONDS, TimeUnit.SECONDS)
-                    .get()
+            future = LlmCallRunner.supplyWithTimeout("planning-graphexecutor-state", WORKFLOW_EXECUTOR,
+                    MAX_EXECUTION_SECONDS, TimeUnit.SECONDS, () -> graph.invoke(initialState, config));
+            return future.get()
                     .orElseThrow(() -> new ItineraryGenerationException("工作流未返回最终状态"));
         } catch (ExecutionException ee) {
             Throwable cause = ee.getCause();
@@ -148,9 +149,10 @@ public class ItineraryGraphExecutor {
      * 与主工作流同样的超时语义（F23/F24）。
      */
     public <T> T withTimeout(Supplier<T> task, long seconds, String what) {
-        CompletableFuture<T> future = CompletableFuture.supplyAsync(task, WORKFLOW_EXECUTOR);
+        CompletableFuture<T> future = LlmCallRunner.supplyWithTimeout(
+                "planning-graphexecutor-aux", WORKFLOW_EXECUTOR, seconds, TimeUnit.SECONDS, task);
         try {
-            return future.orTimeout(seconds, TimeUnit.SECONDS).get();
+            return future.get();
         } catch (ExecutionException ee) {
             Throwable cause = ee.getCause();
             if (cause instanceof TimeoutException) {

@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.travel.common.util.JsonUtils;
 
 /**
  * MR-C1：会话记忆整合服务一期（去重 + 时间戳旧删新留；文章 §2.6 环节一二）。
@@ -59,7 +60,7 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
     /** 台账容量上限（有界防泄漏；溢出淘汰最旧） */
     static final int LEDGER_CAP = 2000;
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = JsonUtils.getMapper();
 
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 

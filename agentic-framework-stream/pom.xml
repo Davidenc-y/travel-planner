@@ -20,6 +20,10 @@
     <description>框架流式件：流水线/载荷/指标/预检/轮次门（同包平移）+ SSE 适配/载荷映射/轮次取消/聊天轮次服务（改名合流）</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
         <!-- StreamErrorMapper/ChatStreamServiceImpl 的 ErrorCode/BusinessException/ControlFlowException/PreferenceTagsDTO -->
         <dependency>
             <groupId>com.travel.common</groupId>
@@ -44,6 +48,7 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

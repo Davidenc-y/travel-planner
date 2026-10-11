@@ -83,8 +83,8 @@ public class ContextComposer {
                                    String candidates, String message, String anchorSection,
                                    String preferenceSection) {
         // S-B6c：记忆组装段 span（requestId 取自既有 TraceContext 同线程读）
-        String rid = com.agentic.framework.trace.TraceContext.active()
-                ? com.agentic.framework.trace.TraceContext.current().requestId : null;
+        String rid = com.agentic.framework.trace.core.TraceContext.active()
+                ? com.agentic.framework.trace.core.TraceContext.current().requestId : null;
         SpanCollector.Span span = rid == null ? null : spanCollector.startSpan(rid, "memory", "pipeline");
         try {
             ComposedContext ctx = composeInternal(sessionId, userId, profileContext, historySection,

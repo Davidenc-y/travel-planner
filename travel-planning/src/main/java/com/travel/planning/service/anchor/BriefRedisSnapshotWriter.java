@@ -7,6 +7,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import com.travel.common.util.JsonUtils;
 
 /**
  * B2.1：{@link ItineraryBrief} Redis 快照旁路写入器——briefOf 成功组装后写
@@ -30,7 +31,7 @@ public class BriefRedisSnapshotWriter {
     static final Duration TTL = Duration.ofMinutes(30);
 
     private final StringRedisTemplate redisTemplate;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonUtils.getMapper();
 
     public BriefRedisSnapshotWriter(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;

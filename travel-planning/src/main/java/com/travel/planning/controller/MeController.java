@@ -1,7 +1,7 @@
 package com.travel.planning.controller;
 
 import com.travel.common.dto.UsageStatsDTO;
-import com.travel.common.entity.User;
+import com.travel.common.entity.user.User;
 import com.travel.common.result.R;
 import com.travel.planning.repository.UserMapper;
 import com.travel.planning.service.AdminAccessService;

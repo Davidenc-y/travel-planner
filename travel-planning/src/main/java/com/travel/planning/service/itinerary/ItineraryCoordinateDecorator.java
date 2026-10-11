@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.dto.ItineraryResponseDTO.AttractionVisit;
 import com.travel.common.dto.ItineraryResponseDTO.DayPlan;
-import com.travel.common.entity.Attraction;
+import com.travel.common.entity.attraction.Attraction;
 import com.agentic.framework.workflow.support.AttractionGroundingChecker;
 import com.travel.planning.repository.AttractionCoordinateLookupMapper;
 import lombok.RequiredArgsConstructor;

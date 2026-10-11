@@ -3,10 +3,10 @@ package com.travel.domain.service.profile;
 import com.travel.domain.service.chat.ChatService;
 
 
-import com.travel.common.entity.TravelProfile;
+import com.travel.common.entity.profile.TravelProfile;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
-import com.agentic.framework.lock.LockPort;
+import com.agentic.framework.lock.core.LockPort;
 import com.agentic.framework.lock.annotation.LockStrategy;
 import com.agentic.framework.lock.annotation.TravelLock;
 import com.travel.common.util.JsonUtils;

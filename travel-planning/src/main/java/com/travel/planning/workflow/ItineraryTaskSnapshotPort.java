@@ -1,6 +1,6 @@
 package com.travel.planning.workflow;
 
-import com.travel.common.entity.ItineraryTaskSnapshot;
+import com.travel.common.entity.itinerary.ItineraryTaskSnapshot;
 import com.travel.planning.repository.ItineraryTaskSnapshotMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import com.agentic.framework.async.core.TravelExecutors;
 
 /**
  * 行程任务快照端口实现（M4-8/P1-5，R2 G1）。
@@ -23,7 +24,7 @@ import java.util.concurrent.Executors;
 @RequiredArgsConstructor
 public class ItineraryTaskSnapshotPort {
 
-    private static final ExecutorService SNAPSHOT_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService SNAPSHOT_EXECUTOR = TravelExecutors.createVirtual("planning-tasksnapshot-snapshot");
 
     private final ItineraryTaskSnapshotMapper snapshotMapper;
 

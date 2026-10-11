@@ -4,8 +4,8 @@ import com.travel.domain.service.chat.ChatService;
 
 import com.travel.common.dto.ChatResponseDTO;
 import com.travel.common.dto.ChatMessageRequest;
-import com.travel.common.entity.ChatMessage;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.result.R;
 import jakarta.validation.Valid;
 import com.agentic.framework.stream.core.StreamPreflight;
@@ -28,6 +28,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.Map;
+import com.agentic.framework.stream.transport.AcceptNegotiator;
+import com.agentic.framework.stream.transport.JsonStreamRenderer;
+import com.agentic.framework.stream.transport.StreamResponseRenderer;
+import com.travel.planning.controller.StreamResponseSupport;
 
 /**
  * 聊天接口
@@ -155,26 +159,32 @@ public class ChatController {
     @PostMapping("/sessions/{sessionId}/messages/stream")
     public Object streamMessage(@PathVariable String sessionId,
                                 @Valid @RequestBody ChatMessageRequest body,
+                                @RequestHeader(value = "Accept", required = false) String accept,
                                 @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
         if (!chatStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
+        // BJ-6（E-88）：单端点 Accept 协商——dual→SSE 优先=现网等价；仅 application/json→JSON 分支
+        boolean jsonMode = AcceptNegotiator.negotiate(accept) == AcceptNegotiator.Mode.JSON;
         Long userId;
         try {
             userId = AuthUtils.resolveUserId();
         } catch (BusinessException e) {
             // BC-1：流式端点认证异常转 SSE error 帧（JSON body 在 Accept:text/event-stream 下内容协商 406）
-            return sseError(e.getCode(), e.getMessage());
+            return jsonMode ? StreamResponseSupport.jsonError(e.getCode(), e.getMessage())
+                    : sseError(e.getCode(), e.getMessage());
         }
         String message = body.getMessage();
         String clientMessageId = body.getClientMessageId();
         String model = body.getModel();
         // G-2：流式消息输入护栏（与同步端点 200 字上限对齐，空/超长友好拒绝）
         if (message == null || message.isBlank()) {
-            return sseError(40001, "消息内容为空");
+            return jsonMode ? StreamResponseSupport.jsonError(40001, "消息内容为空")
+                    : sseError(40001, "消息内容为空");
         }
         if (message.trim().length() > 200) {
-            return sseError(40001, "消息过长（≤200字），请精简后重试");
+            return jsonMode ? StreamResponseSupport.jsonError(40001, "消息过长（≤200字），请精简后重试")
+                    : sseError(40001, "消息过长（≤200字），请精简后重试");
         }
         // M28-12：偏好标签/锚定快照透传——此前流式链路只放 model，body 的
         // preferences/anchoredItineraryIds 被丢弃（ChatStreamService 读不到，
@@ -184,11 +194,19 @@ public class ChatController {
             attrs.put("model", model);
         }
         ChatTransportAttrs.put(attrs, body.getPreferences(), body.getAnchoredItineraryIds());
+        // BJ-6（R16）：JSON 分支不消费 Last-Event-ID（重试幂等由 clientMessageId/TurnGate 承担）
         StreamRequest request = new StreamRequest("chat", userId, sessionId,
-                message, clientMessageId, attrs, lastEventId);
+                message, clientMessageId, attrs, jsonMode ? null : lastEventId);
         StreamPreflight preflight = chatStreamService.preflight(request);
         if (!preflight.ok()) {
-            return sseError(preflight.code(), preflight.message());
+            return jsonMode ? StreamResponseSupport.jsonError(preflight.code(), preflight.message())
+                    : sseError(preflight.code(), preflight.message());
+        }
+        if (jsonMode) {
+            return StreamResponseSupport.jsonSuccess(new JsonStreamRenderer().render(
+                    chatStreamService.stream(request, preflight),
+                    StreamResponseRenderer.RenderOptions.of(
+                            chatStreamProps.getTimeoutMs(), chatStreamProps.getKeepaliveMs())));
         }
         SseEmitter emitter = sseStreamAdapter.toEmitter(
                 chatStreamService.stream(request, preflight),

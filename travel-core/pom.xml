@@ -18,6 +18,10 @@
     <description>纯 Java 共享内核（F110-B）：熔断/限流/归一化/字段合并策略，无 Web/JDBC 自动配置</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
         <!-- 仅日志 API + Lombok（父 pom 提供），不引入任何 Spring Boot Starter
              （BE-5b：reactor-core 随 stream 包迁出至 agentic-framework-stream，core 其余类零 reactor 使用） -->
         <dependency>

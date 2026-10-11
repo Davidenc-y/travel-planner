@@ -38,6 +38,7 @@ import org.springframework.retry.support.RetryTemplate;
 
 import java.util.Arrays;
 import java.util.Map;
+import com.travel.common.util.JsonUtils;
 
 /**
  * Y-3d：writeback 消费端 rabbit 通道（type=rabbit 时装配；默认 redis=零装配，E-33）。
@@ -76,7 +77,7 @@ public class RabbitWritebackConfig {
     public static final String DLX = "travel-event.dlx";
     public static final String DLQ = "travel-writeback-rabbit-dlq";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonUtils.getMapper();
     private static final TypeReference<Map<String, String>> PAYLOAD_TYPE = new TypeReference<>() {
     };
 

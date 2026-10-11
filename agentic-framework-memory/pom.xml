@@ -21,6 +21,10 @@
     <description>框架记忆件：短时记忆机制/会话端口/事实巩固抽象 + MemorySlot SPI（附录 A）</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
         <!-- ChatMessage/ChatSession/ChatRole/JsonUtils（中性件） -->
         <dependency>
             <groupId>com.travel.common</groupId>
@@ -45,6 +49,7 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

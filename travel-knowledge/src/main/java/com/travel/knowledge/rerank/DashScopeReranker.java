@@ -22,6 +22,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * M4-6：DashScope 精排 Reranker（type=dashscope 时生效，默认不生效）。
@@ -47,7 +49,7 @@ public class DashScopeReranker implements Reranker {
             "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank";
 
     /** 精排专用虚拟线程池（orTimeout 超时后底层调用可被丢弃） */
-    private static final ExecutorService RERANK_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService RERANK_EXECUTOR = TravelExecutors.createVirtual("knowledge-dashscopererank-rerank");
 
     /** 全局并发限频（DashScope rerank 并发上限 2） */
     private static final Semaphore CONCURRENCY = new Semaphore(2);
@@ -83,9 +85,8 @@ public class DashScopeReranker implements Reranker {
                 return failOpen(candidates, "并发限频等待超时");
             }
             try {
-                return CompletableFuture
-                        .supplyAsync(() -> doRerank(query, candidates), RERANK_EXECUTOR)
-                        .orTimeout(properties.getTimeoutMs(), TimeUnit.MILLISECONDS)
+                return LlmCallRunner.supplyWithTimeout("knowledge-dashscopererank-rerank", RERANK_EXECUTOR,
+                        properties.getTimeoutMs(), TimeUnit.MILLISECONDS, () -> doRerank(query, candidates))
                         .join();
             } finally {
                 CONCURRENCY.release();

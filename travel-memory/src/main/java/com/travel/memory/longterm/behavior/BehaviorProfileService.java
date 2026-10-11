@@ -1,6 +1,6 @@
 package com.travel.memory.longterm.behavior;
 
-import com.travel.common.entity.UserBehaviorProfile;
+import com.travel.common.entity.profile.UserBehaviorProfile;
 
 import java.math.BigDecimal;
 import java.util.Arrays;

@@ -1,7 +1,7 @@
 package com.travel.planning.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.common.entity.User;
+import com.travel.common.entity.user.User;
 import org.apache.ibatis.annotations.Mapper;
 
 /**

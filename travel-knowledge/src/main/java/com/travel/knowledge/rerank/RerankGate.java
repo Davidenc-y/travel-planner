@@ -1,9 +1,9 @@
 package com.travel.knowledge.rerank;
 
-import com.agentic.framework.rag.GateContext;
-import com.agentic.framework.rag.GatePolicy;
-import com.agentic.framework.rag.GateVerdict;
-import com.agentic.framework.rag.RetrievedDoc;
+import com.agentic.framework.rag.core.GateContext;
+import com.agentic.framework.rag.core.GatePolicy;
+import com.agentic.framework.rag.core.GateVerdict;
+import com.agentic.framework.rag.core.RetrievedDoc;
 import com.agentic.framework.rag.model.SearchResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

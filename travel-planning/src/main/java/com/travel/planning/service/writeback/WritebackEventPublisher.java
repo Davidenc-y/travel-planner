@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.UUID;
+import com.travel.common.util.JsonUtils;
 
 /**
  * HC-5：writeback 异步削峰事件发布器（Y-3a 起经 {@link EventBusPort} 发布）。
@@ -38,7 +39,7 @@ public class WritebackEventPublisher {
     /** writeback 事件 Stream key（消费组见 WritebackEventConsumer） */
     public static final String STREAM_KEY = "travel:chat:writeback";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonUtils.getMapper();
 
     private final EventBusPort eventBus;
 

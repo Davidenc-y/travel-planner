@@ -6,7 +6,7 @@ import com.travel.common.util.AgentOutputUtils;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.workflow.support.ItineraryConflictPort;
 import com.agentic.framework.workflow.support.AttractionGroundingChecker;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
 

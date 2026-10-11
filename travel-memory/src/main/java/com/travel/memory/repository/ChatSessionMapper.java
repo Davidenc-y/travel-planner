@@ -1,7 +1,7 @@
 package com.travel.memory.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatSession;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

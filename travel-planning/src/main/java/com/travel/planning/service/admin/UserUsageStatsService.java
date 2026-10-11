@@ -1,9 +1,9 @@
 package com.travel.planning.service.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.agentic.framework.cache.RedisResultCache;
+import com.agentic.framework.cache.core.RedisResultCache;
 import com.travel.common.dto.UsageStatsDTO;
-import com.travel.common.entity.AgentTrace;
+import com.travel.common.entity.trace.AgentTrace;
 import com.travel.common.repository.AgentTraceMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;

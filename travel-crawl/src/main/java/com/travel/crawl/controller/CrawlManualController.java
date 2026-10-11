@@ -36,8 +36,8 @@ public class CrawlManualController {
 
     @PostMapping("/items/manual")
     public R<Object> manual(@RequestBody ManualRequest req) {
-        if (req == null || req.name() == null || req.name().isBlank()
-                || req.city() == null || req.city().isBlank()) {
+        if (req == null || !AttractionRaw.hasValidName(req.name())
+                || !AttractionRaw.hasValidCity(req.city())) {
             return R.fail(40001, "name 与 city 必填");
         }
         AttractionRaw raw = new AttractionRaw(

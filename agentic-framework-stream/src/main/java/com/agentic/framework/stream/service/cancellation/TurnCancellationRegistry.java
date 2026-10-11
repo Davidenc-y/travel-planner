@@ -16,13 +16,41 @@ import java.util.concurrent.ConcurrentMap;
 public class TurnCancellationRegistry {
 
     private final ConcurrentMap<String, TurnCancellation> cancellations = new ConcurrentHashMap<>();
+    /** P-BJ1：注册时间戳（nanoTime 单调钟），TTL 清扫判据 */
+    private final ConcurrentMap<String, Long> registeredAt = new ConcurrentHashMap<>();
 
     public TurnCancellation register(String clientMessageId) {
         if (clientMessageId == null || clientMessageId.isBlank()) {
             return TurnCancellation.NOOP;
         }
         // M6-42：令牌携带 key，供图内 TokenUsageInterceptor 从 RunnableConfig metadata 取 key 查登记
+        registeredAt.putIfAbsent(clientMessageId, System.nanoTime());
         return cancellations.computeIfAbsent(clientMessageId, TurnCancellation::new);
+    }
+
+    /**
+     * P-BJ1（BJ-5）：TTL 惰性清扫——超龄条目 cancel（dispose 在途订阅）+双表移除。
+     *
+     * @param ttlMillis 条目最大存活毫秒（agentic.stream.cancellation.ttl，缺省 600s；
+     *                  设极大值即恢复无界旧行为=回退开关）
+     * @return 清扫条目数
+     */
+    public int sweep(long ttlMillis) {
+        if (ttlMillis <= 0) {
+            return 0;
+        }
+        long cutoff = System.nanoTime() - ttlMillis * 1_000_000L;
+        int[] swept = new int[1];
+        registeredAt.forEach((key, at) -> {
+            if (at < cutoff) {
+                TurnCancellation c = cancellations.remove(key);
+                if (registeredAt.remove(key, at) && c != null) {
+                    c.cancel();
+                    swept[0]++;
+                }
+            }
+        });
+        return swept[0];
     }
 
     public TurnCancellation get(String clientMessageId) {
@@ -41,6 +69,7 @@ public class TurnCancellationRegistry {
     public void remove(String clientMessageId) {
         if (clientMessageId != null) {
             cancellations.remove(clientMessageId);
+            registeredAt.remove(clientMessageId);
         }
     }
 }

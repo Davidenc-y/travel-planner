@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import com.agentic.framework.async.core.TravelExecutors;
 
 /**
  * 爬取图片入 MinIO（F104 P1 导入联动）：抓取后、写文件前，把高德图床 URL
@@ -40,19 +41,20 @@ public class CrawlImageUploader {
 
     private final CrawlProperties props;
     private final HttpClient httpClient;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
     /** 可注入执行器（测试）；null=每批新建虚拟线程执行器 */
     private final ExecutorService executor;
     /** 可注入信号量（测试）；null=每批按 parallelism 新建 */
     private final Semaphore semaphore;
 
     @Autowired
-    public CrawlImageUploader(CrawlProperties props) {
-        this(props, null, null);
+    public CrawlImageUploader(ObjectMapper mapper, CrawlProperties props) {
+        this(mapper, props, null, null);
     }
 
     /** 测试/定制构造：注入执行器与信号量（null 时按配置自动创建） */
-    CrawlImageUploader(CrawlProperties props, ExecutorService executor, Semaphore semaphore) {
+    CrawlImageUploader(ObjectMapper mapper, CrawlProperties props, ExecutorService executor, Semaphore semaphore) {
+        this.mapper = mapper;
         this.props = props;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15)).build();
@@ -74,7 +76,7 @@ public class CrawlImageUploader {
         int parallelism = Math.max(1, Math.min(props.getImage().getParallelism(), 8));
         Semaphore gate = semaphore != null ? semaphore : new Semaphore(parallelism);
         ExecutorService exec = executor != null ? executor
-                : Executors.newVirtualThreadPerTaskExecutor();
+                : TravelExecutors.createVirtual("crawl-imageuploader-upload");
         List<String> originals = new ArrayList<>(items.size());
         List<Future<AttractionRaw>> futures = new ArrayList<>(items.size());
         for (AttractionRaw it : items) {

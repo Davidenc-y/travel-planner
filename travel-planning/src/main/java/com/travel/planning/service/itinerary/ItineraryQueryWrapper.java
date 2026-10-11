@@ -1,7 +1,7 @@
 package com.travel.planning.service.itinerary;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;

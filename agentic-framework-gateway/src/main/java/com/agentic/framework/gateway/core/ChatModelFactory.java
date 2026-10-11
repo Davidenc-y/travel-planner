@@ -145,9 +145,6 @@ public class ChatModelFactory {
     }
 
     private static WebClient.Builder webClientBuilder(int timeoutSeconds) {
-        java.net.http.HttpClient jdkClient = java.net.http.HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(timeoutSeconds))
-                .build();
-        return WebClient.builder().clientConnector(new JdkClientHttpConnector(jdkClient));
+        return GatewayWebClients.webClientBuilder(timeoutSeconds);
     }
 }

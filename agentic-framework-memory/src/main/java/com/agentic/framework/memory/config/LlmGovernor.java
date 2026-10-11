@@ -11,6 +11,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import com.agentic.framework.async.core.TravelExecutors;
 
 /**
  * LLM 调用统一治理（F75/B3-5）。
@@ -23,13 +24,13 @@ import java.util.function.Supplier;
  * <p>语义：后台任务（runBackground）拿不到许可则**降级跳过**（不阻断业务）；
  * 请求路径调用（callWithPermit，如偏好抽取）拿不到许可则抛异常，由调用方降级。</p>
  *
- * <p>BF-4：装配改由 {@link com.agentic.framework.memory.FrameworkMemoryAutoConfiguration#llmGovernor(int,long)}
+ * <p>BF-4：装配改由 {@link com.agentic.framework.memory.config.FrameworkMemoryAutoConfiguration#llmGovernor(int,long)}
  * @Bean 注册（原 @Component 退役防双注册——E-63）。</p>
  */
 @Slf4j
 public class LlmGovernor {
 
-    private static final ExecutorService BACKGROUND_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService BACKGROUND_EXECUTOR = TravelExecutors.createVirtual("memory-llmgovernor-background");
 
     private final Semaphore semaphore;
     private final long acquireTimeoutMs;

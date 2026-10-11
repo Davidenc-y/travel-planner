@@ -13,9 +13,9 @@ import com.agentic.framework.rag.support.cache.QueryTtlCache;
 import com.agentic.framework.rag.support.cache.QueryVectorCache;
 import com.agentic.framework.rag.support.query.RRFusion;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
-import com.agentic.framework.rag.RagQuery;
-import com.agentic.framework.rag.RetrievedDoc;
-import com.agentic.framework.rag.Retriever;
+import com.agentic.framework.rag.core.RagQuery;
+import com.agentic.framework.rag.core.RetrievedDoc;
+import com.agentic.framework.rag.core.Retriever;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.support.metrics.AuthorityTieBreaker;
 import com.agentic.framework.rag.support.query.RagFilterBuilder;
@@ -46,6 +46,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * Hybrid RAG 策略
@@ -64,7 +66,7 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
     private static final String MILVUS_COLLECTION = "attraction_vectors";
 
     /** AJ-2a：并行检索虚拟线程执行器（静态单例，DashScopeReranker:50 先例同款） */
-    private static final ExecutorService VIRTUAL_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService VIRTUAL_EXECUTOR = TravelExecutors.createVirtual("knowledge-hybridrag-retrieval");
 
     private final EsDocumentStore esStore;
     private final EmbeddingModel embeddingModel;
@@ -146,7 +148,8 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
                 if (retrievalIoPool != null) {
                     retrievalIoPool.shutdown();
                 }
-                retrievalIoPool = Executors.newFixedThreadPool(retrievalIoThreads);
+                retrievalIoPool = TravelExecutors.create("knowledge-hybridrag-retrievalio",
+                        retrievalIoThreads, retrievalIoThreads, Integer.MAX_VALUE, null);
                 retrievalIoPoolThreads = retrievalIoThreads;
             }
             return retrievalIoPool;
@@ -293,20 +296,19 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
             SpanCollector.Span knnSpan = spanCollector.start("knn", "retrieval");
             AtomicReference<Throwable> bm25Failure = new AtomicReference<>();
             AtomicReference<Throwable> knnFailure = new AtomicReference<>();
-            CompletableFuture<List<RRFusion.ScoredItem>> bm25F = CompletableFuture
-                    .supplyAsync(() -> bm25Search(intent, poolSize), VIRTUAL_EXECUTOR)
-                    .orTimeout(parallelTimeoutMs, TimeUnit.MILLISECONDS)
+            CompletableFuture<List<RRFusion.ScoredItem>> bm25F = LlmCallRunner.supplyWithTimeout(
+                    "knowledge-hybridrag-bm25", VIRTUAL_EXECUTOR, parallelTimeoutMs, TimeUnit.MILLISECONDS,
+                    () -> bm25Search(intent, poolSize))
                     .exceptionally(e -> {
                         bm25Failure.set(e);
                         log.warn("[ParallelRetrieval] bm25 路失败按空融合: {}", e.getMessage());
                         return List.of();
                     });
-            CompletableFuture<List<RRFusion.ScoredItem>> knnF = CompletableFuture
-                    .supplyAsync(() -> llmQueryExpander != null
+            CompletableFuture<List<RRFusion.ScoredItem>> knnF = LlmCallRunner.supplyWithTimeout(
+                    "knowledge-hybridrag-knn", VIRTUAL_EXECUTOR, parallelTimeoutMs, TimeUnit.MILLISECONDS,
+                    () -> llmQueryExpander != null
                             ? knnMultiQuery(intent, poolSize)
-                            : knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize),
-                            VIRTUAL_EXECUTOR)
-                    .orTimeout(parallelTimeoutMs, TimeUnit.MILLISECONDS)
+                            : knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize))
                     .exceptionally(e -> {
                         knnFailure.set(e);
                         log.warn("[ParallelRetrieval] knn 路失败按空融合: {}", e.getMessage());

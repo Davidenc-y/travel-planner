@@ -4,7 +4,7 @@
 
     <!-- M6-49：活跃会话按最后一条消息时间倒序（最近消息置顶）；无消息会话
          （last_message_at 为 NULL）排最后，同时间按创建时间倒序。 -->
-    <select id="findActiveByUserId" resultType="com.travel.common.entity.ChatSession">
+    <select id="findActiveByUserId" resultType="com.travel.common.entity.chat.ChatSession">
         SELECT s.*,
         (SELECT MAX(m.created_at) FROM t_chat_message m WHERE m.session_id = s.session_id) AS last_message_at
         FROM t_chat_session s
@@ -12,7 +12,7 @@
         ORDER BY last_message_at DESC, s.created_at DESC
     </select>
 
-    <select id="findBySessionId" resultType="com.travel.common.entity.ChatSession">
+    <select id="findBySessionId" resultType="com.travel.common.entity.chat.ChatSession">
         SELECT * FROM t_chat_session WHERE session_id = #{sessionId}
     </select>
 
@@ -38,7 +38,7 @@
     </update>
 
     <!-- M4-4：启动补偿扫描——已归档但收口未完成（排除刚 close 在途的 updatedAt 下限）；&lt; 为 XML 转义=原 < 比较符 -->
-    <select id="findArchivedWithoutFinal" resultType="com.travel.common.entity.ChatSession">
+    <select id="findArchivedWithoutFinal" resultType="com.travel.common.entity.chat.ChatSession">
         SELECT * FROM t_chat_session WHERE status = 'ARCHIVED' AND summary_final IS NULL
         AND updated_at &lt; #{updatedBefore} ORDER BY updated_at ASC LIMIT #{limit}
     </select>

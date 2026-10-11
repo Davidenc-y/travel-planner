@@ -12,6 +12,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * M4-5a：在线相关性 Judge（planning 注入侧，默认关）。
@@ -33,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 public class RagJudge {
 
     /** 判定专用虚拟线程池（orTimeout 超时后底层调用可被丢弃，不占用平台线程） */
-    private static final ExecutorService JUDGE_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService JUDGE_EXECUTOR = TravelExecutors.createVirtual("chatdomain-ragjudge-judge");
 
     /** 单段注入内容的截断上限（字符），控制轻模型单次调用时延 */
     private static final int SEGMENT_MAX_CHARS = 4000;
@@ -64,9 +66,9 @@ public class RagJudge {
     public JudgeResult judge(String message, String sessionContext, String candidates) {
         long start = System.currentTimeMillis();
         try {
-            JudgeResult result = CompletableFuture
-                    .supplyAsync(() -> doJudge(message, sessionContext, candidates), JUDGE_EXECUTOR)
-                    .orTimeout(Math.max(1, properties.getTimeoutMs()), TimeUnit.MILLISECONDS)
+            JudgeResult result = LlmCallRunner.supplyWithTimeout("chatdomain-ragjudge-judge", JUDGE_EXECUTOR,
+                    Math.max(1, properties.getTimeoutMs()), TimeUnit.MILLISECONDS,
+                    () -> doJudge(message, sessionContext, candidates))
                     .join();
             log.info("[RagJudge] relevant={}/{}, elapsedMs={}, fallback=false",
                     result.sessionKnowledgeRelevant(), result.attractionCandidatesRelevant(),

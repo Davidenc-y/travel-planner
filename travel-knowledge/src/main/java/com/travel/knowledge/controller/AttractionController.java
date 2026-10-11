@@ -1,6 +1,6 @@
 package com.travel.knowledge.controller;
 
-import com.travel.common.entity.Attraction;
+import com.travel.common.entity.attraction.Attraction;
 import com.travel.common.result.PageResult;
 import com.travel.common.result.R;
 import com.agentic.framework.stream.core.StreamPreflight;
@@ -78,24 +78,40 @@ public class AttractionController {
      * M6-19：RAG 检索流式（SSE）。成功直接返回 SseEmitter。
      */
     @PostMapping("/search/stream")
-    public Object searchStream(@RequestBody SearchRequest req) {
+    public Object searchStream(@RequestBody SearchRequest req,
+                               @RequestHeader(value = "Accept", required = false) String accept) {
         if (!ragStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
+        // BJ-7（E-88）：preflight 失败按 Accept 分支——SSE→error 帧对齐 chat 形态（消 406 残留隐患）；
+        // JSON→既有 StreamErrorMapper+R.fail。成功路径不变。
+        boolean jsonMode = com.agentic.framework.stream.transport.AcceptNegotiator.negotiate(accept)
+                == com.agentic.framework.stream.transport.AcceptNegotiator.Mode.JSON;
         String ragType = req.ragType() == null || req.ragType().isBlank() ? "hybrid" : req.ragType();
         int topK = req.topK() <= 0 ? 10 : req.topK();
         StreamRequest request = new StreamRequest("rag", null, null, req.query(), null,
                 Map.of("ragType", ragType, "topK", topK), null);
         StreamPreflight pre = ragStreamingPipeline.preflight(request);
         if (!pre.ok()) {
-            return ResponseEntity.status(StreamErrorMapper.httpStatus(pre.code()))
-                    .body(R.fail(pre.code(), pre.message()));
+            return jsonMode
+                    ? ResponseEntity.status(StreamErrorMapper.httpStatus(pre.code()))
+                            .body(R.fail(pre.code(), pre.message()))
+                    : sseError(pre.code(), pre.message());
         }
         SseEmitter emitter = sseStreamAdapter.toEmitter(
                 ragStreamingPipeline.stream(request, pre),
                 ragStreamProps.getTimeoutMs(),
                 ragStreamProps.getKeepaliveMs());
         return emitter;
+    }
+
+    /** BC-1 对齐：SSE 错误帧（与 ChatController.sseError 格式冻结一致，P0-BC⑴）。 */
+    private static ResponseEntity<String> sseError(int code, String message) {
+        String body = "event: error\ndata: {\"code\":" + code + ",\"message\":\""
+                + message.replace("\"", "'") + "\"}\n\n";
+        return ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
+                .body(body);
     }
 
     /**

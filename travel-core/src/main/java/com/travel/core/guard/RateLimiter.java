@@ -8,6 +8,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import com.agentic.framework.async.core.TravelExecutors;
 
 /**
  * 简单固定窗口限流器（F90 下沉至 travel-core，F110-B）。
@@ -24,11 +25,7 @@ public class RateLimiter {
     // M6-55/T3：定时清理守护线程（每分钟移除非当前分钟窗口），
     // 防止长期运行 key 空间无界增长（阈值快速路径仍保留）
     private final ScheduledExecutorService cleaner =
-            Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "rate-limiter-cleaner");
-                t.setDaemon(true);
-                return t;
-            });
+            TravelExecutors.createScheduled("core-ratelimiter-cleaner", 1);
 
     public RateLimiter(int perMinute) {
         this.perMinute = Math.max(1, perMinute);

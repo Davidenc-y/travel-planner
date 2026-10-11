@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.travel.memory.repository.UserBehaviorProfileMapper">
 
-    <select id="findByUserId" resultType="com.travel.common.entity.UserBehaviorProfile">
+    <select id="findByUserId" resultType="com.travel.common.entity.profile.UserBehaviorProfile">
         SELECT * FROM t_user_behavior_profile WHERE user_id = #{userId}
     </select>
 </mapper>

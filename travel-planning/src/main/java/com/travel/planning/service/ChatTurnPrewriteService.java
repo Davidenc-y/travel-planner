@@ -1,7 +1,7 @@
 package com.travel.planning.service;
 
 import com.travel.common.auth.TokenAuthService;
-import com.travel.common.entity.ChatMessageIdem;
+import com.travel.common.entity.chat.ChatMessageIdem;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.memory.pipeline.ChatIdempotencyProperties;

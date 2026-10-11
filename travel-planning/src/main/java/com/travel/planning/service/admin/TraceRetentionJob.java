@@ -1,7 +1,7 @@
 package com.travel.planning.service.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.travel.common.entity.AgentTrace;
+import com.travel.common.entity.trace.AgentTrace;
 import com.agentic.framework.lock.annotation.LockStrategy;
 import com.agentic.framework.lock.annotation.TravelLock;
 import com.travel.common.repository.AgentTraceMapper;

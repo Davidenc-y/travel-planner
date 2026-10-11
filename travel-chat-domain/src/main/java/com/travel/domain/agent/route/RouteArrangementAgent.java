@@ -1,7 +1,7 @@
 package com.travel.domain.agent.route;
 
 import com.travel.domain.agent.AbstractReactSubAgent;
-import com.agentic.framework.workflow.WorkflowNode;
+import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.travel.domain.agent.QuotaShortCircuitInterceptor;

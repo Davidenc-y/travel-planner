@@ -2,14 +2,14 @@ package com.travel.domain.service.support;
 
 import com.travel.domain.memory.SupervisorResultLedger;
 
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.enums.SessionStatus;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.stream.service.cancellation.TurnGate;
 import com.agentic.framework.gateway.core.GatewayException;
 import com.agentic.framework.gateway.core.ModelRegistry;
-import com.agentic.framework.cancellation.TurnCancellationBroadcaster;
+import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;
 import com.agentic.framework.memory.pipeline.ChatBreakpointStore;
 import com.travel.domain.pipeline.ChatPersistenceStep;
 import com.agentic.framework.memory.pipeline.ChatSessionGuardProperties;

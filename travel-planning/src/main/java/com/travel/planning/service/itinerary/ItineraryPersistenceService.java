@@ -4,7 +4,7 @@ import com.travel.planning.service.export.ItineraryVersionService;
 
 import com.travel.planning.service.itinerary.ItineraryService;
 
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.planning.repository.ItineraryMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;

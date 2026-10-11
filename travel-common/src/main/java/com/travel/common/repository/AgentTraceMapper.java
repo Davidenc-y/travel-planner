@@ -1,7 +1,7 @@
 package com.travel.common.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.common.entity.AgentTrace;
+import com.travel.common.entity.trace.AgentTrace;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

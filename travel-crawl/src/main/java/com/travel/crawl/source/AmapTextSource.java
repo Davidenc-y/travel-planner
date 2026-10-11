@@ -44,9 +44,10 @@ public class AmapTextSource implements CrawlSource {
     private final RequestThrottle throttle;
     private final CircuitBreaker breaker;
     private final HttpClient httpClient;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
 
-    public AmapTextSource(CrawlProperties props, QuotaGuard quotaGuard, RequestThrottle throttle) {
+    public AmapTextSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard, RequestThrottle throttle) {
+        this.mapper = mapper;
         this.props = props;
         this.quotaGuard = quotaGuard;
         this.throttle = throttle;

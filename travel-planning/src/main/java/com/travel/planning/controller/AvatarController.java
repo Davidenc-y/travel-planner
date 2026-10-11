@@ -1,6 +1,6 @@
 package com.travel.planning.controller;
 
-import com.travel.common.entity.User;
+import com.travel.common.entity.user.User;
 import com.travel.common.file.FileStoragePort;
 import com.travel.common.file.FileStorageProperties;
 import com.travel.common.file.ImageValidator;

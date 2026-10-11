@@ -1,9 +1,9 @@
 package com.travel.knowledge.controller;
 
-import com.agentic.framework.cache.RedisResultCache;
+import com.agentic.framework.cache.core.RedisResultCache;
 import com.travel.common.result.R;
 import com.travel.knowledge.etl.AttractionEtlService;
-import com.agentic.framework.etl.CacheInvalidationContract;
+import com.agentic.framework.etl.core.CacheInvalidationContract;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.service.AttractionImportService;
 import lombok.extern.slf4j.Slf4j;

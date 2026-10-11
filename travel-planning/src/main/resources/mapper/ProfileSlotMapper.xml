@@ -10,7 +10,7 @@
     </insert>
 
     <!-- 拉取用户全部时段行（聚合/零填充在服务层，AB-5d） -->
-    <select id="selectByUser" resultType="com.travel.common.entity.ProfileSlot">
+    <select id="selectByUser" resultType="com.travel.common.entity.profile.ProfileSlot">
         SELECT user_id, slot_id, use_count, preferred_tags, preferred_models, updated_at
         FROM t_user_profile_slot WHERE user_id = #{userId} ORDER BY slot_id
     </select>

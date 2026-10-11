@@ -3,7 +3,7 @@ package com.travel.domain.pipeline;
 import com.agentic.framework.memory.pipeline.ChatPipelineStep;
 import com.travel.common.config.ChatIntent;
 import com.travel.domain.memory.chat.ChatIntentClassifier;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

@@ -1,7 +1,7 @@
 package com.travel.planning.controller;
 
-import com.agentic.framework.cache.RedisResultCache;
-import com.travel.common.entity.AgentTrace;
+import com.agentic.framework.cache.core.RedisResultCache;
+import com.travel.common.entity.trace.AgentTrace;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.repository.AgentTraceMapper;
 import com.travel.common.result.R;

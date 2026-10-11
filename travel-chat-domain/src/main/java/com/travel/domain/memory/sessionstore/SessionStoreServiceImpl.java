@@ -1,8 +1,8 @@
 package com.travel.domain.memory.sessionstore;
 
-import com.agentic.framework.cache.RedisResultCache;
-import com.travel.common.entity.ChatMessage;
-import com.travel.common.entity.ChatSession;
+import com.agentic.framework.cache.core.RedisResultCache;
+import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.enums.ChatRole;
 import com.travel.common.enums.SessionStatus;
 import com.travel.common.util.JsonUtils;

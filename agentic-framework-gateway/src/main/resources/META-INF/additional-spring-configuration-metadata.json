@@ -1,0 +1,11 @@
+{
+  "properties": [
+    {
+      "name": "agentic.gateway.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "网关路由 SPI 收集点总开关（chatModel/lightModel 实体装配门控仍为 travel.ai.model-registry.enabled）"
+    }
+  ],
+  "hints": []
+}

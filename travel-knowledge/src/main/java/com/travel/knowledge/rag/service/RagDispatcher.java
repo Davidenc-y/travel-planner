@@ -3,8 +3,8 @@ package com.travel.knowledge.rag.service;
 import com.travel.common.exception.RagRetrievalException;
 import com.travel.common.util.JsonUtils;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
-import com.agentic.framework.rag.GatePolicy;
-import com.agentic.framework.rag.Retriever;
+import com.agentic.framework.rag.core.GatePolicy;
+import com.agentic.framework.rag.core.Retriever;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.model.SearchResult;
 import com.travel.knowledge.rag.router.AutoRagRouterAgent;
@@ -28,6 +28,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * RAG 策略调度器
@@ -76,7 +78,7 @@ public class RagDispatcher {
     private boolean hedgeEnabled;
 
     /** S-B2b：预启专用虚拟线程池（F46：与两 router 同 idiom，每类自有池，不共用公共 ForkJoinPool） */
-    private static final ExecutorService HEDGE_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService HEDGE_EXECUTOR = TravelExecutors.createVirtual("knowledge-ragdispatcher-hedge");
 
     /** S-B2b：预启预算（P0⑫ 红线 <10s；对齐 supervisor 执行层 8s） */
     private static final long HEDGE_BUDGET_SECONDS = 8;
@@ -120,16 +122,16 @@ public class RagDispatcher {
         if (hybrid == null) {
             return null;
         }
-        CompletableFuture<List<SearchResult>> future = CompletableFuture
-                .supplyAsync(() -> {
+        CompletableFuture<List<SearchResult>> future = LlmCallRunner.supplyWithTimeout(
+                "knowledge-ragdispatcher-hedge", HEDGE_EXECUTOR, HEDGE_BUDGET_SECONDS, TimeUnit.SECONDS,
+                () -> {
                     try {
                         return hybrid.retrieve(intent, topK);
                     } catch (Exception e) {
                         // 预启失败静默：收割方（B-2a join 失败）自带内联重取兜底
                         return null;
                     }
-                }, HEDGE_EXECUTOR);
-        future.orTimeout(HEDGE_BUDGET_SECONDS, TimeUnit.SECONDS);
+                });
         return future;
     }
 

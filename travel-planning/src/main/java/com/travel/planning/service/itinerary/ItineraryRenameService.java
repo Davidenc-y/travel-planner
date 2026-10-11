@@ -1,7 +1,7 @@
 package com.travel.planning.service.itinerary;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.exception.BusinessException;
 import com.travel.planning.repository.ItineraryMapper;
 import lombok.RequiredArgsConstructor;

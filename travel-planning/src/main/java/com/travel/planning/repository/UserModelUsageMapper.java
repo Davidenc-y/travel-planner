@@ -1,6 +1,6 @@
 package com.travel.planning.repository;
 
-import com.travel.common.entity.UserModelUsage;
+import com.travel.common.entity.user.UserModelUsage;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

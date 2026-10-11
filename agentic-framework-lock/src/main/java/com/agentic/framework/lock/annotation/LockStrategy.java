@@ -1,6 +1,6 @@
 package com.agentic.framework.lock.annotation;
 
-import com.agentic.framework.lock.LockPort;
+import com.agentic.framework.lock.core.LockPort;
 
 import java.util.function.Supplier;
 

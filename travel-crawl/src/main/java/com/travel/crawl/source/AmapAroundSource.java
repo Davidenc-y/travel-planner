@@ -33,9 +33,10 @@ public class AmapAroundSource implements CrawlSource {
     private final QuotaGuard quotaGuard;
     private final RequestThrottle throttle;
     private final HttpClient httpClient;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
 
-    public AmapAroundSource(CrawlProperties props, QuotaGuard quotaGuard, RequestThrottle throttle) {
+    public AmapAroundSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard, RequestThrottle throttle) {
+        this.mapper = mapper;
         this.props = props;
         this.quotaGuard = quotaGuard;
         this.throttle = throttle;

@@ -1,7 +1,10 @@
 package com.agentic.framework.trace;
 
-import com.agentic.framework.async.TravelExecutors;
-import com.travel.common.entity.AgentTrace;
+import com.agentic.framework.trace.core.TtftChannel;
+import com.agentic.framework.trace.core.TraceContext;
+import com.agentic.framework.trace.config.TraceProperties;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.travel.common.entity.trace.AgentTrace;
 import com.travel.common.trace.SpanCollector;
 import com.agentic.framework.trace.spi.TraceSpan;
 import com.agentic.framework.trace.spi.TraceStore;
@@ -11,7 +14,6 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -29,8 +31,6 @@ import java.util.concurrent.atomic.AtomicLong;
  * 队列满时丢弃并告警（高可用：不阻塞业务）。</p>
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class AgentTraceCollector {
 

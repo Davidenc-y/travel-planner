@@ -3,11 +3,11 @@
 <mapper namespace="com.travel.planning.repository.ItineraryMapper">
 
     <!-- M4-7：幂等查询补 userId 条件（防跨用户命中他人 clientRequestId 占位行/行程）。 -->
-    <select id="findByClientRequestIdAndUser" resultType="com.travel.common.entity.Itinerary">
+    <select id="findByClientRequestIdAndUser" resultType="com.travel.common.entity.itinerary.Itinerary">
         SELECT * FROM t_itinerary WHERE client_request_id = #{clientRequestId} AND user_id = #{userId}
     </select>
 
-    <select id="findByUserId" resultType="com.travel.common.entity.Itinerary">
+    <select id="findByUserId" resultType="com.travel.common.entity.itinerary.Itinerary">
         SELECT * FROM t_itinerary WHERE user_id = #{userId} ORDER BY created_at DESC LIMIT #{offset}, #{size}
     </select>
 

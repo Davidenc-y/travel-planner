@@ -10,7 +10,7 @@ import com.travel.planning.service.export.ItineraryVersionService;
 import com.travel.planning.service.itinerary.ItinerarySliceWriter;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.util.JsonUtils;

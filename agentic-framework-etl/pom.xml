@@ -39,6 +39,7 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+            <optional>true</optional>
         </dependency>
         <!-- BG-4 Properties 绑定单测（§七），test 域零运行时足迹（既有依赖树 artifact） -->
         <dependency>

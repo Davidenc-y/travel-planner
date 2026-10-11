@@ -7,7 +7,7 @@ import com.travel.common.dto.ItineraryResponseDTO.AttractionVisit;
 import com.travel.common.dto.ItineraryResponseDTO.BudgetBreakdown;
 import com.travel.common.dto.ItineraryResponseDTO.DayPlan;
 import com.travel.common.dto.ItineraryResponseDTO.MindmapData;
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.util.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

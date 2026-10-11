@@ -1,6 +1,6 @@
 package com.travel.common.dto;
 
-import com.travel.common.entity.TravelProfile;
+import com.travel.common.entity.profile.TravelProfile;
 import com.travel.common.util.JsonUtils;
 
 import java.util.ArrayList;

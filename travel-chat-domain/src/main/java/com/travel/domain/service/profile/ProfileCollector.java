@@ -2,8 +2,8 @@ package com.travel.domain.service.profile;
 
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import com.travel.memory.longterm.ProfileSlotPort;
-import com.agentic.framework.trace.TtftChannel;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TtftChannel;
+import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.stream.service.executor.ChatStreamExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

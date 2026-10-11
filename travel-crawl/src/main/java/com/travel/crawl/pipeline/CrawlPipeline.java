@@ -45,8 +45,7 @@ public class CrawlPipeline {
         List<AttractionRaw> withImages = imageUploader.upload(enriched);
         Map<String, AttractionRaw> byKey = new LinkedHashMap<>();
         for (AttractionRaw it : withImages) {
-            if (it.name() == null || it.name().isBlank()
-                    || it.city() == null || it.city().isBlank()) {
+            if (!AttractionRaw.hasValidName(it) || !AttractionRaw.hasValidCity(it.city())) {
                 log.warn("[Pipeline] 丢弃无效条目: name={}, city={}", it.name(), it.city());
                 continue;
             }

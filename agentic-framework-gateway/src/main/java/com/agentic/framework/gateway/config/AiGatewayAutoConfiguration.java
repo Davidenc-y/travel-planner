@@ -1,0 +1,137 @@
+package com.agentic.framework.gateway.config;
+
+import com.agentic.framework.gateway.AgenticGatewayProperties;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import com.agentic.framework.gateway.core.ChatModelFactory;
+import com.agentic.framework.gateway.core.ModelProperties;
+import com.agentic.framework.gateway.core.ModelProviderType;
+import com.agentic.framework.gateway.core.ModelRegistry;
+import com.agentic.framework.gateway.route.RoleRoutingChatModel;
+import com.agentic.framework.gateway.route.RoleRoutingStrategy;
+import com.agentic.framework.gateway.guard.ModelCircuitGuard;
+import com.agentic.framework.gateway.guard.LLMBudgetGuard;
+import com.agentic.framework.gateway.spi.RoutingStrategy;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.ConfigurationPropertiesBinding;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.core.env.Environment;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * LLM 网关装配化总开关（BE-4 壳，BF-5 归位 com.agentic.framework.gateway；E-63 防双注册）。
+ *
+ * <p>既有装配原样保留：{@code com.agentic.framework.gateway.config.GatewayAutoConfig}
+ * （{@code travel.ai.model-registry.enabled} 门控+@EnableConfigurationProperties+@Bean 实质化，
+ * 经 planning/knowledge @Import 注册——BF-5 勘查修正：BE-4 javadoc「组件扫描注册」实为
+ * @Import 注册）；本壳仅叠加 {@code agentic.framework.llm.enabled} 总开关（缺省 true=现状等价，
+ * BE 既有 agentic.* 键零触碰），为框架对外发布批的真实装配迁移提供主闸门。
+ * 零 @Bean 零 @Import——对既有 @Configuration 做 @Import 即双注册（E-63 禁止，BE-4 辩证裁定遵从）。</p>
+ *
+ * <p>BI-1（E-73）：改名后本模块纳入 agentic-framework-* 条件装配守卫，类级补
+ * {@code @ConditionalOnClass(ChatModel)}——spring-ai 为本模块硬编译依赖，条件恒真，装配语义不变。</p>
+ */
+@AutoConfiguration
+@ConditionalOnClass(name = "org.springframework.ai.chat.model.ChatModel")
+@ConditionalOnProperty(prefix = "agentic.framework.llm", name = "enabled", havingValue = "true", matchIfMissing = true)
+@EnableConfigurationProperties({AgenticGatewayProperties.class, ModelProperties.class})
+public class AiGatewayAutoConfiguration {
+    // BF-5：包名中立化完成（E-66）；总开关键保持 BE 既有 agentic.framework.llm.enabled。
+    // BJ-8b：GatewayAutoConfig 八 @Bean 实体熔入（M7 装配语义逐字迁移）——原 config/GatewayAutoConfig
+    // @Configuration 删除，宿主 @Import 单条目手术（R19）后装配通道=本 AutoConfiguration（imports 主通道）。
+
+    /** M7：模型网关实质装配（travel.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "travel.ai.model-registry", name = "enabled", havingValue = "true")
+    @EnableConfigurationProperties(ModelProperties.class)
+    static class ModelGatewayAssembly {
+
+        @Bean
+        @ConditionalOnMissingBean
+        public ModelRegistry modelRegistry(ModelProperties properties, Environment environment) {
+            return new ModelRegistry(properties, environment);
+        }
+
+        @Bean
+        @ConditionalOnMissingBean
+        public ChatModelFactory chatModelFactory(ModelProperties properties, Environment environment) {
+            return new ChatModelFactory(properties, environment);
+        }
+
+        /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）。 */
+        @Bean
+        @ConditionalOnMissingBean
+        public ModelCircuitGuard modelCircuitGuard(
+                @Value("${travel.ai.model-circuit.enabled:true}") boolean enabled,
+                @Value("${travel.ai.model-circuit.failure-threshold:5}") int failureThreshold,
+                @Value("${travel.ai.model-circuit.open-ms:60000}") long openMs) {
+            return new ModelCircuitGuard(enabled, failureThreshold, openMs);
+        }
+
+        /** E-55：LLM token 预算硬闸（默认 true=用户授权的保护性行为变更）；AI-3a 可选 Redis 共享层。 */
+        @Bean
+        @ConditionalOnMissingBean
+        public LLMBudgetGuard llmBudgetGuard(
+                @Value("${travel.ai.budget.enabled:true}") boolean enabled,
+                @Value("${travel.ai.budget.daily-tokens:3000000}") long dailyTokens,
+                @Value("${travel.ai.budget.hourly-tokens:600000}") long hourlyTokens,
+                @Value("${travel.ai.budget.redis-enabled:false}") boolean redisEnabled,
+                ObjectProvider<StringRedisTemplate> redisProvider) {
+            return new LLMBudgetGuard(enabled, dailyTokens, hourlyTokens, redisEnabled, redisProvider);
+        }
+
+        @Bean
+        @Primary
+        @ConditionalOnMissingBean(name = "chatModel")
+        public ChatModel chatModel(ModelRegistry registry, ChatModelFactory factory,
+                                   ModelCircuitGuard modelCircuitGuard, LLMBudgetGuard budgetGuard) {
+            return new RoleRoutingChatModel("main", registry, factory, modelCircuitGuard, budgetGuard);
+        }
+
+        @Bean("lightModel")
+        @ConditionalOnMissingBean(name = "lightModel")
+        public ChatModel lightModel(ModelRegistry registry, ChatModelFactory factory,
+                                    ModelCircuitGuard modelCircuitGuard, LLMBudgetGuard budgetGuard) {
+            return new RoleRoutingChatModel("light", registry, factory, modelCircuitGuard, budgetGuard);
+        }
+
+        /** BI-2：RoutingStrategy 生产 implements 注册（E-81 ≥1 活化）。 */
+        @Bean
+        @ConditionalOnMissingBean(RoutingStrategy.class)
+        @ConditionalOnProperty(prefix = "agentic.gateway", name = "enabled",
+                havingValue = "true", matchIfMissing = true)
+        public RoleRoutingStrategy roleRoutingStrategy(ModelRegistry registry) {
+            return new RoleRoutingStrategy(registry);
+        }
+
+        /** BI-2：路由 SPI 收集点（E-72 两步 re-key；agentic.gateway.enabled 总开关）。 */
+        @Bean
+        @ConditionalOnMissingBean(name = "routingStrategyMap")
+        @ConditionalOnProperty(prefix = "agentic.gateway", name = "enabled",
+                havingValue = "true", matchIfMissing = true)
+        public Map<String, RoutingStrategy> routingStrategyMap(
+                Map<String, RoutingStrategy> strategiesByBeanName) {
+            return strategiesByBeanName.values().stream()
+                    .collect(Collectors.toMap(RoutingStrategy::name, Function.identity()));
+        }
+
+        /** yml provider 值（dashscope/dashscope-native/openai/openai-compatible）→ 枚举绑定。 */
+        @Bean
+        @ConditionalOnMissingBean(name = "modelProviderTypeConverter")
+        @ConfigurationPropertiesBinding
+        public Converter<String, ModelProviderType> modelProviderTypeConverter() {
+            return ModelProviderType::parse;
+        }
+    }
+}

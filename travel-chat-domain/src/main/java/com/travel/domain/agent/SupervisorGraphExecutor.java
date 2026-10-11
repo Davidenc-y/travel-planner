@@ -17,8 +17,8 @@ import com.agentic.framework.stream.service.cancellation.TurnCancellation;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
-import com.agentic.framework.trace.TraceContext;
-import com.agentic.framework.trace.TtftChannel;
+import com.agentic.framework.trace.core.TraceContext;
+import com.agentic.framework.trace.core.TtftChannel;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.metadata.Usage;
@@ -30,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * M6-58/T9 Step4：Supervisor 阻塞整图执行器（executePlanningWithUsage 从
@@ -122,19 +123,17 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 configBuilder.addMetadata(DestinationContext.DESTINATION_METADATA_KEY, destination);
             }
             RunnableConfig config = configBuilder.build();
-            future = CompletableFuture.supplyAsync(
-                    () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
-                            () -> ModelRoutingContext.runWith(model,
-                                    () -> invokeSupervisorSafely(supervisor, userInput, config))),
-                    TravelSupervisorAgent.SUPERVISOR_EXECUTOR);
-            // M6-42：等待前检查（取消后不再等待结果）
+            // M6-42：等待前检查（取消后不再等待结果）——检查与 wallSeconds 计算前移至提交前，取消轮不建任务
             cancel.throwIfCancelled();
             String budgetIntent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
             long wallSeconds = com.travel.domain.config.ChatBudgetPresets.clampWallSeconds(
                     budgetIntent, TravelSupervisorAgent.MAX_EXECUTION_SECONDS);
-            OverAllState finalState = future.orTimeout(wallSeconds,
-                            TimeUnit.SECONDS)
-                    .get()
+            future = LlmCallRunner.supplyWithTimeout("chatdomain-supervisorgraph-invoke",
+                    TravelSupervisorAgent.SUPERVISOR_EXECUTOR, wallSeconds, TimeUnit.SECONDS,
+                    () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
+                            () -> ModelRoutingContext.runWith(model,
+                                    () -> invokeSupervisorSafely(supervisor, userInput, config))));
+            OverAllState finalState = future.get()
                     .orElseThrow(() -> new IllegalStateException("Supervisor 未返回最终状态"));
             // M6-42：等待期间发生取消 → 立即终止，不进入重试/直答/落库
             cancel.throwIfCancelled();
@@ -174,16 +173,15 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             retryDestination);
                 }
                 try {
-                    CompletableFuture<Optional<OverAllState>> retryFuture = CompletableFuture.supplyAsync(
+                    CompletableFuture<Optional<OverAllState>> retryFuture = LlmCallRunner.supplyWithTimeout(
+                            "chatdomain-supervisorgraph-retry",
+                            TravelSupervisorAgent.SUPERVISOR_EXECUTOR, wallSeconds, TimeUnit.SECONDS,
                             () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                                     () -> ModelRoutingContext.runWith(model,
                                             () -> invokeSupervisorSafely(
-                                                    supervisor, userInput, retryBuilder.build()))),
-                            TravelSupervisorAgent.SUPERVISOR_EXECUTOR);
+                                                    supervisor, userInput, retryBuilder.build()))));
                     cancel.throwIfCancelled();
-                    Optional<OverAllState> retried =
-                            retryFuture.orTimeout(wallSeconds,
-                                    TimeUnit.SECONDS).get();
+                    Optional<OverAllState> retried = retryFuture.get();
                     cancel.throwIfCancelled();
                     if (retried.isPresent() && SupervisorResponseSupport.hasSectionOutput(retried.get())) {
                         finalState = retried.get();

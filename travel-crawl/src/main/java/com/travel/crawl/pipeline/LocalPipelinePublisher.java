@@ -25,9 +25,10 @@ public class LocalPipelinePublisher implements PipelinePublisher {
     private final CrawlProperties props;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15)).build();
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
 
-    public LocalPipelinePublisher(CrawlProperties props) {
+    public LocalPipelinePublisher(ObjectMapper mapper, CrawlProperties props) {
+        this.mapper = mapper;
         this.props = props;
     }
 

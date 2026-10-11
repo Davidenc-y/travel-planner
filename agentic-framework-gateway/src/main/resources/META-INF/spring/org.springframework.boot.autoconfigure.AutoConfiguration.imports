@@ -1,1 +1,1 @@
-com.agentic.framework.gateway.AiGatewayAutoConfiguration
+com.agentic.framework.gateway.config.AiGatewayAutoConfiguration

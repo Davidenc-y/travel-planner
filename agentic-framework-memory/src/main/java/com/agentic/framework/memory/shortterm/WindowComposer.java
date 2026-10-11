@@ -1,6 +1,6 @@
 package com.agentic.framework.memory.shortterm;
 
-import com.travel.common.entity.ChatMessage;
+import com.travel.common.entity.chat.ChatMessage;
 
 import java.util.ArrayList;
 import java.util.Collections;

@@ -20,7 +20,7 @@
     </insert>
 
     <!-- 拉取用户全部模型使用行（含 slot_id=-1 汇总行；聚合在服务层，AB-5d） -->
-    <select id="selectByUser" resultType="com.travel.common.entity.UserModelUsage">
+    <select id="selectByUser" resultType="com.travel.common.entity.user.UserModelUsage">
         SELECT user_id, model_key, slot_id, use_count, total_tokens, avg_ttft_ms, updated_at
         FROM t_user_model_usage WHERE user_id = #{userId} ORDER BY slot_id, model_key
     </select>

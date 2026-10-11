@@ -4,8 +4,8 @@ import com.travel.domain.service.profile.ProfileCollector;
 
 
 import com.travel.common.dto.ChatResponseDTO;
-import com.travel.common.entity.ChatMessage;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.entity.chat.ChatSession;
 import com.agentic.framework.stream.service.executor.ChatStreamExecutor;
 
 import java.util.List;

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import com.travel.common.util.JsonUtils;
 
 /**
  * 高德 Web 服务方向 API（v3）路线规划适配器（M12-1）。
@@ -36,7 +37,7 @@ import java.util.Optional;
 public class AmapRoutePlanner implements RoutePlannerPort {
 
     private final AmapMapProperties props;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonUtils.getMapper();
     private final HttpClient httpClient;
 
     public AmapRoutePlanner(AmapMapProperties props) {

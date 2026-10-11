@@ -1,6 +1,6 @@
 package com.travel.planning.repository;
 
-import com.travel.common.entity.ProfileSlot;
+import com.travel.common.entity.profile.ProfileSlot;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

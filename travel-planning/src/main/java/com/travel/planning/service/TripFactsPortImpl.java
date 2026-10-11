@@ -2,8 +2,8 @@ package com.travel.planning.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.travel.planning.service.itinerary.ItineraryQueryWrapper;
-import com.travel.common.entity.Itinerary;
-import com.travel.common.entity.ItineraryVersion;
+import com.travel.common.entity.itinerary.Itinerary;
+import com.travel.common.entity.itinerary.ItineraryVersion;
 import com.travel.memory.longterm.behavior.TripFactsPort;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.repository.ItineraryVersionMapper;

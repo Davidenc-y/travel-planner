@@ -2,7 +2,7 @@ package com.travel.planning.service;
 
 import com.travel.planning.service.export.ItineraryVersionPortImpl;
 
-import com.agentic.framework.cache.TtlJitter;
+import com.agentic.framework.cache.core.TtlJitter;
 import com.travel.common.config.GrayReleaseManager;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.util.JsonUtils;

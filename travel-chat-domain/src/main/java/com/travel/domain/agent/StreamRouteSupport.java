@@ -110,8 +110,8 @@ public final class StreamRouteSupport {
             return null;
         }
         // S-B6c：回写桥 span（requestId 取自既有 TraceContext 同线程读——不新增 ThreadLocal）
-        String rid = com.agentic.framework.trace.TraceContext.active()
-                ? com.agentic.framework.trace.TraceContext.current().requestId : null;
+        String rid = com.agentic.framework.trace.core.TraceContext.active()
+                ? com.agentic.framework.trace.core.TraceContext.current().requestId : null;
         SpanCollector.Span wbSpan = rid == null ? null : spanCollector.startSpan(rid, "writeback", "bridge");
         try {
             java.util.Optional<Long> itineraryId = itineraryVersionPort.syncAfterPlanning(

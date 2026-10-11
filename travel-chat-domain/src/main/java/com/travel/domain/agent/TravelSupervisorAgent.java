@@ -2,7 +2,7 @@ package com.travel.domain.agent;
 
 import com.travel.domain.memory.SupervisorResultLedger;
 
-import com.agentic.framework.workflow.WorkflowNode;
+import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.agentic.framework.workflow.supervisor.RoutingChatClient;
@@ -34,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import com.agentic.framework.async.core.TravelExecutors;
 
 /**
  * 旅游行程规划总协调器门面。
@@ -115,7 +116,7 @@ public class TravelSupervisorAgent {
      * {@link java.util.concurrent.CompletableFuture#cancel(boolean)} 及时中断阻塞的
      * graph.invoke。M6-58/T9：包内可见，供 SupervisorGraphExecutor 使用。
      */
-    static final ExecutorService SUPERVISOR_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    static final ExecutorService SUPERVISOR_EXECUTOR = TravelExecutors.createVirtual("chatdomain-travelsupervisor-agent");
 
     public TravelSupervisorAgent(ChatModel chatModel,
                                   PreferenceAnalysisAgent prefAgent,

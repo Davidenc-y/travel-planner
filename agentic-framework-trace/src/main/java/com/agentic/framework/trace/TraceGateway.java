@@ -1,9 +1,9 @@
 package com.agentic.framework.trace;
 
+import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 /**
  * MI-4：trace 门面（R8.2 收编落地方：end / recordRoutedModel 两方法）。
@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-@Component
 @ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class TraceGateway {

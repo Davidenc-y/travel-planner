@@ -3,7 +3,7 @@ package com.travel.domain.service.session;
 import com.travel.domain.service.chat.ChatService;
 
 
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.enums.SessionStatus;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
@@ -43,7 +43,7 @@ public class ChatSessionQueryServiceImpl implements ChatSessionQueryService {
      * 获取会话历史
      */
     /** M21-2 SEC-02-03 止血：历史读取前先校验会话归属（40404 不存在 / 40302 非本人）。 */
-    public java.util.List<com.travel.common.entity.ChatMessage> getHistory(Long userId, String sessionId) {
+    public java.util.List<com.travel.common.entity.chat.ChatMessage> getHistory(Long userId, String sessionId) {
         requireOwnedSession(userId, sessionId);
         return sessionStorePort.listMessages(sessionId);
     }

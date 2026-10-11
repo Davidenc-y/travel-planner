@@ -4,7 +4,7 @@ import com.travel.planning.service.itinerary.ItineraryRenameService;
 
 import com.travel.planning.service.itinerary.ItineraryDtoAssembler;
 
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.exception.BusinessException;
 import com.travel.planning.repository.ItineraryMapper;
 import lombok.RequiredArgsConstructor;

@@ -1,7 +1,7 @@
 package com.travel.knowledge.trace;
 
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
-import com.travel.common.entity.AgentTrace;
+import com.travel.common.entity.trace.AgentTrace;
 import com.travel.common.repository.AgentTraceMapper;
 import com.travel.common.util.JsonUtils;
 import com.travel.common.trace.SpanCollector;

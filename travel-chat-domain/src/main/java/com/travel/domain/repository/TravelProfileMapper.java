@@ -1,7 +1,7 @@
 package com.travel.domain.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.common.entity.TravelProfile;
+import com.travel.common.entity.profile.TravelProfile;
 import org.apache.ibatis.annotations.Mapper;
 
 /**

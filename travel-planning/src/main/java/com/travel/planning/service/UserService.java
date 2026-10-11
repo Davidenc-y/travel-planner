@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.travel.common.entity.User;
+import com.travel.common.entity.user.User;
 
 import java.util.Map;
 

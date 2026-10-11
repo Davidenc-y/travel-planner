@@ -5,8 +5,8 @@ import com.travel.planning.service.export.MindmapGenerator;
 import com.travel.planning.service.export.ItineraryVersionService;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.travel.common.entity.Itinerary;
-import com.travel.common.entity.ItineraryVersion;
+import com.travel.common.entity.itinerary.Itinerary;
+import com.travel.common.entity.itinerary.ItineraryVersion;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.util.JsonUtils;

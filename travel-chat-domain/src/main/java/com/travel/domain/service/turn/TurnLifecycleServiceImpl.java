@@ -5,13 +5,13 @@ import com.travel.domain.memory.SupervisorResultLedger;
 import com.travel.domain.service.chat.ChatService;
 
 
-import com.travel.common.entity.ChatMessage;
-import com.travel.common.entity.ChatMessageIdem;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.entity.chat.ChatMessageIdem;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.memory.sessionstore.SessionStorePort;
-import com.agentic.framework.cancellation.TurnCancellationBroadcaster;
+import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;
 import com.agentic.framework.memory.pipeline.ChatBreakpointStore;
 import com.travel.domain.pipeline.ChatPersistenceStep;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;

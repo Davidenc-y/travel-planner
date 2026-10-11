@@ -42,6 +42,8 @@ import java.util.regex.Pattern;
 @ConditionalOnProperty(name = "travel.rag.query.llm-expand.enabled", havingValue = "true")
 public class LlmQueryExpander implements QueryExpander {
 
+    /** E-86③（BJ-1 2026-10-10）：类级 static final 单例披露——框架静态工具形态，
+     * 字段形态核验为 static（R17 分派③），不注入 Boot mapper；JSON 解析仅此处局部使用。 */
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ChatModel lightModel;

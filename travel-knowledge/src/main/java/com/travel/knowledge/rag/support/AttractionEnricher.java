@@ -1,6 +1,6 @@
 package com.travel.knowledge.rag.support;
 
-import com.travel.common.entity.Attraction;
+import com.travel.common.entity.attraction.Attraction;
 import com.travel.knowledge.rag.config.RagEnrichmentProperties;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.agentic.framework.rag.model.SearchResult;

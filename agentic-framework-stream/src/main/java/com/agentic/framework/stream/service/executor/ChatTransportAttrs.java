@@ -21,6 +21,10 @@ public final class ChatTransportAttrs {
     public static final String KEY_PREFERENCES = "preferences";
     public static final String KEY_ANCHOR_IDS = "anchorIds";
 
+    /** E-86③（BJ-1 2026-10-10）：类级 static final 单例披露——框架静态工具形态，
+     * 方法内散装 new 收敛至此；裸配置保持不变（convertValue Map→DTO 与原行为等价）。 */
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
     private ChatTransportAttrs() {
     }
 
@@ -40,7 +44,7 @@ public final class ChatTransportAttrs {
         }
         if (prefs instanceof Map<?, ?> map) {
             try {
-                return new ObjectMapper().convertValue(map, PreferenceTagsDTO.class);
+                return MAPPER.convertValue(map, PreferenceTagsDTO.class);
             } catch (Exception e) {
                 return null;
             }

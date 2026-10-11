@@ -3,7 +3,7 @@ package com.travel.domain.agent;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.stream.service.cancellation.TurnCancellation;
 
 /**

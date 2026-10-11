@@ -43,7 +43,7 @@ public class OpenMeteoWeatherPort implements WeatherPort {
     private final WeatherProperties props;
     private final WeatherApiAccessGuard guard;
     private final MapValueCache cache;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonUtils.getMapper();
     private final HttpClient httpClient;
 
     public OpenMeteoWeatherPort(WeatherProperties props, WeatherApiAccessGuard guard,
@@ -188,7 +188,7 @@ public class OpenMeteoWeatherPort implements WeatherPort {
     /** 解析 Open-Meteo geocoding 响应（package-private 供契约测试）。 */
     static Optional<GeoPoint> parseGeocoding(String body) {
         try {
-            JsonNode root = new ObjectMapper().readTree(body);
+            JsonNode root = JsonUtils.getMapper().readTree(body);
             JsonNode first = root.path("results").path(0);
             if (first.isMissingNode() || first.isNull()) {
                 return Optional.empty();
@@ -204,7 +204,7 @@ public class OpenMeteoWeatherPort implements WeatherPort {
     /** 解析 Open-Meteo forecast daily 响应（package-private 供契约测试）。 */
     static List<DailyWeather> parseForecast(String body) {
         try {
-            JsonNode daily = new ObjectMapper().readTree(body).path("daily");
+            JsonNode daily = JsonUtils.getMapper().readTree(body).path("daily");
             JsonNode times = daily.path("time");
             JsonNode codes = daily.path("weather_code");
             JsonNode maxs = daily.path("temperature_2m_max");

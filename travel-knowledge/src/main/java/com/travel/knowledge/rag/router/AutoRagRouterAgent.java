@@ -19,6 +19,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * 自动路由 Agent（F42/P2，Agentic RAG 路由）。
@@ -37,7 +39,7 @@ public class AutoRagRouterAgent {
     /** S-A5/A-6（L1a）：墙钟 20s→6s——路由层预算低于 supervisor 执行层（8s），保证降级重试余量 */
     private static final long TIMEOUT_SECONDS = 6;
     /** F46：与 RagSupervisorAgent 一致使用虚拟线程，避免公共 ForkJoinPool 争用 */
-    private static final ExecutorService EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService EXECUTOR = TravelExecutors.createVirtual("knowledge-autoragrouter-router");
 
     private final ChatModel chatModel;
     private final RagStrategyToolProvider toolProvider;
@@ -85,13 +87,14 @@ public class AutoRagRouterAgent {
         // S-B0/B-1（L1b，skill F23 清单）：与 RagSupervisorAgent 同构——future 提到 try 外持有引用，
         // get 超时后任务仍滞留虚拟线程，超时/异常路径统一 cancel(true) 消除 zombie 管线。
         // GraphRunnerException 为受检异常，lambda 内包装为 RuntimeException 再统一兜底。
-        CompletableFuture<AssistantMessage> future = CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<AssistantMessage> future = LlmCallRunner.supplyWithTimeout(
+                "knowledge-autoragrouter-agent", EXECUTOR, TIMEOUT_SECONDS, TimeUnit.SECONDS, () -> {
             try {
                 return agent.call(buildInput(intent, topK));
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
-        }, EXECUTOR);
+        });
         try {
             AssistantMessage message = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             String text = message == null ? null : message.getText();

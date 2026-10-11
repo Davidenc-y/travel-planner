@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.prompt.Markers;
 import com.travel.memory.repository.ChatSessionMapper;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.travel.common.util.JsonUtils;
 
 /**
  * M23（E1）：会话锚定集合存储与【锚定行程】段渲染。
@@ -35,7 +36,7 @@ public class SessionAnchorStore {
 
     private final ChatSessionMapper chatSessionMapper;
     private final ItineraryBriefPort itineraryBriefPort;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonUtils.getMapper();
 
     @Value("${travel.chat.anchor.brief-max-attractions:12}")
     private int briefMaxAttractions;

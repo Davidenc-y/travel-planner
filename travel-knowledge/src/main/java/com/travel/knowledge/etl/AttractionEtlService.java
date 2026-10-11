@@ -1,6 +1,6 @@
 package com.travel.knowledge.etl;
 
-import com.travel.common.entity.Attraction;
+import com.travel.common.entity.attraction.Attraction;
 
 import java.util.List;
 import java.util.Map;

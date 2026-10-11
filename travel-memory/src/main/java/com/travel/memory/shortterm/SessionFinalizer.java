@@ -1,6 +1,6 @@
 package com.agentic.framework.memory.shortterm;
 
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatSession;
 import com.agentic.framework.memory.config.LlmGovernor;
 import com.travel.memory.facade.MemoryFacade;
 import com.agentic.framework.memory.sessionstore.SessionStorePort;
@@ -18,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import com.agentic.framework.async.core.TravelExecutors;
 
 /**
  * 会话收口器（M4-4/P1-1，R2 方案 1.1"零队列版"）。
@@ -42,7 +43,7 @@ import java.util.concurrent.TimeoutException;
 @RequiredArgsConstructor
 public class SessionFinalizer {
 
-    private static final ExecutorService FINALIZE_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService FINALIZE_EXECUTOR = TravelExecutors.createVirtual("memory-sessionfinalizer-finalize");
     /** 启动补偿：排除 N 分钟内归档的会话（避开 close 同步收口在途窗口） */
     private static final int COMPENSATE_SKIP_MINUTES = 10;
     /** 启动补偿：单轮最多补跑数（防大量积压拖慢启动后的治理额度） */

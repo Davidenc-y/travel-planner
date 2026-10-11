@@ -1,7 +1,7 @@
 package com.travel.memory.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.common.entity.UserBehaviorProfile;
+import com.travel.common.entity.profile.UserBehaviorProfile;
 import org.apache.ibatis.annotations.Mapper;
 
 /**

@@ -1,8 +1,8 @@
 package com.travel.knowledge.strategy;
 
-import com.agentic.framework.rag.RagQuery;
-import com.agentic.framework.rag.RetrievedDoc;
-import com.agentic.framework.rag.Retriever;
+import com.agentic.framework.rag.core.RagQuery;
+import com.agentic.framework.rag.core.RetrievedDoc;
+import com.agentic.framework.rag.core.Retriever;
 import com.agentic.framework.rag.model.QueryIntent;
 import com.agentic.framework.rag.support.query.RagFilterBuilder;
 import com.agentic.framework.rag.model.SearchResult;

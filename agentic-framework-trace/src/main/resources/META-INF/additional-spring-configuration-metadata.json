@@ -1,0 +1,11 @@
+{
+  "properties": [
+    {
+      "name": "agentic.trace.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "链路追踪装配总开关（BI-5 主闸门；store 选择键=travel.trace.store log|mysql 既有）"
+    }
+  ],
+  "hints": []
+}

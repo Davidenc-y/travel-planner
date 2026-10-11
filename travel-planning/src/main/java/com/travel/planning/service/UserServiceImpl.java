@@ -1,7 +1,7 @@
 package com.travel.planning.service;
 
 import com.travel.common.auth.TokenAuthService;
-import com.travel.common.entity.User;
+import com.travel.common.entity.user.User;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.planning.repository.UserMapper;

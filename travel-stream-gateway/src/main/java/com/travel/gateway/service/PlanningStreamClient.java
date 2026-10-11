@@ -10,10 +10,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import reactor.core.publisher.Mono;
 
 /**
  * V-3c：planning 流式客户端——网关唯一出站通道。
@@ -38,10 +39,6 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Component
 public class PlanningStreamClient {
-
-    /** SSE 全元数据消费类型（元素=String，仅透传 data 字符串，无 JSON 反序列化）。 */
-    static final ParameterizedTypeReference<ServerSentEvent<String>> SSE_STRING =
-            new ParameterizedTypeReference<>() {};
 
     /** W-1b：转发观测 Timer 名与请求关联 ID 头名。 */
     static final String TIMER_FORWARD = "gateway.stream.forward";
@@ -102,25 +99,42 @@ public class PlanningStreamClient {
      * 持续喂流，静默 330s 判链路死亡）。</p>
      *
      * <p>W-1b：X-Request-Id 透传（客户端未带则生成 8 位短 UUID，见
-     * {@link #forwardHeaders(String, String, String)}）；转发观测=Timer 记时长 +
+     * {@link #forwardHeaders(String, String, String, String)}）；转发观测=Timer 记时长 +
      * {@code [GatewayForward]} 终态日志（ok/error/cancel），planning 侧零改动。</p>
+     *
+     * <p>BJ-audit2（2026-10-11）：修复 BJ-7 exchangeToMono 断流——包装 Mono 完成时 body
+     * 未被订阅，WebClient 契约将其排空释放，后续订阅读到空管道（实弹：头部 200 提交后
+     * size_download=0）。改用 {@code retrieve().toEntityFlux(DataBuffer)} 字节级透传：
+     * 生命周期由 Spring 官方 API 托管，且 SSE 帧全元数据字节原样直达（比 ServerSentEvent
+     * 解码-重序列化更纯，P0⑬ 透传语义强化）；Accept 逐字转发客户端值（缺省 SSE 单值=
+     * BJ-7 前行为），JSON 模式经网关可达（E-88 双形态）。</p>
      */
-    public Flux<ServerSentEvent<String>> stream(String sessionId, String rawBody,
-                                                String userAuthorization, String clientRequestId) {
+    public Mono<ResponseEntity<Flux<DataBuffer>>> stream(String sessionId, String rawBody,
+                                                          String userAuthorization, String clientRequestId,
+                                                          String clientAccept) {
         long startMs = System.currentTimeMillis();
         return resolveClient().post()
                 .uri(STREAM_URI, sessionId)
-                .headers(h -> h.addAll(forwardHeaders(userAuthorization, internalToken, clientRequestId)))
+                .headers(h -> h.addAll(forwardHeaders(userAuthorization, internalToken, clientRequestId, clientAccept)))
                 .bodyValue(rawBody)
                 .retrieve()
-                .bodyToFlux(SSE_STRING)
-                .timeout(Duration.ofMillis(responseTimeoutMs))
-                .doFinally(sig -> {
-                    long elapsedMs = System.currentTimeMillis() - startMs;
-                    forwardTimer.record(elapsedMs, TimeUnit.MILLISECONDS);
-                    log.info("[GatewayForward] uri={}, status={}, elapsedMs={}",
-                            STREAM_URI, signalStatus(sig), elapsedMs);
-                });
+                .toEntityFlux(DataBuffer.class)
+                .map(entity -> ResponseEntity.status(entity.getStatusCode())
+                        .contentType(entity.getHeaders().getContentType() != null
+                                ? entity.getHeaders().getContentType() : MediaType.TEXT_EVENT_STREAM)
+                        .body(instrument(
+                                entity.getBody().timeout(Duration.ofMillis(responseTimeoutMs)),
+                                startMs)));
+    }
+
+    /** 转发观测（Timer+[GatewayForward] 终态日志）——原 stream() doFinally 语义原样迁入 */
+    private <T> Flux<T> instrument(Flux<T> body, long startMs) {
+        return body.doFinally(sig -> {
+            long elapsedMs = System.currentTimeMillis() - startMs;
+            forwardTimer.record(elapsedMs, TimeUnit.MILLISECONDS);
+            log.info("[GatewayForward] uri={}, status={}, elapsedMs={}",
+                    STREAM_URI, signalStatus(sig), elapsedMs);
+        });
     }
 
     /**
@@ -170,13 +184,17 @@ public class PlanningStreamClient {
     }
 
     /**
-     * 转发头组合：Accept text/event-stream + Content-Type json + 客户端 Authorization
-     * 转发 + X-Internal-Token（{@link GrayFlags#HEADER_INTERNAL_TOKEN}）注入。
-     * 空 internalToken 不落头（不发假凭证）；包级可见供单测直连（V-1 范式）。
+     * 转发头组合：Accept 逐字转发客户端值（缺省 text/event-stream 单值=BJ-7 前行为；
+     * 客户端发 dual/json 时 planning 按 E-88 协商，JSON 模式经网关可达）+ Content-Type
+     * json + 客户端 Authorization 转发 + X-Internal-Token
+     * （{@link GrayFlags#HEADER_INTERNAL_TOKEN}）注入。空 internalToken 不落头（不发假
+     * 凭证）；包级可见供单测直连（V-1 范式）。
      */
-    static HttpHeaders forwardHeaders(String userAuthorization, String internalToken) {
+    static HttpHeaders forwardHeaders(String userAuthorization, String internalToken, String clientAccept) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setAccept(List.of(MediaType.TEXT_EVENT_STREAM));
+        String accept = (clientAccept == null || clientAccept.isBlank())
+                ? MediaType.TEXT_EVENT_STREAM_VALUE : clientAccept.trim();
+        headers.set(HttpHeaders.ACCEPT, accept);
         headers.setContentType(MediaType.APPLICATION_JSON);
         if (userAuthorization != null && !userAuthorization.isBlank()) {
             headers.set(HttpHeaders.AUTHORIZATION, userAuthorization);
@@ -192,8 +210,8 @@ public class PlanningStreamClient {
      * 未带/空白则生成 8 位短 UUID（网关侧可关联回溯，planning 侧不读则无害）。
      * 包级可见供单测直连。
      */
-    static HttpHeaders forwardHeaders(String userAuthorization, String internalToken, String clientRequestId) {
-        HttpHeaders headers = forwardHeaders(userAuthorization, internalToken);
+    static HttpHeaders forwardHeaders(String userAuthorization, String internalToken, String clientRequestId, String clientAccept) {
+        HttpHeaders headers = forwardHeaders(userAuthorization, internalToken, clientAccept);
         if (clientRequestId != null && !clientRequestId.isBlank()) {
             headers.set(HEADER_REQUEST_ID, clientRequestId);
         } else {

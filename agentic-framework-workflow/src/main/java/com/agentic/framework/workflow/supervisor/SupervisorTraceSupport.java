@@ -1,7 +1,7 @@
 package com.agentic.framework.workflow.supervisor;
 
 import com.alibaba.cloud.ai.graph.OverAllState;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TraceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

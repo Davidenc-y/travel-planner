@@ -1,6 +1,6 @@
 package com.travel.domain.service.profile;
 
-import com.travel.common.entity.TravelProfile;
+import com.travel.common.entity.profile.TravelProfile;
 import com.travel.memory.longterm.ProfilePort;
 import com.travel.memory.longterm.behavior.InferredStylePort;
 

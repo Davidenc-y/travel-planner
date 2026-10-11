@@ -2,8 +2,8 @@ package com.travel.domain.memory;
 
 import com.travel.domain.service.profile.TravelProfileService;
 
-import com.travel.common.entity.TravelProfile;
-import com.travel.common.entity.UserBehaviorProfile;
+import com.travel.common.entity.profile.TravelProfile;
+import com.travel.common.entity.profile.UserBehaviorProfile;
 import com.travel.memory.anchor.SessionAnchorStore;
 import com.agentic.framework.memory.knowledge.FactConsolidatorPort;
 import com.agentic.framework.memory.knowledge.dto.ConsensusEntry;
@@ -11,7 +11,7 @@ import com.travel.domain.memory.SessionFactConsolidator;
 import com.travel.memory.longterm.behavior.BehaviorProfileService;
 import com.agentic.framework.memory.shortterm.SessionMemoryPort;
 import com.travel.memory.facade.MemoryFacade;
-import com.agentic.framework.memory.MemorySlot;
+import com.agentic.framework.memory.core.MemorySlot;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

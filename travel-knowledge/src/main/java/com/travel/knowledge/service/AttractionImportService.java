@@ -1,6 +1,6 @@
 package com.travel.knowledge.service;
 
-import com.travel.common.entity.Attraction;
+import com.travel.common.entity.attraction.Attraction;
 
 import java.util.List;
 

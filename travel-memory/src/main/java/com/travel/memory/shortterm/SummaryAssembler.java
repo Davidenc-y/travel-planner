@@ -1,6 +1,6 @@
 package com.agentic.framework.memory.shortterm;
 
-import com.travel.common.entity.ChatMessage;
+import com.travel.common.entity.chat.ChatMessage;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.memory.shortterm.SessionMemoryPort;
 import com.agentic.framework.memory.shortterm.ShortTermMemoryProperties;

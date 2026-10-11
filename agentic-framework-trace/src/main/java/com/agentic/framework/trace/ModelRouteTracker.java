@@ -1,7 +1,6 @@
 package com.agentic.framework.trace;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -13,8 +12,6 @@ import java.util.concurrent.ConcurrentMap;
  * ChatService 包裹捕获；AgentTraceCollector.end 消费（take）后写入 t_agent_trace.model_name。
  * 与 TokenUsageInterceptor 同为 requestId 侧信道，不依赖线程局部性。</p>
  */
-@Component
-@ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ModelRouteTracker {
 
     private final ConcurrentMap<String, String> routed = new ConcurrentHashMap<>();

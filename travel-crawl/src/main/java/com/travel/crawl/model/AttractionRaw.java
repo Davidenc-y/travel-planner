@@ -33,6 +33,23 @@ public record AttractionRaw(
         List<String> imageUrls,
         String fetchedAt) {
 
+    /**
+     * BJ-4⑤：名称有效性（null 安全，含条目判空）——detail 三源与管线丢弃判据单点化。
+     */
+    public static boolean hasValidName(AttractionRaw item) {
+        return item != null && hasValidName(item.name);
+    }
+
+    /** BJ-4⑤：名称有效性（String 形态；ManualRequest 控制器校验复用）。 */
+    public static boolean hasValidName(String name) {
+        return name != null && !name.isBlank();
+    }
+
+    /** BJ-4⑤：城市有效性（管线丢弃判据与控制器必填校验复用）。 */
+    public static boolean hasValidCity(String city) {
+        return city != null && !city.isBlank();
+    }
+
     /** 兼容 17 字段构造（历史调用/测试），置信度默认 API */
     public AttractionRaw(String name, String city, String district, String type, String description,
                          Double lat, Double lng, String address, String openHours, Double ticketPrice,

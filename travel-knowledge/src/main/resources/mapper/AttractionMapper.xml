@@ -3,7 +3,7 @@
 <mapper namespace="com.travel.knowledge.repository.AttractionMapper">
 
     <!-- 查询未索引的景点（indexed=0） -->
-    <select id="findUnindexed" resultType="com.travel.common.entity.Attraction">
+    <select id="findUnindexed" resultType="com.travel.common.entity.attraction.Attraction">
         SELECT * FROM t_attraction WHERE indexed = 0 ORDER BY id LIMIT #{limit}
     </select>
 
@@ -13,7 +13,7 @@
     </update>
 
     <!-- 按城市查询景点 -->
-    <select id="findByCity" resultType="com.travel.common.entity.Attraction">
+    <select id="findByCity" resultType="com.travel.common.entity.attraction.Attraction">
         SELECT * FROM t_attraction WHERE city = #{city} ORDER BY rating DESC
     </select>
 

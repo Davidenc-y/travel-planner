@@ -1,10 +1,10 @@
 package com.travel.memory.longterm.behavior;
 
-import com.agentic.framework.memory.MemorySlot;
-import com.agentic.framework.memory.SlotSchema;
-import com.travel.common.entity.UserBehaviorProfile;
-import com.travel.common.entity.AgentTrace;
-import com.travel.common.entity.ChatSession;
+import com.agentic.framework.memory.core.MemorySlot;
+import com.agentic.framework.memory.core.SlotSchema;
+import com.travel.common.entity.profile.UserBehaviorProfile;
+import com.travel.common.entity.trace.AgentTrace;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.util.JsonUtils;
 import com.travel.common.repository.AgentTraceMapper;
 import com.travel.memory.longterm.ProfileSlotPort;

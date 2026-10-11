@@ -3,7 +3,7 @@
 <mapper namespace="com.travel.planning.repository.ItineraryTaskSnapshotMapper">
 
     <!-- 按任务取全部快照（最新在前；调用方按 node 取每节点最新） -->
-    <select id="findByTaskId" resultType="com.travel.common.entity.ItineraryTaskSnapshot">
+    <select id="findByTaskId" resultType="com.travel.common.entity.itinerary.ItineraryTaskSnapshot">
         SELECT * FROM t_itinerary_task_snapshot WHERE task_id = #{taskId} ORDER BY id DESC
     </select>
 

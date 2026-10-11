@@ -1,6 +1,6 @@
 package com.travel.planning.service.admin;
 
-import com.agentic.framework.cache.RedisResultCache;
+import com.agentic.framework.cache.core.RedisResultCache;
 import com.travel.common.repository.AgentTraceMapper;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;

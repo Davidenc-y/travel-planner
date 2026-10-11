@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
+import com.travel.common.util.JsonUtils;
 
 /**
  * Y-3a：EventBusPort 的 Redis Stream 等价实现（writeback 试点）。
@@ -30,7 +31,7 @@ public class RedisStreamEventBus implements EventBusPort {
     /** writeback Stream key（与 WritebackEventPublisher.STREAM_KEY 同源，Y-3a 逐字包裹） */
     public static final String DEFAULT_STREAM_KEY = "travel:chat:writeback";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonUtils.getMapper();
     private static final TypeReference<Map<String, String>> PAYLOAD_TYPE = new TypeReference<>() {
     };
 

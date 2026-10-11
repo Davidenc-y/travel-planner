@@ -1,7 +1,7 @@
 package com.agentic.framework.memory.sessionstore;
 
-import com.travel.common.entity.ChatMessage;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.enums.ChatRole;
 
 import java.util.List;

@@ -23,6 +23,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.rag.support.misc.RagJsonExtractor;
 
 /**
  * 查询理解服务（F40/P1）。
@@ -56,7 +58,7 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
     }
 
     /** AN-1b：QU LLM 专用执行器（虚拟线程 per-task=方案修正 1②；无界无拒绝面，信号量为唯一并发闸） */
-    private static final ExecutorService QU_LLM_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService QU_LLM_EXECUTOR = TravelExecutors.createVirtual("rag-queryunderstanding-llm");
 
     /** AN-1a：QU LLM 并发帽信号量（懒建随 maxConcurrentLlm 配置值；0=不限不建不闸） */
     private Semaphore quLlmSlots;
@@ -391,15 +393,7 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
      * 从 LLM 响应中提取 JSON（容忍 ```json 代码块与前后噪声）
      */
     private String extractJson(String response) {
-        if (response == null) {
-            return null;
-        }
-        int start = response.indexOf('{');
-        int end = response.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return null;
-        }
-        return response.substring(start, end + 1);
+        return RagJsonExtractor.extractObject(response);
     }
 
     /** LLM JSON 反序列化中间对象 */

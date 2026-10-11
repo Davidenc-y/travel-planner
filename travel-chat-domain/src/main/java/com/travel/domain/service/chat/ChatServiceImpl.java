@@ -11,18 +11,18 @@ import com.travel.domain.service.turn.TurnLifecycleService;
 
 
 import com.travel.common.dto.ChatResponseDTO;
-import com.travel.common.entity.ChatMessage;
-import com.travel.common.entity.ChatMessageIdem;
-import com.travel.common.entity.ChatSession;
+import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.entity.chat.ChatMessageIdem;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.common.enums.SessionStatus;
 import com.agentic.framework.stream.service.cancellation.TurnGate;
 import com.agentic.framework.gateway.core.ModelRegistry;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
-import com.agentic.framework.cancellation.TurnCancellationBroadcaster;
-import com.agentic.framework.cancellation.TurnState;
-import com.agentic.framework.cancellation.TurnStateMachine;
+import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;
+import com.agentic.framework.workflow.cancellation.TurnState;
+import com.agentic.framework.workflow.cancellation.TurnStateMachine;
 import com.agentic.framework.stream.service.executor.ChatProgressListener;
 import com.agentic.framework.stream.service.cancellation.TurnCancellation;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
@@ -43,8 +43,8 @@ import com.agentic.framework.memory.pipeline.ChatSessionGuardProperties;
 import com.agentic.framework.memory.pipeline.ChatTitleProperties;
 import com.agentic.framework.memory.shortterm.SessionFinalizer;
 import com.agentic.framework.trace.ModelRouteTracker;
-import com.agentic.framework.trace.TtftChannel;
-import com.agentic.framework.trace.TraceContext;
+import com.agentic.framework.trace.core.TtftChannel;
+import com.agentic.framework.trace.core.TraceContext;
 import io.lettuce.core.RedisCommandInterruptedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -142,7 +142,7 @@ public class ChatServiceImpl implements ChatService {
     private com.agentic.framework.trace.TraceGateway traceGateway;
     /** MI-4：轮次取消链状态机（可选注入；缺省时跳过接线断言）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.agentic.framework.cancellation.TurnStateMachine stateMachine;
+    private com.agentic.framework.workflow.cancellation.TurnStateMachine stateMachine;
 
     /** AC-3a：画像采集门面（AB-5 增量面拆出，optional 注入；null=未注入零采集，同 flag 关等价）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -322,7 +322,27 @@ public class ChatServiceImpl implements ChatService {
      * <p>M23b/M28-17：偏好标签经 prepared 贯穿 runStream——M28-17 定案：此前 preferences
      * 被静默丢弃致图流输入永远没有【本轮偏好约束】段，本主方法保持七参语义单点。</p>
      */
+    /** BJ-13a：流准备协作类（门面字段懒建；依赖=门面既有注入通道，可选件 per-call 传入）。 */
+    private StreamPreparer streamPreparer;
+
+    private StreamPreparer streamPreparer() {
+        if (streamPreparer == null) {
+            streamPreparer = new StreamPreparer(chatGuardStep, chatPersistenceStep, sessionGuardProps,
+                    titleProps, sessionStorePort, breakpointStore, cancellationRegistry,
+                    cancellationBroadcaster, modelRegistry);
+        }
+        return streamPreparer;
+    }
+
+    /** Z-4c：prepareStream 主方法（BJ-13a 委托 StreamPreparer 协作类；语义逐字等价）。 */
     public ChatStreamExecutor.ChatStreamPrepared prepareStream(ChatTurnRequest req) {
+        return streamPreparer().prepare(req, profileCollector,
+                resumeLedgerEnabled ? supervisorResultLedger : null);
+    }
+
+    /** BJ-13a 存档：迁出前收敛体（仅存档不调用；下一版本清理）。 */
+    @SuppressWarnings("unused")
+    private ChatStreamExecutor.ChatStreamPrepared prepareStreamBodyArchive(ChatTurnRequest req) {
         java.util.List<Long> anchorIds = req.anchorIds() == null
                 ? java.util.List.of() : req.anchorIds();
         // F52：防御脏 userId（兜底 0 会导致 user_id=0 画像/会话）。
@@ -538,8 +558,8 @@ public class ChatServiceImpl implements ChatService {
                 }
                 // M27（S5/E3 观测支撑）：隔离生效标记进 trace（callPath 编码；开关关时不记录）
                 if (detourSkip) {
-                    com.agentic.framework.trace.TraceContext.Holder traceHolder =
-                            com.agentic.framework.trace.TraceContext.current();
+                    com.agentic.framework.trace.core.TraceContext.Holder traceHolder =
+                            com.agentic.framework.trace.core.TraceContext.current();
                     if (traceHolder != null) {
                         traceHolder.detourSkipped = true;
                     }
@@ -573,8 +593,8 @@ public class ChatServiceImpl implements ChatService {
                 log.info("[ChatFocus] sessionId={}, intent={}, focus={}, anchorCount={}",
                         sessionId, intent, focus, anchorIds.size());
                 // M27（S5/E3 观测支撑）：焦点判定进 trace（callPath 编码，供达标检查脚本/看板量化）
-                com.agentic.framework.trace.TraceContext.Holder traceHolder =
-                        com.agentic.framework.trace.TraceContext.current();
+                com.agentic.framework.trace.core.TraceContext.Holder traceHolder =
+                        com.agentic.framework.trace.core.TraceContext.current();
                 if (traceHolder != null) {
                     traceHolder.focusKind = focus.name();
                 }

@@ -16,6 +16,10 @@
     <description>旅行景点爬虫模块（F104 规划：官方 API + jsoup，安全限频，0/1 串行文件队列）</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/城市名归一化/合并策略），不引入 JDBC 自动配置 -->
         <dependency>
             <groupId>com.travel.core</groupId>

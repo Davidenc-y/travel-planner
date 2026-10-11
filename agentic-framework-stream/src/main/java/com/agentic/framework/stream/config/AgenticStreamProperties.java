@@ -29,6 +29,39 @@ public class AgenticStreamProperties {
     /** 分块最大字符数（镜像 travel.chat.stream.chunk-max-chars 缺省 16）。 */
     private int chunkMaxChars = 16;
 
+    /** P-BJ1（BJ-5）：取消登记表 TTL 清扫声明面（键 agentic.stream.cancellation.*）。 */
+    private final Cancellation cancellation = new Cancellation();
+
+    public Cancellation getCancellation() {
+        return cancellation;
+    }
+
+    /** 两新键均有代码缺省值（提示词 §一 新键白名单）；ttl 设极大值=恢复无界旧行为。 */
+    public static class Cancellation {
+
+        /** 条目最大存活秒（缺省 600；键 agentic.stream.cancellation.ttl）。 */
+        private long ttl = 600;
+
+        /** 清扫周期秒（缺省 60；键 agentic.stream.cancellation.sweep-interval）。 */
+        private long sweepInterval = 60;
+
+        public long getTtl() {
+            return ttl;
+        }
+
+        public void setTtl(long ttl) {
+            this.ttl = ttl;
+        }
+
+        public long getSweepInterval() {
+            return sweepInterval;
+        }
+
+        public void setSweepInterval(long sweepInterval) {
+            this.sweepInterval = sweepInterval;
+        }
+    }
+
     public boolean isEnabled() {
         return enabled;
     }

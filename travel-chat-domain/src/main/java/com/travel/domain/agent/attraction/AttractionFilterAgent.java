@@ -4,7 +4,7 @@ import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.tools.ToolContextHelper;
 import com.travel.common.util.JsonUtils;
 import com.travel.domain.agent.AbstractReactSubAgent;
-import com.agentic.framework.workflow.WorkflowNode;
+import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.support.DestinationContext;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;

@@ -12,8 +12,8 @@ import com.travel.planning.service.itinerary.ItineraryDtoAssembler;
 
 import com.travel.common.dto.ItineraryGenerateRequestDTO;
 import com.travel.common.dto.ItineraryResponseDTO;
-import com.travel.common.entity.Itinerary;
-import com.travel.common.entity.TravelProfile;
+import com.travel.common.entity.itinerary.Itinerary;
+import com.travel.common.entity.profile.TravelProfile;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ItineraryGenerationException;

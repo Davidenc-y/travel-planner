@@ -2,8 +2,8 @@ package com.travel.planning.service;
 
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.travel.common.entity.ProfileSlot;
-import com.travel.common.entity.UserModelUsage;
+import com.travel.common.entity.profile.ProfileSlot;
+import com.travel.common.entity.user.UserModelUsage;
 import com.travel.common.util.JsonUtils;
 import com.travel.memory.longterm.ProfileSlotPort;
 import com.travel.planning.repository.ProfileSlotMapper;

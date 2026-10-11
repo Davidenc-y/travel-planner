@@ -3,7 +3,7 @@ package com.travel.planning.service.anchor;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.common.entity.Itinerary;
+import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.planning.service.itinerary.ItineraryQueryWrapper;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import com.travel.common.util.JsonUtils;
 
 /**
  * M23（E1）：{@link ItineraryBriefPort} planning 实现——
@@ -31,7 +32,7 @@ import java.util.Optional;
 public class ItineraryBriefPortImpl implements ItineraryBriefPort {
 
     private final ItineraryMapper itineraryMapper;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonUtils.getMapper();
 
     /** B2.1：brief 快照旁路写入器（required=false——测试直构/无 Redis 场景为 null 静默跳过；字段注入保持 @RequiredArgsConstructor 生成构造器签名不变，R4.1 先例） */
     @Autowired(required = false)

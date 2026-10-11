@@ -26,6 +26,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * RAG 多步组合 Supervisor（F43/P2.5）。
@@ -45,7 +47,7 @@ public class RagSupervisorAgent {
     /** S-A5/A-6（L1a）：墙钟 30s→8s——复杂查询 auto 路由 p99 对齐 llm 层预算（F-1 45s 管线修正；cancel 补齐在 S-B/B-1） */
     private static final long TIMEOUT_SECONDS = 8;
     private static final int RECURSION_LIMIT = 12;
-    private static final ExecutorService EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService EXECUTOR = TravelExecutors.createVirtual("knowledge-ragsupervisor-supervisor");
 
     private final ChatModel chatModel;
     private final RagStrategyToolProvider toolProvider;
@@ -112,11 +114,11 @@ public class RagSupervisorAgent {
         // S-B0/B-1（L1b，skill F23 清单）：future 提到 try 外持有引用，超时/异常路径统一 cancel(true)——
         // orTimeout/get 超时后任务仍滞留虚拟线程（zombie 管线与 ParallelNode 池滞留）。
         // 打断安全性已证：state 整体丢弃 + threadId 隔离（invokeSafely UUID）+ 无共享可变状态。
-        CompletableFuture<Optional<OverAllState>> future = CompletableFuture.supplyAsync(
-                () -> invokeSafely(supervisor, buildInput(intent, topK)), EXECUTOR);
+        CompletableFuture<Optional<OverAllState>> future = LlmCallRunner.supplyWithTimeout(
+                "knowledge-ragsupervisor-state", EXECUTOR, TIMEOUT_SECONDS, TimeUnit.SECONDS,
+                () -> invokeSafely(supervisor, buildInput(intent, topK)));
         try {
-            OverAllState state = future.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                    .get()
+            OverAllState state = future.get()
                     .orElse(null);
             if (state == null) {
                 return null;

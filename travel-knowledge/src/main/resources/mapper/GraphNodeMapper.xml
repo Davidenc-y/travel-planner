@@ -3,7 +3,7 @@
 <mapper namespace="com.travel.knowledge.repository.GraphNodeMapper">
 
     <!-- 全量节点（启动/日级刷新加载用；E-53 热路径禁调） -->
-    <select id="selectAllNodes" resultType="com.travel.common.entity.GraphNode">
+    <select id="selectAllNodes" resultType="com.travel.common.entity.graph.GraphNode">
         SELECT * FROM graph_node
     </select>
 

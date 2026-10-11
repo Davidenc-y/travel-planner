@@ -5,8 +5,7 @@ import com.travel.domain.ChatDomainMarker;
 import com.travel.memory.MemoryModuleMarker;
 import com.agentic.framework.stream.ChatStreamMarker;
 import com.agentic.framework.workflow.FrameworkWorkflowMarker;
-import com.agentic.framework.cancellation.FrameworkCancellationMarker;
-import com.agentic.framework.trace.FrameworkTraceMarker;
+import com.agentic.framework.workflow.cancellation.FrameworkCancellationMarker;
 import com.agentic.framework.memory.FrameworkMemoryMarker;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -41,8 +40,7 @@ import org.mybatis.spring.annotation.MapperScan;
         CommonMarker.class,         // travel-common（TokenAuthService/MybatisPlusConfig/FileStorageProperties）
         MemoryModuleMarker.class,   // travel-memory（com.travel.memory，E-1c 新增：V1 契约/治理件 LlmGovernor 等）
         FrameworkWorkflowMarker.class,      // agentic-framework-workflow（BE-9b，com.agentic.framework.workflow）
-        FrameworkCancellationMarker.class,  // agentic-framework-workflow（BE-9b，com.agentic.framework.cancellation）
-        FrameworkTraceMarker.class,
+        FrameworkCancellationMarker.class,  // agentic-framework-workflow（BE-9b，com.agentic.framework.workflow.cancellation）
         FrameworkMemoryMarker.class},  // agentic-framework-memory（BE-10b，com.agentic.framework.memory）        // agentic-framework-workflow（BE-9b，com.agentic.framework.trace）
         scanBasePackages = {"com.agentic.framework.async", "com.agentic.framework.cache", "com.agentic.framework.lock"}) // BF-1/BF-2：框架包名统一扫描面（belt-and-braces，AutoConfig.imports 为主通道）
 // E-2fix（二次审批 2026-09-18）：E-1a 三 mapper 迁 com.travel.memory.repository 后超出 MyBatis-Plus
@@ -51,8 +49,7 @@ import org.mybatis.spring.annotation.MapperScan;
 @MapperScan({"com.travel.planning.repository", "com.travel.domain.repository", "com.travel.memory.repository", "com.travel.common.repository"})
 @EnableFeignClients(basePackages = "com.travel.domain.client")
 @EnableScheduling
-// M7：模型网关装配（travel.ai.model-registry.enabled=true 时提供 chatModel/lightModel）
-@Import(com.agentic.framework.gateway.config.GatewayAutoConfig.class)
+// M7：模型网关装配 BJ-8b 起经 AiGatewayAutoConfiguration（imports 主通道）+travel.ai.model-registry 门控原样
 public class PlanningApplication {
 
     public static void main(String[] args) {

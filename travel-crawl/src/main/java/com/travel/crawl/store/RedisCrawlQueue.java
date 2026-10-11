@@ -32,10 +32,11 @@ public class RedisCrawlQueue implements CrawlQueue {
     private static final String FIELD = "payload";
 
     private final StringRedisTemplate redis;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
     private final String consumerId = "crawl-" + UUID.randomUUID().toString().substring(0, 8);
 
-    public RedisCrawlQueue(StringRedisTemplate redis) {
+    public RedisCrawlQueue(ObjectMapper mapper, StringRedisTemplate redis) {
+        this.mapper = mapper;
         this.redis = redis;
     }
 

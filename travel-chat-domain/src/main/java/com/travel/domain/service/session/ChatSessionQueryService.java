@@ -19,7 +19,7 @@ public interface ChatSessionQueryService {
     /**
      * 获取会话历史
      */
-    java.util.List<com.travel.common.entity.ChatMessage> getHistory(Long userId, String sessionId);
+    java.util.List<com.travel.common.entity.chat.ChatMessage> getHistory(Long userId, String sessionId);
 
     /**
      * M4-4/P1-1：关闭会话（显式触发；禁止前端 beforeunload 调用——刷新会误归档）。

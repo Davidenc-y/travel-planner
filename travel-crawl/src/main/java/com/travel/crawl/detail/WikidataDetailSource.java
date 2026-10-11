@@ -55,18 +55,19 @@ public class WikidataDetailSource implements DetailSource {
     private final Fetcher fetcher;
     private final LruTtlCache<String, DetailEnrichment> cache;
     private final HttpClient httpClient;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
 
     /** 搜索命中即携带描述时的轻量结果 */
     record SearchHit(String id, String description) {
     }
 
     @Autowired
-    public WikidataDetailSource(CrawlProperties props) {
-        this(props, null);
+    public WikidataDetailSource(ObjectMapper mapper, CrawlProperties props) {
+        this(mapper, props, null);
     }
 
-    public WikidataDetailSource(CrawlProperties props, Fetcher fetcher) {
+    public WikidataDetailSource(ObjectMapper mapper, CrawlProperties props, Fetcher fetcher) {
+        this.mapper = mapper;
         this.props = props;
         CrawlProperties.Wikidata wd = props.getDetail().getWikidata();
         this.throttle = new RequestThrottle(wd.getMinIntervalMs(), 0, 0);
@@ -96,7 +97,7 @@ public class WikidataDetailSource implements DetailSource {
 
     @Override
     public DetailEnrichment enrich(AttractionRaw item) {
-        if (item == null || item.name() == null || item.name().isBlank()) {
+        if (!AttractionRaw.hasValidName(item)) {
             return DetailEnrichment.empty();
         }
         String key = cacheKey(item);
@@ -130,7 +131,7 @@ public class WikidataDetailSource implements DetailSource {
 
     @Override
     public boolean mayRequireNetwork(AttractionRaw item) {
-        if (item == null || item.name() == null || item.name().isBlank()) {
+        if (!AttractionRaw.hasValidName(item)) {
             return false;
         }
         return cache == null || cache.get(cacheKey(item)) == null;

@@ -84,9 +84,6 @@ public class LegacyModelFallbackConfig {
     }
 
     private WebClient.Builder buildWebClientBuilder() {
-        java.net.http.HttpClient jdkClient = java.net.http.HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(llmTimeoutSeconds))
-                .build();
-        return WebClient.builder().clientConnector(new JdkClientHttpConnector(jdkClient));
+        return com.agentic.framework.gateway.core.GatewayWebClients.webClientBuilder(llmTimeoutSeconds);
     }
 }

@@ -18,6 +18,10 @@
     <description>知识库模块：RAG 检索 + ETL + 数据接入</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
         <!-- BD-4：%tid 日志链路 toolkit（版本由根 dependencyManagement 管理） -->
         <dependency>
             <groupId>org.apache.skywalking</groupId>

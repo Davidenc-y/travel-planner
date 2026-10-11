@@ -20,6 +20,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import com.agentic.framework.async.core.TravelExecutors;
+import com.agentic.framework.async.runner.LlmCallRunner;
 
 /**
  * M3-15：MessagePipeline 步骤 6「记忆」。
@@ -67,11 +69,8 @@ public class ChatMemoryStep implements ChatPipelineStep {
     private boolean parallelEnabled = true;
 
     /** HC-4：记忆两读段专用 Executor（2 线程对应两读段；禁用公共 ForkJoinPool；守护线程）。 */
-    private final ExecutorService parallelExecutor = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "chat-memory-parallel");
-        t.setDaemon(true);
-        return t;
-    });
+    private final ExecutorService parallelExecutor =
+            TravelExecutors.create("chat-memory-parallel", 2, 2, Integer.MAX_VALUE, null);
 
     /** Bean 关闭时回收专用 Executor（方案修订版：生命周期随 Bean）。 */
     @PreDestroy
@@ -90,8 +89,10 @@ public class ChatMemoryStep implements ChatPipelineStep {
         CompletableFuture<ProfilePart> profileFuture = null;
         CompletableFuture<HistoryPart> historyFuture = null;
         try {
-            profileFuture = CompletableFuture.supplyAsync(() -> profilePart(userId), parallelExecutor);
-            historyFuture = CompletableFuture.supplyAsync(() -> historyPart(sessionId), parallelExecutor);
+            profileFuture = LlmCallRunner.supplyWithTimeout("chatdomain-chatmemory-profile",
+                    parallelExecutor, PARALLEL_TIMEOUT_SECONDS, TimeUnit.SECONDS, () -> profilePart(userId));
+            historyFuture = LlmCallRunner.supplyWithTimeout("chatdomain-chatmemory-history",
+                    parallelExecutor, PARALLEL_TIMEOUT_SECONDS, TimeUnit.SECONDS, () -> historyPart(sessionId));
             CompletableFuture.allOf(profileFuture, historyFuture).get(PARALLEL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             ProfilePart profile = profileFuture.join();
             HistoryPart history = historyFuture.join();

@@ -21,6 +21,10 @@
     <description>框架 RAG 件：模型/检索/重排门控/质量/联网搜索/查询理解（自 knowledge 分界平移改名）</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
         <!-- JsonUtils/OpenHoursParser/PromptFiles/SpanCollector/RagRetrievalException（中性件） -->
         <dependency>
             <groupId>com.travel.common</groupId>
@@ -65,6 +69,7 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

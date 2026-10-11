@@ -1,8 +1,8 @@
 package com.travel.knowledge.etl;
 
-import com.agentic.framework.etl.ChangeBatch;
-import com.agentic.framework.etl.ChannelResult;
-import com.agentic.framework.etl.EtlChannel;
+import com.agentic.framework.etl.core.ChangeBatch;
+import com.agentic.framework.etl.core.ChannelResult;
+import com.agentic.framework.etl.core.EtlChannel;
 import com.travel.knowledge.repository.EtlOutboxMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.stream.Consumer;

@@ -30,10 +30,11 @@ public class LocalCrawlFileStore implements CrawlFileStore {
 
     private final Path dir;
     private final Normalizer normalizer;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
     private final Object lock = new Object();
 
-    public LocalCrawlFileStore(CrawlProperties props, Normalizer normalizer) throws IOException {
+    public LocalCrawlFileStore(ObjectMapper mapper, CrawlProperties props, Normalizer normalizer) throws IOException {
+        this.mapper = mapper;
         this.dir = Path.of(props.getFileDir());
         Files.createDirectories(dir);
         this.normalizer = normalizer;

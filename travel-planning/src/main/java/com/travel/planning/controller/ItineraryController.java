@@ -22,6 +22,10 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.Map;
+import com.agentic.framework.stream.transport.AcceptNegotiator;
+import com.agentic.framework.stream.transport.JsonStreamRenderer;
+import com.agentic.framework.stream.transport.StreamResponseRenderer;
+import com.travel.planning.controller.StreamResponseSupport;
 
 /**
  * 行程接口
@@ -66,16 +70,26 @@ public class ItineraryController {
      * <p>注意：成功路径直接返回 SseEmitter（禁止 ResponseEntity 包装，见 M6-4）。</p>
      */
     @PostMapping("/generate/stream")
-    public Object generateStream(@Valid @RequestBody ItineraryGenerateRequestDTO req) {
+    public Object generateStream(@Valid @RequestBody ItineraryGenerateRequestDTO req,
+                                 @RequestHeader(value = "Accept", required = false) String accept) {
         if (!itineraryStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
+        // BJ-6（E-88）：单端点 Accept 协商——dual→SSE 优先=现网等价
+        boolean jsonMode = AcceptNegotiator.negotiate(accept) == AcceptNegotiator.Mode.JSON;
         Long userId = AuthUtils.resolveUserId();
         StreamRequest request = new StreamRequest("itinerary", userId, null, null,
                 req.getClientRequestId(), Map.of("req", req), null);
         StreamPreflight pre = itineraryStreamingPipeline.preflight(request);
         if (!pre.ok()) {
-            return sseError(pre.code(), pre.message());
+            return jsonMode ? StreamResponseSupport.jsonError(pre.code(), pre.message())
+                    : sseError(pre.code(), pre.message());
+        }
+        if (jsonMode) {
+            return StreamResponseSupport.jsonSuccess(new JsonStreamRenderer().render(
+                    itineraryStreamingPipeline.stream(request, pre),
+                    StreamResponseRenderer.RenderOptions.of(
+                            itineraryStreamProps.getTimeoutMs(), itineraryStreamProps.getKeepaliveMs())));
         }
         SseEmitter emitter = sseStreamAdapter.toEmitter(
                 itineraryStreamingPipeline.stream(request, pre),

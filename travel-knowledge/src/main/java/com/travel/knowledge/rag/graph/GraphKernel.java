@@ -1,7 +1,7 @@
 package com.travel.knowledge.rag.graph;
 
-import com.travel.common.entity.GraphEdge;
-import com.travel.common.entity.GraphNode;
+import com.travel.common.entity.graph.GraphEdge;
+import com.travel.common.entity.graph.GraphNode;
 import com.travel.knowledge.repository.GraphEdgeMapper;
 import com.travel.knowledge.repository.GraphNodeMapper;
 import lombok.extern.slf4j.Slf4j;

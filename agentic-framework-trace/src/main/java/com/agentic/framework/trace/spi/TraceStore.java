@@ -1,6 +1,6 @@
 package com.agentic.framework.trace.spi;
 
-import com.travel.common.entity.AgentTrace;
+import com.travel.common.entity.trace.AgentTrace;
 
 /**
  * Agent 追溯存储端口（F89）。

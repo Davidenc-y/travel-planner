@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
+import com.travel.common.util.JsonUtils;
 
 /**
  * 高德 v3 地理编码适配器（M12-1）：住宿文本 → 坐标。
@@ -29,7 +30,7 @@ import java.util.Optional;
 public class AmapGeocoder implements GeocodingPort {
 
     private final AmapMapProperties props;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonUtils.getMapper();
     private final HttpClient httpClient;
 
     public AmapGeocoder(AmapMapProperties props) {

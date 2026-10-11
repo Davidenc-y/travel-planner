@@ -1,7 +1,7 @@
 package com.travel.knowledge.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.travel.common.entity.GraphEdge;
+import com.travel.common.entity.graph.GraphEdge;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;

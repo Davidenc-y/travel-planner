@@ -1,6 +1,6 @@
 package com.travel.knowledge.etl;
 
-import com.travel.common.entity.Attraction;
+import com.travel.common.entity.attraction.Attraction;
 import com.travel.common.util.JsonUtils;
 import com.travel.core.guard.RateLimiter;
 import com.travel.knowledge.config.EtlProperties;
@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
+import com.agentic.framework.async.core.TravelExecutors;
 
 /**
  * 景点 ETL 管道服务
@@ -95,7 +96,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
             return 0;
         }
         long t0 = System.currentTimeMillis();
-        ExecutorService exec = Executors.newVirtualThreadPerTaskExecutor();
+        ExecutorService exec = TravelExecutors.createVirtual("knowledge-etl-batch");
         List<Future<Boolean>> futures = new ArrayList<>(rows.size());
         for (Attraction a : rows) {
             futures.add(exec.submit(() -> etlOneGuarded(a)));

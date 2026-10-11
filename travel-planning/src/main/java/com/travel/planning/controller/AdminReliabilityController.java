@@ -1,6 +1,6 @@
 package com.travel.planning.controller;
 
-import com.agentic.framework.async.ExecutorRegistry;
+import com.agentic.framework.async.core.ExecutorRegistry;
 import com.travel.common.config.GrayReleaseManager;
 import com.travel.common.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
