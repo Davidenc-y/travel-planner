@@ -437,18 +437,21 @@ npm run build      # production
 
 ## 9. Framework Modules Guide (agentic-framework-*)
 
-Eight reusable middleware modules ("project-internal middleware" — like Redis or RabbitMQ, they only know interfaces and configuration, never "travel"). Business services are thin assembly layers on top.
+Eleven reusable middleware modules ("project-internal middleware" — like Redis or RabbitMQ, they only know interfaces and configuration, never "travel"). Business services are thin assembly layers on top.
 
 | Module | Contents |
 |---|---|
-| agentic-framework-cache | RedisResultCache / TtlJitter / RedisKeyRegistry |
+| agentic-framework-core | AgenticNamespace (three-state derivation) / NamespaceBridge (travel.* -> agentic.* projection) / guard mechanics (CircuitBreaker / RateLimiter / QuotaGuard family) |
+| agentic-framework-cache | RedisResultCache / TtlJitter / RedisKeyRegistry ({ns} templated keyspace) |
 | agentic-framework-lock | LockPort (NoOp/Setnx/Redisson) / @AgenticLock / AgenticLockAspect |
 | agentic-framework-async | AgenticExecutors / ExecutorRegistry |
-| agentic-framework-stream | StreamingPipeline / SSE adapter / turn cancellation |
-| agentic-framework-rag | Retrieval/quality/web-search mechanics + Retriever/GatePolicy SPI |
-| agentic-framework-etl | Outbox entity / invalidation contract + EtlChannel SPI |
+| agentic-framework-stream | StreamingPipeline / SSE adapter / Streamable HTTP (POST/GET/DELETE) / turn cancellation |
+| agentic-framework-rag | Retrieval/quality/web-search mechanics + Retriever/GatePolicy SPI + RetrievedDoc base class |
+| agentic-framework-etl | Outbox entity / invalidation contract (ns-derived channel) + EtlChannel SPI |
+| agentic-framework-trace | AgentTraceCollector / TraceGateway / TraceStore SPI (mysql/log) |
 | agentic-framework-workflow | React base / supervisor executors / cancellation state machine / tracing |
 | agentic-framework-memory | Short-term memory mechanics + MemorySlot SPI |
+| agentic-framework-gateway | LLM provider abstraction / role routing + RoutingStrategy SPI / budget guard |
 
 Architecture guard: `bash ci/arch-check.sh` (E-60 zero-business-import + **E-66 zero `com.travel.*` package prefix in framework mains** + E-64 dependency matrix + **E-67 SPI activation report**; wired into CI before backend build).
 
@@ -503,9 +506,39 @@ public class MySlot implements MemorySlot {
     public String read(long userId) { return "{}"; }
     public void write(long userId, String payload) { }
 }
+
+// RoutingStrategy — production ref: RoleRoutingStrategy ("role"); collected by GatewayAutoConfig
+// via Spring Map injection re-keyed by name() — E-72 (BI-4)
+@Component
+public class MyRoutingStrategy implements RoutingStrategy {
+    public String name() { return "my-routing"; }
+    public String route(ModelRoutingContext ctx) { return "main"; }
+    public String fallback() { return "main"; }
+}
 ```
 
-3. **Write configuration** — framework switches default to current behavior (`agentic.<name>.enabled`, default `true`); override per environment as needed. Legacy `travel.*` keys keep working through the BG-5 compat layer (`@Value` nested defaults `${agentic.X:${travel.X:default}}`); new deployments should use `agentic.*` (type-safe + IDE hints via `additional-spring-configuration-metadata.json` in each module). Do not mix both mechanisms at the same decision point (transition disclosure, plan §6).
+3. **Write configuration** — framework switches default to current behavior (`agentic.<name>.enabled`, default `true`); override per environment as needed. Legacy `travel.*` keys keep working through the **NamespaceBridge** (BL-2: startup-time projection `travel.*` -> `agentic.*`, evaluated before `@ConditionalOnProperty`); all framework reads are single-read `${agentic.X:default}`. New deployments should use `agentic.*` directly (type-safe + IDE hints via `additional-spring-configuration-metadata.json` in each module, legacy keys carry deprecation hints). Do not mix both at the same decision point.
+
+#### Namespace derivation and key-domain isolation (BL series, E-96~E-99)
+
+Your business namespace is derived once at startup, before any conditional evaluates:
+
+1. explicit `agentic.namespace` in yml/env wins;
+2. else the second segment of your `@SpringBootApplication` package (`com.warehouse.app` -> `warehouse`);
+3. else `spring.application.name` minus its tail segment; else `app`.
+
+The bridge then projects every `<ns>.*` legacy key onto `agentic.*` (with segment rewrites like `travel.llm.*` -> `agentic.memory.llm.*`), so the same framework binary serves a different domain with zero code change — a `warehouse` deployment gets `warehouse:*` Redis keys (`AgenticNamespace.prefix()`), its own ETL invalidation channel, and its own lock key prefix. Config keys in yml may stay in either form; `agentic.*` is canonical, legacy is bridged.
+
+Mechanism precedent: this bridge follows Spring's own early-configuration family —
+`EnvironmentPostProcessor` (in-repo precedent: `ChatDomainConfigEnvironmentPostProcessor`,
+which loads shared yml via spring.factories but cannot see the main class) versus our
+`ApplicationContextInitializer` + `BeanDefinitionRegistryPostProcessor(PriorityOrdered,
+HIGHEST_PRECEDENCE)`, which is the only form that both sees the `@SpringBootApplication`
+package for derivation and projects keys before `@ConditionalOnProperty` evaluation.
+Projection is a startup-time snapshot: dynamic config refresh (e.g. Nacos) does not rebuild
+it — refreshed keys must be `agentic.*` explicit or take effect after restart.
+
+Redis keyspace notes: `RedisKeyRegistry` entries are `{ns}`-templated and expanded at read time (admin cache view/evict are namespace-correct); five historical bare literal keys (`ai:budget:*` / `chat:interrupt:*` / `chat:breakpoint:*` / `chat:supledger:*` / `refresh_token:*`) are intentionally not namespaced (E-99 conservative clause, disclosed).
 
 #### Properties inventory (agentic.* — BG series, E-71)
 
@@ -513,12 +546,14 @@ public class MySlot implements MemorySlot {
 |---|---|
 | agentic.cache | `enabled=true`, `ttl-jitter-percent=20` (declarative mirror of TtlJitter constant) |
 | agentic.async | `enabled=true`, `health-detail-limit=20` |
-| agentic.lock | `enabled=true`, `health-probe-key=agentic:health:lock` |
+| agentic.lock | `enabled=true`, `health-probe-key=agentic:health:lock`, `setnx.enabled=true`, `redisson.enabled=true` (BL-2a conditional keys) |
 | agentic.stream | `enabled=true`, `timeout-ms=330000`, `keepalive-ms=15000`, `chunk-max-chars=16` (mirror legacy `travel.chat.stream.*`) |
 | agentic.rag | `enabled=true`, `quality-enabled=false`, `query-understanding-enabled=true`, `planning-expansion-enabled=false` (top-knob facade over three legacy classes, kept intact) |
 | agentic.etl | `enabled=true`, `scan-enabled=false`, `scan-batch-size=500`, `scan-interval-ms=86400000` (mirror `travel.etl.change-scan.*`) |
 | agentic.workflow | `enabled=true`, `trace-enabled=true`, `trace-store=mysql`, `trace-buffer-size=1024` (mirror `travel.trace.*`) |
-| agentic.memory | `enabled=true`, `shortterm-enabled=true`, `max-turns=10`, `history-max-tokens=2000` (mirror `travel.memory.shortterm.*`), `llm.background-max-concurrent=2`, `llm.acquire-timeout-ms=5000` (BG-5 double-read over `travel.llm.*`) |
+| agentic.memory | `enabled=true`, `shortterm-enabled=true`, `max-turns=10`, `history-max-tokens=2000` (mirror `travel.memory.shortterm.*`), `memory.llm.background-max-concurrent=2`, `memory.llm.acquire-timeout-ms=5000` (BL-2 single-read; legacy `travel.llm.*` bridged with segment rewrite) |
+| agentic.trace | `enabled=true`, `store=mysql`, `buffer-size=1024`, `flush-interval-ms=1000`, `batch-size=50` (BL-2b binding face; mirror `travel.trace.*`) |
+| agentic.gateway | `enabled=true` (module switch); `ai.models.main=qwen-max`, `ai.models.light=qwen-turbo`, `ai.timeout.seconds=120`, `ai.model-circuit.*`, `ai.budget.*` (BL-2a single-read family over `travel.ai.*`) |
 
 Each module's AutoConfiguration is guarded by a composite annotation (`@ConditionalOnAgentic<Name>`:
 classpath marker + `agentic.<name>.enabled`, `matchIfMissing=true`) and registers its Properties via

@@ -48,10 +48,13 @@ public class AdminLatencySpansController {
 
     public AdminLatencySpansController(AgentTraceMapper agentTraceMapper,
                                        AdminAccessService adminAccessService,
-                                       StringRedisTemplate redisTemplate) {
+                                       StringRedisTemplate redisTemplate,
+                                       org.springframework.core.env.Environment environment) {
         this.agentTraceMapper = agentTraceMapper;
         this.adminAccessService = adminAccessService;
-        this.spansCache = new RedisResultCache(redisTemplate, "travel:cache:");
+        // BL-3c（R3）：ns 派生前缀（ns=travel 等价）
+        this.spansCache = new RedisResultCache(redisTemplate,
+                com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":cache:");
     }
 
     @GetMapping("/api/v1/admin/latency-spans")

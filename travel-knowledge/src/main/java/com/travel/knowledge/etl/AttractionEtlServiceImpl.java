@@ -2,7 +2,7 @@ package com.travel.knowledge.etl;
 
 import com.travel.common.entity.attraction.Attraction;
 import com.travel.common.util.JsonUtils;
-import com.travel.core.guard.RateLimiter;
+import com.agentic.framework.core.guard.RateLimiter;
 import com.travel.knowledge.config.EtlProperties;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.store.EsDocumentStore;

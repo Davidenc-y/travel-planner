@@ -5,6 +5,7 @@ import com.agentic.framework.rag.core.RetrievedDoc;
 import com.agentic.framework.rag.core.Retriever;
 import com.travel.knowledge.rag.model.QueryIntent;
 import com.travel.knowledge.rag.support.RagFilterBuilder;
+import com.travel.knowledge.rag.model.RetrievedSearchDoc;
 import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.store.EsDocumentStore;
 import lombok.extern.slf4j.Slf4j;
@@ -80,7 +81,7 @@ public class NaiveRagStrategy extends AbstractRagStrategy implements Retriever {
     public List<RetrievedDoc> retrieve(RagQuery query, int topK) {
         try {
             return doRetrieve(new QueryIntent(null, null, List.of(), false, query.text()), topK).stream()
-                    .map(r -> new RetrievedDoc(r.getDocId(), r.getSnippet(), (float) r.getScore()))
+                    .map(r -> (com.agentic.framework.rag.core.RetrievedDoc) new RetrievedSearchDoc(r))
                     .toList();
         } catch (Exception e) {
             log.warn("[NaiveRagStrategy] bm25 段检索失败返回空: {}", e.getMessage());

@@ -1,4 +1,4 @@
-package com.travel.memory;
+package com.travel.memory.config;
 
 import com.travel.memory.shortterm.ShortTermMemoryProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

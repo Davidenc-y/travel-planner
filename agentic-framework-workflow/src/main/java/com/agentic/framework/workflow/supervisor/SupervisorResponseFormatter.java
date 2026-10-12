@@ -1,7 +1,7 @@
 package com.agentic.framework.workflow.supervisor;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.agentic.framework.workflow.util.JsonOps;
+import com.agentic.framework.core.util.JsonOps;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +57,7 @@ final class SupervisorResponseFormatter {
         addPreference(items, "预算", node.get("budget"));
         addPreference(items, "兴趣", node.get("interests"));
         addPreference(items, "出行人员", node.get("party"));
+        // R9 豁免定版：travelStyle=done 载荷输出契约字段名（P0⑬/㉑ 冻结面）——命名中立化禁触
         addPreference(items, "出行风格", node.get("travelStyle"));
         addPreference(items, "特殊需求", node.get("specialNeeds"));
         return items.isEmpty() ? json : String.join("；", items);

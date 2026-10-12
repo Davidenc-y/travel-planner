@@ -2,7 +2,7 @@ package com.travel.knowledge.controller;
 
 import com.travel.common.file.FileStoragePort;
 import com.travel.common.file.FileStorageProperties;
-import com.travel.core.guard.RateLimiter;
+import com.agentic.framework.core.guard.RateLimiter;
 import com.travel.common.result.R;
 import com.travel.knowledge.file.FileAccessSupport;
 import io.minio.errors.ErrorResponseException;

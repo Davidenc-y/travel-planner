@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Slf4j
 @Component
-public class QueryTtlCache<T> {
+public class QueryTtlCache<T extends com.agentic.framework.rag.core.RetrievedDoc> {
 
     /** 缓存条目：检索结果 + 写入时间戳 + 插入序号（AR-11：时间戳并列时驱逐决胜） */
     private record TimestampedValue<T>(List<T> value, long timestamp, long seq) {
@@ -45,8 +45,8 @@ public class QueryTtlCache<T> {
     private final long ttlMs;
 
     public QueryTtlCache(
-            @Value("${agentic.rag.rag.query-cache.enabled:${travel.rag.rag.query-cache.enabled:true}}") boolean enabled,
-            @Value("${agentic.rag.rag.query-cache.ttl-ms:${travel.rag.rag.query-cache.ttl-ms:60000}}") long ttlMs) {
+            @Value("${agentic.rag.query-cache.enabled:true}") boolean enabled,
+            @Value("${agentic.rag.query-cache.ttl-ms:60000}") long ttlMs) {
         this.enabled = enabled;
         this.ttlMs = ttlMs;
     }

@@ -3,6 +3,7 @@ package com.travel.knowledge.controller;
 import com.agentic.framework.cache.core.RedisResultCache;
 import com.travel.common.result.R;
 import com.travel.knowledge.etl.AttractionEtlService;
+import com.agentic.framework.cache.core.RedisKeyRegistry;
 import com.agentic.framework.etl.core.CacheInvalidationContract;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.service.AttractionImportService;
@@ -32,18 +33,21 @@ public class EtlController {
     private final AttractionMapper attractionMapper;
     /** AP-A5a：city-counts 缓存失效广播发布端（契约=CacheInvalidationContract，P0㉖ 逐字冻结） */
     private final StringRedisTemplate redisTemplate;
+    private final org.springframework.core.env.Environment environment;
     /** BB-2：attraction 结果缓存（keyPrefix travel:attr:，与 AttractionService 同前缀共享失效链） */
     private final RedisResultCache attractionCache;
 
     public EtlController(AttractionEtlService etlService,
                          AttractionImportService importService,
                          AttractionMapper attractionMapper,
-                         StringRedisTemplate redisTemplate) {
+                         StringRedisTemplate redisTemplate,
+                         org.springframework.core.env.Environment environment) {
         this.etlService = etlService;
         this.importService = importService;
         this.attractionMapper = attractionMapper;
         this.redisTemplate = redisTemplate;
-        this.attractionCache = new RedisResultCache(redisTemplate, "travel:attr:");
+        this.environment = environment;
+        this.attractionCache = new RedisResultCache(redisTemplate, com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:");
     }
 
     /**
@@ -63,7 +67,7 @@ public class EtlController {
         // 防 KEYS 阻塞 Redis 主线程；量级 <100 键微秒级，但统一模式防未来量级增长时踩坑）
         try (org.springframework.data.redis.core.Cursor<String> cursor = redisTemplate.scan(
                 org.springframework.data.redis.core.ScanOptions.scanOptions()
-                        .match("travel:attr:coords:*").count(100).build())) {
+                        .match(com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:coords:*").count(100).build())) {
             java.util.List<String> keys = new java.util.ArrayList<>();
             while (cursor.hasNext()) keys.add(cursor.next());
             if (!keys.isEmpty()) redisTemplate.delete(keys);
@@ -91,7 +95,7 @@ public class EtlController {
         // 防 KEYS 阻塞 Redis 主线程；量级 <100 键微秒级，但统一模式防未来量级增长时踩坑）
         try (org.springframework.data.redis.core.Cursor<String> cursor = redisTemplate.scan(
                 org.springframework.data.redis.core.ScanOptions.scanOptions()
-                        .match("travel:attr:coords:*").count(100).build())) {
+                        .match(com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:coords:*").count(100).build())) {
             java.util.List<String> keys = new java.util.ArrayList<>();
             while (cursor.hasNext()) keys.add(cursor.next());
             if (!keys.isEmpty()) redisTemplate.delete(keys);
@@ -156,7 +160,7 @@ public class EtlController {
             // 防 KEYS 阻塞 Redis 主线程；量级 <100 键微秒级，但统一模式防未来量级增长时踩坑）
             try (org.springframework.data.redis.core.Cursor<String> cursor = redisTemplate.scan(
                     org.springframework.data.redis.core.ScanOptions.scanOptions()
-                            .match("travel:attr:coords:*").count(100).build())) {
+                            .match(com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:coords:*").count(100).build())) {
                 java.util.List<String> keys = new java.util.ArrayList<>();
                 while (cursor.hasNext()) keys.add(cursor.next());
                 if (!keys.isEmpty()) redisTemplate.delete(keys);
@@ -184,9 +188,11 @@ public class EtlController {
      */
     private void publishCityCountsInvalidation() {
         try {
-            redisTemplate.convertAndSend(CacheInvalidationContract.CHANNEL_CITY_COUNTS,
+            String channel = CacheInvalidationContract.channelCityCounts(
+                    RedisKeyRegistry.resolveNamespace(environment));
+            redisTemplate.convertAndSend(channel,
                     CacheInvalidationContract.PAYLOAD_CITY_COUNTS);
-            log.info("已发布 city-counts 失效广播: channel={}", CacheInvalidationContract.CHANNEL_CITY_COUNTS);
+            log.info("已发布 city-counts 失效广播: channel={}", channel);
         } catch (Exception e) {
             log.warn("city-counts 失效广播发布失败（fail-open，缓存按 TTL 过期）: {}", String.valueOf(e));
         }

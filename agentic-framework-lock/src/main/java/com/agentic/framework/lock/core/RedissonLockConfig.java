@@ -23,7 +23,7 @@ import org.springframework.context.annotation.Primary;
  * @since 1.0-SNAPSHOT
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(prefix = "travel.lock.redisson", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "agentic.lock.redisson", name = "enabled", havingValue = "true")
 public class RedissonLockConfig {
 
     @Bean(destroyMethod = "shutdown")
@@ -36,8 +36,9 @@ public class RedissonLockConfig {
     /** @Primary：启用时接管 LockPort 注入（NoOpLockPort 仍存在作兜底）。 */
     @Bean
     @Primary
-    public LockPort redissonLockPort(RedissonClient travelRedissonClient) {
-        return new RedissonLockPort(travelRedissonClient);
+    public LockPort redissonLockPort(RedissonClient travelRedissonClient,
+                                     org.springframework.core.env.Environment environment) {
+        return new RedissonLockPort(travelRedissonClient, environment);
     }
 
     /** 包级可见供单测参数断言（纯 Config 构建，不连真实 Redis）。 */

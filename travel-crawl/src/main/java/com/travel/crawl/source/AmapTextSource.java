@@ -3,12 +3,12 @@ package com.travel.crawl.source;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.core.data.SourceConfidence;
-import com.travel.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.CircuitBreaker;
 import com.travel.core.util.CityNames;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
-import com.travel.core.guard.QuotaGuard;
-import com.travel.core.guard.RequestThrottle;
+import com.agentic.framework.core.guard.QuotaGuard;
+import com.agentic.framework.core.guard.RequestThrottle;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

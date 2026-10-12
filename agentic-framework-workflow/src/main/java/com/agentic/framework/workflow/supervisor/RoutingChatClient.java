@@ -1,6 +1,6 @@
 package com.agentic.framework.workflow.supervisor;
 
-import com.agentic.framework.workflow.util.JsonOps;
+import com.agentic.framework.core.util.JsonOps;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;

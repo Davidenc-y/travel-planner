@@ -35,17 +35,21 @@ public class AttractionService {
     private final QueryUnderstandingService queryUnderstandingService;
     private final KnowledgeTraceRecorder knowledgeTraceRecorder;
     private final RedisResultCache cityCache;
+    private final org.springframework.core.env.Environment environment;
 
     public AttractionService(AttractionMapper attractionMapper,
                              RagDispatcher ragDispatcher,
                              QueryUnderstandingService queryUnderstandingService,
                              KnowledgeTraceRecorder knowledgeTraceRecorder,
-                             StringRedisTemplate redisTemplate) {
+                             StringRedisTemplate redisTemplate,
+                               org.springframework.core.env.Environment environment) {
         this.attractionMapper = attractionMapper;
         this.ragDispatcher = ragDispatcher;
         this.queryUnderstandingService = queryUnderstandingService;
         this.knowledgeTraceRecorder = knowledgeTraceRecorder;
-        this.cityCache = new RedisResultCache(redisTemplate, "travel:attr:");
+        // BL-3c（R3）：ns 派生前缀（ns=travel 等价）
+        this.environment = environment;
+        this.cityCache = new RedisResultCache(redisTemplate, com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:");
     }
 
     /**

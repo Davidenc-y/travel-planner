@@ -1,33 +1,45 @@
 {
-  "properties": [
-    {
-      "name": "agentic.lock.enabled",
-      "type": "java.lang.Boolean",
-      "defaultValue": "true",
-      "description": "框架锁装配总开关（travel.lock.* 通道开关不在本面）"
-    },
-    {
-      "name": "agentic.lock.health-probe-key",
-      "type": "java.lang.String",
-      "defaultValue": "agentic:health:lock",
-      "description": "LockPort ping 探针键"
-    },
-    {
-      "name": "travel.lock.redisson.enabled",
-      "type": "java.lang.Boolean",
-      "deprecation": {
-        "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变"
-      }
-    },
-    {
-      "name": "travel.lock.setnx.enabled",
-      "type": "java.lang.Boolean",
-      "deprecation": {
-        "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变"
-      }
-    }
-  ],
-  "hints": []
+    "properties": [
+        {
+            "name": "agentic.lock.enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": "true",
+            "description": "框架锁装配总开关（travel.lock.* 通道开关不在本面）"
+        },
+        {
+            "name": "agentic.lock.health-probe-key",
+            "type": "java.lang.String",
+            "defaultValue": "agentic:health:lock",
+            "description": "LockPort ping 探针键"
+        },
+        {
+            "name": "travel.lock.redisson.enabled",
+            "type": "java.lang.Boolean",
+            "deprecation": {
+                "level": "warning",
+                "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变"
+            }
+        },
+        {
+            "name": "travel.lock.setnx.enabled",
+            "type": "java.lang.Boolean",
+            "deprecation": {
+                "level": "warning",
+                "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变"
+            }
+        },
+        {
+            "name": "agentic.lock.setnx.enabled",
+            "type": "java.lang.Boolean",
+            "description": "SETNX 锁通道开关（BL-2a 条件键迁移；yml 旧键桥接续命）",
+            "defaultValue": "true"
+        },
+        {
+            "name": "agentic.lock.redisson.enabled",
+            "type": "java.lang.Boolean",
+            "description": "Redisson 锁通道开关（BL-2a 条件键迁移）",
+            "defaultValue": "true"
+        }
+    ],
+    "hints": []
 }

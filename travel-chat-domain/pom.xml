@@ -19,6 +19,11 @@
         不引入任何 Web Starter，供 MVC（travel-planning）传输层共用同一业务域（U 批 webflux 双传输退役后单传输）</description>
 
     <dependencies>
+        <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
         <!-- 中立流式端口与 payload 映射（无 Web Starter） -->
         <dependency>
             <groupId>com.agentic</groupId>
@@ -28,6 +33,11 @@
         <dependency>
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-trace</artifactId>
+        </dependency>
+        <!-- BL-1a（R9 双端同源）：失效频道单源=etl CacheInvalidationContract（编译期常量引用，值不变） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-etl</artifactId>
         </dependency>
         <dependency>
             <groupId>com.agentic</groupId>

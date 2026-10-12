@@ -20,6 +20,11 @@
     <description>框架缓存件：RedisResultCache/TtlJitter/RedisKeyRegistry（自 travel-common 同包平移，import 零改动）</description>
 
     <dependencies>
+        <!-- BL-3a：键域模板化（NS_PLACEHOLDER/expand/AgenticNamespace 段规范化消费） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
         <!-- Spring Boot 基础（autoconfigure 随行，供 AutoConfiguration 壳） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -29,7 +29,7 @@ public class ChatCancellationPubSubConfig {
      * 上下文刷新），由本 Lifecycle 内部创建并负责异步启动/重连/停止。</p>
      */
     @Bean
-    @ConditionalOnProperty(prefix = "travel.chat.cancellation",
+    @ConditionalOnProperty(prefix = "agentic.chat.cancellation",
             name = "enabled", havingValue = "true", matchIfMissing = true)
     public ChatCancellationListenerLifecycle chatCancellationListenerLifecycle(
             RedisConnectionFactory connectionFactory,

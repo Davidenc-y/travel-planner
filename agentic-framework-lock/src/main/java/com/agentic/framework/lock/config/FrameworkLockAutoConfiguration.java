@@ -58,10 +58,11 @@ public class FrameworkLockAutoConfiguration {
      */
     @Bean
     @Primary
-    @ConditionalOnProperty(name = "travel.lock.setnx.enabled", havingValue = "true")
+    @ConditionalOnProperty(name = "agentic.lock.setnx.enabled", havingValue = "true")
     @ConditionalOnMissingBean(RedisSetnxLockPort.class)
-    public RedisSetnxLockPort redisSetnxLockPort(StringRedisTemplate redis) {
-        return new RedisSetnxLockPort(redis);
+    public RedisSetnxLockPort redisSetnxLockPort(StringRedisTemplate redis,
+                                                 org.springframework.core.env.Environment environment) {
+        return new RedisSetnxLockPort(redis, environment);
     }
 
     /**

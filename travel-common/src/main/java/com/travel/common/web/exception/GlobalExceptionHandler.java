@@ -1,6 +1,7 @@
 package com.travel.common.web.exception;
 
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.LockAcquireException;
 import com.travel.common.exception.ControlFlowException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ExternalApiException;
@@ -38,6 +39,16 @@ public class GlobalExceptionHandler {
     /**
      * 业务异常
      */
+    /** BL-4：40901 用户文案外提承载点（框架 throw 仅持 code）——响应与文案外提前逐字节一致。 */
+    @ExceptionHandler(LockAcquireException.class)
+    public R<Void> handleLockAcquire(LockAcquireException e, HttpServletResponse response) {
+        log.warn("锁获取失败: code={}", e.getCode());
+        if (httpStatusAligned) {
+            response.setStatus(409);
+        }
+        return R.fail(e.getCode(), "操作频繁，请稍后重试");
+    }
+
     @ExceptionHandler(BusinessException.class)
     public R<Void> handleBusiness(BusinessException e, HttpServletResponse response) {
         log.warn("业务异常: code={}, msg={}", e.getCode(), e.getMessage());

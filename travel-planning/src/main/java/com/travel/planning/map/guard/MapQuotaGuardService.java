@@ -27,6 +27,12 @@ public class MapQuotaGuardService {
 
     private final StringRedisTemplate redisTemplate;
     private final AmapMapProperties props;
+    private final org.springframework.core.env.Environment environment;
+
+    /** BL-3c（R3）：ns 派生配额键前缀（ns=travel 时逐字节同值 travel:map:quota:）。 */
+    private String quotaPrefix() {
+        return com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":map:quota:";
+    }
 
     /** @return true=放行（配额内）；false=超限或 Redis 不可用 */
     public boolean tryAcquire(String api) {
@@ -123,12 +129,12 @@ public class MapQuotaGuardService {
     }
 
     private String dayKey(String api) {
-        return "travel:map:quota:" + api + ":"
+        return quotaPrefix() + api + ":"
                 + LocalDate.now().toString().replace("-", "");
     }
 
     private String monthKey(String api) {
-        return "travel:map:quota:" + api + ":"
+        return quotaPrefix() + api + ":"
                 + YearMonth.now().toString().replace("-", "");
     }
 }

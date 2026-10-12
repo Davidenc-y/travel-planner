@@ -1,7 +1,7 @@
 package com.travel.knowledge.config;
 
 import com.travel.common.web.guard.RateLimitInterceptor;
-import com.travel.core.guard.RateLimiter;
+import com.agentic.framework.core.guard.RateLimiter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

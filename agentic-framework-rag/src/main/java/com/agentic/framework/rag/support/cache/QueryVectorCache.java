@@ -21,11 +21,11 @@ import java.util.Map;
 public class QueryVectorCache {
 
     /** AO-1a：容量键（默认 256=缓存默认开=纯读优化，方案 §2.1 差异性声明；0=关 E-33；包内可见=单测直设面） */
-    @Value("${agentic.rag.rag.embedding.cache-size:${travel.rag.rag.embedding.cache-size:256}}")
+    @Value("${agentic.rag.embedding.cache-size:256}")
     int cacheSize = 256;
 
     /** AO-1a：TTL 键（默认 86400000=24h，模型换代防混用；包内可见=单测直设面） */
-    @Value("${agentic.rag.rag.embedding.cache-ttl-ms:${travel.rag.rag.embedding.cache-ttl-ms:86400000}}")
+    @Value("${agentic.rag.embedding.cache-ttl-ms:86400000}")
     long cacheTtlMs = 86400000L;
 
     private final RagRoutingMetrics metrics;

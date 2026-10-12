@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * DG-3c：ETL 变更事件消费者（Redis Stream 消费组模式，E-15 裁定通道）。
  *
- * <p>消费组 {@link #GROUP} 消费 {@link #STREAM_KEY}：每条事件按 attractionId 调
+ * <p>消费组 {@link #GROUP} 消费 {@link #streamKey()}：每条事件按 attractionId 调
  * {@link AttractionEtlService#reindexOne}（幂等 upsert ES/Milvus）；处理成功后<b>先标记
  * outbox consumed=1（DG-3c-fix，PD-1 断言①）再 XACK</b>；异常不 ACK 留待重投
  * （方案 §五 DG-3c 语义）。目标景点已不存在视为已处理并 ACK（避免毒消息空转）。</p>
@@ -34,7 +34,19 @@ import java.util.Map;
 public class EtlChangeEventConsumer {
 
     /** 变更事件 Stream key（生产端见 EtlOutboxService.STREAM_KEY） */
+    /**
+     * @deprecated BL-3c 起 stream 键实例派生（streamKey()，ns=travel 时逐字节同值）；
+     *             保留=改造前字面量等价锚（测试桩引用面）。
+     */
+    @Deprecated
     public static final String STREAM_KEY = EtlOutboxService.STREAM_KEY;
+
+    private final org.springframework.core.env.Environment environment;
+
+    /** BL-3c（R3）：ns 派生 stream 键（与生产端 EtlOutboxService.streamKey() 同构同值）。 */
+    private String streamKey() {
+        return com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":etl:changes";
+    }
     /** 消费组名 */
     public static final String GROUP = "etl-reindex-group";
     /** 本实例消费者名 */
@@ -61,8 +73,10 @@ public class EtlChangeEventConsumer {
     public EtlChangeEventConsumer(StringRedisTemplate redisTemplate,
                                   AttractionEtlService etlService,
                                   EtlOutboxMapper outboxMapper,
-                                  Map<String, EtlChannel> channelsByBeanName) {
+                                  Map<String, EtlChannel> channelsByBeanName,
+                                  org.springframework.core.env.Environment environment) {
         this.redisTemplate = redisTemplate;
+        this.environment = environment;
         this.etlService = etlService;
         this.outboxMapper = outboxMapper;
         this.channelsByBeanName = channelsByBeanName == null ? Map.of() : channelsByBeanName;
@@ -123,7 +137,7 @@ public class EtlChangeEventConsumer {
             }
             // DG-3c-fix：XACK 前标记 outbox consumed=1（PD-1 断言①；markConsumed 异常同走不 ACK 重投）
             outboxMapper.markConsumed(Long.parseLong(attractionId));
-            redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
+            redisTemplate.opsForStream().acknowledge(streamKey(), GROUP, record.getId());
             log.info("[EtlChangeEventConsumer] 事件已消费并重索引: record={}, attractionId={}, channels={}",
                     record.getId(), attractionId, ordered.stream().map(EtlChannel::name).toList());
             return true;
@@ -141,7 +155,7 @@ public class EtlChangeEventConsumer {
             return; // 建组一次性：成功（含 BUSYGROUP）后轮询不再发 XGROUP CREATE
         }
         try {
-            redisTemplate.opsForStream().createGroup(STREAM_KEY, ReadOffset.from("0"), GROUP);
+            redisTemplate.opsForStream().createGroup(streamKey(), ReadOffset.from("0"), GROUP);
             groupEnsured.set(true);
         } catch (Exception e) {
             log.debug("[EtlChangeEventConsumer] 建组跳过（通常为组已存在）: {}", e.getMessage());

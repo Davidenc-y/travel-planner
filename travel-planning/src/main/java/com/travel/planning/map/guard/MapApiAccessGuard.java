@@ -1,7 +1,7 @@
 package com.travel.planning.map.guard;
 
-import com.travel.core.guard.CircuitBreaker;
-import com.travel.core.guard.RequestThrottle;
+import com.agentic.framework.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.RequestThrottle;
 import com.travel.planning.map.amap.AmapMapProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

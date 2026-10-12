@@ -18,6 +18,11 @@
     <description>公共基础模块：Entity/DTO/Enum/Exception/Result/Util</description>
 
     <dependencies>
+        <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/归一化/合并策略），无自动配置 -->
         <dependency>
             <groupId>com.travel.core</groupId>

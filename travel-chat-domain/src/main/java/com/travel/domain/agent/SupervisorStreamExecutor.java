@@ -12,7 +12,7 @@ import com.alibaba.cloud.ai.graph.NodeOutput;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
-import com.travel.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.CircuitBreaker;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import com.travel.domain.agent.DestinationContext;
 import com.travel.domain.memory.SupervisorResultLedger;

@@ -11,7 +11,7 @@ import com.agentic.framework.stream.core.StreamMetrics;
 import com.agentic.framework.stream.core.StreamPreflight;
 import com.agentic.framework.stream.core.StreamRequest;
 import com.agentic.framework.stream.core.StreamingChunker;
-import com.agentic.framework.stream.config.ChatStreamProperties;
+import com.agentic.framework.stream.config.AgenticStreamProperties;
 import com.agentic.framework.stream.service.StreamErrorMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -36,11 +36,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements ChatStreamService {
 
     private final ChatStreamExecutor executor;
-    private final ChatStreamProperties props;
+    private final AgenticStreamProperties props;
     // M6-40：SSE/WebFlux 断开即取消在途轮次（响应式 dispose + 标记）
     private final TurnCancellationRegistry cancellationRegistry;
 
-    public ChatStreamServiceImpl(ChatStreamExecutor executor, ChatStreamProperties props,
+    public ChatStreamServiceImpl(ChatStreamExecutor executor, AgenticStreamProperties props,
                                  StreamMetrics metrics,
                                  TurnCancellationRegistry cancellationRegistry) {
         super(metrics);

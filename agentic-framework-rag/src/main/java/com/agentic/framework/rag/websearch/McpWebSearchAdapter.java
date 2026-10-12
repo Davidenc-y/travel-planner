@@ -1,9 +1,9 @@
 package com.agentic.framework.rag.websearch;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.agentic.framework.rag.util.JsonOps;
-import com.travel.core.guard.CircuitBreaker;
-import com.travel.core.guard.RateLimiter;
+import com.agentic.framework.core.util.JsonOps;
+import com.agentic.framework.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.RateLimiter;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
@@ -46,7 +46,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "travel.rag.web-search", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "agentic.rag.web-search", name = "enabled", havingValue = "true")
 public class McpWebSearchAdapter implements WebSearchPort {
 
     private static final ExecutorService SEARCH_EXECUTOR =

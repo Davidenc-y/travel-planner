@@ -3,7 +3,7 @@ package com.travel.common.web.guard;
 import com.travel.common.util.JsonUtils;
 import com.travel.common.result.R;
 import com.travel.common.exception.ErrorCode;
-import com.travel.core.guard.RateLimiter;
+import com.agentic.framework.core.guard.RateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;

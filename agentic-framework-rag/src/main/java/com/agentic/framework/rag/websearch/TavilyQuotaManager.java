@@ -52,10 +52,10 @@ public class TavilyQuotaManager {
      */
     public TavilyQuotaManager(StringRedisTemplate redis,
                               @Value("${agentic.rag.tavily.credits-key-prefix:travel:tavily:credits:}") String keyPrefix,
-                              @Value("${agentic.rag.rag.web-search.monthly-credit-limit:${travel.rag.rag.web-search.monthly-credit-limit:1000}}") int monthlyCreditLimit,
-                              @Value("${agentic.rag.rag.web-search.monthly-warn-threshold:${travel.rag.rag.web-search.monthly-warn-threshold:800}}") int monthlyWarnThreshold,
-                              @Value("${agentic.rag.rag.web-search.monthly-degrade-threshold:${travel.rag.rag.web-search.monthly-degrade-threshold:500}}") int monthlyDegradeThreshold,
-                              @Value("${agentic.rag.rag.web-search.quota-mode:${travel.rag.rag.web-search.quota-mode:strict}}") String quotaMode) {
+                              @Value("${agentic.rag.web-search.monthly-credit-limit:1000}") int monthlyCreditLimit,
+                              @Value("${agentic.rag.web-search.monthly-warn-threshold:800}") int monthlyWarnThreshold,
+                              @Value("${agentic.rag.web-search.monthly-degrade-threshold:500}") int monthlyDegradeThreshold,
+                              @Value("${agentic.rag.web-search.quota-mode:strict}") String quotaMode) {
         this.redis = redis;
         this.keyPrefix = keyPrefix;
         this.monthlyCreditLimit = monthlyCreditLimit;

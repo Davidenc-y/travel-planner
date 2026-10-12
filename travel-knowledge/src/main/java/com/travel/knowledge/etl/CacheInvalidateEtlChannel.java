@@ -26,9 +26,19 @@ import org.springframework.stereotype.Component;
 public class CacheInvalidateEtlChannel implements EtlChannel {
 
     /** 失效目标（RedisKeyRegistry 登记的 WRITE_EVICT 单键） */
+    /**
+     * @deprecated BL-3c 起 cities 键实例派生（citiesKey()，ns=travel 时逐字节同值）。
+     */
+    @Deprecated
     static final String CITIES_CACHE_KEY = "travel:attr:cities";
 
     private final StringRedisTemplate redisTemplate;
+    private final org.springframework.core.env.Environment environment;
+
+    /** BL-3c（R3）：ns 派生 cities 键。 */
+    private String citiesKey() {
+        return com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:cities";
+    }
 
     @Override
     public String name() {
@@ -44,8 +54,8 @@ public class CacheInvalidateEtlChannel implements EtlChannel {
     @Override
     public ChannelResult apply(ChangeBatch batch) {
         try {
-            redisTemplate.delete(CITIES_CACHE_KEY);
-            return new ChannelResult(true, 1, "evicted " + CITIES_CACHE_KEY);
+            redisTemplate.delete(citiesKey());
+            return new ChannelResult(true, 1, "evicted " + citiesKey());
         } catch (Exception e) {
             log.warn("[CacheInvalidateEtlChannel] 缓存失效失败（fail-open 不阻断主链路）: err={}", e.getMessage());
             return new ChannelResult(true, 0, "evict-fail-open: " + e.getMessage());

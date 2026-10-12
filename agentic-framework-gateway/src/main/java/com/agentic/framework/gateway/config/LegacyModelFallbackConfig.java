@@ -29,21 +29,21 @@ import java.time.Duration;
  */
 @Slf4j
 @Configuration
-@ConditionalOnProperty(prefix = "travel.ai.model-registry", name = "enabled",
+@ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled",
         havingValue = "false", matchIfMissing = true)
 public class LegacyModelFallbackConfig {
 
     @Value("${spring.ai.dashscope.api-key:${DASHSCOPE_API_KEY:}}")
     private String apiKey;
 
-    @Value("${agentic.ai.models.main:${travel.ai.models.main:qwen-max}}")
+    @Value("${agentic.ai.models.main:qwen-max}")
     private String mainModel;
 
-    @Value("${agentic.ai.models.light:${travel.ai.models.light:qwen-turbo}}")
+    @Value("${agentic.ai.models.light:qwen-turbo}")
     private String lightModel;
 
     /** 单次 LLM 调用超时（秒），沿用旧 F24 硬性退出边界。 */
-    @Value("${agentic.ai.timeout.seconds:${travel.ai.timeout.seconds:120}}")
+    @Value("${agentic.ai.timeout.seconds:120}")
     private long llmTimeoutSeconds;
 
     @Bean

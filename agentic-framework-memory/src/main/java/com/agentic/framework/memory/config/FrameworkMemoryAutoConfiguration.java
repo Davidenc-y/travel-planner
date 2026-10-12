@@ -42,8 +42,8 @@ public class FrameworkMemoryAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public LlmGovernor llmGovernor(
-            @Value("${agentic.memory.llm.background-max-concurrent:${travel.llm.background-max-concurrent:2}}") int maxConcurrent,
-            @Value("${agentic.memory.llm.acquire-timeout-ms:${travel.llm.acquire-timeout-ms:5000}}") long acquireTimeoutMs) {
+            @Value("${agentic.memory.llm.background-max-concurrent:2}") int maxConcurrent,
+            @Value("${agentic.memory.llm.acquire-timeout-ms:5000}") long acquireTimeoutMs) {
         return new LlmGovernor(maxConcurrent, acquireTimeoutMs);
     }
 

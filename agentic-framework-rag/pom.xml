@@ -21,6 +21,11 @@
     <description>框架 RAG 件：模型/检索/重排门控/质量/联网搜索/查询理解（自 knowledge 分界平移改名）</description>
 
     <dependencies>
+        <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-async</artifactId>

@@ -41,7 +41,7 @@ import java.util.function.Supplier;
  * @since 1.0-SNAPSHOT
  */
 @Component
-public class QueryCoalescer<T> {
+public class QueryCoalescer<T extends com.agentic.framework.rag.core.RetrievedDoc> {
 
     /** cacheKey → 在飞协衡 future（leader 手动 complete/completeExceptionally）。 */
     private final ConcurrentMap<String, CompletableFuture<List<T>>> inFlight =
@@ -50,7 +50,7 @@ public class QueryCoalescer<T> {
     private final boolean enabled;
 
     public QueryCoalescer(
-            @Value("${agentic.rag.rag.query-coalesce.enabled:${travel.rag.rag.query-coalesce.enabled:false}}") boolean enabled) {
+            @Value("${agentic.rag.query-coalesce.enabled:false}") boolean enabled) {
         this.enabled = enabled;
     }
 

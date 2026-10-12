@@ -1,4 +1,4 @@
-package com.travel.core.guard;
+package com.agentic.framework.core.guard;
 
 /**
  * 配额守卫端口（F110-B，M12-0 自 travel-crawl util 下沉）。

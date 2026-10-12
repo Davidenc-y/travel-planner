@@ -1,6 +1,6 @@
 package com.travel.domain.guard;
 
-import com.travel.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.CircuitBreaker;
 import com.travel.domain.guard.GuardProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

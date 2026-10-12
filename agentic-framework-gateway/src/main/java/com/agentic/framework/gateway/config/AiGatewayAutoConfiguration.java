@@ -53,7 +53,7 @@ public class AiGatewayAutoConfiguration {
 
     /** M7：模型网关实质装配（travel.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnProperty(prefix = "travel.ai.model-registry", name = "enabled", havingValue = "true")
+    @ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled", havingValue = "true")
     @EnableConfigurationProperties(ModelProperties.class)
     static class ModelGatewayAssembly {
 
@@ -73,9 +73,9 @@ public class AiGatewayAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         public ModelCircuitGuard modelCircuitGuard(
-                @Value("${agentic.ai.model-circuit.enabled:${travel.ai.model-circuit.enabled:true}}") boolean enabled,
-                @Value("${agentic.ai.model-circuit.failure-threshold:${travel.ai.model-circuit.failure-threshold:5}}") int failureThreshold,
-                @Value("${agentic.ai.model-circuit.open-ms:${travel.ai.model-circuit.open-ms:60000}}") long openMs) {
+                @Value("${agentic.ai.model-circuit.enabled:true}") boolean enabled,
+                @Value("${agentic.ai.model-circuit.failure-threshold:5}") int failureThreshold,
+                @Value("${agentic.ai.model-circuit.open-ms:60000}") long openMs) {
             return new ModelCircuitGuard(enabled, failureThreshold, openMs);
         }
 
@@ -83,10 +83,10 @@ public class AiGatewayAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         public LLMBudgetGuard llmBudgetGuard(
-                @Value("${agentic.ai.budget.enabled:${travel.ai.budget.enabled:true}}") boolean enabled,
-                @Value("${agentic.ai.budget.daily-tokens:${travel.ai.budget.daily-tokens:3000000}}") long dailyTokens,
-                @Value("${agentic.ai.budget.hourly-tokens:${travel.ai.budget.hourly-tokens:600000}}") long hourlyTokens,
-                @Value("${agentic.ai.budget.redis-enabled:${travel.ai.budget.redis-enabled:false}}") boolean redisEnabled,
+                @Value("${agentic.ai.budget.enabled:true}") boolean enabled,
+                @Value("${agentic.ai.budget.daily-tokens:3000000}") long dailyTokens,
+                @Value("${agentic.ai.budget.hourly-tokens:600000}") long hourlyTokens,
+                @Value("${agentic.ai.budget.redis-enabled:false}") boolean redisEnabled,
                 ObjectProvider<StringRedisTemplate> redisProvider) {
             return new LLMBudgetGuard(enabled, dailyTokens, hourlyTokens, redisEnabled, redisProvider);
         }

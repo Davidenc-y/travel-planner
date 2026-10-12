@@ -4,7 +4,7 @@ import com.agentic.framework.workflow.supervisor.IntentHeuristics;
 import com.travel.common.prompt.Markers;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.travel.common.util.AgentOutputUtils;
-import com.agentic.framework.workflow.util.JsonOps;
+import com.agentic.framework.core.util.JsonOps;
 import com.agentic.framework.workflow.support.ArtifactConflictPort;
 import com.agentic.framework.workflow.support.GroundingChecker;
 import com.agentic.framework.trace.core.TraceContext;

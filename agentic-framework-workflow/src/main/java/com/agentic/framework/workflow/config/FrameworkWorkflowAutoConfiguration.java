@@ -1,7 +1,7 @@
 package com.agentic.framework.workflow.config;
 
 import com.agentic.framework.workflow.cancellation.ChatCancellationPubSubProperties;
-import com.agentic.framework.trace.config.TraceProperties;
+import com.agentic.framework.trace.config.AgenticTraceProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -26,7 +26,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @AutoConfiguration
 @ConditionalOnAgenticWorkflow
-@EnableConfigurationProperties({ChatCancellationPubSubProperties.class, TraceProperties.class,
+@EnableConfigurationProperties({ChatCancellationPubSubProperties.class, AgenticTraceProperties.class,
         AgenticWorkflowProperties.class})
 public class FrameworkWorkflowAutoConfiguration {
 

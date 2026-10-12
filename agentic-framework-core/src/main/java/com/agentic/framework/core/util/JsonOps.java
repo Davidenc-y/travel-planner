@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.util;
+package com.agentic.framework.core.util;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;

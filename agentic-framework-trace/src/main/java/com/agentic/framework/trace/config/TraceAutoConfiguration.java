@@ -17,15 +17,16 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  *
  * <p>既有装配原样保留：追踪执行体（TraceGateway/AgentTraceCollector/Mysql/LogTraceStore/
  * ModelRouteTracker/TtftChannel，@Component）经宿主扫描锚注册（PlanningApplication
- * FrameworkTraceMarker 锚，M16-4 显式化；BE-9b 零成员防静默丢失）；TraceProperties
- * 注册通道双轨（本壳 @EnableConfigurationProperties + FrameworkWorkflowAutoConfiguration
- * 既有条目，键零触碰语义不变）。本壳仅叠加 {@code agentic.trace.enabled} 总开关声明面
+ * FrameworkTraceMarker 锚，M16-4 显式化；BE-9b 零成员防静默丢失）；BL-2b 起
+ * 框架内读取单源=AgenticTraceProperties（{@code agentic.trace.*}，镜像字段）；
+ * TraceProperties（legacy travel.trace.*）原样保留供业务消费方（R6 零动业务面），
+ * 旧键经 NamespaceBridge 投影续命。本壳仅叠加 {@code agentic.trace.enabled} 总开关声明面
  * （缺省 true=现状等价），为 BI-6 TraceStore SPI 收集点提供主闸门。</p>
  */
 @AutoConfiguration
 @ConditionalOnClass(name = "com.agentic.framework.trace.core.TraceGateway")
 @ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
-@EnableConfigurationProperties(AgenticTraceProperties.class)
+@EnableConfigurationProperties({AgenticTraceProperties.class, TraceProperties.class}) // BL-audit1: BL-2b 双类迁移漏注册 legacy TraceProperties（业务 TraceAspect 注入 legacy 型）——R6 零动业务面要求 legacy 类 bean 在位
 public class TraceAutoConfiguration {
 
     /** BJ-8a：@ConditionalOnMissingBean 全覆盖（E-73 三注解补全）；条件语义自原 @Component 原样迁入。 */
@@ -40,7 +41,7 @@ public class TraceAutoConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
     public AgentTraceCollector agentTraceCollector(com.agentic.framework.trace.spi.TraceStore traceStore,
-                                                   TraceProperties properties,
+                                                   AgenticTraceProperties properties,
                                                    ModelRouteTracker modelRouteTracker) {
         return new AgentTraceCollector(traceStore, properties, modelRouteTracker);
     }
@@ -54,7 +55,7 @@ public class TraceAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnProperty(name = "travel.trace.store", havingValue = "log", matchIfMissing = false)
+    @ConditionalOnProperty(name = "agentic.trace.store", havingValue = "log", matchIfMissing = false)
     public LogTraceStore logTraceStore() {
         return new LogTraceStore();
     }

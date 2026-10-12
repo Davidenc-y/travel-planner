@@ -16,6 +16,11 @@
     <description>旅行景点爬虫模块（F104 规划：官方 API + jsoup，安全限频，0/1 串行文件队列）</description>
 
     <dependencies>
+        <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-async</artifactId>

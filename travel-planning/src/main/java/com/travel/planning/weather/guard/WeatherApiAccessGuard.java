@@ -1,7 +1,7 @@
 package com.travel.planning.weather.guard;
 
-import com.travel.core.guard.CircuitBreaker;
-import com.travel.core.guard.RequestThrottle;
+import com.agentic.framework.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.RequestThrottle;
 import com.travel.planning.weather.WeatherProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;

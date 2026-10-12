@@ -2,7 +2,7 @@ package com.agentic.framework.trace.core;
 
 import com.agentic.framework.trace.core.TtftChannel;
 import com.agentic.framework.trace.core.TraceContext;
-import com.agentic.framework.trace.config.TraceProperties;
+import com.agentic.framework.trace.config.AgenticTraceProperties;
 import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.trace.spi.TraceSpan;
 import com.agentic.framework.trace.spi.SpanSink;
@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class AgentTraceCollector {
 
     private final TraceStore traceStore;
-    private final TraceProperties properties;
+    private final AgenticTraceProperties properties;
     /** S-B6a：Span 采集（optional 注入，缺省自给=无 bean 也不影响 trace 主流程） */
     private SpanSink spanSink = new SpanSink() {
         @Override

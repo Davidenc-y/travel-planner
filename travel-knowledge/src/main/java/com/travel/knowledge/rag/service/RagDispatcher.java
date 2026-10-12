@@ -7,11 +7,13 @@ import com.travel.knowledge.rag.config.TravelConfigKeys;
 import com.agentic.framework.rag.core.GatePolicy;
 import com.agentic.framework.rag.core.Retriever;
 import com.travel.knowledge.rag.model.QueryIntent;
+import com.travel.knowledge.rag.model.RetrievedSearchDoc;
 import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.rag.router.AutoRagRouterAgent;
 import com.travel.knowledge.rag.router.RagSupervisorAgent;
 import com.travel.knowledge.strategy.RagStrategy;
 import com.agentic.framework.rag.support.misc.HedgeInFlightRegistry;
+import com.agentic.framework.rag.core.RetrievedDoc;
 import com.agentic.framework.rag.support.cache.QueryCoalescer;
 import com.agentic.framework.rag.support.cache.QueryTtlCache;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
@@ -58,7 +60,7 @@ public class RagDispatcher {
     private final AutoRagRouterAgent autoRagRouterAgent;
     private final RagSupervisorAgent ragSupervisorAgent;
     private final RagRoutingMetrics metrics;
-    private final QueryTtlCache queryTtlCache;
+    private final QueryTtlCache<RetrievedSearchDoc> queryTtlCache;
     /** BG-6（E-72 两步法）：Spring 原生 Map 注入（key=beanName）后按 SPI name()（=segment()）re-key 的业务索引——按段编排的收集点位 */
     private final Map<String, Retriever> retrieversBySegment;
     /** BG-6（E-72 两步法）：Spring 原生 Map 注入（key=beanName）后按 GatePolicy.name() re-key 的业务索引——禁直接用 beanName 做业务键 */
@@ -99,11 +101,11 @@ public class RagDispatcher {
     }
 
     /** AV-2：并发查询协衡协作件（optional 注入，bean 缺省=协衡关闭，构造签名零变更——MR-D2 先例） */
-    private QueryCoalescer queryCoalescer;
+    private QueryCoalescer<RetrievedSearchDoc> queryCoalescer;
 
-    /** AV-2：optional 注入并发查询协衡协作件 */
+    /** AV-2：optional 注入并发查询协衡协作件（BL-5b 泛型定界实例=RetrievedSearchDoc） */
     @Autowired(required = false)
-    void setQueryCoalescer(QueryCoalescer queryCoalescer) {
+    void setQueryCoalescer(QueryCoalescer<RetrievedSearchDoc> queryCoalescer) {
         this.queryCoalescer = queryCoalescer;
     }
 
@@ -146,7 +148,7 @@ public class RagDispatcher {
                          AutoRagRouterAgent autoRagRouterAgent,
                          RagSupervisorAgent ragSupervisorAgent,
                          RagRoutingMetrics metrics,
-                         QueryTtlCache queryTtlCache,
+                         QueryTtlCache<RetrievedSearchDoc> queryTtlCache,
                          Map<String, Retriever> retrieversByBeanName,
                          Map<String, GatePolicy> gatePoliciesByBeanName) {
         this.strategies = strategies;
@@ -196,6 +198,12 @@ public class RagDispatcher {
      * @param topK    返回结果数
      * @return 检索结果列表
      */
+    /*
+     * BL-6 零动作裁定（BH-8 纪律）：本方法三步序（get→coalesce→put）经全库 grep 实锚=
+     * 唯一实例（无第二消费者共享骨架，模板方法价值前提不成立）；且与 AP-A1 路由观测面
+     * （metrics/queryHash/log，P0㉕ 纯观测成果）交织——AbstractCachingRetrieverTemplate
+     * 不建，防抽象教条与观测搬迁回归风险。后续出现第二三步序消费者时重开评估。
+     */
     public List<SearchResult> dispatch(String ragType, QueryIntent intent, int topK) {
         // B1.2：查询级 TTL 缓存——命中且未过期直接返回，miss 走原逻辑后写入；
         // 开关关闭时 get/put 双直通（行为回到无缓存现状）。
@@ -203,7 +211,9 @@ public class RagDispatcher {
         String cacheKey = QueryCacheKeys.buildKey(ragType, intent, topK);
         // AP-A1：路由观测 queryHash（buildKey 短哈希，避免全量 key 含查询原文进日志）
         String queryHash = Integer.toHexString(cacheKey.hashCode());
-        List<SearchResult> cached = queryTtlCache.get(cacheKey);
+        List<RetrievedSearchDoc> cachedDocs = queryTtlCache.get(cacheKey);
+        List<SearchResult> cached = cachedDocs == null ? null
+                : cachedDocs.stream().map(RetrievedSearchDoc::source).toList();
         if (cached != null) {
             // AP-A1（P0㉕ 纯观测）：TTL 命中路径此前提前 return，旁路 record() 与 [RagRouting]
             // 全部路由观测（AR-10 盲区）——补计数+结构化 INFO，路由行为零变化。
@@ -214,11 +224,17 @@ public class RagDispatcher {
         }
         // AV-2：并发查询协衡——同 cacheKey 在飞请求共享一次计算（P0⑲：键与 QueryTtlCache
         // 同源原样复用）；组件缺省或开关关闭（默认 false，E-33）时直通=无协衡现状。
-        List<SearchResult> result = queryCoalescer == null
-                ? doDispatch(ragType, intent, topK)
-                : queryCoalescer.coalesce(cacheKey, () -> doDispatch(ragType, intent, topK));
-        queryTtlCache.put(cacheKey, result);
+        List<RetrievedSearchDoc> resultDocs = queryCoalescer == null
+                ? toDocs(doDispatch(ragType, intent, topK))
+                : queryCoalescer.coalesce(cacheKey, () -> toDocs(doDispatch(ragType, intent, topK)));
+        queryTtlCache.put(cacheKey, resultDocs);
+        List<SearchResult> result = resultDocs.stream().map(RetrievedSearchDoc::source).toList();
         return result;
+    }
+
+    /** BL-5b（E-98）：SearchResult→框架检索面适配（缓存/协衡值形态；出口 source() 还原）。 */
+    private static List<RetrievedSearchDoc> toDocs(List<SearchResult> results) {
+        return results.stream().map(RetrievedSearchDoc::new).toList();
     }
 
     private List<SearchResult> doDispatch(String ragType, QueryIntent intent, int topK) {

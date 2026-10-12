@@ -79,6 +79,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-async</artifactId>
         </dependency>
+        <!-- BL-1a（R9 补）：命名空间基座前置（BL-5 MDC 键 ns 化编译依赖） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

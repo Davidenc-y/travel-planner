@@ -22,18 +22,25 @@ public class CityCorpusInvalidationListenerLifecycle implements SmartLifecycle, 
     private static final long DEFAULT_RETRY_MILLIS = 5_000L;
 
     private final RedisMessageListenerContainer container;
+    private final String channel;
     private final long retryMillis;
     private final ScheduledExecutorService scheduler =
             AgenticExecutors.createScheduled("chatdomain-citycorpus-pubsub", 1);
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean connected = new AtomicBoolean(false);
 
-    public CityCorpusInvalidationListenerLifecycle(RedisMessageListenerContainer container) {
-        this(container, DEFAULT_RETRY_MILLIS);
+    /** BL-3b：channel 由 PubSubConfig 经 Contract ns 派生传入（仅日志消费）。 */
+    public CityCorpusInvalidationListenerLifecycle(RedisMessageListenerContainer container, String channel) {
+        this.container = container;
+        this.channel = channel;
+        this.retryMillis = Math.max(500L, DEFAULT_RETRY_MILLIS);
     }
 
+    /** 测试通道：retryMillis 显式；channel 兜底=BL-3a 前等价锚（travel 推导值）。 */
     CityCorpusInvalidationListenerLifecycle(RedisMessageListenerContainer container, long retryMillis) {
         this.container = container;
+        this.channel = com.agentic.framework.etl.core.CacheInvalidationContract
+                .channelCityCounts("travel");
         this.retryMillis = Math.max(500L, retryMillis);
     }
 
@@ -53,7 +60,7 @@ public class CityCorpusInvalidationListenerLifecycle implements SmartLifecycle, 
             container.start();
             connected.set(true);
             log.info("[CacheInvalidationPub] Redis 订阅容器已启动（频道 {}）",
-                    CityCorpusInvalidationPubSubConfig.CHANNEL_CACHE_INVALIDATE);
+                    channel);
         } catch (Exception e) {
             // 不阻塞应用；复位后按固定间隔重试（container.start 抛异常时内部
             // running 已置位但订阅未建立，需 stop 复位才能安全重试）

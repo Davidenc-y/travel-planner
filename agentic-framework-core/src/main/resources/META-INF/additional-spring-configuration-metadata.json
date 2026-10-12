@@ -1,0 +1,9 @@
+{
+    "properties": [
+        {
+            "name": "agentic.namespace",
+            "type": "java.lang.String",
+            "description": "框架键域命名空间（E-96 三态：显式>宿主主类包名第二段>spring.application.name 去尾段>app；无默认=触发推导，本仓四宿主推导 travel；BL 新键白名单唯一条目）"
+        }
+    ]
+}

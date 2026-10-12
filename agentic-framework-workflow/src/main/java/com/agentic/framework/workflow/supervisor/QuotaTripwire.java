@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentMap;
  * 403 Free quota exhausted）后置位；图流后续并发/重试的模型调用在发起 HTTP 前
  * 检查并短路，避免对额度已尽的模型重复请求（本次实测单次请求 11ms 内打 3 次
  * 403）。语义定位：确定性不可恢复错误的一次性短路，区别于
- * {@link com.travel.core.guard.CircuitBreaker} 的全局熔断——配额是账号级且用户
+ * {@link com.agentic.framework.core.guard.CircuitBreaker} 的全局熔断——配额是账号级且用户
  * 切换模型后应立即恢复，因此按请求作用域而不是全局 OPEN 态。</p>
  *
  * <p>生命周期：图流执行器 finally 显式 {@link #clear}；即使异常路径遗漏清理，

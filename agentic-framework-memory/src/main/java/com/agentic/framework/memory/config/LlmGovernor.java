@@ -1,9 +1,10 @@
 package com.agentic.framework.memory.config;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BL-2a 单读时代披露（BG-5 过渡期终态）：本类 @Value 嵌套双读已废止——键读取单源归
+// FrameworkMemoryAutoConfiguration.llmGovernor @Bean（单读 agentic.memory.llm.*，旧 travel.llm.*
+// 由 NamespaceBridge travel.llm.*→agentic.memory.llm.* 重写投影承载）；构造器改纯参数。
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,8 +38,12 @@ public class LlmGovernor {
     private final AtomicLong accepted = new AtomicLong();
     private final AtomicLong rejected = new AtomicLong();
 
-    public LlmGovernor(@Value("${agentic.memory.llm.background-max-concurrent:${travel.llm.background-max-concurrent:2}}") int maxConcurrent,
-                       @Value("${agentic.memory.llm.acquire-timeout-ms:${travel.llm.acquire-timeout-ms:5000}}") long acquireTimeoutMs) {
+    /**
+     * BL-2 去重（LlmGovernor 独占键声明废止）：键读取单源归
+     * {@code FrameworkMemoryAutoConfiguration.llmGovernor} @Bean 方法参数（唯一 Spring 装配入口，
+     * @ConditionalOnMissingBean 让位语义不变）；本构造器改纯参数（直接 new 场景显式传值）。
+     */
+    public LlmGovernor(int maxConcurrent, long acquireTimeoutMs) {
         this.semaphore = new Semaphore(Math.max(1, maxConcurrent), true);
         this.acquireTimeoutMs = Math.max(100, acquireTimeoutMs);
     }

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 /**
  * BD-audit1（2026-10-07，P0-② 处置）：@AgenticLock 注解拦截切面。
  *
- * <p>装配：BF-2 起经 {@link FrameworkLockAutoConfiguration#travelLockAspect()} @Bean 注册——原四问
+ * <p>装配：BF-2 起经 {@link FrameworkLockAutoConfiguration#agenticLockAspect()} @Bean 注册——原四问
  * 复审修订版「普通 @Component 跟随 com.travel.common 包扫描」的前提随包名中立化消失（新包在一切
  * 服务扫描基路径之外，@Bean 通道成唯一注册路径），原 @Component 退役防双注册（E-63）。
  * AOP 基建=spring-boot-starter-aop（本批用户授权件）。</p>
@@ -39,15 +39,15 @@ public class AgenticLockAspect {
     @Autowired(required = false)
     private LockPort lockPort;
 
-    @Around("@annotation(travelLock)")
-    public Object around(ProceedingJoinPoint pjp, AgenticLock travelLock) throws Throwable {
+    @Around("@annotation(agenticLock)")
+    public Object around(ProceedingJoinPoint pjp, AgenticLock agenticLock) throws Throwable {
         if (lockPort == null) {
             return pjp.proceed();
         }
-        String name = renderName(travelLock.name(), pjp);
+        String name = renderName(agenticLock.name(), pjp);
         try {
-            return travelLock.strategy().run(lockPort, name,
-                    travelLock.waitSeconds(), travelLock.leaseSeconds(), () -> {
+            return agenticLock.strategy().run(lockPort, name,
+                    agenticLock.waitSeconds(), agenticLock.leaseSeconds(), () -> {
                         try {
                             return pjp.proceed();
                         } catch (RuntimeException | Error e) {

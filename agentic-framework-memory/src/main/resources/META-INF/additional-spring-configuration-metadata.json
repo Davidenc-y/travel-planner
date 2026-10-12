@@ -1,41 +1,57 @@
 {
-  "properties": [
-    {
-      "name": "agentic.memory.enabled",
-      "type": "java.lang.Boolean",
-      "defaultValue": "true",
-      "description": "框架记忆装配总开关"
-    },
-    {
-      "name": "agentic.memory.shortterm-enabled",
-      "type": "java.lang.Boolean",
-      "defaultValue": "true",
-      "description": "短期记忆开关镜像（travel.memory.shortterm.enabled）"
-    },
-    {
-      "name": "agentic.memory.max-turns",
-      "type": "java.lang.Integer",
-      "defaultValue": "10",
-      "description": "窗口轮数镜像"
-    },
-    {
-      "name": "agentic.memory.history-max-tokens",
-      "type": "java.lang.Integer",
-      "defaultValue": "2000",
-      "description": "历史最大 token 镜像"
-    },
-    {
-      "name": "agentic.memory.llm.background-max-concurrent",
-      "type": "java.lang.Integer",
-      "defaultValue": "2",
-      "description": "BG-5 双读新键（旧键 travel.llm.background-max-concurrent 兜底）"
-    },
-    {
-      "name": "agentic.memory.llm.acquire-timeout-ms",
-      "type": "java.lang.Long",
-      "defaultValue": "5000",
-      "description": "BG-5 双读新键（旧键 travel.llm.acquire-timeout-ms 兜底）"
-    }
-  ],
-  "hints": []
+    "properties": [
+        {
+            "name": "agentic.memory.enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": "true",
+            "description": "框架记忆装配总开关"
+        },
+        {
+            "name": "agentic.memory.shortterm-enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": "true",
+            "description": "短期记忆开关镜像（travel.memory.shortterm.enabled）"
+        },
+        {
+            "name": "agentic.memory.max-turns",
+            "type": "java.lang.Integer",
+            "defaultValue": "10",
+            "description": "窗口轮数镜像"
+        },
+        {
+            "name": "agentic.memory.history-max-tokens",
+            "type": "java.lang.Integer",
+            "defaultValue": "2000",
+            "description": "历史最大 token 镜像"
+        },
+        {
+            "name": "agentic.memory.llm.background-max-concurrent",
+            "type": "java.lang.Integer",
+            "defaultValue": "2",
+            "description": "BG-5 双读新键（旧键 travel.llm.background-max-concurrent 兜底）"
+        },
+        {
+            "name": "agentic.memory.llm.acquire-timeout-ms",
+            "type": "java.lang.Long",
+            "defaultValue": "5000",
+            "description": "BG-5 双读新键（旧键 travel.llm.acquire-timeout-ms 兜底）"
+        },
+        {
+            "name": "travel.llm.background-max-concurrent",
+            "type": "java.lang.Integer",
+            "deprecation": {
+                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+                "replacement": "agentic.memory.llm.background-max-concurrent"
+            }
+        },
+        {
+            "name": "travel.llm.acquire-timeout-ms",
+            "type": "java.lang.Long",
+            "deprecation": {
+                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+                "replacement": "agentic.memory.llm.acquire-timeout-ms"
+            }
+        }
+    ],
+    "hints": []
 }

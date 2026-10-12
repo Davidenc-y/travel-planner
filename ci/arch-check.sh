@@ -49,7 +49,11 @@ fi
 
 # ⑤ E-71 Properties 前缀覆盖（BG-10 硬门：每框架 ≥1 @ConfigurationProperties(prefix="agentic.<module>")；
 #    既有 travel.* 键零触碰由红线⑧人工纪律+测试守卫，本门只查新增声明面在位）
+# BL 闸门 A 裁定：agentic-framework-core=命名空间基座（spring.factories ApplicationContextInitializer
+# 通道，R5/P0㉒——非 AutoConfiguration/Properties 形态模块），E-71/73 口径不适配，豁免登记。
+INITIALIZER_ONLY_MODULES=" agentic-framework-core "
 for m in agentic-framework-*; do
+  case "$INITIALIZER_ONLY_MODULES" in *" $m "*) echo "E-71 gate: $m initializer-only (exempt)"; continue;; esac
   n=$(grep -rl '@ConfigurationProperties(prefix = "agentic\.' "$m/src/main" 2>/dev/null | wc -l || true)
   echo "E-71 gate: $m agentic.* Properties=$n"
   [ "$n" -ge 1 ] || { echo "E-71 properties violation in $m: 0 agentic.* @ConfigurationProperties"; FAIL=1; }
@@ -62,6 +66,7 @@ done
 #    travel.lock.redisson 条件接管/ChatCancellationPubSubConfig）守卫=其显式条件（E-33），
 #    强加 MissingBean=改语义违功能不变红线——不入本门）
 for m in agentic-framework-*; do
+  case "$INITIALIZER_ONLY_MODULES" in *" $m "*) echo "E-73 gate: $m initializer-only (exempt)"; continue;; esac
   ac=$(find "$m/src/main" -name "*AutoConfiguration.java" 2>/dev/null | head -1 || true)
   if [ -z "$ac" ]; then
     echo "E-73 violation in $m: no AutoConfiguration class"; FAIL=1; continue

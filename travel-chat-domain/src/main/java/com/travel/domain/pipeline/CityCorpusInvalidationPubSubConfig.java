@@ -1,5 +1,7 @@
 package com.travel.domain.pipeline;
 
+import com.agentic.framework.etl.core.CacheInvalidationContract;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,9 +15,9 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
  * 固定间隔重试，Redis 不可用不阻塞应用启动；开关关闭时不创建容器）。
  *
  * <p><b>P0㉗ 契约冻结（方案 §〇 单源）</b>：频道 {@code travel:cache:invalidate}、
- * payload {@code {"type":"cityCounts"}}（JSON 单行）——两常量<b>乙侧独立声明逐字写死</b>
- * （禁 yml 可配防漂移、禁从 knowledge/common 引用），knowledge 发布侧（AP-A5a）各自
- * 声明同值常量，审计窗合线做两侧一致静态断言。</p>
+ * payload {@code {"type":"cityCounts"}}（JSON 单行）——BL-1a（R9 双端同源）起频道常量改引
+ * etl {@code CacheInvalidationContract.CHANNEL_CITY_COUNTS} 单源（业务→框架契约类方向合法，
+ * 消双源漂移；payload type 值仍逐字冻结），BL-3 频道 ns 化时双端同引翻转（双端等价实测留闸门）。</p>
  *
  * <p>E-33/行为可回退：开关 {@code travel.rag.city-corpus-invalidation.enabled} 默认
  * false（键在码零 yml，方案未点名键按铁律 7 补默认关——默认关=行为零变化，开启归
@@ -24,8 +26,18 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 @Configuration
 public class CityCorpusInvalidationPubSubConfig {
 
-    /** AP-5 契约：失效广播频道名（逐字，与 knowledge 发布侧一致；P0㉗）。 */
-    public static final String CHANNEL_CACHE_INVALIDATE = "travel:cache:invalidate";
+    /**
+     * @deprecated BL-3b 起频道经 {@code CacheInvalidationContract.channelCityCounts(ns)} 派生
+     *             （发布/订阅双端同源调用）；保留=BL-3a 前字面量等价锚。
+     */
+    @Deprecated
+    public static final String CHANNEL_CACHE_INVALIDATE = CacheInvalidationContract.CHANNEL_CITY_COUNTS;
+
+    /** BL-3b（R9 双端同源）：订阅频道 ns 派生（与发布端 EtlController 同引 Contract 单点方法）。 */
+    static String channelOf(org.springframework.core.env.Environment env) {
+        return CacheInvalidationContract.channelCityCounts(
+                com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(env));
+    }
 
     /** AP-5 契约：city-counts 失效事件 type 值（逐字，payload JSON 单行 {"type":"cityCounts"}；P0㉗）。 */
     public static final String TYPE_CITY_COUNTS = "cityCounts";
@@ -35,17 +47,20 @@ public class CityCorpusInvalidationPubSubConfig {
             name = "enabled", havingValue = "true", matchIfMissing = false)
     public CityCorpusInvalidationListenerLifecycle cityCorpusInvalidationListenerLifecycle(
             RedisConnectionFactory connectionFactory,
-            CityCorpusInvalidationSubscriber subscriber) throws Exception {
+            CityCorpusInvalidationSubscriber subscriber,
+            org.springframework.core.env.Environment environment) throws Exception {
+        String channel = channelOf(environment);
         return new CityCorpusInvalidationListenerLifecycle(
-                buildContainer(connectionFactory, subscriber));
+                buildContainer(connectionFactory, subscriber, channel), channel);
     }
 
     RedisMessageListenerContainer buildContainer(
             RedisConnectionFactory connectionFactory,
-            CityCorpusInvalidationSubscriber subscriber) throws Exception {
+            CityCorpusInvalidationSubscriber subscriber,
+            String channel) throws Exception {
         RedisMessageListenerContainer container = createContainer();
         container.setConnectionFactory(connectionFactory);
-        container.addMessageListener(subscriber, new ChannelTopic(CHANNEL_CACHE_INVALIDATE));
+        container.addMessageListener(subscriber, new ChannelTopic(channel));
         container.afterPropertiesSet();
         return container;
     }

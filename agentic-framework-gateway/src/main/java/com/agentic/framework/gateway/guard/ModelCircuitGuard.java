@@ -1,6 +1,6 @@
 package com.agentic.framework.gateway.guard;
 
-import com.travel.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 

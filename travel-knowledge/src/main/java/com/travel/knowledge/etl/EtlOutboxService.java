@@ -29,10 +29,21 @@ import java.util.Map;
 public class EtlOutboxService {
 
     /** 变更事件 Stream key（消费组见 EtlChangeEventConsumer） */
+    /**
+     * @deprecated BL-3c 起 stream 键经 ns 派生（streamKey()，ns=travel 时逐字节同值）；
+     *             保留=改造前字面量等价锚。
+     */
+    @Deprecated
     public static final String STREAM_KEY = "travel:etl:changes";
 
     private final EtlOutboxMapper outboxMapper;
     private final StringRedisTemplate redisTemplate;
+    private final org.springframework.core.env.Environment environment;
+
+    /** BL-3c（R3）：ns 派生 stream 键（ns=travel 等价锚值）。 */
+    private String streamKey() {
+        return com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":etl:changes";
+    }
 
     /** 写入一条变更事件：同事务落 outbox 行，成功后同步 XADD 通知（失败不阻断） */
     public void writeEvent(Long attractionId, String changeType) {
@@ -47,7 +58,7 @@ public class EtlOutboxService {
     /** DG-3c：XADD 通知（field 含 attractionId/changeType；重复消费幂等由消费端按 attractionId upsert 承担） */
     private void publishToStream(Long attractionId, String changeType) {
         try {
-            redisTemplate.opsForStream().add(STREAM_KEY, Map.of(
+            redisTemplate.opsForStream().add(streamKey(), Map.of(
                     "attractionId", String.valueOf(attractionId),
                     "changeType", changeType == null ? "" : changeType));
         } catch (Exception e) {

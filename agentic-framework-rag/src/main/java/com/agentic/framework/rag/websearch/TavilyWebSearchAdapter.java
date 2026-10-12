@@ -1,9 +1,9 @@
 package com.agentic.framework.rag.websearch;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.agentic.framework.rag.util.JsonOps;
-import com.travel.core.guard.CircuitBreaker;
-import com.travel.core.guard.RateLimiter;
+import com.agentic.framework.core.util.JsonOps;
+import com.agentic.framework.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.RateLimiter;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

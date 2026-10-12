@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import org.springframework.core.env.Environment;
+
 /**
  * BD-1：SETNX 锁实现（value=实例标识防误删；不可重入；lease<=0 时 30s 兜底租期）。
  *
@@ -22,17 +24,24 @@ import java.util.function.Supplier;
  */
 public class RedisSetnxLockPort implements LockPort {
 
+    /**
+     * @deprecated BL-4 起 setnx 锁键前缀经 ns 派生（{@link #prefix}，ns=travel 时逐字节同值）。
+     */
+    @Deprecated
     static final String KEY_PREFIX = "travel:lock:setnx:";
 
     private final StringRedisTemplate redis;
+    private final String prefix;
 
-    public RedisSetnxLockPort(StringRedisTemplate redis) {
+    /** BL-4（E-99）：setnx 锁键前缀 ns 派生（ns=travel 时逐字节等价 KEY_PREFIX）。 */
+    public RedisSetnxLockPort(StringRedisTemplate redis, Environment environment) {
         this.redis = redis;
+        this.prefix = com.agentic.framework.core.AgenticNamespace.resolve(environment) + ":lock:setnx:";
     }
 
     @Override
     public <T> T trySupply(String key, long waitSec, long leaseSec, boolean proceedOnFailure, Supplier<T> action) {
-        String k = KEY_PREFIX + key;
+        String k = prefix + key;
         String token = UUID.randomUUID().toString();
         long leaseMs = leaseSec > 0 ? leaseSec * 1000 : 30_000;
         long deadline = System.currentTimeMillis() + waitSec * 1000;
@@ -50,7 +59,8 @@ public class RedisSetnxLockPort implements LockPort {
             if (proceedOnFailure) {
                 return action.get();
             }
-            throw new LockAcquireException(40901, "操作频繁，请稍后重试");
+            // BL-4：用户文案外提 GlobalExceptionHandler（业务侧），框架仅持协议 code
+            throw new LockAcquireException(40901);
         }
         try {
             return action.get();
@@ -71,7 +81,7 @@ public class RedisSetnxLockPort implements LockPort {
     /** BD-audit1（P0-③）：SKIP 第三通道——未获锁不执行返回 null（复用同一获取循环）。 */
     @Override
     public <T> T trySupplyOrSkip(String key, long waitSec, long leaseSec, Supplier<T> action) {
-        String k = KEY_PREFIX + key;
+        String k = prefix + key;
         String token = UUID.randomUUID().toString();
         long leaseMs = leaseSec > 0 ? leaseSec * 1000 : 30_000;
         long deadline = System.currentTimeMillis() + waitSec * 1000;

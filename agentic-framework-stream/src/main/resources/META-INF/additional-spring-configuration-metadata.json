@@ -1,29 +1,61 @@
 {
-  "properties": [
-    {
-      "name": "agentic.stream.enabled",
-      "type": "java.lang.Boolean",
-      "defaultValue": "true",
-      "description": "框架流式装配总开关"
-    },
-    {
-      "name": "agentic.stream.timeout-ms",
-      "type": "java.lang.Long",
-      "defaultValue": "330000",
-      "description": "SSE 响应超时（镜像 travel.chat.stream.timeout-ms 缺省）"
-    },
-    {
-      "name": "agentic.stream.keepalive-ms",
-      "type": "java.lang.Long",
-      "defaultValue": "15000",
-      "description": "keepalive 间隔（镜像旧键缺省）"
-    },
-    {
-      "name": "agentic.stream.chunk-max-chars",
-      "type": "java.lang.Integer",
-      "defaultValue": "16",
-      "description": "分块最大字符（镜像旧键缺省）"
-    }
-  ],
-  "hints": []
+    "properties": [
+        {
+            "name": "agentic.stream.enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": "true",
+            "description": "框架流式装配总开关"
+        },
+        {
+            "name": "agentic.stream.timeout-ms",
+            "type": "java.lang.Long",
+            "defaultValue": "330000",
+            "description": "SSE 响应超时（镜像 travel.chat.stream.timeout-ms 缺省）"
+        },
+        {
+            "name": "agentic.stream.keepalive-ms",
+            "type": "java.lang.Long",
+            "defaultValue": "15000",
+            "description": "keepalive 间隔（镜像旧键缺省）"
+        },
+        {
+            "name": "agentic.stream.chunk-max-chars",
+            "type": "java.lang.Integer",
+            "defaultValue": "16",
+            "description": "分块最大字符（镜像旧键缺省）"
+        },
+        {
+            "name": "travel.chat.stream.enabled",
+            "type": "java.lang.Boolean",
+            "deprecation": {
+                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+                "replacement": "agentic.stream.enabled"
+            }
+        },
+        {
+            "name": "travel.chat.stream.timeout-ms",
+            "type": "java.lang.Long",
+            "deprecation": {
+                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+                "replacement": "agentic.stream.timeout-ms"
+            }
+        },
+        {
+            "name": "travel.chat.stream.keepalive-ms",
+            "type": "java.lang.Long",
+            "deprecation": {
+                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+                "replacement": "agentic.stream.keepalive-ms"
+            }
+        },
+        {
+            "name": "travel.chat.stream.chunk-max-chars",
+            "type": "java.lang.Integer",
+            "deprecation": {
+                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+                "replacement": "agentic.stream.chunk-max-chars"
+            }
+        }
+    ],
+    "hints": []
 }

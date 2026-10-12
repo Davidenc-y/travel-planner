@@ -15,7 +15,7 @@ import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
 import com.alibaba.cloud.ai.graph.checkpoint.config.SaverConfig;
-import com.travel.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.CircuitBreaker;
 import com.travel.domain.agent.attraction.AttractionFilterAgent;
 import com.travel.domain.agent.budget.BudgetEstimationAgent;
 import com.travel.domain.agent.preference.PreferenceAnalysisAgent;

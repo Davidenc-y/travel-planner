@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.travel.planner</groupId>
+        <artifactId>travel-planner</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <groupId>com.agentic</groupId>
+    <artifactId>agentic-framework-core</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agentic-framework-core</name>
+    <description>BL-1a 命名空间基座模块：AgenticNamespace（E-96 三态推导）+
+        NamespaceBridgePostProcessor（E-97 桥接式单读，R5/P0㉒ 形态铁律=BDRPP+PriorityOrdered+HIGHEST）+
+        推导 ns 落盘 NamespacePropertySource（R8）；BL-1b 起 guard 自 travel-core 收编（模块环两半断之一）。</description>
+
+    <dependencies>
+        <!-- BL-1b：RateLimiter 清理守护线程经 AgenticExecutors 注册（框架内层级方向，async 无反向依赖） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-async</artifactId>
+        </dependency>
+        <!-- SpringBootApplication 注解 + spring-context/beans/core 传递面（非 Web 栈） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

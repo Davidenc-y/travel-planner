@@ -23,6 +23,7 @@
     <description>旅游行程智能规划助手 - 基于Spring AI Alibaba</description>
 
     <modules>
+        <module>agentic-framework-core</module>
         <module>travel-core</module>
         <module>travel-common</module>
         <module>agentic-framework-cache</module>
@@ -182,6 +183,12 @@
             <dependency>
                 <groupId>com.travel.domain</groupId>
                 <artifactId>travel-chat-domain</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- BL-1a：agentic-framework-core 命名空间基座模块登记（内部模块坐标管理，非新三方依赖） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- BE-5b：agentic-framework-stream 框架模块登记（内部模块坐标管理，非新三方依赖）；

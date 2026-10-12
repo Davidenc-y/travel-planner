@@ -9,8 +9,20 @@ package com.agentic.framework.etl.core;
  */
 public final class CacheInvalidationContract {
 
-    /** 失效广播频道（逐字冻结） */
+    /** 失效广播频道 ns 后段（逐字冻结；BL-3b ns 派生单源段） */
+    public static final String CHANNEL_CITY_COUNTS_SUFFIX = "cache:invalidate";
+
+    /**
+     * @deprecated BL-3b 起 ns 派生（{@link #channelCityCounts}）；
+     *             保留=BL-3a 前字面量等价锚（channelCityCounts("travel") 逐字节断言目标）。
+     */
+    @Deprecated
     public static final String CHANNEL_CITY_COUNTS = "travel:cache:invalidate";
+
+    /** ns 派生频道（R9 双端同源唯一调用点；ns=travel 时逐字节等价于 @Deprecated 常量） */
+    public static String channelCityCounts(String ns) {
+        return ns + ":" + CHANNEL_CITY_COUNTS_SUFFIX;
+    }
 
     /** 失效广播 payload（单行 JSON，逐字冻结，禁自创字段） */
     public static final String PAYLOAD_CITY_COUNTS = "{\"type\":\"cityCounts\"}";

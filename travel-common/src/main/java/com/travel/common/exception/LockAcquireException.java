@@ -12,6 +12,11 @@ package com.travel.common.exception;
  */
 public class LockAcquireException extends BusinessException {
 
+    /** BL-4：协议形态（仅 code）——用户文案由 GlobalExceptionHandler 分支承载（外提）。 */
+    public LockAcquireException(int code) {
+        this(code, null);
+    }
+
     public LockAcquireException(int code, String message) {
         super(code, message);
     }

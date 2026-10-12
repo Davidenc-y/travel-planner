@@ -1,6 +1,6 @@
 package com.agentic.framework.workflow.support;
 
-import com.agentic.framework.workflow.util.JsonOps;
+import com.agentic.framework.core.util.JsonOps;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
