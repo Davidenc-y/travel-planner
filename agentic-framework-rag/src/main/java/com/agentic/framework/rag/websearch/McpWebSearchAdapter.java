@@ -59,27 +59,40 @@ public class McpWebSearchAdapter implements WebSearchPort {
     private volatile LocalDate dailyDate = LocalDate.now();
     /** M8-9c：客户端构建工厂（测试可注入，验证初始化失败时 close 不泄漏） */
     private final McpClientFactory clientFactory;
+    /** BM-1a（E-100）：MCP clientInfo 标识（缺省经 ns 拼接；键 agentic.rag.mcp.client-info 可覆盖，R6 metadata 同单元联动） */
+    private final String clientInfo;
     /** 后台连接成功后的 MCP 同步客户端（null=未就绪/连接失败，search 降级） */
     private volatile McpSyncClient mcpClient;
     /** 已选中的搜索工具名（duckduckgo_web_search） */
     private volatile String searchToolName;
 
     @Autowired
-    public McpWebSearchAdapter(WebSearchProperties properties) {
-        this(properties, McpWebSearchAdapter::buildClient);
+    public McpWebSearchAdapter(WebSearchProperties properties, org.springframework.core.env.Environment environment) {
+        this(properties, props -> buildClient(props, clientInfoOf(environment)), clientInfoOf(environment));
     }
 
-    /** 测试注入：可替换客户端构建逻辑（默认走 MCP Java SDK） */
-    McpWebSearchAdapter(WebSearchProperties properties, McpClientFactory clientFactory) {
+    /** M8-9c 测试直构（真实构建链路；clientInfo 不参与断言） */
+    McpWebSearchAdapter(WebSearchProperties properties) {
+        this(properties, props -> buildClient(props, "test-client"), "test-client");
+    }
+
+    /** 测试注入：可替换客户端构建逻辑与 clientInfo 标识（缺省=ns 拼接，ns=travel 时逐字节等价旧值 travel-knowledge） */
+    McpWebSearchAdapter(WebSearchProperties properties, McpClientFactory clientFactory, String clientInfo) {
         this.properties = properties;
         this.rateLimiter = new RateLimiter(Math.max(1, properties.getRateLimitPerMinute()));
         this.circuitBreaker = new CircuitBreaker(3, 60_000, 30_000);
         this.clientFactory = clientFactory;
+        this.clientInfo = clientInfo;
         connectAsync();
     }
 
+    /** BM-1a：clientInfo 缺省经 ns 拼接（ns=travel 时逐字节等价旧字面量 travel-knowledge） */
+    private static String clientInfoOf(org.springframework.core.env.Environment environment) {
+        return com.agentic.framework.core.AgenticNamespace.resolve(environment) + "-knowledge";
+    }
+
     /** MCP 同步客户端构建：Windows 必须 cmd /c 包装 npx；超时按冷启动放宽 */
-    private static McpSyncClient buildClient(WebSearchProperties properties) throws Exception {
+    private static McpSyncClient buildClient(WebSearchProperties properties, String clientInfo) throws Exception {
         List<String> cmd = properties.getMcpCommand() == null || properties.getMcpCommand().isEmpty()
                 ? List.of("cmd", "/c", "npx", "-y", "duckduckgo-mcp-server")
                 : properties.getMcpCommand();
@@ -87,7 +100,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
                 .args(cmd.size() > 1 ? cmd.subList(1, cmd.size()) : List.of())
                 .build();
         return McpClient.sync(new StdioClientTransport(params, McpJsonMapper.createDefault()))
-                .clientInfo(new McpSchema.Implementation("travel-knowledge", "1.0"))
+                .clientInfo(new McpSchema.Implementation(clientInfo, "1.0"))
                 .requestTimeout(Duration.ofSeconds(30))
                 .initializationTimeout(Duration.ofSeconds(60))
                 .build();

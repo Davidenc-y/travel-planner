@@ -28,8 +28,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class EtlOutboxService {
 
-    /** 变更事件 Stream key（消费组见 EtlChangeEventConsumer） */
-    /**
+    /** 变更事件 Stream key（消费组见 EtlChangeEventConsumer） 
+
      * @deprecated BL-3c 起 stream 键经 ns 派生（streamKey()，ns=travel 时逐字节同值）；
      *             保留=改造前字面量等价锚。
      */

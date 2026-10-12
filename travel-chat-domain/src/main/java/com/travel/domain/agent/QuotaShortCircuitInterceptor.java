@@ -80,11 +80,11 @@ public final class QuotaShortCircuitInterceptor extends ModelInterceptor {
         if (request == null || request.getContext() == null) {
             return null;
         }
-        Object key = request.getContext().get(TokenUsageInterceptor.TURN_CANCELLATION_KEY);
+        Object key = request.getContext().get(TokenUsageInterceptor.turnCancellationKey());
         if (key instanceof String s && !s.isBlank()) {
             return s;
         }
-        Object rid = request.getContext().get(TokenUsageInterceptor.REQUEST_ID_KEY);
+        Object rid = request.getContext().get(TokenUsageInterceptor.requestIdKey());
         return rid instanceof String s && !s.isBlank() ? s : null;
     }
 }

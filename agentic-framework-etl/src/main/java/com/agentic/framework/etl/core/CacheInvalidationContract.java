@@ -13,13 +13,10 @@ public final class CacheInvalidationContract {
     public static final String CHANNEL_CITY_COUNTS_SUFFIX = "cache:invalidate";
 
     /**
-     * @deprecated BL-3b 起 ns 派生（{@link #channelCityCounts}）；
-     *             保留=BL-3a 前字面量等价锚（channelCityCounts("travel") 逐字节断言目标）。
+     * BM-1a（E-100 收口）：ns 派生频道（R9 双端同源唯一调用点）；ns=travel 时逐字节等价
+     * BL-3a 前字面量 {@code travel:cache:invalidate}（等价锚现居
+     * CacheInvalidationContractChannelEquivalenceTest，src/main 字面量零残留）。
      */
-    @Deprecated
-    public static final String CHANNEL_CITY_COUNTS = "travel:cache:invalidate";
-
-    /** ns 派生频道（R9 双端同源唯一调用点；ns=travel 时逐字节等价于 @Deprecated 常量） */
     public static String channelCityCounts(String ns) {
         return ns + ":" + CHANNEL_CITY_COUNTS_SUFFIX;
     }

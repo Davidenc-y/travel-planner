@@ -179,6 +179,94 @@ e94_n=$(printf '%s' "$e94_violations" | grep -c . || true)
 ' "$e94_violations"; FAIL=1; }
 echo "E-94 gate: business-prefix class names in com.agentic.*=0 (Chat* exempt)"
 
+# ⑫ E-100 字符串零容忍守卫（BM-1 2026-10-12）：框架 src/main 字符串字面量（非注释）禁
+#   travel 域字面量——前缀/频道/MDC/键默认值一律经 AgenticNamespace 拼接或 agentic.* 键承载。
+#   白名单=6 处 legacy Properties prefix 声明行（R6 双类形态）+ 六族 legacy 键名字符串引用
+#   （键名引注如 @ConditionalOnProperty 字面量/日志引注 trace.enabled，属 R6 白名单族的键形态）
+#   + travelStyle 输出契约豁免面。python 单进程（免疫 set -e/pipefail 管道陷阱）。
+python - <<'PYEOF' || FAIL=1
+import re, sys, glob
+LEGACY_FAMILIES = ('travel.trace', 'travel.etl.change-scan', 'travel.ai.model-registry',
+                   'travel.rag.web-search', 'travel.chat.stream', 'travel.chat.cancellation')
+hits = []
+for path in sorted(glob.glob('agentic-framework-*/src/main/**/*.java', recursive=True)):
+    code = open(path, encoding='utf-8', errors='replace').read()
+    code = re.sub(r'/\*.*?\*/', '', code, flags=re.S)
+    code = re.sub(r'//[^\n]*', '', code)
+    for i, line in enumerate(code.splitlines(), 1):
+        if '@ConfigurationProperties(prefix = "travel' in line:
+            continue
+        for m in re.finditer(r'"([^"\n]*)"', line):
+            lit = m.group(1)
+            if 'travelStyle' in lit:
+                continue
+            if 'travel' in lit.lower() and not any(f in lit for f in LEGACY_FAMILIES):
+                hits.append(f'{path}:{i}: "{lit}"')
+for h in hits:
+    print('E-100 travel-literal violation:', h)
+sys.exit(1 if hits else 0)
+PYEOF
+echo "E-100 gate: framework main-code travel literals outside whitelist=0 (BM-1; legacy-key refs exempt)"
+
+# ⑬ E-101 metadata 中性守卫（BM-2 2026-10-12）：additional-spring-configuration-metadata.json
+#   禁 travel 键"活描述"条目——旧键条目仅存 deprecation 形态（reason 必备，replacement 可选
+#   但声明则须指向 json 内在案的 agentic 键）；叠键（rag.rag 等）零容忍。python 单进程。
+python - <<'PYEOF' || FAIL=1
+import json, sys, glob
+bad = []
+for path in sorted(glob.glob('*/src/main/resources/META-INF/additional-spring-configuration-metadata.json')):
+    d = json.load(open(path, encoding='utf-8'))
+    names = {x.get('name') for x in d.get('properties', [])}
+    for x in d.get('properties', []):
+        n = x.get('name', '')
+        if 'travel' in n and 'deprecation' not in x:
+            bad.append(f'{path}: live travel entry {n}')
+        dep = x.get('deprecation') or {}
+        repl = dep.get('replacement')
+        if repl and repl not in names:
+            bad.append(f'{path}: {n} replacement target absent: {repl}')
+        if n != n.replace('rag.rag', 'rag'):
+            bad.append(f'{path}: doubled-prefix entry {n}')
+for b in bad:
+    print('E-101 metadata violation:', b)
+sys.exit(1 if bad else 0)
+PYEOF
+echo "E-101 gate: metadata live travel entries=0 + replacement targets resolvable + no doubled keys (BM-2)"
+
+# ⑭ BM-6 死类双零扫描（报告态，永不 FAIL）：R7 双零=Java 引用+资源 FQCN 联查；
+#   字符串注册面（spring.factories/AutoConfiguration.imports/mapper XML/metadata json/yml）
+#   计入引用；容器注册注解类（@Component/@Service/... 宿主扫描锚）按容器契约豁免；
+#   白名单=Marker/Application/Bridge/package-info + AgenticTraceProperties 双轨（BL-audit1）。
+python - <<'PYEOF'
+import re, glob
+def norm(p): return p.replace(chr(92), '/')
+main = [norm(p) for p in glob.glob('*/src/main/**/*.java', recursive=True)]
+test = [norm(p) for p in glob.glob('*/src/test/**/*.java', recursive=True)]
+res = [norm(p) for p in glob.glob('*/src/main/resources/**/*.*', recursive=True)]
+res = [p for p in res if p.endswith(('.factories', '.imports', '.xml', '.json', '.yml', '.yaml', '.properties'))]
+wordset = {}
+for p in main + test:
+    wordset[p] = set(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', open(p, encoding='utf-8', errors='replace').read()))
+res_text = '\n'.join(open(p, encoding='utf-8', errors='replace').read() for p in res)
+REG = re.compile(r'@(Component|Service|Repository|Configuration|Controller|RestController|ControllerAdvice|FeignClient|Mapper|Entity|AutoConfiguration|ConfigurationProperties|SpringBootApplication)\b')
+cands = []
+for p in main:
+    name = p.split('/')[-1][:-5]
+    if name.endswith(('Marker', 'Application')) or 'Bridge' in name or name == 'package-info' or name == 'AgenticTraceProperties':
+        continue
+    own = open(p, encoding='utf-8', errors='replace').read()
+    if REG.search(own):
+        continue
+    refs_main = sum(1 for q in main if q != p and name in wordset[q])
+    refs_test = sum(1 for q in test if name in wordset.get(q, set()))
+    if refs_main == 0 and refs_test == 0 and name not in res_text:
+        cands.append(p)
+print('BM-6 dead-class dual-zero candidates (report-only):', len(cands))
+for c in cands:
+    print('  CAND', c)
+PYEOF
+echo "BM-6 gate: dead-class dual-zero scan report-only (R7 dual-zero + registration-face excluded)"
+
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"
 else

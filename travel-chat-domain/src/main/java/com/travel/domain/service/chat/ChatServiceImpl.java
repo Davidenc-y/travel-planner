@@ -172,8 +172,8 @@ public class ChatServiceImpl implements ChatService {
 
     /**
      * 获取会话历史
-     */
-    /** M21-2 SEC-02-03 止血：历史读取前先校验会话归属（40404 不存在 / 40302 非本人）。
+     
+ M21-2 SEC-02-03 止血：历史读取前先校验会话归属（40404 不存在 / 40302 非本人）。
      * <p>Z-4b：方法体迁出至 {@link ChatSessionQueryService}（公共 API 签名零变）。</p> */
     public List<ChatMessage> getHistory(Long userId, String sessionId) {
         return chatSessionQueryService.getHistory(userId, sessionId);
@@ -181,8 +181,8 @@ public class ChatServiceImpl implements ChatService {
 
     /**
      * 发送消息并获取响应（无幂等键重载，原路径）。
-     */
-    /** Z-4c：旧签名收敛（@Deprecated 委托一版；公共 API 零删除）。 */
+     
+ Z-4c：旧签名收敛（@Deprecated 委托一版；公共 API 零删除）。 */
     @Deprecated
     public ChatResponseDTO sendMessage(String sessionId, String message, Long userId) {
         return sendMessage(sessionId, message, userId, null);
@@ -321,8 +321,8 @@ public class ChatServiceImpl implements ChatService {
      *
      * <p>M23b/M28-17：偏好标签经 prepared 贯穿 runStream——M28-17 定案：此前 preferences
      * 被静默丢弃致图流输入永远没有【本轮偏好约束】段，本主方法保持七参语义单点。</p>
-     */
-    /** BJ-13a：流准备协作类（门面字段懒建；依赖=门面既有注入通道，可选件 per-call 传入）。 */
+     
+ BJ-13a：流准备协作类（门面字段懒建；依赖=门面既有注入通道，可选件 per-call 传入）。 */
     private StreamPreparer streamPreparer;
 
     private StreamPreparer streamPreparer() {

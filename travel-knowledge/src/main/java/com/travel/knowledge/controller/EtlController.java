@@ -136,8 +136,8 @@ public class EtlController {
      *
      * @param filePath JSON 文件绝对路径
      * @return 成功导入数量
-     */
-    /** M21-3（SEC-02-05）：导入目录白名单（fail-closed：未配置 base-dir 时拒绝一切导入）。 */
+     
+ M21-3（SEC-02-05）：导入目录白名单（fail-closed：未配置 base-dir 时拒绝一切导入）。 */
     @org.springframework.beans.factory.annotation.Value("${travel.etl.import-base-dir:}")
     private String importBaseDir;
 

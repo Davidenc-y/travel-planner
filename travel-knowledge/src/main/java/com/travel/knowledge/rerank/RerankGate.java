@@ -39,8 +39,8 @@ public class RerankGate implements GatePolicy {
 
     /**
      * 门控判定：阈值 0.0（关闭）恒 not-gated；开启时空分数集按 topScore=0 判定。
-     */
-    /**
+     
+
      * BF-6（E-67）：GatePolicy SPI 裁决——复用 evaluate() 阈值语义映射四值裁决
      * （gate 关闭或空候选=PASS；topScore&lt;threshold=LOW_CONFIDENCE；否则 PASS）。
      * 保持非 Spring bean 设计（类 javadoc：防构造签名与测试锚点变更），GatePolicy

@@ -40,12 +40,17 @@ public final class DirectAnswerExecutor {
     private final PromptTemplates promptTemplates;
     private final CircuitBreaker.Registry circuitBreakerRegistry;
 
+    /** BM-3（R17）：追溯工具注入（内持 SupervisorResponseRenderer 中性接口） */
+    private final com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport;
+
     DirectAnswerExecutor(ChatModel chatModel,
                          PromptTemplates promptTemplates,
-                         CircuitBreaker.Registry circuitBreakerRegistry) {
+                         CircuitBreaker.Registry circuitBreakerRegistry,
+                         com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
         this.chatModel = chatModel;
         this.promptTemplates = promptTemplates;
         this.circuitBreakerRegistry = circuitBreakerRegistry;
+        this.traceSupport = traceSupport;
     }
 
     /**
@@ -141,8 +146,8 @@ public final class DirectAnswerExecutor {
                 tokenSink, "回顾管线", skeleton, cancellation);
     }
 
-    /** F89：直答/回顾路径的 token 写入追溯上下文 */
-    /** M3-7：直答调用收敛（System+User 消息构造 + 可选熔断） */
+    /** F89：直答/回顾路径的 token 写入追溯上下文 
+ M3-7：直答调用收敛（System+User 消息构造 + 可选熔断） */
     ChatResponse callDirect(String system, String userText, boolean withBreaker) {
         Prompt prompt = new Prompt(List.of(new SystemMessage(system), new UserMessage(userText)));
         if (withBreaker) {
@@ -215,7 +220,7 @@ public final class DirectAnswerExecutor {
             applyDirectTokens(lastResponse[0]);
         }
         if (firstTokenAt[0] > 0) {
-            SupervisorTraceSupport.applyTraceTtft(firstTokenAt[0] - t0); // S-B7
+            traceSupport.applyTraceTtft(firstTokenAt[0] - t0); // S-B7
             // T-3a：通道兜底双写（直答线程无独立 requestId 源，best-effort 取 holder——
             // holder 不可用时无键可记，通道在该场景结构性受限，留痕审计）
             if (TraceContext.active()) {

@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * åæ¶è§æµ SPI ä¸å¡æ¡¥æ¥ï¼BK-6c/R14ï¼å§æ EventConsumerRegistry ä¿è§æµé¢ï¼å£°æå³è®© fw no-op ç¼ºçè®©ä½ï¼ã
+ * 取消观测 SPI 业务桥接（BK-6c/R14：委托 EventConsumerRegistry 保观测面；声明即让 fw no-op 缺省让位）。
  */
 @Configuration
 public class CancellationObserverBridgeConfiguration {

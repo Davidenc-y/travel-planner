@@ -24,16 +24,10 @@ import org.springframework.core.env.Environment;
  */
 public class RedisSetnxLockPort implements LockPort {
 
-    /**
-     * @deprecated BL-4 起 setnx 锁键前缀经 ns 派生（{@link #prefix}，ns=travel 时逐字节同值）。
-     */
-    @Deprecated
-    static final String KEY_PREFIX = "travel:lock:setnx:";
-
     private final StringRedisTemplate redis;
     private final String prefix;
 
-    /** BL-4（E-99）：setnx 锁键前缀 ns 派生（ns=travel 时逐字节等价 KEY_PREFIX）。 */
+    /** BM-1a（E-100 收口）：setnx 锁键前缀 ns 派生（ns=travel 时逐字节等价旧前缀字面量 travel:lock:setnx:）。 */
     public RedisSetnxLockPort(StringRedisTemplate redis, Environment environment) {
         this.redis = redis;
         this.prefix = com.agentic.framework.core.AgenticNamespace.resolve(environment) + ":lock:setnx:";

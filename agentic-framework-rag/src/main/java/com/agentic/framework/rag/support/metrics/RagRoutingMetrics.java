@@ -253,11 +253,9 @@ public class RagRoutingMetrics {
         embeddingCacheMiss.increment();
     }
 
-    /** AO-1a：向量缓存命中计数读取（观测/单测断言面）。 */
-
-    /** AO-1a：向量缓存未命中计数读取（观测/单测断言面）。 */
-
-    /** AO-1b：记录一次 embedding API 调用（rag.embedding.calls，观测面，常开）。 */
+    /** AO-1a：向量缓存命中计数读取（观测/单测断言面）。 
+ AO-1a：向量缓存未命中计数读取（观测/单测断言面）。 
+ AO-1b：记录一次 embedding API 调用（rag.embedding.calls，观测面，常开）。 */
     public void recordEmbeddingCall() {
         embeddingCalls.increment();
     }
@@ -272,13 +270,10 @@ public class RagRoutingMetrics {
         embeddingTimeout.increment();
     }
 
-    /** AO-1b：embedding 调用计数读取（观测/单测断言面）。 */
-
-    /** AO-1b：并发帽拒绝计数读取（观测/单测断言面）。 */
-
-    /** AO-1b：超时计数读取（观测/单测断言面）。 */
-
-    /** AO-1c：记录一次 hyde 缓存命中（rag.hyde.cache_hit，观测面，常开）。 */
+    /** AO-1b：embedding 调用计数读取（观测/单测断言面）。 
+ AO-1b：并发帽拒绝计数读取（观测/单测断言面）。 
+ AO-1b：超时计数读取（观测/单测断言面）。 
+ AO-1c：记录一次 hyde 缓存命中（rag.hyde.cache_hit，观测面，常开）。 */
     public void recordHydeCacheHit() {
         hydeCacheHit.increment();
     }
@@ -288,7 +283,6 @@ public class RagRoutingMetrics {
         hydeCacheMiss.increment();
     }
 
-    /** AO-1c：hyde 缓存命中计数读取（观测/单测断言面）。 */
-
-    /** AO-1c：hyde 缓存未命中计数读取（观测/单测断言面）。 */
+    /** AO-1c：hyde 缓存命中计数读取（观测/单测断言面）。 
+ AO-1c：hyde 缓存未命中计数读取（观测/单测断言面）。 */
 }

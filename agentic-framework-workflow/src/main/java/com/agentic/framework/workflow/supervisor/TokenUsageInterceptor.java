@@ -8,9 +8,11 @@ import com.agentic.framework.stream.service.cancellation.TurnCancellation;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
 import lombok.extern.slf4j.Slf4j;
+import com.agentic.framework.core.AgenticNamespace;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
@@ -38,18 +40,40 @@ import java.util.concurrent.atomic.AtomicReference;
 @Component
 public class TokenUsageInterceptor extends ModelInterceptor {
 
-    /** RunnableConfig metadata 中传递请求 ID 的键。 */
-    public static final String REQUEST_ID_KEY = "travel_request_id";
+    /**
+     * RunnableConfig metadata 传递请求 ID 的键（BM-1b/E-100：ns 拼接，ns=travel 时逐字节
+     * 等价旧字面量 {@code travel_request_id}；R2 矛盾〔BL-5b 声称 MDC ns 化未竟〕由本方法收口）。
+     */
+    public static String requestIdKey() {
+        return nsHolder().prefix() + "_request_id";
+    }
 
     /**
      * M6-42：RunnableConfig metadata 中传递轮次取消 key（clientMessageId）的键。
      * 由 TravelSupervisorAgent 构造 config 时写入；拦截器据此查取消登记表，
-     * 命中已取消则在发起下一次 LLM 调用前短路。
+     * 命中已取消则在发起下一次 LLM 调用前短路。（BM-1b：ns 拼接，ns=travel 时
+     * 逐字节等价旧字面量 {@code travel_turn_cancellation_key}。）
      */
-    public static final String TURN_CANCELLATION_KEY = "travel_turn_cancellation_key";
+    public static String turnCancellationKey() {
+        return nsHolder().prefix() + "_turn_cancellation_key";
+    }
 
-    /** S-C2c：意图预算 token 门上限（RunnableConfig metadata；executor 按意图档写入） */
-    public static final String BUDGET_MAX_TOKENS_KEY = "travel_budget_max_tokens";
+    /** S-C2c：意图预算 token 门上限（RunnableConfig metadata；executor 按意图档写入；ns 拼接同上）。 */
+    public static String budgetMaxTokensKey() {
+        return nsHolder().prefix() + "_budget_max_tokens";
+    }
+
+    /**
+     * BM-1b：进程内 ns 单源——首例 Bean 构造时播种（ns 对单 JVM 恒定，BL-1a 桥接语义同源）；
+     * 未播种（纯单测直构本类之前）兜底 {@link AgenticNamespace#APP_FALLBACK}，运行时恒已播种。
+     * 包内共享（ModelRouteInterceptor.modelKey 同族键复用单源）。
+     */
+    private static final AtomicReference<AgenticNamespace> NS_HOLDER = new AtomicReference<>();
+
+    static AgenticNamespace nsHolder() {
+        AgenticNamespace ns = NS_HOLDER.get();
+        return ns != null ? ns : AgenticNamespace.of(AgenticNamespace.APP_FALLBACK);
+    }
 
     private final ConcurrentMap<String, Long> totals = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Long> promptTotals = new ConcurrentHashMap<>();
@@ -60,8 +84,10 @@ public class TokenUsageInterceptor extends ModelInterceptor {
     @Autowired(required = false)
     private QuotaTripwire quotaTripwire;
 
-    public TokenUsageInterceptor(TurnCancellationRegistry cancellationRegistry) {
+    /** BM-1b：构造时播种进程内 ns 单源（metadata 四键 ns 拼接的唯一种子点）。 */
+    public TokenUsageInterceptor(TurnCancellationRegistry cancellationRegistry, Environment environment) {
         this.cancellationRegistry = cancellationRegistry;
+        NS_HOLDER.compareAndSet(null, AgenticNamespace.of(AgenticNamespace.resolve(environment)));
     }
 
     @Override
@@ -111,7 +137,7 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         }
         String requestId = request.getContext() == null
                 ? null
-                : (String) request.getContext().get(REQUEST_ID_KEY);
+                : (String) request.getContext().get(requestIdKey());
         if (requestId == null) {
             return response;
         }
@@ -147,14 +173,14 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         if (quotaTripwire == null || request.getContext() == null) {
             return;
         }
-        Object cap = request.getContext().get(BUDGET_MAX_TOKENS_KEY);
+        Object cap = request.getContext().get(budgetMaxTokensKey());
         if (!(cap instanceof Number number)) {
             return;
         }
         long[] usage = peek(requestId);
         long total = usage == null ? 0L : usage[2];
         if (total > number.longValue()) {
-            Object turnKey = request.getContext().get(TURN_CANCELLATION_KEY);
+            Object turnKey = request.getContext().get(turnCancellationKey());
             String scope = (turnKey instanceof String s && !s.isBlank()) ? s : requestId;
             quotaTripwire.trip(scope);
         }
@@ -165,7 +191,7 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         if (cancellationRegistry == null || request.getContext() == null) {
             return null;
         }
-        Object key = request.getContext().get(TURN_CANCELLATION_KEY);
+        Object key = request.getContext().get(turnCancellationKey());
         if (!(key instanceof String s) || s.isBlank()) {
             return null;
         }

@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.supervisor;
+package com.travel.domain.agent;
 
 import com.agentic.framework.workflow.supervisor.IntentHeuristics;
 import com.travel.common.prompt.Markers;
@@ -105,8 +105,8 @@ public final class SupervisorResponseSupport {
         return t != null ? t.length() : 0;
     }
 
-    /** F66：四个子 Agent 输出键是否至少有一个非空（判断是否真正走了规划流程） */
-    /**
+    /** F66：四个子 Agent 输出键是否至少有一个非空（判断是否真正走了规划流程） 
+
      * M20-1：routePlan 抢救回退——outputKey 合并失败（典型：并行派发，M9-3a 框架问题域，
      * 2026-09-06 REFINE 实证：子 Agent 已执行但父 state 各段落全空）时，从 messages
      * 尾部向前找含行程结构的助手消息并提取 JSON。找不到返回 null（调用方保持原语义）。
@@ -152,8 +152,8 @@ public final class SupervisorResponseSupport {
      * 【推荐景点】段落提取；候选为空/输出不可解析时跳过（观测模式，不阻断回答）。
      * 本方法在调用线程执行（SupervisorGraphExecutor 的 future.get() 返回后），
      * TraceContext ThreadLocal 可用。</p>
-     */
-    /**
+     
+
      * S-D1：未命中标注桥——与 recordGrounding 同源候选提取（composed 知识库候选 JSON），
      * 对"推荐景点"段（缺失则全文）做 strict-attraction 行级标注，返回标注后全文。
      * 观测模式不阻断：checker 空候选/开关关 → 原样返回。

@@ -618,6 +618,10 @@ ai-gateway = BE-4 no-double-registration ruling).
 - **框架模块（agentic-framework-*）**：根包下最多三级包（如 `com.agentic.framework.stream.service.executor`）；stream 模块示范形态：root 仅 Marker+AutoConfiguration，`core/`（SPI+事件+管道）、`config/`（Properties+HealthIndicator+条件注解）、`service/{executor,cancellation}/`。
 - **守卫**：`ci/arch-check.sh` 扩展⑧硬门 E-76/E-78 + E-77（业务侧）；E-80 冗余口径=静态工具方法且方法体实质同源（SPI 实现与委托薄壳不计数）。
 - **查询构造**：行程查询统一 `ItineraryQueryWrapper.itinerary().userId(..).build()`（列名单源，旧直构路径保留）。
+- **方案编写约定（R9 元判例，BM-7 落档）**：新增批次/专项实施方案的"§五 兼容性矩阵"节**必含批内文件竞争矩阵**（文件×触碰单元×时序三列）——BK-R25/BL-R11/BM-R8 三次靠复审补做的模板级修复固化；无矩阵节的方案视为未完稿，复审轮不再补做。
+- **注释规范（E-102，BM-4 沉淀）**：源文件 UTF-8 单一编码——乱码判定=配对序列命中+合法 CJK 零共存双条件（含 × 乘号等符号的健康文件勿误报）；同元素单 javadoc（双 doc 合一保信息全集）；注释替换行尾/缩进逐位保真（R6）；乱码修复优先字节级逆变换（纯 latin-1 可整文件逆变换；**0x85→NEL→LF 字节丢失变体不可逆**，走历史恢复或按职责新写）；静态分析注释面须 text-block（三引号）感知，配平终审=编译器；恢复禁整文件 checkout（R10），仅注释块替换。
+- **configuration-metadata 官方形态（BM-2 对标 Spring 官方）**：`META-INF/additional-spring-configuration-metadata.json` 弃用键一律官方 deprecation 形态 `{"name": "...", "deprecation": {"reason": "...", "replacement": "agentic.*"}}`，replacement 须指向 json 在案键；新增 `agentic.*` 键条目与产生代码的单元同落（R6 联动）；travel.* 旧键仅存 deprecation 形态（E-101），活描述条目=守卫 ⑬ 门违规。
+- **死类双零扫描（BM-6）**：`ci/arch-check.sh` ⑭ 门报告态——零引用判定=Java 引用（主树+测试树）+资源 FQCN 联查双零（R7）；容器注册注解（@Component 族宿主扫描锚）与字符串注册面（factories/.imports/XML）豁免；候选类只报告不删除（删除属 BH-8 独立决策面）。
 
 ## License
 

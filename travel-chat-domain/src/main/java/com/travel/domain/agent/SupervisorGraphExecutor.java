@@ -2,7 +2,6 @@ package com.travel.domain.agent;
 
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorTraceSupport;
-import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
 import com.travel.domain.agent.PlanningHeuristics;
@@ -59,8 +58,9 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             PromptTemplates promptTemplates,
                             DirectAnswerExecutor directAnswerExecutor,
                             QuotaTripwire quotaTripwire,
-                            PlanningHeuristics planningHeuristics) {
-        super(tokenUsageInterceptor); // Z-4d 2/2：预算七件上移基类
+                            PlanningHeuristics planningHeuristics,
+                            com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
+        super(tokenUsageInterceptor, traceSupport); // Z-4d 2/2：预算七件上移基类；BM-3 追溯贯穿
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
         this.directAnswerExecutor = directAnswerExecutor;
@@ -111,7 +111,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // budgetEstimate，回答陈旧且与上轮完全相同）。多轮上下文由 Phase A 显式历史注入承担。
             RunnableConfig.Builder configBuilder = RunnableConfig.builder()
                     .threadId("rag_" + requestId)
-                    .addMetadata(TokenUsageInterceptor.REQUEST_ID_KEY, requestId);
+                    .addMetadata(TokenUsageInterceptor.requestIdKey(), requestId);
             ReactiveBlockSupport.addCancellationMetadata(configBuilder, cancel);
             // F64/B2：聊天链画像工具 userId 透传（metadata → ToolContext）
             if (userId != null) {
@@ -140,12 +140,12 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // V-1：JSON 阻塞路径 TTFT——阻塞 invoke 只返回一次，整图耗时≈首 token 等价
             // （保守上界非真实首 token，口径见 recordBlockingTtft javadoc）；置于取消
             // 检查之后，取消轮不落 TTFT
-            recordBlockingTtft(start, requestId);
+            recordBlockingTtft(traceSupport, start, requestId);
             String result = SupervisorResponseSupport.buildFinalResponse(finalState);
             long[] mainUsage = tokenUsageInterceptor.peek(requestId);
             long totalTokens = tokenUsageInterceptor.endAndGet(requestId);
             turnTokenSpend.merge(scopeKey, totalTokens, Long::sum); // W-2b：轮已耗累计入台账
-            SupervisorTraceSupport.applyTraceTokens(mainUsage);
+            traceSupport.applyTraceTokens(mainUsage);
             // F77/B4-2：路由截断/非 JSON 防护——四键全空且路由 FINISH、且疑似规划类请求时，
             // 用新 requestId 重试一次整图（F63 "playplay" 类问题：解析失败被框架当 FINISH，
             // 预算/规划被跳过）；仍空才走 F66 直答兜底。
@@ -162,7 +162,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 tokenUsageInterceptor.begin(retryRequestId);
                 RunnableConfig.Builder retryBuilder = RunnableConfig.builder()
                         .threadId("rag_" + retryRequestId)
-                        .addMetadata(TokenUsageInterceptor.REQUEST_ID_KEY, retryRequestId);
+                        .addMetadata(TokenUsageInterceptor.requestIdKey(), retryRequestId);
                 ReactiveBlockSupport.addCancellationMetadata(retryBuilder, cancel);
                 if (userId != null) {
                     retryBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
@@ -190,7 +190,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                         long retryTokens = tokenUsageInterceptor.endAndGet(retryRequestId);
                         totalTokens += retryTokens;
                         turnTokenSpend.merge(scopeKey, retryTokens, Long::sum); // W-2b：重试增量入台账（防累计值双计）
-                        SupervisorTraceSupport.applyTraceTokens(retryUsage);
+                        traceSupport.applyTraceTokens(retryUsage);
                         log.info("路由重试成功: 重新生成规划, resultLength={}, tokens累计={}",
                                 result != null ? result.length() : 0, totalTokens);
                     } else {
@@ -230,7 +230,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                         if (direct.getMetadata() != null && direct.getMetadata().getUsage() != null) {
                             Usage u = direct.getMetadata().getUsage();
                             totalTokens += u.getTotalTokens() != null ? u.getTotalTokens() : 0;
-                            SupervisorTraceSupport.applyTraceTokens(new long[]{
+                            traceSupport.applyTraceTokens(new long[]{
                                     u.getPromptTokens() != null ? u.getPromptTokens() : 0,
                                     u.getCompletionTokens() != null ? u.getCompletionTokens() : 0,
                                     u.getTotalTokens() != null ? u.getTotalTokens() : 0});
@@ -255,7 +255,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     SupervisorResponseSupport.textLen(finalState, "routePlan"),
                     SupervisorResponseSupport.textLen(finalState, "budgetEstimate"),
                     totalTokens);
-            SupervisorTraceSupport.applyTracePath(finalState);
+            traceSupport.applyTracePath(finalState);
             // M8-9：最终 state 的 routePlan JSON 随结果返回（供会话知识 itinerary_day 切片写入）
             String routePlanJson = SupervisorResponseSupport.toText(finalState.value("routePlan"));
             // M20-1：outputKey 为空时从 messages 抢救（并行派发合并失败场景），保证 REFINE 建版不丢
@@ -315,9 +315,10 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * 而非真实首 token（窄口径在流式路径 {@link SupervisorStreamExecutor} 双源
      * resolveTtft）；整图重试/直答兜底发生在打点之后，不回改此值（first-wins 语义）。</p>
      */
-    static void recordBlockingTtft(long start, String requestId) {
+    static void recordBlockingTtft(com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
+                                   long start, String requestId) {
         long ttft = System.currentTimeMillis() - start;
-        SupervisorTraceSupport.applyTraceTtft(ttft);
+        traceSupport.applyTraceTtft(ttft);
         TtftChannel.record(requestId, ttft);
     }
 

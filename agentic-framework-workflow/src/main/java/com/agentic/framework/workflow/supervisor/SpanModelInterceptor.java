@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * S-B6b：图流子代理 Span 拦截器（t_agent_trace.spans 的图流段数据源）。
  *
  * <p>跨线程关联：requestId 经 {@code ModelRequest.getContext()} 的
- * {@link TokenUsageInterceptor#REQUEST_ID_KEY} **显式传递**（SupervisorGraphExecutor/
+ * {@link TokenUsageInterceptor#requestIdKey()} **显式传递**（SupervisorGraphExecutor/
  * SupervisorStreamExecutor addMetadata 既有通道）——不读任何 ThreadLocal（E-48 红线：
  * 图流子代理跑在虚拟线程池，同线程 MDC 上下文会静默断链，显式传递是唯一合规路径；
  * 与 QuotaShortCircuitInterceptor.scopeOf 同款先例）。</p>
@@ -43,7 +43,7 @@ public class SpanModelInterceptor extends ModelInterceptor {
         if (request == null || request.getContext() == null) {
             return handler.call(request);
         }
-        Object rid = request.getContext().get(TokenUsageInterceptor.REQUEST_ID_KEY);
+        Object rid = request.getContext().get(TokenUsageInterceptor.requestIdKey());
         if (!(rid instanceof String requestId) || requestId.isBlank()) {
             return handler.call(request);
         }

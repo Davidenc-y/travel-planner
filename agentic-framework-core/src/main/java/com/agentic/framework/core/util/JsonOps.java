@@ -8,10 +8,10 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
- * æ¡æ¶æ¬å° JSON æä½ï¼BK-6b-1ï¼æ¿ä»£ com.travel.common.util.JsonUtilsâ—E-92 fw import com.travel=0ï¼ã
+ * 框架本地 JSON 操作（BK-6b-1：替代 com.travel.common.util.JsonUtils——E-92 fw import com.travel=0）。
  *
- * <p>MAPPER éç½®ä¸ JsonUtils éé¡¹åæï¼JavaTimeModule/WRITE_DATES_AS_TIMESTAMPS ç¦ç¨/FAIL_ON_UNKNOWN_PROPERTIES å³é­ï¼ï¼æ¹æ³åååè¯­ä¹ï¼toJson/fromJson/getMapperï¼â—è°ç¨ç¹é¶æ¹å¨ã
- * æ¨¡åèªæ²»åä½ï¼workflow/rag åä¸ä»½ï¼æ ä¾èµå³ç³»ï¼ï¼åå¹¶è¯å®¡çå®¡è®¡çªã</p>
+ * <p>MAPPER 配置与 JsonUtils 逐项同构（JavaTimeModule/WRITE_DATES_AS_TIMESTAMPS 禁用/FAIL_ON_UNKNOWN_PROPERTIES 关闭），方法同名同语义（toJson/fromJson/getMapper）——调用点零改动。
+ * 模块自治冗余（workflow/rag 各一份，无依赖关系）：合并评审留审计窗。</p>
  */
 public final class JsonOps {
 
@@ -27,7 +27,7 @@ public final class JsonOps {
         return MAPPER;
     }
 
-    /** å¯¹è±¡è½¬ JSON ï¼null å®¹éï¼åºååå¤±è´¥æ RuntimeExceptionï¼ä¸ JsonUtils åè¯­ä¹ï¼ */
+    /** 对象转 JSON （null 容错；序列化失败抛 RuntimeException，与 JsonUtils 同语义） */
     public static String toJson(Object obj) {
         if (obj == null) {
             return null;
@@ -35,11 +35,11 @@ public final class JsonOps {
         try {
             return MAPPER.writeValueAsString(obj);
         } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON åºååå¤±è´¥: " + e.getMessage(), e);
+            throw new RuntimeException("JSON 序列化失败: " + e.getMessage(), e);
         }
     }
 
-    /** JSON è½¬å¯¹è±¡ï¼null/ç©ºå®¹éï¼ååºååå¤±è´¥æ RuntimeExceptionï¼ */
+    /** JSON 转对象（null/空容错；反序列化失败抛 RuntimeException） */
     public static <T> T fromJson(String json, Class<T> clazz) {
         if (json == null || json.isEmpty()) {
             return null;
@@ -47,16 +47,16 @@ public final class JsonOps {
         try {
             return MAPPER.readValue(json, clazz);
         } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON ååºååå¤±è´¥: " + e.getMessage(), e);
+            throw new RuntimeException("JSON 反序列化失败: " + e.getMessage(), e);
         }
     }
 
-    /** JSON è¯»æ ï¼ç´é mapperï¼å¼å¸¸ç±è°ç¨æ¹å¤çâ—ä¸å getMapper().readTree å½¢æä¸è´ï¼ */
+    /** JSON 读树（直通 mapper，异常由调用方处理——与原 getMapper().readTree 形态一致） */
     public static JsonNode readTree(String json) {
         try {
             return MAPPER.readTree(json);
         } catch (Exception e) {
-            throw new RuntimeException("JSON readTree å¤±è´¥: " + e.getMessage(), e);
+            throw new RuntimeException("JSON readTree 失败: " + e.getMessage(), e);
         }
     }
 }

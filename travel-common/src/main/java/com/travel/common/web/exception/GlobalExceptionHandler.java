@@ -38,8 +38,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 业务异常
-     */
-    /** BL-4：40901 用户文案外提承载点（框架 throw 仅持 code）——响应与文案外提前逐字节一致。 */
+     
+ BL-4：40901 用户文案外提承载点（框架 throw 仅持 code）——响应与文案外提前逐字节一致。 */
     @ExceptionHandler(LockAcquireException.class)
     public R<Void> handleLockAcquire(LockAcquireException e, HttpServletResponse response) {
         log.warn("锁获取失败: code={}", e.getCode());

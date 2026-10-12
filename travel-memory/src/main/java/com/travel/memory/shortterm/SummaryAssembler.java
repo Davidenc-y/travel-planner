@@ -68,8 +68,8 @@ public class SummaryAssembler {
     /**
      * M4-1a/P0-1：摘要双 key CAS 原子写入脚本（版本冲突放弃，滚动/收口共用）。
      * 语义见 resources/lua/save_summary_cas.lua。
-     */
-    /** M24（E3）闸门 3：摘要输入剔除 DETOUR 轮（确定性重评：用户消息命中→该轮 user+紧随 assistant 一并剔除）。 */
+     
+ M24（E3）闸门 3：摘要输入剔除 DETOUR 轮（确定性重评：用户消息命中→该轮 user+紧随 assistant 一并剔除）。 */
     public static java.util.List<ChatMessage> filterDetourTurns(java.util.List<ChatMessage> messages,
                                                          java.util.function.Predicate<String> detourPredicate) {
         if (messages == null || messages.isEmpty()) {

@@ -90,7 +90,7 @@ public final class ReactiveBlockSupport {
             RunnableConfig.Builder builder, TurnCancellation cancel) {
         String key = cancel == null ? null : cancel.clientMessageId();
         if (key != null && !key.isBlank()) {
-            builder.addMetadata(TokenUsageInterceptor.TURN_CANCELLATION_KEY, key);
+            builder.addMetadata(TokenUsageInterceptor.turnCancellationKey(), key);
         }
     }
 

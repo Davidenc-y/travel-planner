@@ -172,8 +172,8 @@ public class BehaviorProfileServiceImpl implements BehaviorProfileService, Memor
         return out;
     }
 
-    /** AB-5d：单时段桶（零填充形态：无行段 useCount=0/top=null）。 */
-    /**
+    /** AB-5d：单时段桶（零填充形态：无行段 useCount=0/top=null）。 
+
      * AB-5d：[{"tag|model":"x","cnt":n},...] 取 cnt 最大项的键值
      * （解析失败/空/无文本键=null 容忍；cnt 缺省视为 0）。
      */

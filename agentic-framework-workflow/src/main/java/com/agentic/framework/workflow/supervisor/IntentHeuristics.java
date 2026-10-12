@@ -1,22 +1,22 @@
 package com.agentic.framework.workflow.supervisor;
 
 /**
- * è§å/åé¡¾å¯åå¼å¤å®å¥çº¦ï¼BK-6d/R17ï¼å®ç° PlanningHeuristics è¿ travel-chat-domainï¼
- * è¯è¡¨æ¶è´¹ï¼ChatWordLists/Markersï¼éå®ç°å¨ä¸å¡ä¾§ï¼è·¯ç±å³ç­å¤å®æ è¯è¡¨ä¾èµï¼ä¿ææ¥å£éæï¼ã
+ * 规划/回顾启发式判定契约（BK-6d/R17：实现 PlanningHeuristics 迁 travel-chat-domain，
+ * 词表消费（ChatWordLists/Markers）随实现在业务侧；路由决策判定无词表依赖，保持接口静态）。
  */
 public interface IntentHeuristics {
 
     /**
-     * F77/B4-2ï¼çä¼¼è§åç±»è¯·æ±ï¼é¿åå¯¹ç»åæ¥è¯¢/é²èç­éè§åé®é¢å¤è±ä¸æ¬¡æ´å¾è°ç¨ï¼ã
+     * F77/B4-2：疑似规划类请求（避免对画像查询/闲聊等非规划问题多花一次整图调用）。
      */
     boolean looksLikePlanningRequest(String userInput);
 
     /**
-     * F85ï¼åé¡¾ç±»é®é¢å¤å®ï¼åæ´åå¿é¡» falseï¼ã
+     * F85：回顾类问题判定（变更型必须 false）。
      */
     boolean isRecallQuery(String userInput);
 
-    /** è·¯ç±å³ç­å½¢å¦ ["agent"] / ["FINISH"] / [] / FINISHï¼ä¸å½ä½æç»åç­ï¼æ è¯è¡¨ï¼å¥çº¦éæï¼ã */
+    /** 路由决策形如 ["agent"] / ["FINISH"] / [] / FINISH，不当作最终回答（无词表，契约静态）。 */
     static boolean looksLikeRoutingDecision(String text) {
         String t = text == null ? "" : text.trim();
         if ("FINISH".equalsIgnoreCase(t) || "[]".equals(t)) {

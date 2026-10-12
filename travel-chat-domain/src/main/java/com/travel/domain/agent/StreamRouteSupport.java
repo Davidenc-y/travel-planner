@@ -1,6 +1,5 @@
 package com.travel.domain.agent;
 
-import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
 import com.agentic.framework.workflow.support.GroundingChecker;

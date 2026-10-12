@@ -5,9 +5,9 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * è¿½æº¯èç¨¿æ¶éå¨ï¼BK-5bï¼æ¿ä»£ Holder åé¨ç AgentTrace å®ä½èç¨¿ââE-92ï¼fw ä¸åè§¦ com.travel.common å®ä½ï¼ã
+ * 追溯草稿收集器（BK-5b：替代 Holder 内部的 AgentTrace 实体草稿——E-92：fw 不再触 com.travel.common 实体）。
  *
- * <p>å­æ®µä¸ AgentTrace ååå setter/getterï¼è°ç¨æ¹ï¼holder.trace.setXxxï¼é¶æ¹å¨ï¼å¿«ç§è¾¹çç» Holder.snapshot() ä¸æ¬¡æå TraceSpanã</p>
+ * <p>字段与 AgentTrace 同名同 setter/getter，调用方（holder.trace.setXxx）零改动；快照边界经 Holder.snapshot() 一次成像 TraceSpan。</p>
  */
 @Data
 public class TraceDraft {
@@ -20,6 +20,6 @@ public class TraceDraft {
     private Long userId;
     private String sessionId;
     private Integer outputLength;
-    /** begin æ¶æ è®°ï¼RUNNINGï¼ï¼ç»æ status ç» snapshot åæ°ä¼ éï¼æ¬å­æ®µä¸ºåè¡ä¸ºä¿ç */
+    /** begin 时标记（RUNNING）；终态 status 经 snapshot 参数传递，本字段为原行为保留 */
     private String status;
 }

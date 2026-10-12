@@ -102,8 +102,8 @@ public class ChatController {
 
     /**
      * M5-1：更新会话标题（前端双击编辑保存；空/超长/越权由服务校验）
-     */
-    /**
+     
+
      * M28-15：系统提示消息（锚定切换等前端事件落库——会话内永久可见的中央小字，
      * 与用户/AI 消息同存于 history；归属校验同会话操作）。
      */
@@ -232,8 +232,8 @@ public class ChatController {
 
     /**
      * M6-36：中断在途轮次（PENDING → FAILED + Redis 中断标记）。
-     */
-    /**
+     
+
      * BK-8：GET 续连通道（Streamable HTTP MAY 动词——端点路径同 POST，Spring 按动词分派零冲突；
      * 闸面与 POST 同源 chatStreamProps.isEnabled + agentic.stream.get-channel.enabled 叠加）。
      * 三态：开关关=404（回 BJ 态）；Last-Event-ID（=clientMessageId）无在途=204；在途=200 状态告知流。

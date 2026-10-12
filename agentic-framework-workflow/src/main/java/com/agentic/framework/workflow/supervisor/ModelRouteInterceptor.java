@@ -19,9 +19,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * M7 Batch 2（T13，Level 2）：图流路径的模型路由拦截器。
  *
  * <p>图流（Reactor 异步线程）ThreadLocal 不可靠，改为经 RunnableConfig.metadata
- * 传播模型 key（仿 TokenUsageInterceptor.REQUEST_ID_KEY 通道）：</p>
+ * 传播模型 key（仿 TokenUsageInterceptor.requestIdKey() 通道）：</p>
  * <ul>
- *   <li>SupervisorStreamExecutor 写入 {@link #MODEL_KEY}；</li>
+ *   <li>SupervisorStreamExecutor 写入 {@link #modelKey()}；</li>
  *   <li>本拦截器在模型调用线程用 {@link ModelRoutingContext#runWith} 包裹
  *     {@code handler.call(request)}（比改写 request.options 更安全——避免
  *     DashScope/OpenAI options 类型耦合，探针已证两路均可行）；</li>
@@ -34,8 +34,15 @@ import java.util.concurrent.atomic.AtomicReference;
 @RequiredArgsConstructor
 public class ModelRouteInterceptor extends ModelInterceptor {
 
-    /** RunnableConfig metadata 中传递模型 key 的键（仿 TURN_CANCELLATION_KEY）。 */
-    public static final String MODEL_KEY = "TRAVEL_MODEL_KEY";
+    /**
+     * RunnableConfig metadata 中传递模型 key 的键（仿 turnCancellationKey()）。
+     * BM-1b（E-100）：ns 拼接（大写形态，ns=travel 时逐字节等价旧字面量 {@code TRAVEL_MODEL_KEY}；
+     * ns 单源复用 {@link TokenUsageInterceptor} 包内 holder）。
+     */
+    public static String modelKey() {
+        return TokenUsageInterceptor.nsHolder().getNamespace()
+                .toUpperCase(java.util.Locale.ROOT) + "_MODEL_KEY";
+    }
 
     private final TraceGateway traceGateway;
 
@@ -50,7 +57,7 @@ public class ModelRouteInterceptor extends ModelInterceptor {
         if (context == null) {
             return handler.call(request);
         }
-        Object modelValue = context.get(MODEL_KEY);
+        Object modelValue = context.get(modelKey());
         if (!(modelValue instanceof String model) || model.isBlank()) {
             return handler.call(request);
         }
@@ -100,7 +107,7 @@ public class ModelRouteInterceptor extends ModelInterceptor {
         if (routed == null || request == null || request.getContext() == null) {
             return;
         }
-        Object requestIdValue = request.getContext().get(TokenUsageInterceptor.REQUEST_ID_KEY);
+        Object requestIdValue = request.getContext().get(TokenUsageInterceptor.requestIdKey());
         if (requestIdValue instanceof String requestId) {
             traceGateway.record(requestId, routed);
         }

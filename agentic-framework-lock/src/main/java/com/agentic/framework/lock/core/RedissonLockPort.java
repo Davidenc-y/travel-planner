@@ -22,16 +22,10 @@ import org.springframework.core.env.Environment;
  */
 public class RedissonLockPort implements LockPort {
 
-    /**
-     * @deprecated BL-4 起锁键前缀经 ns 派生（{@link #prefix}，ns=travel 时逐字节同值）。
-     */
-    @Deprecated
-    static final String KEY_PREFIX = "travel:lock:";
-
     private final RedissonClient redissonClient;
     private final String prefix;
 
-    /** BL-4（E-99）：锁键前缀 ns 派生（ns=travel 时逐字节等价 KEY_PREFIX）。 */
+    /** BM-1a（E-100 收口）：锁键前缀 ns 派生（ns=travel 时逐字节等价旧前缀字面量 travel:lock:）。 */
     public RedissonLockPort(RedissonClient redissonClient, Environment environment) {
         this.redissonClient = redissonClient;
         this.prefix = com.agentic.framework.core.AgenticNamespace.resolve(environment) + ":lock:";

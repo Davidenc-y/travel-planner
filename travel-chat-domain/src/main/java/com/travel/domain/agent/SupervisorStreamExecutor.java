@@ -2,7 +2,6 @@ package com.travel.domain.agent;
 
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorTraceSupport;
-import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
 import com.travel.domain.agent.PlanningHeuristics;
@@ -72,8 +71,9 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                             PlanningHeuristics planningHeuristics,
                             SupervisorResultLedger resultLedger,
                             boolean resumeLedgerEnabled,
-                            SpanCollector spanCollector) {
-        super(tokenUsageInterceptor); // Z-4d 2/2：预算七件上移基类
+                            SpanCollector spanCollector,
+                            com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
+        super(tokenUsageInterceptor, traceSupport); // Z-4d 2/2：预算七件上移基类；BM-3 追溯贯穿
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
         this.directAnswerExecutor = directAnswerExecutor;
@@ -147,11 +147,11 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
         try {
             RunnableConfig.Builder configBuilder = RunnableConfig.builder()
                     .threadId("rag_" + requestId)
-                    .addMetadata(TokenUsageInterceptor.REQUEST_ID_KEY, requestId);
+                    .addMetadata(TokenUsageInterceptor.requestIdKey(), requestId);
             // M7 Level 2：图流 Reactor 线程经 metadata 传播模型 key（拦截器同线程 runWith）
             String model = ModelRoutingContext.current();
             if (model != null && !model.isBlank()) {
-                configBuilder.addMetadata(ModelRouteInterceptor.MODEL_KEY, model);
+                configBuilder.addMetadata(ModelRouteInterceptor.modelKey(), model);
                 log.info("[ModelRoute] 图流模型已注入 metadata: requestId={}, model={}",
                         requestId, model);
             } else {
@@ -163,7 +163,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             ReactiveBlockSupport.addCancellationMetadata(configBuilder, cancel);
             // S-C2c：预算 token 门上限经 metadata 显式传递（拦截器跨线程读取，E-48 合规）
             if (TraceContext.active() && TraceContext.current().budgetIntent != null) {
-                configBuilder.addMetadata(TokenUsageInterceptor.BUDGET_MAX_TOKENS_KEY,
+                configBuilder.addMetadata(TokenUsageInterceptor.budgetMaxTokensKey(),
                         budgetPresets.resolve(TraceContext.current().budgetIntent).getMaxTokens());
             }
             if (userId != null) {
@@ -238,7 +238,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                 log.warn("图流拦截器未采集到 token（可能框架路径变化），使用 NodeOutput 兜底={}",
                         nodeTokens[0]);
             }
-            SupervisorTraceSupport.applyTraceTokens(streamUsage);
+            traceSupport.applyTraceTokens(streamUsage);
             // U-1a：图流 TTFT 恒空诊断——审计实弹解读 firstOutputAt 是否恒 0（恒 0=流未发任何 NodeOutput 事件）；
             // 置于 record 判定块之前，firstOutputAt=0 的失败形态也会打出日志
             log.info("[TTFT-DIAG] firstOutputAt={}, start={}, elapsed={}",
@@ -246,10 +246,10 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             // U-1b：TTFT 双源兜底（NodeOutput 优先 + thinking 首回调 fallback；-1=双源皆缺不写）
             long ttft = resolveTtft(firstOutputAt[0], thinkingFirstAt[0], start);
             if (ttft >= 0) {
-                SupervisorTraceSupport.applyTraceTtft(ttft); // S-B7 holder 写保留（T-3a 双写设计不变）
+                traceSupport.applyTraceTtft(ttft); // S-B7 holder 写保留（T-3a 双写设计不变）
                 TtftChannel.record(requestId, ttft); // T-3a：通道兜底双写（putIfAbsent first-wins）
             }
-            SupervisorTraceSupport.applyTracePath(finalState);
+            traceSupport.applyTracePath(finalState);
 
             // F77/B4-2：四键全空且疑似规划 → 整图重试一次；仍空走直答兜底（镜像阻塞路径语义）
             if (!SupervisorResponseSupport.hasSectionOutput(finalState)
@@ -264,9 +264,9 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                 try {
                     RunnableConfig.Builder retryBuilder = RunnableConfig.builder()
                             .threadId("rag_" + retryRequestId)
-                            .addMetadata(TokenUsageInterceptor.REQUEST_ID_KEY, retryRequestId);
+                            .addMetadata(TokenUsageInterceptor.requestIdKey(), retryRequestId);
                     if (model != null && !model.isBlank()) {
-                        retryBuilder.addMetadata(ModelRouteInterceptor.MODEL_KEY, model);
+                        retryBuilder.addMetadata(ModelRouteInterceptor.modelKey(), model);
                     }
                     ReactiveBlockSupport.addCancellationMetadata(retryBuilder, cancel);
                     if (userId != null) {
@@ -307,8 +307,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                         }
                         totalTokens += retryInterceptor > 0
                                 ? retryInterceptor : retryNodeTokens[0];
-                        SupervisorTraceSupport.applyTraceTokens(retryUsage);
-                        SupervisorTraceSupport.applyTracePath(retried);
+                        traceSupport.applyTraceTokens(retryUsage);
+                        traceSupport.applyTracePath(retried);
                     } else {
                         tokenUsageInterceptor.endAndGet(retryRequestId);
                     }

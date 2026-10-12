@@ -33,8 +33,8 @@ import java.util.Map;
 @Component
 public class EtlChangeEventConsumer {
 
-    /** 变更事件 Stream key（生产端见 EtlOutboxService.STREAM_KEY） */
-    /**
+    /** 变更事件 Stream key（生产端见 EtlOutboxService.STREAM_KEY） 
+
      * @deprecated BL-3c 起 stream 键实例派生（streamKey()，ns=travel 时逐字节同值）；
      *             保留=改造前字面量等价锚（测试桩引用面）。
      */
@@ -148,8 +148,8 @@ public class EtlChangeEventConsumer {
         }
     }
 
-    /** 幂等建组（BUSYGROUP 视为已存在；建组从 0 起读，兜底通道不漏早期事件） */
-    /** S-E4：包内可见（单测直调） */
+    /** 幂等建组（BUSYGROUP 视为已存在；建组从 0 起读，兜底通道不漏早期事件） 
+ S-E4：包内可见（单测直调） */
     void ensureGroup() {
         if (groupEnsured.get()) {
             return; // 建组一次性：成功（含 BUSYGROUP）后轮询不再发 XGROUP CREATE

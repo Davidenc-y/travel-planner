@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.supervisor;
+package com.travel.domain.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.agentic.framework.core.util.JsonOps;

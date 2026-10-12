@@ -161,8 +161,8 @@ public class WritebackEventConsumer {
         return 1;
     }
 
-    /** 幂等建组（BUSYGROUP 视为已存在；建组从 0 起读，兜底通道不漏早期事件）。 */
-    /** S-E4：包内可见（单测直调） */
+    /** 幂等建组（BUSYGROUP 视为已存在；建组从 0 起读，兜底通道不漏早期事件）。 
+ S-E4：包内可见（单测直调） */
     void ensureGroup() {
         if (groupEnsured.get()) {
             return; // 建组一次性：成功（含 BUSYGROUP）后轮询不再发 XGROUP CREATE

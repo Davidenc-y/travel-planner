@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit;
 public class RagQualityCounters {
 
     private final StringRedisTemplate redis;
-    /** 键前缀公开供 planning rag-quality 端点同口径拼接（唯一权威源，禁复制字面量） */
-    /** 计数键前缀（BK-4a R4：配置化缺省=现值，计数器零分裂） */
+    /** 键前缀公开供 planning rag-quality 端点同口径拼接（唯一权威源，禁复制字面量） 
+ 计数键前缀（BK-4a R4：配置化缺省=现值，计数器零分裂） */
     private final String keyPrefix;
     private static final long KEY_TTL_DAYS = 90;
 

@@ -67,9 +67,8 @@ public class CityCorpusCache {
         return snapshot.isEmpty() ? null : snapshot.get(city);
     }
 
-    /** 薄语料判定：count!=null && count&lt;threshold（null=不在计数面→由 firstThinCity 宇宙语义处置） */
+    /** 薄语料判定：count!=null && count&lt;threshold（null=不在计数面→由 firstThinCity 宇宙语义处置） 
 
-    /**
      * AR-7 语义：扫描 QU 城市宇宙中文本提及的城市——任一提及城市厚语料（≥阈值）
      * →null 放行（多城消息的厚城价值保留）；全部提及城市薄或零行（不在计数面）
      * →返回首个命中的薄/零城名（闸门拦截）。文本未提及任何宇宙城市→放行

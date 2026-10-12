@@ -206,8 +206,8 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
 
     /**
      * 定时批扫：台账内去重后的会话逐个整合（单轮最多 batch-size 个会话）；门控关=no-op。
-     */
-    /** BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
+     
+ BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
     static final String LOCK_MEMORY_CONSOLIDATION = "job:memory-consolidation";
 
     @Scheduled(cron = "${travel.memory.consolidation.cron:0 0 4 * * *}")

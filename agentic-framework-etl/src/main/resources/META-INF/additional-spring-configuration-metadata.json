@@ -29,7 +29,8 @@
       "type": "java.lang.Long",
       "deprecation": {
         "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变"
+        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变",
+        "replacement": "agentic.etl.scan-batch-size"
       }
     },
     {
@@ -37,7 +38,8 @@
       "type": "java.lang.Boolean",
       "deprecation": {
         "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变"
+        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变",
+        "replacement": "agentic.etl.scan-enabled"
       }
     },
     {
@@ -45,7 +47,8 @@
       "type": "java.lang.Long",
       "deprecation": {
         "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变"
+        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变",
+        "replacement": "agentic.etl.scan-interval-ms"
       }
     }
   ],

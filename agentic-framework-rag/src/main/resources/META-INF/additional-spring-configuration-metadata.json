@@ -1,139 +1,151 @@
 {
-    "properties": [
-        {
-            "name": "agentic.rag.enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "框架 RAG 装配总开关"
-        },
-        {
-            "name": "agentic.rag.quality-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "false",
-            "description": "质量门旋钮镜像（travel.rag.quality.enabled）"
-        },
-        {
-            "name": "agentic.rag.query-understanding-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "查询理解旋钮镜像"
-        },
-        {
-            "name": "agentic.rag.planning-expansion-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "false",
-            "description": "规划扩查旋钮镜像"
-        },
-        {
-            "name": "travel.rag.web-search.enabled",
-            "type": "java.lang.Boolean",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.rag.web-search.enabled"
-            }
-        },
-        {
-            "name": "travel.rag.web-search.timeout-ms",
-            "type": "java.lang.Long",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.rag.web-search.timeout-ms"
-            }
-        },
-        {
-            "name": "travel.rag.web-search.rate-limit-per-minute",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.rag.web-search.rate-limit-per-minute"
-            }
-        },
-        {
-            "name": "travel.rag.web-search.daily-quota",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.rag.web-search.daily-quota"
-            }
-        },
-        {
-            "name": "agentic.rag.web-search.monthly-credit-limit",
-            "type": "java.lang.Integer",
-            "description": "Tavily 月度额度上限（BL-2a 单读+畸形双 rag 修正）",
-            "defaultValue": "1000"
-        },
-        {
-            "name": "agentic.rag.web-search.monthly-warn-threshold",
-            "type": "java.lang.Integer",
-            "description": "月度告警阈值（BL-2a 单读）",
-            "defaultValue": "800"
-        },
-        {
-            "name": "agentic.rag.web-search.monthly-degrade-threshold",
-            "type": "java.lang.Integer",
-            "description": "月度降级阈值（BL-2a 单读）",
-            "defaultValue": "500"
-        },
-        {
-            "name": "agentic.rag.web-search.quota-mode",
-            "type": "java.lang.String",
-            "description": "配额模式 strict|lenient（BL-2a 单读）",
-            "defaultValue": "strict"
-        },
-        {
-            "name": "agentic.rag.query-cache.enabled",
-            "type": "java.lang.Boolean",
-            "description": "查询缓存开关（BL-2a 单读）",
-            "defaultValue": "true"
-        },
-        {
-            "name": "agentic.rag.query-cache.ttl-ms",
-            "type": "java.lang.Long",
-            "description": "查询缓存 TTL 毫秒（BL-2a 单读）",
-            "defaultValue": "60000"
-        },
-        {
-            "name": "agentic.rag.query-coalesce.enabled",
-            "type": "java.lang.Boolean",
-            "description": "查询合并单飞开关（BL-2a 单读）",
-            "defaultValue": "false"
-        },
-        {
-            "name": "agentic.rag.embedding.cache-size",
-            "type": "java.lang.Integer",
-            "description": "向量缓存容量（BL-2a 单读）",
-            "defaultValue": "256"
-        },
-        {
-            "name": "agentic.rag.embedding.cache-ttl-ms",
-            "type": "java.lang.Long",
-            "description": "向量缓存 TTL 毫秒（BL-2a 单读）",
-            "defaultValue": "86400000"
-        },
-        {
-            "name": "travel.rag.rag.web-search.quota-mode",
-            "type": "java.lang.String",
-            "deprecation": {
-                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-                "replacement": "agentic.rag.web-search.quota-mode"
-            }
-        },
-        {
-            "name": "travel.rag.rag.query-cache.enabled",
-            "type": "java.lang.Boolean",
-            "deprecation": {
-                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-                "replacement": "agentic.rag.query-cache.enabled"
-            }
-        },
-        {
-            "name": "travel.rag.rag.embedding.cache-size",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-                "replacement": "agentic.rag.embedding.cache-size"
-            }
-        }
-    ],
-    "hints": []
+  "properties": [
+    {
+      "name": "agentic.rag.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架 RAG 装配总开关"
+    },
+    {
+      "name": "agentic.rag.quality-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "false",
+      "description": "质量门旋钮镜像（travel.rag.quality.enabled）"
+    },
+    {
+      "name": "agentic.rag.query-understanding-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "查询理解旋钮镜像"
+    },
+    {
+      "name": "agentic.rag.planning-expansion-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "false",
+      "description": "规划扩查旋钮镜像"
+    },
+    {
+      "name": "travel.rag.web-search.enabled",
+      "type": "java.lang.Boolean",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
+        "replacement": "agentic.rag.web-search.enabled"
+      }
+    },
+    {
+      "name": "travel.rag.web-search.timeout-ms",
+      "type": "java.lang.Long",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移；legacy Properties 双类形态绑定续用（无 agentic 读取点，BM-2 实锚剔除误导性 replacement）"
+      }
+    },
+    {
+      "name": "travel.rag.web-search.rate-limit-per-minute",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移；legacy Properties 双类形态绑定续用（无 agentic 读取点，BM-2 实锚剔除误导性 replacement）"
+      }
+    },
+    {
+      "name": "travel.rag.web-search.daily-quota",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "BK-2b 嵌套双读/镜像声明面迁移；legacy Properties 双类形态绑定续用（无 agentic 读取点，BM-2 实锚剔除误导性 replacement）"
+      }
+    },
+    {
+      "name": "agentic.rag.web-search.monthly-credit-limit",
+      "type": "java.lang.Integer",
+      "description": "Tavily 月度额度上限（BL-2a 单读+畸形双 rag 修正）",
+      "defaultValue": "1000"
+    },
+    {
+      "name": "agentic.rag.web-search.monthly-warn-threshold",
+      "type": "java.lang.Integer",
+      "description": "月度告警阈值（BL-2a 单读）",
+      "defaultValue": "800"
+    },
+    {
+      "name": "agentic.rag.web-search.monthly-degrade-threshold",
+      "type": "java.lang.Integer",
+      "description": "月度降级阈值（BL-2a 单读）",
+      "defaultValue": "500"
+    },
+    {
+      "name": "agentic.rag.web-search.quota-mode",
+      "type": "java.lang.String",
+      "description": "配额模式 strict|lenient（BL-2a 单读）",
+      "defaultValue": "strict"
+    },
+    {
+      "name": "agentic.rag.query-cache.enabled",
+      "type": "java.lang.Boolean",
+      "description": "查询缓存开关（BL-2a 单读）",
+      "defaultValue": "true"
+    },
+    {
+      "name": "agentic.rag.query-cache.ttl-ms",
+      "type": "java.lang.Long",
+      "description": "查询缓存 TTL 毫秒（BL-2a 单读）",
+      "defaultValue": "60000"
+    },
+    {
+      "name": "agentic.rag.query-coalesce.enabled",
+      "type": "java.lang.Boolean",
+      "description": "查询合并单飞开关（BL-2a 单读）",
+      "defaultValue": "false"
+    },
+    {
+      "name": "agentic.rag.embedding.cache-size",
+      "type": "java.lang.Integer",
+      "description": "向量缓存容量（BL-2a 单读）",
+      "defaultValue": "256"
+    },
+    {
+      "name": "agentic.rag.embedding.cache-ttl-ms",
+      "type": "java.lang.Long",
+      "description": "向量缓存 TTL 毫秒（BL-2a 单读）",
+      "defaultValue": "86400000"
+    },
+    {
+      "name": "travel.rag.web-search.quota-mode",
+      "type": "java.lang.String",
+      "deprecation": {
+        "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+        "replacement": "agentic.rag.web-search.quota-mode"
+      }
+    },
+    {
+      "name": "travel.rag.query-cache.enabled",
+      "type": "java.lang.Boolean",
+      "deprecation": {
+        "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+        "replacement": "agentic.rag.query-cache.enabled"
+      }
+    },
+    {
+      "name": "travel.rag.embedding.cache-size",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
+        "replacement": "agentic.rag.embedding.cache-size"
+      }
+    },
+    {
+      "name": "agentic.rag.mcp.client-info",
+      "type": "java.lang.String",
+      "description": "MCP 客户端标识（缺省经 agentic.namespace 拼接，ns=travel 时逐字节等价旧值 travel-knowledge；BM-1a R6 同单元联动）"
+    },
+    {
+      "name": "agentic.rag.web-search.enabled",
+      "type": "java.lang.Boolean",
+      "description": "MCP 联网搜索装配开关（McpWebSearchAdapter @ConditionalOnProperty 实读；BM-2 镜像补全）"
+    },
+    {
+      "name": "agentic.rag.tavily.credits-key-prefix",
+      "type": "java.lang.String",
+      "description": "Tavily 月度积分计数键前缀（BM-1a 起 ns 拼接缺省，ns=travel 时 travel:tavily:credits:；BM-2 镜像补全）"
+    }
+  ],
+  "hints": []
 }

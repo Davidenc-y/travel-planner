@@ -4,7 +4,6 @@ import com.travel.domain.memory.SupervisorResultLedger;
 
 import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
-import com.agentic.framework.workflow.supervisor.SupervisorResponseSupport;
 import com.agentic.framework.workflow.supervisor.RoutingChatClient;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
@@ -78,6 +77,7 @@ public class TravelSupervisorAgent {
     private final BudgetEstimationAgent budgetAgent;
 
     private final TokenUsageInterceptor tokenUsageInterceptor;
+    private final com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport;
     // M7 Batch 2：图流模型路由拦截器（Level 2，metadata 通道）
     private final ModelRouteInterceptor modelRouteInterceptor;
     // M8-9m：额度不足短路拦截器（注册在链最外层）
@@ -138,7 +138,9 @@ public class TravelSupervisorAgent {
                                           "${travel.chat.supervisor.resume-ledger.enabled:false}")
                                   boolean resumeLedgerEnabled,
                                   Map<String, WorkflowNode> workflowNodesByBeanName,
-                                  com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties) {
+                                  com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties,
+                                  com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
+        this.traceSupport = traceSupport;
         this.chatModel = chatModel;
         this.workflowProperties = workflowProperties;
         this.prefAgent = prefAgent;
@@ -159,14 +161,14 @@ public class TravelSupervisorAgent {
         });
         log.info("TravelSupervisorAgent WorkflowNode 注册表: {}", this.nodesByName.keySet());
         this.directAnswerExecutor =
-                new DirectAnswerExecutor(chatModel, promptTemplates, circuitBreakerRegistry);
+                new DirectAnswerExecutor(chatModel, promptTemplates, circuitBreakerRegistry, traceSupport);
         this.graphExecutor = new SupervisorGraphExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
-                directAnswerExecutor, quotaTripwire, planningHeuristics);
+                directAnswerExecutor, quotaTripwire, planningHeuristics, traceSupport);
         this.streamExecutor = new SupervisorStreamExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
                 directAnswerExecutor, quotaTripwire, planningHeuristics,
-                supervisorResultLedger, resumeLedgerEnabled, spanCollector);
+                supervisorResultLedger, resumeLedgerEnabled, spanCollector, traceSupport);
         // AR-1（W 审计修复）：执行器经 new 构造非 Spring Bean，@Autowired setter 不会触发——
         // 在此显式接线共享 Bean：①SpanCollector（W-1a 错误 span 必须落 AgentTraceCollector
         // 会 drain 的同一实例，否则流式路径错误详情丢失+私有实例慢泄漏）②ChatBudgetPresets
@@ -348,8 +350,8 @@ public class TravelSupervisorAgent {
                 resumeSeed);
     }
 
-    /** M6-18：图流规划结果 */
-    /** M8-9：同 {@link PlanningResult}，图流路径附带 routePlanJson */
+    /** M6-18：图流规划结果 
+ M8-9：同 {@link PlanningResult}，图流路径附带 routePlanJson */
     public record StreamPlanningResult(String answer, long totalTokens, boolean fallback,
                                        String routePlanJson, String budgetJson) {
         public StreamPlanningResult(String answer, long totalTokens, boolean fallback) {
@@ -369,17 +371,17 @@ public class TravelSupervisorAgent {
 
     /**
      * 获取 SupervisorAgent 实例（供高级场景使用）
-     */
-    /**
+     
+
      * 获取偏好分析子 Agent
-     */
-    /**
+     
+
      * 获取景点筛选子 Agent
-     */
-    /**
+     
+
      * 获取路线编排子 Agent
-     */
-    /**
+     
+
      * 获取预算估算子 Agent
      */
 }

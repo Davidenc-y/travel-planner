@@ -30,6 +30,17 @@ import org.springframework.context.annotation.Configuration;
         AgenticWorkflowProperties.class})
 public class FrameworkWorkflowAutoConfiguration {
 
+    /** BM-3（R17）：Supervisor 渲染中性接口缺省 no-op（业务侧 chat-domain 桥接 bean 声明后让位；
+     *  框架单测/无业务宿主环境 toText=空串/textLen=0，路径段不误标——R5 披露）。 */
+    @Bean
+    @ConditionalOnMissingBean(com.agentic.framework.workflow.supervisor.SupervisorResponseRenderer.class)
+    public com.agentic.framework.workflow.supervisor.SupervisorResponseRenderer supervisorResponseRenderer() {
+        return new com.agentic.framework.workflow.supervisor.SupervisorResponseRenderer() {
+            @Override public String toText(Object value) { return ""; }
+            @Override public int textLen(String text) { return 0; }
+        };
+    }
+
     /** BK-6c：取消观测 SPI 缺省 no-op（业务侧桥接 bean 声明后让位）。 */
     @Bean
     @ConditionalOnMissingBean

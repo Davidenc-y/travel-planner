@@ -156,7 +156,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                     groundingChecker, composed, response, ragQualityCounters);
             // M8-6：REFINE 保留性观测（原行程 vs 新输出静默丢失率写 trace）
             if (intent == ChatIntent.REFINE) {
-                com.agentic.framework.workflow.supervisor.SupervisorResponseSupport.recordRetention(
+                com.travel.domain.agent.SupervisorResponseSupport.recordRetention(
                         groundingChecker, sessionHits, response);
             }
             // M8-9：行程生成后写入 itinerary_day 切片（REFINE 覆盖旧版本）

@@ -5,7 +5,7 @@ import com.agentic.framework.trace.spi.TraceStore;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * æ¥å¿éçº§å­å¨ï¼BK-5bï¼å¥çº¦åæ ¼ save(TraceSpan)ï¼å AgentTrace æ¥å¿åæ°éå­æ¢æº spanï¼ã
+ * 日志降级存储（BK-5b：契约升格 save(TraceSpan)，原 AgentTrace 日志参数逐字换源 span）。
  */
 @Slf4j
 public class LogTraceStore implements TraceStore {

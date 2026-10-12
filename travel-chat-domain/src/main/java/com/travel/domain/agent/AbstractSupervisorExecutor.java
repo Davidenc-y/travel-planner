@@ -21,8 +21,13 @@ abstract class AbstractSupervisorExecutor {
 
     protected final TokenUsageInterceptor tokenUsageInterceptor;
 
-    protected AbstractSupervisorExecutor(TokenUsageInterceptor tokenUsageInterceptor) {
+    /** BM-3（R17/R5）：追溯工具经构造注入（内持 SupervisorResponseRenderer 中性接口） */
+    protected final com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport;
+
+    protected AbstractSupervisorExecutor(TokenUsageInterceptor tokenUsageInterceptor,
+                                         com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
         this.tokenUsageInterceptor = tokenUsageInterceptor;
+        this.traceSupport = traceSupport;
     }
 
     /** S-C2b：意图分级预算（缺省自给=未接线时等价内置档；Graph/Stream 同款模式，Z-4d 单点化） */
@@ -39,7 +44,7 @@ abstract class AbstractSupervisorExecutor {
     /** W-2b：重试轮跨轮 token 台账（key=scopeKey=clientMessageId 回退 requestId；E-48 规范 ConcurrentMap，轮 finally 清键；包级可见=单测直连） */
     final java.util.concurrent.ConcurrentHashMap<String, Long> turnTokenSpend = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** W-2b：轮总预算上限——与预算门（BUDGET_MAX_TOKENS_KEY 写入处）同源 budgetPresets.resolve(budgetIntent).getMaxTokens()；budgetIntent 空返回 null=守卫跳过零行为。 */
+    /** W-2b：轮总预算上限——与预算门（budgetMaxTokensKey() 写入处）同源 budgetPresets.resolve(budgetIntent).getMaxTokens()；budgetIntent 空返回 null=守卫跳过零行为。 */
     Long turnBudgetCap() {
         String intent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
         if (intent == null || intent.isBlank()) {

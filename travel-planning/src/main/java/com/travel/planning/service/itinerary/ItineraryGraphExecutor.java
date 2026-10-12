@@ -95,11 +95,11 @@ public class ItineraryGraphExecutor {
                         destination);
             }
             if (collectTokens) {
-                configBuilder.addMetadata(TokenUsageInterceptor.REQUEST_ID_KEY, requestId);
+                configBuilder.addMetadata(TokenUsageInterceptor.requestIdKey(), requestId);
                 // W-2c：行程图接入门限——PLANNING 档上限经 metadata 传给 enforceBudget
                 // （M14-1c 注册链静态核实通过：AbstractReactSubAgent:49-62 将 interceptor()
                 // 注册进 ReactAgent，4 个子代理 Bean 被 Supervisor 与行程图共用）
-                configBuilder.addMetadata(TokenUsageInterceptor.BUDGET_MAX_TOKENS_KEY,
+                configBuilder.addMetadata(TokenUsageInterceptor.budgetMaxTokensKey(),
                         chatBudgetPresets.resolve("PLANNING").getMaxTokens());
             }
             RunnableConfig config = configBuilder.build();
