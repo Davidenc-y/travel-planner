@@ -66,7 +66,8 @@ public class AgentTraceCollector {
     @PostConstruct
     public void init() {
         if (!properties.isEnabled()) {
-            log.info("[AgentTrace] 追溯已禁用（travel.trace.enabled=false）");
+            // BO-4：日志串 ns 化——键面=agentic.trace.enabled（travel.trace.* 旧键经桥接投影同义）
+            log.info("[AgentTrace] 追溯已禁用（agentic.trace.enabled=false）");
             return;
         }
         queue = new LinkedBlockingQueue<>(Math.max(1, properties.getBufferSize()));

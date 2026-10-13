@@ -14,6 +14,9 @@ import org.springframework.validation.annotation.Validated;
  * 禁混用两种机制）。web-search/source-registry 两附属前缀不纳入本外观面（后续批按需扩展）。</p>
  * QualityProperties({@code travel.rag.quality.*}) 已随 BK-1a 迁 travel-knowledge（键名前缀不变，业务模块合法）。
  * RagRetrievalProperties/QueryUnderstandingProperties 亦已随 BK-1c 迁 travel-knowledge（rag.config）；本类镜像字段经 BG-5 兼容层双读旧键继续生效。
+ * R4（BO-2a）：webSearch 嵌套镜像新增（原"两附属前缀不纳入"裁定由 BO 批 R4 反转）——
+ * WebSearchProperties({@code travel.rag.web-search.*}) 字段逐字迁入含 ProviderProperties
+ * 与行为方法；消费方迁移与 legacy 终删按 E-103 时序随 BO-2a 下半段/BO-2b。
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT
@@ -64,5 +67,279 @@ public class AgenticRagProperties {
 
     public void setPlanningExpansionEnabled(boolean planningExpansionEnabled) {
         this.planningExpansionEnabled = planningExpansionEnabled;
+    }
+
+    /** webSearch 嵌套镜像（R4/BO-2a；键 {@code agentic.rag.web-search.*}，relaxed binding 承接）。 */
+    private final WebSearch webSearch = new WebSearch();
+
+    public WebSearch getWebSearch() {
+        return webSearch;
+    }
+
+    /**
+     * R4（BO-2a）：联网搜索兜底配置镜像——WebSearchProperties（{@code travel.rag.web-search.*}）
+     * 字段逐字迁入（含缺省值/行为方法/ProviderProperties 嵌套，键域 agentic 化）。
+     * 桥接绑定链：travel.rag.web-search.* → NamespaceBridge 投影 → agentic.rag.web-search.*
+     * → 本嵌套类 relaxed binding（R4 关键行为断言锚定全链值等价）。
+     */
+    public static class WebSearch {
+
+        /** 总开关（false = Noop 直通，行为等价 Phase 1/2/3） */
+        private boolean enabled = false;
+
+        /** 单次搜索超时（SSE 流式路径延迟保护） */
+        private long timeoutMs = 1500;
+
+        /** 每分钟限频（travel-core RateLimiter） */
+        private int rateLimitPerMinute = 10;
+
+        /** 日配额（超限熔断至次日；本地内存计数） */
+        private int dailyQuota = 100;
+
+        /** 触发补全的字段（openHours/ticketPrice） */
+        private java.util.List<String> enrichFields = new java.util.ArrayList<>(java.util.List.of("openHours", "ticketPrice"));
+
+        /** M8-5：回写数据库开关（默认 false，先观测抽取质量再开启） */
+        private boolean writebackEnabled = false;
+
+        /** J-2e：月度积分硬限（Tavily 免费 tier 1000/月；达到后完全停止搜索） */
+        private int monthlyCreditLimit = 1000;
+
+        /** J-2e：月度预警阈值（80%；达到后暂停 description 批量补全） */
+        private int monthlyWarnThreshold = 800;
+
+        /** J-2e：月度降级阈值（50%；达到后只处理高价值景点） */
+        private int monthlyDegradeThreshold = 500;
+
+        /** M9-2：补全模式（sync=现状同步补全；async=本轮回 null + 后台回写） */
+        private String fillMode = "sync";
+
+        /** async 补全模式判断（大小写不敏感） */
+        public boolean isAsyncFillMode() {
+            return "async".equalsIgnoreCase(fillMode);
+        }
+
+        /** M9-2：搜索源注册表（priority 升序；providers 为空时保留 MCP duckduckgo 传统语义） */
+        private java.util.List<ProviderProperties> providers = new java.util.ArrayList<>();
+
+        /**
+         * 指定源是否在总开关开启时可用。
+         * providers 为空 = 传统单源语义（duckduckgo/MCP 受总开关控制）；
+         * providers 非空 = 总开关 && 该源 enabled。
+         */
+        public boolean isProviderEnabled(String name) {
+            if (!enabled || name == null || name.isBlank()) {
+                return false;
+            }
+            if (providers == null || providers.isEmpty()) {
+                return "duckduckgo".equals(name);
+            }
+            return providers.stream()
+                    .anyMatch(p -> name.equals(p.getName()) && p.isEnabled());
+        }
+
+        public java.util.Optional<ProviderProperties> findProvider(String name) {
+            if (providers == null || name == null) {
+                return java.util.Optional.empty();
+            }
+            return providers.stream()
+                    .filter(p -> name.equals(p.getName()))
+                    .findFirst();
+        }
+
+        /** enabled 且已排序（priority 升序）的 provider 配置列表 */
+        public java.util.List<ProviderProperties> enabledProviders() {
+            if (providers == null || providers.isEmpty()) {
+                return java.util.List.of();
+            }
+            return providers.stream()
+                    .filter(ProviderProperties::isEnabled)
+                    .sorted(java.util.Comparator.comparingInt(p -> Math.max(1, p.getPriority())))
+                    .toList();
+        }
+
+        /** M9-2：搜索源描述符 */
+        public static class ProviderProperties {
+
+            /** tavily / duckduckgo / bocha（预留） */
+            private String name = "";
+
+            private boolean enabled = false;
+
+            /** API Key 环境变量名（如 TAVILY_API_KEY；缺失视为禁用并告警） */
+            private String apiKeyEnv = "";
+
+            /** M13-1：API Key 直连值（仅允许本地未提交配置；优先于 apiKeyEnv） */
+            private String apiKey = "";
+
+            /** HTTP 端点（Tavily/博查直连）；duckduckgo/MCP 可不填 */
+            private String baseUrl = "";
+
+            /** 单次请求超时（毫秒；async 模式可放宽到 10s 量级） */
+            private long timeoutMs = 10_000L;
+
+            /** 选择顺序（1=primary；升序优先） */
+            private int priority = 99;
+
+            public String getName() {
+                return name;
+            }
+
+            public void setName(String name) {
+                this.name = name;
+            }
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+
+            public String getApiKeyEnv() {
+                return apiKeyEnv;
+            }
+
+            public void setApiKeyEnv(String apiKeyEnv) {
+                this.apiKeyEnv = apiKeyEnv;
+            }
+
+            public String getApiKey() {
+                return apiKey;
+            }
+
+            public void setApiKey(String apiKey) {
+                this.apiKey = apiKey;
+            }
+
+            public String getBaseUrl() {
+                return baseUrl;
+            }
+
+            public void setBaseUrl(String baseUrl) {
+                this.baseUrl = baseUrl;
+            }
+
+            public long getTimeoutMs() {
+                return timeoutMs;
+            }
+
+            public void setTimeoutMs(long timeoutMs) {
+                this.timeoutMs = timeoutMs;
+            }
+
+            public int getPriority() {
+                return priority;
+            }
+
+            public void setPriority(int priority) {
+                this.priority = priority;
+            }
+        }
+
+        /**
+         * M8-9b：MCP stdio 启动命令（适配器后台建连使用；失败自动降级不阻断启动）。
+         * 默认 Windows 命令（Java ProcessBuilder 无法直接执行 npx.cmd，必须 cmd /c 包装）；
+         * Linux/macOS 可覆盖为 ["npx", "-y", "duckduckgo-mcp-server"]。
+         */
+        private java.util.List<String> mcpCommand =
+                new java.util.ArrayList<>(java.util.List.of("cmd", "/c", "npx", "-y", "duckduckgo-mcp-server"));
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public long getTimeoutMs() {
+            return timeoutMs;
+        }
+
+        public void setTimeoutMs(long timeoutMs) {
+            this.timeoutMs = timeoutMs;
+        }
+
+        public int getRateLimitPerMinute() {
+            return rateLimitPerMinute;
+        }
+
+        public void setRateLimitPerMinute(int rateLimitPerMinute) {
+            this.rateLimitPerMinute = rateLimitPerMinute;
+        }
+
+        public int getDailyQuota() {
+            return dailyQuota;
+        }
+
+        public void setDailyQuota(int dailyQuota) {
+            this.dailyQuota = dailyQuota;
+        }
+
+        public java.util.List<String> getEnrichFields() {
+            return enrichFields;
+        }
+
+        public void setEnrichFields(java.util.List<String> enrichFields) {
+            this.enrichFields = enrichFields;
+        }
+
+        public boolean isWritebackEnabled() {
+            return writebackEnabled;
+        }
+
+        public void setWritebackEnabled(boolean writebackEnabled) {
+            this.writebackEnabled = writebackEnabled;
+        }
+
+        public int getMonthlyCreditLimit() {
+            return monthlyCreditLimit;
+        }
+
+        public void setMonthlyCreditLimit(int monthlyCreditLimit) {
+            this.monthlyCreditLimit = monthlyCreditLimit;
+        }
+
+        public int getMonthlyWarnThreshold() {
+            return monthlyWarnThreshold;
+        }
+
+        public void setMonthlyWarnThreshold(int monthlyWarnThreshold) {
+            this.monthlyWarnThreshold = monthlyWarnThreshold;
+        }
+
+        public int getMonthlyDegradeThreshold() {
+            return monthlyDegradeThreshold;
+        }
+
+        public void setMonthlyDegradeThreshold(int monthlyDegradeThreshold) {
+            this.monthlyDegradeThreshold = monthlyDegradeThreshold;
+        }
+
+        public String getFillMode() {
+            return fillMode;
+        }
+
+        public void setFillMode(String fillMode) {
+            this.fillMode = fillMode;
+        }
+
+        public java.util.List<ProviderProperties> getProviders() {
+            return providers;
+        }
+
+        public void setProviders(java.util.List<ProviderProperties> providers) {
+            this.providers = providers;
+        }
+
+        public java.util.List<String> getMcpCommand() {
+            return mcpCommand;
+        }
+
+        public void setMcpCommand(java.util.List<String> mcpCommand) {
+            this.mcpCommand = mcpCommand;
+        }
     }
 }

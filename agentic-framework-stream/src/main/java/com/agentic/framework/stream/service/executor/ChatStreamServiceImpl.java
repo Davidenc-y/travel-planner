@@ -65,24 +65,25 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
         }
     }
 
-    /** M23b（E4）：从 StreamRequest.attributes 读取偏好标签（DTO 直传或 Map→DTO， Jackson 容错）。 */
+    /** M23b（E4）：从 StreamRequest.attributes 读取偏好标签（BO-3：管道值中性化为 Map——
+     * 历史 DTO 直传经 Jackson 归一为 Map，语义等价；业务终端在业务侧 Map→DTO）。 */
     @SuppressWarnings("unchecked")
-    private static com.travel.common.dto.PreferenceTagsDTO preferencesOf(StreamRequest request) {
+    private static java.util.Map<String, Object> preferencesOf(StreamRequest request) {
         Object prefs = request.attributes().get("preferences");
-        // M28-12：控制器直传 body 反序列化产物（PreferenceTagsDTO）——此前两端流式
+        // M28-12：控制器直传 body 反序列化产物——此前两端流式
         // 控制器均只放 model，preferences/anchorIds 无生产方，面板设置静默失效
-        if (prefs instanceof com.travel.common.dto.PreferenceTagsDTO dto) {
-            return dto;
+        if (prefs == null) {
+            return null;
         }
-        if (prefs instanceof Map<?, ?> map) {
-            try {
-                return new com.fasterxml.jackson.databind.ObjectMapper()
-                        .convertValue(map, com.travel.common.dto.PreferenceTagsDTO.class);
-            } catch (Exception e) {
-                return null;
-            }
+        if (prefs instanceof Map) {
+            return (java.util.Map<String, Object>) prefs;
         }
-        return null;
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper()
+                    .convertValue(prefs, java.util.Map.class);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** M23（E1）：从 StreamRequest.attributes 读取消息内锚定快照（per-turn truth）。 */

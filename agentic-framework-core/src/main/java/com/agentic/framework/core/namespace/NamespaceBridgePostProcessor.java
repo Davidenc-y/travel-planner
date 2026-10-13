@@ -116,7 +116,12 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
      * {@code agentic.rag.rag.*} → {@code agentic.rag.*}（BK 畸形双 rag 修正的桥接域对齐——
      * 历史环境若存双 rag 旧键，投影时剥离，单读新键 {@code agentic.rag.*} 承接）；
      * {@code agentic.chat.stream.*} → {@code agentic.stream.*}（stream 键域归位剥 chat 段，
-     * 与 AgenticStreamProperties 绑定前缀对齐——BL-2b 换注入配套）。
+     * 与 AgenticStreamProperties 绑定前缀对齐——BL-2b 换注入配套）；
+     * BO-2b 三条精确键规则（E-103① 异名对桥接补全——镜像字段名带 scan- 前缀，通用前缀投影
+     * 达不到镜像键，逐键重写承接 legacy 运维侧键值）：{@code agentic.etl.change-scan.enabled}
+     * → {@code agentic.etl.scan-enabled}、{@code agentic.etl.change-scan.batch-size}
+     * → {@code agentic.etl.scan-batch-size}、{@code agentic.etl.change-scan.interval-ms}
+     * → {@code agentic.etl.scan-interval-ms}（R6 语义映射表 batch-size↔scanBatchSize 异名对）。
      */
     private String rewriteTarget(String target) {
         if (target.startsWith("agentic.llm.")) {
@@ -127,6 +132,15 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
         }
         if (target.startsWith("agentic.chat.stream.")) {
             return "agentic.stream." + target.substring("agentic.chat.stream.".length());
+        }
+        if (target.equals("agentic.etl.change-scan.enabled")) {
+            return "agentic.etl.scan-enabled";
+        }
+        if (target.equals("agentic.etl.change-scan.batch-size")) {
+            return "agentic.etl.scan-batch-size";
+        }
+        if (target.equals("agentic.etl.change-scan.interval-ms")) {
+            return "agentic.etl.scan-interval-ms";
         }
         return target;
     }

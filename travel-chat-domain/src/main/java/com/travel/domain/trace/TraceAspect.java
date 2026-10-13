@@ -4,7 +4,7 @@ import com.agentic.framework.stream.service.cancellation.TurnInterruptedExceptio
 
 import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.trace.core.TraceGateway;
-import com.agentic.framework.trace.config.TraceProperties;
+import com.agentic.framework.trace.config.AgenticTraceProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,7 +29,8 @@ import java.util.UUID;
 public class TraceAspect {
 
     private final TraceGateway traceGateway;
-    private final TraceProperties properties;
+    /** BO-2a：注入迁移 AgenticTraceProperties（E-103①；镜像五字段全等，键值经桥接等价）。 */
+    private final AgenticTraceProperties properties;
     /** M3-9：请求内消息快照生命周期（与 TraceContext 同生命周期，finally 必清理） */
     private final MemoryFacade memoryFacade;
 

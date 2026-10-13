@@ -23,33 +23,6 @@
       "type": "java.lang.Long",
       "defaultValue": "86400000",
       "description": "扫描间隔毫秒镜像"
-    },
-    {
-      "name": "travel.etl.change-scan.batch-size",
-      "type": "java.lang.Long",
-      "deprecation": {
-        "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变",
-        "replacement": "agentic.etl.scan-batch-size"
-      }
-    },
-    {
-      "name": "travel.etl.change-scan.enabled",
-      "type": "java.lang.Boolean",
-      "deprecation": {
-        "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变",
-        "replacement": "agentic.etl.scan-enabled"
-      }
-    },
-    {
-      "name": "travel.etl.change-scan.interval-ms",
-      "type": "java.lang.Long",
-      "deprecation": {
-        "level": "warning",
-        "reason": "BG-5 兼容双读旧键（BJ-9 随行披露）：迁移至 agentic.* 新键，语义不变",
-        "replacement": "agentic.etl.scan-interval-ms"
-      }
     }
   ],
   "hints": []

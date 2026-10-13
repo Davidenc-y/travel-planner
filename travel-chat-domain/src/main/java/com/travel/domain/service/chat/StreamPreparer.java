@@ -117,6 +117,6 @@ public class StreamPreparer {
         }
         return new ChatStreamExecutor.ChatStreamPrepared(
                 req.sessionId(), req.message(), req.userId(), req.clientMessageId(), gate, updatedSessionTitle, req.model(),
-                anchorIds, req.preferences());
+                anchorIds, ChatTurnRequest.preferencesToMap(req.preferences()));
     }
 }

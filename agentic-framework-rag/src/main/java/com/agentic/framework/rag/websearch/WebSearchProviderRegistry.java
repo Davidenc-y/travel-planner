@@ -1,5 +1,6 @@
 package com.agentic.framework.rag.websearch;
 
+import com.agentic.framework.rag.config.AgenticRagProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,11 +21,12 @@ import java.util.Optional;
 @Component
 public class WebSearchProviderRegistry {
 
-    private final WebSearchProperties properties;
+    /** BO-2a（E-103①）：注入迁 AgenticRagProperties.WebSearch 嵌套镜像（R4）。 */
+    private final AgenticRagProperties.WebSearch properties;
     private final Map<String, WebSearchPort> available = new HashMap<>();
 
     @Autowired
-    public WebSearchProviderRegistry(WebSearchProperties properties,
+    public WebSearchProviderRegistry(AgenticRagProperties.WebSearch properties,
                                      ObjectProvider<TavilyWebSearchAdapter> tavily,
                                      ObjectProvider<McpWebSearchAdapter> mcp) {
         this.properties = properties;
@@ -33,7 +35,7 @@ public class WebSearchProviderRegistry {
     }
 
     /** 测试注入：直接给可用端口表 */
-    WebSearchProviderRegistry(WebSearchProperties properties,
+    WebSearchProviderRegistry(AgenticRagProperties.WebSearch properties,
                               Map<String, WebSearchPort> available) {
         this.properties = properties;
         this.available.putAll(available);
@@ -66,7 +68,7 @@ public class WebSearchProviderRegistry {
             log.warn("[WebSearch] 总开关开启但无 enabled 搜索源，返回 empty");
             return Optional.empty();
         }
-        for (WebSearchProperties.ProviderProperties p : providers) {
+        for (AgenticRagProperties.WebSearch.ProviderProperties p : providers) {
             WebSearchPort port = available.get(p.getName());
             if (port == null) {
                 log.warn("[WebSearch] 注册表无可用端口，跳过 provider={}", p.getName());

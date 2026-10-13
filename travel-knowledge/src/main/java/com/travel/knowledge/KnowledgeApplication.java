@@ -1,7 +1,5 @@
 package com.travel.knowledge;
 
-import com.agentic.framework.stream.config.ChatStreamProperties;
-
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -21,7 +19,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 // B3.4：chat-stream 包名归位后，旧扫描串 "com.travel.planning.stream" 仅覆盖适配包；
 // 新根包 com.agentic.framework.stream 递归含 service 契约子包（ChatStreamService 依赖 chat-domain 实现，knowledge 无此上下文），
-// 故改为显式 @Import 三个适配 bean，与旧装配语义严格等价（旧串实际装配的正是这三个 @Component）。
+// 故改为显式 @Import 适配 bean，与旧装配语义严格等价（旧串实际装配的正是这些 @Component）。
+// BO-2a（R3）：@Import 三项中的 ChatStreamProperties 项=删除（非换新类——FrameworkStreamAutoConfiguration
+// 已 @EnableConfigurationProperties(AgenticStreamProperties) 主通道注册，换新类=同型双 Bean，红线㉟）。
 // RK-14 审计修复（2026-09-20）：ChatWordLists 迁入 com.travel.common.config 后会被本类 common 包扫描
 // 误吸入（knowledge 不依赖 chat-domain、fat-jar 内无 application-chat.yml → 空词表 fail-fast 拒启）；
 // 修复落在 ChatWordLists 自身 @ConditionalOnResource（classpath:application-chat.yml）——knowledge
@@ -36,8 +36,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 // M7 Batch 4：模型网关装配（travel.ai.model-registry.enabled=true 时提供 chatModel/lightModel）
 @Import({com.agentic.framework.stream.service.SseStreamAdapter.class,
-        com.agentic.framework.stream.service.StreamPayloadMapper.class,
-        com.agentic.framework.stream.config.ChatStreamProperties.class})
+        com.agentic.framework.stream.service.StreamPayloadMapper.class})
 public class KnowledgeApplication {
 
     public static void main(String[] args) {

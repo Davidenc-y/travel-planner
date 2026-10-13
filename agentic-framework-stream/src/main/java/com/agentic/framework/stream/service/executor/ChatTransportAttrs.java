@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.common.dto.PreferenceTagsDTO;
 
 /**
  * R5.1：流式传输请求装配单点——preferences/anchorIds 两键的 put/get 唯一定义。
@@ -28,7 +27,8 @@ public final class ChatTransportAttrs {
     private ChatTransportAttrs() {
     }
 
-    public static final void put(Map<String, Object> attrs, PreferenceTagsDTO preferences, List<Long> anchorIds) {
+    /** BO-3：管道值中性化为 Map（BO-3 协议族收敛——业务 DTO 在业务边界转换，框架零 DTO 类型引用）。 */
+    public static final void put(Map<String, Object> attrs, Map<String, Object> preferences, List<Long> anchorIds) {
         if (anchorIds != null && !anchorIds.isEmpty()) {
             attrs.put(KEY_ANCHOR_IDS, anchorIds);
         }
@@ -37,19 +37,21 @@ public final class ChatTransportAttrs {
         }
     }
 
-    public static final PreferenceTagsDTO preferences(Map<String, Object> attrs) {
+    /** 兼容形态：历史调用方直传任意对象（如业务 DTO）时经 Jackson 归一为 Map，语义与直传 Map 等价。 */
+    @SuppressWarnings("unchecked")
+    public static final Map<String, Object> preferences(Map<String, Object> attrs) {
         Object prefs = attrs.get(KEY_PREFERENCES);
-        if (prefs instanceof PreferenceTagsDTO dto) {
-            return dto;
+        if (prefs == null) {
+            return null;
         }
-        if (prefs instanceof Map<?, ?> map) {
-            try {
-                return MAPPER.convertValue(map, PreferenceTagsDTO.class);
-            } catch (Exception e) {
-                return null;
-            }
+        if (prefs instanceof Map) {
+            return (Map<String, Object>) prefs;
         }
-        return null;
+        try {
+            return MAPPER.convertValue(prefs, Map.class);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static final List<Long> anchorIds(Map<String, Object> attrs) {

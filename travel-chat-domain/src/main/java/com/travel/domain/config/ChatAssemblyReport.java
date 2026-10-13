@@ -4,7 +4,7 @@ import com.agentic.framework.workflow.support.ContextEnrichmentPort;
 import com.agentic.framework.workflow.support.ArtifactConflictPort;
 import com.agentic.framework.workflow.support.ArtifactSyncPort;
 import com.travel.domain.guard.GuardProperties;
-import com.agentic.framework.stream.config.ChatStreamProperties;
+import com.agentic.framework.stream.config.AgenticStreamProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyEvent> {
 
-    private final ChatStreamProperties chatStreamProps;
+    private final AgenticStreamProperties chatStreamProps;
     private final GuardProperties guardProperties;
     private final ObjectProvider<ArtifactSyncPort> versionPort;
     private final ObjectProvider<ArtifactConflictPort> conflictPort;
@@ -32,8 +32,10 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
     private final boolean conflictObserveEnabled;
     private final boolean writebackEnabled;
     private final boolean dispatchDedupEnabled;
+    /** R7（BO-2a）：业务侧开关归业务载体（禁入框架镜像，红线㊱）；双读缺省 false=M6-18 原缺省。 */
+    private final boolean planningGraphStreamEnabled;
 
-    public ChatAssemblyReport(ChatStreamProperties chatStreamProps,
+    public ChatAssemblyReport(AgenticStreamProperties chatStreamProps,
                               GuardProperties guardProperties,
                               ObjectProvider<ArtifactSyncPort> versionPort,
                               ObjectProvider<ArtifactConflictPort> conflictPort,
@@ -43,7 +45,9 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                               @org.springframework.beans.factory.annotation.Value(
                                       "${travel.chat.supervisor.itinerary-writeback.enabled:true}") boolean writebackEnabled,
                               @org.springframework.beans.factory.annotation.Value(
-                                      "${travel.chat.supervisor.dispatch-dedup.enabled:false}") boolean dispatchDedupEnabled) {
+                                      "${travel.chat.supervisor.dispatch-dedup.enabled:false}") boolean dispatchDedupEnabled,
+                              @org.springframework.beans.factory.annotation.Value(
+                                      "${agentic.chat.planning-graph-stream:${travel.chat.stream.planning-graph-stream-enabled:false}}") boolean planningGraphStreamEnabled) {
         this.chatStreamProps = chatStreamProps;
         this.guardProperties = guardProperties;
         this.versionPort = versionPort;
@@ -52,13 +56,14 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
         this.conflictObserveEnabled = conflictObserveEnabled;
         this.writebackEnabled = writebackEnabled;
         this.dispatchDedupEnabled = dispatchDedupEnabled;
+        this.planningGraphStreamEnabled = planningGraphStreamEnabled;
     }
 
     @Override
     public void onApplicationEvent(ApplicationReadyEvent event) {
         log.info("[ChatAssembly] {}", buildReport(
                 chatStreamProps.isEnabled(),
-                chatStreamProps.isPlanningGraphStreamEnabled(),
+                planningGraphStreamEnabled,
                 writebackEnabled,
                 conflictObserveEnabled,
                 dispatchDedupEnabled,

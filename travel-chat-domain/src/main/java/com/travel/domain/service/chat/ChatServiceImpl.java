@@ -311,9 +311,9 @@ public class ChatServiceImpl implements ChatService {
     public ChatStreamExecutor.ChatStreamPrepared prepareStream(
             Long userId, String sessionId, String message, String clientMessageId, String model,
             java.util.List<Long> anchorIds,
-            com.travel.common.dto.PreferenceTagsDTO preferences) {
+            java.util.Map<String, Object> preferences) {
         return prepareStream(new ChatTurnRequest(userId, sessionId, message,
-                clientMessageId, model, anchorIds, preferences));
+                clientMessageId, model, anchorIds, ChatTurnRequest.preferencesFromMap(preferences)));
     }
 
     /**
@@ -375,7 +375,7 @@ public class ChatServiceImpl implements ChatService {
         }
         return new ChatStreamExecutor.ChatStreamPrepared(
                 req.sessionId(), req.message(), req.userId(), req.clientMessageId(), gate, updatedSessionTitle, req.model(),
-                anchorIds, req.preferences());
+                anchorIds, ChatTurnRequest.preferencesToMap(req.preferences()));
     }
 
     /**
@@ -606,7 +606,8 @@ public class ChatServiceImpl implements ChatService {
                 }
                 String anchorSection = memoryFacade.renderAnchorSection(userId, anchorIds);
                 // M23b（E4）：偏好段渲染（含与锚定目的地的冲突提示行）+ 检索 query 偏好拼接
-                com.travel.common.dto.PreferenceTagsDTO preferences = prepared.preferences();
+                com.travel.common.dto.PreferenceTagsDTO preferences =
+                        ChatTurnRequest.preferencesFromMap(prepared.preferences());
                 // M28-14：偏好标签到达性观测（一条 INFO 即可判定前端是否携带——
                 // 2026-09-08 19:49/19:52 实测"无偏好段"取证曾需反复排查）
                 log.info("[ChatPreference] 本轮偏好标签: {}", chatPreferenceLogSupport.preferenceSummary(preferences));

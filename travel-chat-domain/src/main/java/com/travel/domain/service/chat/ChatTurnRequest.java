@@ -26,4 +26,32 @@ public record ChatTurnRequest(
                                      String clientMessageId, String model, List<Long> anchorIds) {
         return new ChatTurnRequest(userId, sessionId, message, clientMessageId, model, anchorIds, null);
     }
+
+    /** BO-3 协议族收敛：DTO 类型归业务持有——框架管道值中性化为 Map，边界转换单点在此。 */
+    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /** 框架管道 Map → 业务 DTO（Jackson 容错，失败回 null=原管道降级语义）。 */
+    public static PreferenceTagsDTO preferencesFromMap(java.util.Map<String, Object> map) {
+        if (map == null) {
+            return null;
+        }
+        try {
+            return MAPPER.convertValue(map, PreferenceTagsDTO.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 业务 DTO → 框架管道 Map（Jackson 容错，失败回 null=原管道降级语义）。 */
+    public static java.util.Map<String, Object> preferencesToMap(PreferenceTagsDTO dto) {
+        if (dto == null) {
+            return null;
+        }
+        try {
+            return MAPPER.convertValue(dto, java.util.Map.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
 }

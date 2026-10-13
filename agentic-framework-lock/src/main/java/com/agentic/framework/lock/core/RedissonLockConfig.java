@@ -27,7 +27,7 @@ import org.springframework.context.annotation.Primary;
 public class RedissonLockConfig {
 
     @Bean(destroyMethod = "shutdown")
-    public RedissonClient travelRedissonClient(
+    public RedissonClient agenticRedissonClient(
             @Value("${spring.data.redis.host:localhost}") String host,
             @Value("${spring.data.redis.port:6379}") int port) {
         return Redisson.create(buildConfig(host, port));
@@ -36,9 +36,9 @@ public class RedissonLockConfig {
     /** @Primary：启用时接管 LockPort 注入（NoOpLockPort 仍存在作兜底）。 */
     @Bean
     @Primary
-    public LockPort redissonLockPort(RedissonClient travelRedissonClient,
+    public LockPort redissonLockPort(RedissonClient agenticRedissonClient,
                                      org.springframework.core.env.Environment environment) {
-        return new RedissonLockPort(travelRedissonClient, environment);
+        return new RedissonLockPort(agenticRedissonClient, environment);
     }
 
     /** 包级可见供单测参数断言（纯 Config 构建，不连真实 Redis）。 */

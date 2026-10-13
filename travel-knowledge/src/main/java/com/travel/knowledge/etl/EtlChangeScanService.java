@@ -3,7 +3,7 @@ package com.travel.knowledge.etl;
 import com.travel.common.entity.attraction.Attraction;
 import com.agentic.framework.lock.annotation.LockStrategy;
 import com.agentic.framework.lock.annotation.AgenticLock;
-import com.agentic.framework.etl.config.EtlChangeScanProperties;
+import com.agentic.framework.etl.config.AgenticEtlProperties;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.store.EsDocumentStore;
 import lombok.RequiredArgsConstructor;
@@ -33,16 +33,18 @@ public class EtlChangeScanService {
     private final AttractionEtlService etlService;
     private final AttractionMapper attractionMapper;   // MyBatis-Plus BaseMapper（selectList 现算侧）
     private final EsDocumentStore esDocumentStore;     // 既有封装，search(index, queryBuilder, size)
-    private final EtlChangeScanProperties properties;
+    /** BO-2b（E-103①/R6 异名对）：注入迁 AgenticEtlProperties（scanEnabled/scanBatchSize 语义映射）。 */
+    private final AgenticEtlProperties properties;
 
     /** BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
     static final String LOCK_ETL_SCAN = "job:etl-scan";
 
-    @Scheduled(fixedDelayString = "${travel.etl.change-scan.interval-ms:86400000}")
+    @Scheduled(fixedDelayString =
+            "${agentic.etl.scan-interval-ms:${travel.etl.change-scan.interval-ms:86400000}}")
     @AgenticLock(name = LOCK_ETL_SCAN, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void scheduledScan() {
-        if (!properties.isEnabled()) return;
-        scan(properties.getBatchSize());
+        if (!properties.isScanEnabled()) return;
+        scan(properties.getScanBatchSize());
     }
 
     /** 返回成功重灌条数（供测试直调）。 */

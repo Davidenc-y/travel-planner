@@ -555,6 +555,23 @@ Redis keyspace notes: `RedisKeyRegistry` entries are `{ns}`-templated and expand
 | agentic.trace | `enabled=true`, `store=mysql`, `buffer-size=1024`, `flush-interval-ms=1000`, `batch-size=50` (BL-2b binding face; mirror `travel.trace.*`) |
 | agentic.gateway | `enabled=true` (module switch); `ai.models.main=qwen-max`, `ai.models.light=qwen-turbo`, `ai.timeout.seconds=120`, `ai.model-circuit.*`, `ai.budget.*` (BL-2a single-read family over `travel.ai.*`) |
 
+#### Legacy dual-track terminal state (BO series, E-103)
+
+E-103 closes the BG-era transitional "do-not-delete" redline (红线⑬) in three stages
+(migrate -> deprecate+registration single-ization -> delete under zero-injection +
+zero-registration dual verification). Terminal state after BO-2b:
+
+- **Deleted** (legacy classes): `ChatStreamProperties` (stream), `TraceProperties` (trace),
+  `WebSearchProperties` (rag), `EtlChangeScanProperties` (etl). Their `travel.*` keys keep
+  working via NamespaceBridge projection; `travel.etl.change-scan.*` is carried by three
+  exact-key rewrite rules (`enabled/batch-size/interval-ms` -> `scan-enabled/scan-batch-size/
+  scan-interval-ms`, the R6 semantic-mapping heterogeneous-name pair).
+- **Ledgered, not deleted** (framework-internal consumers still in place — deletion is a
+  future E-103 cycle after they migrate): `ModelProperties` (gateway; consumed by
+  `ModelRegistry`/`ChatModelFactory` @Bean wiring) and `ChatCancellationPubSubProperties`
+  (workflow; consumed by `RedisTurnCancellationBroadcaster`/`TurnCancellationSubscriber`/
+  `ChatCancellationPubSubConfig`). Both remain `travel.*`-prefixed and bridge-covered.
+
 Each module's AutoConfiguration is guarded by a composite annotation (`@ConditionalOnAgentic<Name>`:
 classpath marker + `agentic.<name>.enabled`, `matchIfMissing=true`) and registers its Properties via
 `@EnableConfigurationProperties`; health probes live in nested configs registered only when actuator

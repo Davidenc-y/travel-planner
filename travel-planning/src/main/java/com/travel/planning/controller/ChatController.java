@@ -16,7 +16,7 @@ import com.travel.memory.sessionstore.SessionStorePort;
 
 import com.travel.planning.service.ChatTurnPrewriteService;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
-import com.agentic.framework.stream.config.ChatStreamProperties;
+import com.agentic.framework.stream.config.AgenticStreamProperties;
 import com.travel.common.exception.BusinessException;
 import com.agentic.framework.stream.service.SseStreamAdapter;
 import com.travel.planning.util.AuthUtils;
@@ -56,7 +56,7 @@ public class ChatController {
     private final SessionStorePort sessionStoreService;
     private final ChatStreamService chatStreamService;
     private final SseStreamAdapter sseStreamAdapter;
-    private final ChatStreamProperties chatStreamProps;
+    private final AgenticStreamProperties chatStreamProps;
     // M6-40：SSE 断开/超时取消在途轮次
     private final TurnCancellationRegistry cancellationRegistry;
 
@@ -196,7 +196,8 @@ public class ChatController {
         if (model != null && !model.isBlank()) {
             attrs.put("model", model);
         }
-        ChatTransportAttrs.put(attrs, body.getPreferences(), body.getAnchoredItineraryIds());
+        ChatTransportAttrs.put(attrs, com.travel.domain.service.chat.ChatTurnRequest.preferencesToMap(body.getPreferences()),
+                body.getAnchoredItineraryIds());
         // BJ-6（R16）：JSON 分支不消费 Last-Event-ID（重试幂等由 clientMessageId/TurnGate 承担）
         StreamRequest request = new StreamRequest("chat", userId, sessionId,
                 message, clientMessageId, attrs, jsonMode ? null : lastEventId);

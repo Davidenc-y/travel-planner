@@ -5,8 +5,8 @@ import com.travel.knowledge.rag.config.RagEnrichmentProperties;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.rag.support.WebEnrichExtractor;
+import com.agentic.framework.rag.config.AgenticRagProperties;
 import com.agentic.framework.rag.websearch.WebSearchPort;
-import com.agentic.framework.rag.websearch.WebSearchProperties;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.service.WebEnrichWritebackService;
 import lombok.RequiredArgsConstructor;
@@ -60,8 +60,8 @@ public class AttractionEnricher {
     /** M8-4：联网搜索端口（Noop 默认；enabled=true 时为 MCP 适配器） */
     private WebSearchPort webSearchPort;
 
-    /** M8-4：联网搜索配置（null 时跳过补全，测试直构兼容） */
-    private WebSearchProperties webSearchProperties;
+    /** M8-4：联网搜索配置（BO-2a R4：迁 AgenticRagProperties.WebSearch 镜像；null 时跳过补全，测试直构兼容） */
+    private AgenticRagProperties.WebSearch webSearchProperties;
 
     /** M8-4：结构化抽取 lightModel（null 时跳过，测试直构兼容） */
     private ChatModel lightModel;
@@ -74,7 +74,7 @@ public class AttractionEnricher {
     }
 
     @Autowired(required = false)
-    void setWebSearchProperties(WebSearchProperties webSearchProperties) {
+    void setWebSearchProperties(AgenticRagProperties.WebSearch webSearchProperties) {
         this.webSearchProperties = webSearchProperties;
     }
 

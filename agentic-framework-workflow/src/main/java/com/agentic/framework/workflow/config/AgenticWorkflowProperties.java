@@ -6,7 +6,7 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 框架工作流配置属性（BG-4a，前缀 {@code agentic.workflow.*}——E-71 全覆盖铁律）。
  *
- * <p>面向新部署的声明面，缺省值镜像既有 {@code travel.trace.*}（TraceProperties，旧类保留
+ * <p>面向新部署的声明面，缺省值镜像既有 {@code travel.trace.*} 键域缺省（BO-2b：legacy TraceProperties 已删，
  * 不删——红线⑬ 精神）。cancellation 通道旋钮留旧类（跨实例广播为部署面配置，暂不纳入
  * 框架声明面）。既有部署旧键经 BG-5 兼容层双读继续生效（§六披露）。</p>
  *

@@ -22,7 +22,7 @@ public interface ChatStreamExecutor {
     default ChatStreamPrepared prepareStream(Long userId, String sessionId, String message,
                                              String clientMessageId, String model,
                                              java.util.List<Long> anchorIds,
-                                             com.travel.common.dto.PreferenceTagsDTO preferences) {
+                                             java.util.Map<String, Object> preferences) {
         return prepareStream(userId, sessionId, message, clientMessageId, model, anchorIds);
     }
 
@@ -33,7 +33,7 @@ public interface ChatStreamExecutor {
                               String clientMessageId, TurnGate gate,
                               String sessionTitle, String model,
                               java.util.List<Long> anchorIds,
-                              com.travel.common.dto.PreferenceTagsDTO preferences) {
+                              java.util.Map<String, Object> preferences) {
         /** M23 前的七参兼容构造（锚定空集/无偏好），既有测试/调用点零改动。 */
         public ChatStreamPrepared(String sessionId, String message, Long userId,
                                   String clientMessageId, TurnGate gate,

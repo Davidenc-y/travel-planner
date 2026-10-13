@@ -25,35 +25,6 @@
       "description": "规划扩查旋钮镜像"
     },
     {
-      "name": "travel.rag.web-search.enabled",
-      "type": "java.lang.Boolean",
-      "deprecation": {
-        "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-        "replacement": "agentic.rag.web-search.enabled"
-      }
-    },
-    {
-      "name": "travel.rag.web-search.timeout-ms",
-      "type": "java.lang.Long",
-      "deprecation": {
-        "reason": "BK-2b 嵌套双读/镜像声明面迁移；legacy Properties 双类形态绑定续用（无 agentic 读取点，BM-2 实锚剔除误导性 replacement）"
-      }
-    },
-    {
-      "name": "travel.rag.web-search.rate-limit-per-minute",
-      "type": "java.lang.Integer",
-      "deprecation": {
-        "reason": "BK-2b 嵌套双读/镜像声明面迁移；legacy Properties 双类形态绑定续用（无 agentic 读取点，BM-2 实锚剔除误导性 replacement）"
-      }
-    },
-    {
-      "name": "travel.rag.web-search.daily-quota",
-      "type": "java.lang.Integer",
-      "deprecation": {
-        "reason": "BK-2b 嵌套双读/镜像声明面迁移；legacy Properties 双类形态绑定续用（无 agentic 读取点，BM-2 实锚剔除误导性 replacement）"
-      }
-    },
-    {
       "name": "agentic.rag.web-search.monthly-credit-limit",
       "type": "java.lang.Integer",
       "description": "Tavily 月度额度上限（BL-2a 单读+畸形双 rag 修正）",
@@ -108,14 +79,6 @@
       "defaultValue": "86400000"
     },
     {
-      "name": "travel.rag.web-search.quota-mode",
-      "type": "java.lang.String",
-      "deprecation": {
-        "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-        "replacement": "agentic.rag.web-search.quota-mode"
-      }
-    },
-    {
       "name": "travel.rag.query-cache.enabled",
       "type": "java.lang.Boolean",
       "deprecation": {
@@ -145,6 +108,46 @@
       "name": "agentic.rag.tavily.credits-key-prefix",
       "type": "java.lang.String",
       "description": "Tavily 月度积分计数键前缀（BM-1a 起 ns 拼接缺省，ns=travel 时 travel:tavily:credits:；BM-2 镜像补全）"
+    },
+    {
+      "name": "agentic.rag.web-search.timeout-ms",
+      "type": "java.lang.Long",
+      "description": "R4 镜像（BO-2b 补录）：单次搜索超时毫秒（缺省 1500）"
+    },
+    {
+      "name": "agentic.rag.web-search.rate-limit-per-minute",
+      "type": "java.lang.Integer",
+      "description": "R4 镜像（BO-2b 补录）：每分钟限频（缺省 10）"
+    },
+    {
+      "name": "agentic.rag.web-search.daily-quota",
+      "type": "java.lang.Integer",
+      "description": "R4 镜像（BO-2b 补录）：日配额（缺省 100）"
+    },
+    {
+      "name": "agentic.rag.web-search.enrich-fields",
+      "type": "java.util.List<java.lang.String>",
+      "description": "R4 镜像（BO-2b 补录）：触发补全的字段（缺省 openHours/ticketPrice）"
+    },
+    {
+      "name": "agentic.rag.web-search.writeback-enabled",
+      "type": "java.lang.Boolean",
+      "description": "R4 镜像（BO-2b 补录）：回写数据库开关（缺省 false）"
+    },
+    {
+      "name": "agentic.rag.web-search.fill-mode",
+      "type": "java.lang.String",
+      "description": "R4 镜像（BO-2b 补录）：补全模式 sync/async（缺省 sync）"
+    },
+    {
+      "name": "agentic.rag.web-search.mcp-command",
+      "type": "java.util.List<java.lang.String>",
+      "description": "R4 镜像（BO-2b 补录）：MCP stdio 启动命令"
+    },
+    {
+      "name": "agentic.rag.web-search.providers",
+      "type": "java.util.List<com.agentic.framework.rag.config.AgenticRagProperties$WebSearch$ProviderProperties>",
+      "description": "R4 镜像（BO-2b 补录）：搜索源注册表（priority 升序）"
     }
   ],
   "hints": []

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.agentic.framework.core.util.JsonOps;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.agentic.framework.core.guard.RateLimiter;
+import com.agentic.framework.rag.config.AgenticRagProperties;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
@@ -52,7 +53,8 @@ public class McpWebSearchAdapter implements WebSearchPort {
     private static final ExecutorService SEARCH_EXECUTOR =
             AgenticExecutors.createVirtual("rag-mcpwebsearch-search");
 
-    private final WebSearchProperties properties;
+    /** BO-2a（E-103①）：注入迁 AgenticRagProperties.WebSearch 嵌套镜像（R4）。 */
+    private final AgenticRagProperties.WebSearch properties;
     private final RateLimiter rateLimiter;
     private final CircuitBreaker circuitBreaker;
     private final AtomicInteger dailyCount = new AtomicInteger(0);
@@ -67,17 +69,17 @@ public class McpWebSearchAdapter implements WebSearchPort {
     private volatile String searchToolName;
 
     @Autowired
-    public McpWebSearchAdapter(WebSearchProperties properties, org.springframework.core.env.Environment environment) {
+    public McpWebSearchAdapter(AgenticRagProperties.WebSearch properties, org.springframework.core.env.Environment environment) {
         this(properties, props -> buildClient(props, clientInfoOf(environment)), clientInfoOf(environment));
     }
 
     /** M8-9c 测试直构（真实构建链路；clientInfo 不参与断言） */
-    McpWebSearchAdapter(WebSearchProperties properties) {
+    McpWebSearchAdapter(AgenticRagProperties.WebSearch properties) {
         this(properties, props -> buildClient(props, "test-client"), "test-client");
     }
 
     /** 测试注入：可替换客户端构建逻辑与 clientInfo 标识（缺省=ns 拼接，ns=travel 时逐字节等价旧值 travel-knowledge） */
-    McpWebSearchAdapter(WebSearchProperties properties, McpClientFactory clientFactory, String clientInfo) {
+    McpWebSearchAdapter(AgenticRagProperties.WebSearch properties, McpClientFactory clientFactory, String clientInfo) {
         this.properties = properties;
         this.rateLimiter = new RateLimiter(Math.max(1, properties.getRateLimitPerMinute()));
         this.circuitBreaker = new CircuitBreaker(3, 60_000, 30_000);
@@ -92,7 +94,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
     }
 
     /** MCP 同步客户端构建：Windows 必须 cmd /c 包装 npx；超时按冷启动放宽 */
-    private static McpSyncClient buildClient(WebSearchProperties properties, String clientInfo) throws Exception {
+    private static McpSyncClient buildClient(AgenticRagProperties.WebSearch properties, String clientInfo) throws Exception {
         List<String> cmd = properties.getMcpCommand() == null || properties.getMcpCommand().isEmpty()
                 ? List.of("cmd", "/c", "npx", "-y", "duckduckgo-mcp-server")
                 : properties.getMcpCommand();
@@ -264,6 +266,6 @@ public class McpWebSearchAdapter implements WebSearchPort {
     /** MCP 客户端构建工厂（包内可见，供单测注入） */
     @FunctionalInterface
     interface McpClientFactory {
-        McpSyncClient create(WebSearchProperties properties) throws Exception;
+        McpSyncClient create(AgenticRagProperties.WebSearch properties) throws Exception;
     }
 }

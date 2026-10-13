@@ -73,7 +73,7 @@ public class FrameworkLockAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(AgenticLockAspect.class)
-    public AgenticLockAspect travelLockAspect() {
+    public AgenticLockAspect agenticLockAspect() {
         return new AgenticLockAspect();
     }
 

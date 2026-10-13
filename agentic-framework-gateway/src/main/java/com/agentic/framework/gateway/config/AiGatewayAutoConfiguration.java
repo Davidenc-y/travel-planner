@@ -45,11 +45,13 @@ import java.util.stream.Collectors;
 @AutoConfiguration
 @ConditionalOnClass(name = "org.springframework.ai.chat.model.ChatModel")
 @ConditionalOnProperty(prefix = "agentic.framework.llm", name = "enabled", havingValue = "true", matchIfMissing = true)
-@EnableConfigurationProperties({AgenticGatewayProperties.class, ModelProperties.class})
+@EnableConfigurationProperties(AgenticGatewayProperties.class)
 public class AiGatewayAutoConfiguration {
     // BF-5：包名中立化完成（E-66）；总开关键保持 BE 既有 agentic.framework.llm.enabled。
     // BJ-8b：GatewayAutoConfig 八 @Bean 实体熔入（M7 装配语义逐字迁移）——原 config/GatewayAutoConfig
     // @Configuration 删除，宿主 @Import 单条目手术（R19）后装配通道=本 AutoConfiguration（imports 主通道）。
+    // BO-1：外层注册单化（E-103② 注册点降级）——ModelProperties 由 ModelGatewayAssembly 唯一注册，
+    // 其消费者（ModelRegistry/ChatModelFactory @Bean）恰在同装配类内，绑定行为等价。
 
     /** M7：模型网关实质装配（travel.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
     @Configuration(proxyBeanMethods = false)

@@ -14,9 +14,11 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 框架 ETL 装配（BE-8 壳，BF-9 实质化，BG-4a 条件化；E-68/E-70）。
  *
- * <p>Properties 通道：EtlChangeScanProperties（{@code travel.etl.change-scan.*} 既有键绑定，
- * 键零触碰）注册迁至本类 @EnableConfigurationProperties（原 @Component 走 knowledge 扫描退役）。
- * 零 @Bean 维持：EtlChannel SPI 实现按方案留业务侧（BF-7a 已挂接 ReindexEtlChannel/
+ * <p>Properties 通道：原 EtlChangeScanProperties（{@code travel.etl.change-scan.*} 既有键绑定）
+ * 注册迁至本类 @EnableConfigurationProperties（原 @Component 走 knowledge 扫描退役）；
+ * BO-2b（E-103②）：业务消费方 EtlChangeScanService 已迁 AgenticEtlProperties（R6 异名对
+ * 经桥接三精确规则等价），legacy 注册撤除（零注入+注册点单化双核验），类本体 @Deprecated
+ * 待删除。零 @Bean 维持：EtlChannel SPI 实现按方案留业务侧（BF-7a 已挂接 ReindexEtlChannel/
  * CacheInvalidateEtlChannel 双通道），本模块无上下文无关的可注册 bean。</p>
  *
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticEtl} 统一承载（E-73）：类路径
@@ -25,7 +27,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @AutoConfiguration
 @ConditionalOnAgenticEtl
-@EnableConfigurationProperties({EtlChangeScanProperties.class, AgenticEtlProperties.class})
+@EnableConfigurationProperties(AgenticEtlProperties.class) // BO-2b: legacy EtlChangeScanProperties 注册撤除（E-103② 注册点单化）
 public class FrameworkEtlAutoConfiguration {
 
     /**

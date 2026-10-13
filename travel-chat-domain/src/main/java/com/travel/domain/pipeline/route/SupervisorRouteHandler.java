@@ -47,11 +47,18 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
 
     private final TravelSupervisorAgent supervisorAgent;
     private final com.travel.domain.pipeline.CityCorpusCache cityCorpusCache;
-    private final com.agentic.framework.stream.config.ChatStreamProperties chatStreamProps;
     private final GroundingChecker groundingChecker;
     private final SessionKnowledgeWriter sessionKnowledgeWriter;
     private final SessionContextChunker sessionContextChunker;
     private final com.travel.common.trace.SpanCollector spanCollector;
+
+    /**
+     * R7（BO-2a）：业务侧开关归业务载体（禁入框架镜像，红线㊱）——本类对 legacy
+     * ChatStreamProperties 的唯一用途即此开关（M6-18），迁后零 Properties 注入；
+     * 双读缺省 false=原缺省，生产现值由 application-chat.yml（true）经 travel 兜底段承接。
+     */
+    @Value("${agentic.chat.planning-graph-stream:${travel.chat.stream.planning-graph-stream-enabled:false}}")
+    private boolean planningGraphStreamEnabled = false;
 
     @Value("${travel.chat.supervisor.conflict-observe.enabled:true}")
     private boolean conflictObserveEnabled = true;
@@ -72,14 +79,12 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
 
     public SupervisorRouteHandler(TravelSupervisorAgent supervisorAgent,
                                   CityCorpusCache cityCorpusCache,
-                                  com.agentic.framework.stream.config.ChatStreamProperties chatStreamProps,
                                   GroundingChecker groundingChecker,
                                   SessionKnowledgeWriter sessionKnowledgeWriter,
                                   SessionContextChunker sessionContextChunker,
                                   com.travel.common.trace.SpanCollector spanCollector) {
         this.supervisorAgent = supervisorAgent;
         this.cityCorpusCache = cityCorpusCache;
-        this.chatStreamProps = chatStreamProps;
         this.groundingChecker = groundingChecker;
         this.sessionKnowledgeWriter = sessionKnowledgeWriter;
         this.sessionContextChunker = sessionContextChunker;
@@ -194,7 +199,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             }
         }
         // M6-18：图级流式开关（默认关；开启前需 golden 验证），失败自动降级阻塞
-        if (chatStreamProps.isPlanningGraphStreamEnabled()) {
+        if (planningGraphStreamEnabled) {
             // M6-38：用户停止（SSE abort）会让图流线程收到 InterruptedException——
             // 此时必须终止，不得降级阻塞再启动一轮完整 LLM 规划
             try {

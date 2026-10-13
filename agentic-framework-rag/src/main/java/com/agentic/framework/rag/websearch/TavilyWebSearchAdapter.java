@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.agentic.framework.core.util.JsonOps;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.agentic.framework.core.guard.RateLimiter;
+import com.agentic.framework.rag.config.AgenticRagProperties;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +32,8 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
 
     private static final String DEFAULT_BASE_URL = "https://api.tavily.com/search";
 
-    private final WebSearchProperties properties;
+    /** BO-2a（E-103①）：注入迁 AgenticRagProperties.WebSearch 嵌套镜像（R4）。 */
+    private final AgenticRagProperties.WebSearch properties;
     private final HttpClient httpClient;
     private final RateLimiter rateLimiter;
     private final CircuitBreaker circuitBreaker;
@@ -40,7 +42,7 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
     private final RagRoutingMetrics metrics;
 
     @Autowired
-    public TavilyWebSearchAdapter(WebSearchProperties properties, TavilyQuotaManager quotaManager,
+    public TavilyWebSearchAdapter(AgenticRagProperties.WebSearch properties, TavilyQuotaManager quotaManager,
                                   RagRoutingMetrics metrics) {
         this(properties, HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
@@ -48,7 +50,7 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
     }
 
     /** 测试注入：可替换 HttpClient（默认 JDK 内置，零新依赖） */
-    TavilyWebSearchAdapter(WebSearchProperties properties, HttpClient httpClient,
+    TavilyWebSearchAdapter(AgenticRagProperties.WebSearch properties, HttpClient httpClient,
                            TavilyQuotaManager quotaManager, RagRoutingMetrics metrics) {
         this.properties = properties;
         this.httpClient = httpClient;
@@ -72,7 +74,7 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
         if (provider.isEmpty() || !properties.isProviderEnabled("tavily")) {
             return Optional.empty();
         }
-        WebSearchProperties.ProviderProperties p = provider.get();
+        AgenticRagProperties.WebSearch.ProviderProperties p = provider.get();
         String apiKey = p.getApiKey() == null || p.getApiKey().isBlank()
                 ? System.getenv(p.getApiKeyEnv())
                 : p.getApiKey();

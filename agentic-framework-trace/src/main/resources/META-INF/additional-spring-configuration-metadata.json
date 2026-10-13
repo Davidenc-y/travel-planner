@@ -1,75 +1,35 @@
 {
-    "properties": [
-        {
-            "name": "agentic.trace.enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "链路追踪装配总开关（BI-5 主闸门；store 选择键=travel.trace.store log|mysql 既有）"
-        },
-        {
-            "name": "travel.trace.store",
-            "type": "java.lang.String",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.trace.store"
-            }
-        },
-        {
-            "name": "travel.trace.buffer-size",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.trace.buffer-size"
-            }
-        },
-        {
-            "name": "travel.trace.flush-interval-ms",
-            "type": "java.lang.Long",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.trace.flush-interval-ms"
-            }
-        },
-        {
-            "name": "travel.trace.batch-size",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "BK-2b 嵌套双读/镜像声明面迁移",
-                "replacement": "agentic.trace.batch-size"
-            }
-        },
-        {
-            "name": "agentic.trace.store",
-            "type": "java.lang.String",
-            "description": "Trace 存储选择 log|mysql（BL-2b 绑定面；LogTraceStore 条件键 agentic.trace.store=log）",
-            "defaultValue": "mysql"
-        },
-        {
-            "name": "agentic.trace.buffer-size",
-            "type": "java.lang.Integer",
-            "description": "采集缓冲容量（BL-2b 绑定面）",
-            "defaultValue": "1024"
-        },
-        {
-            "name": "agentic.trace.flush-interval-ms",
-            "type": "java.lang.Long",
-            "description": "刷盘间隔毫秒（BL-2b 绑定面）",
-            "defaultValue": "1000"
-        },
-        {
-            "name": "agentic.trace.batch-size",
-            "type": "java.lang.Integer",
-            "description": "批量写入大小（BL-2b 绑定面）",
-            "defaultValue": "50"
-        },
-        {
-            "name": "travel.trace.enabled",
-            "type": "java.lang.Boolean",
-            "deprecation": {
-                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-                "replacement": "agentic.trace.enabled"
-            }
-        }
-    ],
-    "hints": []
+  "properties": [
+    {
+      "name": "agentic.trace.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "链路追踪装配总开关（BI-5 主闸门；store 选择键=travel.trace.store log|mysql 既有）"
+    },
+    {
+      "name": "agentic.trace.store",
+      "type": "java.lang.String",
+      "description": "Trace 存储选择 log|mysql（BL-2b 绑定面；LogTraceStore 条件键 agentic.trace.store=log）",
+      "defaultValue": "mysql"
+    },
+    {
+      "name": "agentic.trace.buffer-size",
+      "type": "java.lang.Integer",
+      "description": "采集缓冲容量（BL-2b 绑定面）",
+      "defaultValue": "1024"
+    },
+    {
+      "name": "agentic.trace.flush-interval-ms",
+      "type": "java.lang.Long",
+      "description": "刷盘间隔毫秒（BL-2b 绑定面）",
+      "defaultValue": "1000"
+    },
+    {
+      "name": "agentic.trace.batch-size",
+      "type": "java.lang.Integer",
+      "description": "批量写入大小（BL-2b 绑定面）",
+      "defaultValue": "50"
+    }
+  ],
+  "hints": []
 }

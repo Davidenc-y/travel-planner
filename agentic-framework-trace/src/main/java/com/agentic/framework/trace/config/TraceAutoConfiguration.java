@@ -19,14 +19,16 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * ModelRouteTracker/TtftChannel，@Component）经宿主扫描锚注册（PlanningApplication
  * FrameworkTraceMarker 锚，M16-4 显式化；BE-9b 零成员防静默丢失）；BL-2b 起
  * 框架内读取单源=AgenticTraceProperties（{@code agentic.trace.*}，镜像字段）；
- * TraceProperties（legacy travel.trace.*）原样保留供业务消费方（R6 零动业务面），
- * 旧键经 NamespaceBridge 投影续命。本壳仅叠加 {@code agentic.trace.enabled} 总开关声明面
+ * BO-2a（E-103①②）：末位业务消费方 TraceAspect 已迁 AgenticTraceProperties，
+ * legacy TraceProperties 注册撤除（BL-audit1 判例反转面——当时注册在位是因业务注入
+ * legacy 型，现业务零注入），类本体 @Deprecated 待 BO-2b 删除；旧键经 NamespaceBridge
+ * 投影续命。本壳仅叠加 {@code agentic.trace.enabled} 总开关声明面
  * （缺省 true=现状等价），为 BI-6 TraceStore SPI 收集点提供主闸门。</p>
  */
 @AutoConfiguration
 @ConditionalOnClass(name = "com.agentic.framework.trace.core.TraceGateway")
 @ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
-@EnableConfigurationProperties({AgenticTraceProperties.class, TraceProperties.class}) // BL-audit1: BL-2b 双类迁移漏注册 legacy TraceProperties（业务 TraceAspect 注入 legacy 型）——R6 零动业务面要求 legacy 类 bean 在位
+@EnableConfigurationProperties(AgenticTraceProperties.class) // BO-2a: legacy TraceProperties 注册撤除（业务消费方零注入双核验后，E-103② 注册点单化）
 public class TraceAutoConfiguration {
 
     /** BJ-8a：@ConditionalOnMissingBean 全覆盖（E-73 三注解补全）；条件语义自原 @Component 原样迁入。 */

@@ -15,7 +15,7 @@ import java.lang.annotation.Target;
  *
  * <p>语义：类路径存在 SseEmitter（SseStreamAdapter 传输层真实依赖，spring-webmvc）且
  * {@code agentic.stream.enabled} 缺省或为 true 时装配。既有 {@code travel.chat.stream.*}
- * 业务键（ChatStreamProperties 旧前缀）原样保留零触碰（E-71/红线⑧）。</p>
+ * 业务键（travel.chat.stream.* 旧前缀）经 NamespaceBridge 投影续命（BO-2b legacy 类已删）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT

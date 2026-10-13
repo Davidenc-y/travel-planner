@@ -179,6 +179,15 @@ e94_n=$(printf '%s' "$e94_violations" | grep -c . || true)
 ' "$e94_violations"; FAIL=1; }
 echo "E-94 gate: business-prefix class names in com.agentic.*=0 (Chat* exempt)"
 
+# E-94b（BO-4）：标识符级守卫——com.agentic.* 主代码 @Bean 方法名 travel 前缀残留=0
+#   （travelLockAspect/travelRedissonClient 族 BO-4 已改名终态；bean 名变更披露：
+#    @ConditionalOnMissingBean 按类型装配不受名影响）。
+e94b_violations=$(grep -rnE "public +[A-Za-z0-9_<>,.? ]+ +travel[A-Z][A-Za-z0-9]* *\(" --include="*.java" agentic-framework-*/src/main 2>/dev/null || true)
+e94b_n=$(printf '%s' "$e94b_violations" | grep -c . || true)
+[ "$e94b_n" -eq 0 ] || { echo "E-94b identifier violation: $e94b_n"; printf '%s
+' "$e94b_violations"; FAIL=1; }
+echo "E-94b gate: travel-prefixed bean method names in com.agentic.*=0"
+
 # ⑫ E-100 字符串零容忍守卫（BM-1 2026-10-12）：框架 src/main 字符串字面量（非注释）禁
 #   travel 域字面量——前缀/频道/MDC/键默认值一律经 AgenticNamespace 拼接或 agentic.* 键承载。
 #   白名单=6 处 legacy Properties prefix 声明行（R6 双类形态）+ 六族 legacy 键名字符串引用
