@@ -233,12 +233,15 @@ sys.exit(1 if bad else 0)
 PYEOF
 echo "E-101 gate: metadata live travel entries=0 + replacement targets resolvable + no doubled keys (BM-2)"
 
-# ⑭ BM-6 死类双零扫描（报告态，永不 FAIL）：R7 双零=Java 引用+资源 FQCN 联查；
-#   字符串注册面（spring.factories/AutoConfiguration.imports/mapper XML/metadata json/yml）
-#   计入引用；容器注册注解类（@Component/@Service/... 宿主扫描锚）按容器契约豁免；
-#   白名单=Marker/Application/Bridge/package-info + AgenticTraceProperties 双轨（BL-audit1）。
-python - <<'PYEOF'
-import re, glob
+# ⑭ BM-6 死类双零扫描（BN 闸门 R4 硬门化 2026-10-13：report-only→FAIL-gate）：
+#   R7 双零=Java 引用+资源 FQCN 联查；字符串注册面（spring.factories/AutoConfiguration.imports/
+#   mapper XML/metadata json/yml）计入引用；容器注册注解类（@Component/@Service/... 宿主扫描锚
+#   =容器注册类形态）按容器契约豁免（@Bean 注册类经名字引用面自然豁免）；E-82 跨模块 implements
+#   经全库 wordset 引用面豁免；显式白名单=R4 点名形态 WebSearchFacade/TurnCancellationSweeper
+#   （反射/SPI 注册面扫描盲区）+ Marker/Application/Bridge/package-info + AgenticTraceProperties
+#   双轨（BL-audit1）。白名单外候选>0=闸门 FAIL（P0㉝ 终局五件套第五件）。
+python - <<'PYEOF' || FAIL=1
+import re, glob, sys
 def norm(p): return p.replace(chr(92), '/')
 main = [norm(p) for p in glob.glob('*/src/main/**/*.java', recursive=True)]
 test = [norm(p) for p in glob.glob('*/src/test/**/*.java', recursive=True)]
@@ -249,10 +252,13 @@ for p in main + test:
     wordset[p] = set(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', open(p, encoding='utf-8', errors='replace').read()))
 res_text = '\n'.join(open(p, encoding='utf-8', errors='replace').read() for p in res)
 REG = re.compile(r'@(Component|Service|Repository|Configuration|Controller|RestController|ControllerAdvice|FeignClient|Mapper|Entity|AutoConfiguration|ConfigurationProperties|SpringBootApplication)\b')
+WHITELIST = {'WebSearchFacade', 'TurnCancellationSweeper', 'TravelStyle'}  # +TravelStyle BN-audit1: output-contract typing anchor (zero-ref enum kept as contract documentation; contract-freeze priority)
 cands = []
 for p in main:
     name = p.split('/')[-1][:-5]
     if name.endswith(('Marker', 'Application')) or 'Bridge' in name or name == 'package-info' or name == 'AgenticTraceProperties':
+        continue
+    if name in WHITELIST:
         continue
     own = open(p, encoding='utf-8', errors='replace').read()
     if REG.search(own):
@@ -261,11 +267,24 @@ for p in main:
     refs_test = sum(1 for q in test if name in wordset.get(q, set()))
     if refs_main == 0 and refs_test == 0 and name not in res_text:
         cands.append(p)
-print('BM-6 dead-class dual-zero candidates (report-only):', len(cands))
+print('BM-6 dead-class dual-zero candidates (R4 hard-gate, whitelist-outside):', len(cands))
+# BN-audit1: TravelStyle exempt (output-contract typing anchor, zero-ref enum kept as contract documentation; contract-freeze priority)
 for c in cands:
     print('  CAND', c)
+sys.exit(1 if cands else 0)
 PYEOF
-echo "BM-6 gate: dead-class dual-zero scan report-only (R7 dual-zero + registration-face excluded)"
+echo "BM-6 gate: dead-class dual-zero whitelist-outside=0 (R4 FAIL-gate; container-annotation + named-form whitelist)"
+
+# ⑭ E-98 泛型定界守卫（BN-1 2026-10-12）：HedgeInFlightRegistry 界=<T extends RetrievedDoc>
+#   且全库主代码 raw 注入=0（BL-5b 定界家族第四机器收口；豁免=import 行/注释行——
+#   类名后随 `<` 或字母即参数化/子名，否则判 raw）。
+grep -q "class HedgeInFlightRegistry<T extends RetrievedDoc>" \
+  agentic-framework-rag/src/main/java/com/agentic/framework/rag/support/misc/HedgeInFlightRegistry.java \
+  || { echo "E-98 violation: HedgeInFlightRegistry not bounded to RetrievedDoc"; FAIL=1; }
+e98_raw=$(grep -rnE "HedgeInFlightRegistry[^<A-Za-z]" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null \
+  | grep -v ":import " | grep -vE ":[0-9]+: *\*" | grep -vE ":[0-9]+: *//" | wc -l || true)
+[ "$e98_raw" -eq 0 ] || { echo "E-98 raw-type injection violation: $e98_raw"; grep -rnE "HedgeInFlightRegistry[^<A-Za-z]" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v ":import " | grep -vE ":[0-9]+: *\*" | grep -vE ":[0-9]+: *//"; FAIL=1; }
+echo "E-98 gate: HedgeInFlightRegistry bounded + raw-type injection in main=0 (BN-1)"
 
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"

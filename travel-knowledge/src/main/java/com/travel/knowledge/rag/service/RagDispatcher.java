@@ -73,8 +73,8 @@ public class RagDispatcher {
     @Value("${travel.rag.auto-router:supervisor}")
     private String autoRouterMode;
 
-    /** S-B2b（L1c）：对冲单飞注册表（optional 注入，bean 缺省=预启关闭，构造签名零变更——MR-D2 先例） */
-    private HedgeInFlightRegistry hedgeRegistry;
+    /** S-B2b（L1c）：对冲单飞注册表（optional 注入，bean 缺省=预启关闭，构造签名零变更——MR-D2 先例；BN-1 定界实例=RetrievedSearchDoc） */
+    private HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry;
 
     /** S-B2b：hedge-enabled 默认 false=预启关闭（关闭态逐字节等价，E-33） */
     @Value("${" + TravelConfigKeys.RAG_HEDGE_ENABLED + ":false}")
@@ -88,7 +88,7 @@ public class RagDispatcher {
 
     /** S-B2b：optional 注入对冲协作件（B-1 注册表 bean） */
     @Autowired(required = false)
-    void setHedgeRegistry(HedgeInFlightRegistry hedgeRegistry) {
+    void setHedgeRegistry(HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry) {
         this.hedgeRegistry = hedgeRegistry;
     }
 

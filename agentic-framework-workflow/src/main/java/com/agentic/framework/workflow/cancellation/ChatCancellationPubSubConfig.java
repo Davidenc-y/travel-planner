@@ -1,9 +1,11 @@
 package com.agentic.framework.workflow.cancellation;
 
+import com.agentic.framework.core.AgenticNamespace;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
@@ -35,7 +37,8 @@ public class ChatCancellationPubSubConfig {
             RedisConnectionFactory connectionFactory,
             TurnCancellationSubscriber subscriber,
             ChatCancellationPubSubProperties props,
-            ObjectProvider<CancellationListenerObserver> cancellationObserverProvider) throws Exception {
+            ObjectProvider<CancellationListenerObserver> cancellationObserverProvider,
+            Environment environment) throws Exception {
         RedisMessageListenerContainer container =
                 buildContainer(connectionFactory, subscriber, props.getChannel());
         ChatCancellationListenerLifecycle lifecycle = new ChatCancellationListenerLifecycle(container);
@@ -43,8 +46,12 @@ public class ChatCancellationPubSubConfig {
         // 生产面 EventConsumerRegistry 经组件扫描必在）
         CancellationListenerObserver observer = cancellationObserverProvider.getIfAvailable();
         if (observer != null) {
+            // BN-3（R3 定版）：第三参=观测展示键"传参字面量"非配置读取——改 AgenticNamespace
+            // 拼接（ns+".chat.cancellation.enabled"；ns=travel 下与原值逐字节等价；
+            // 禁建配置键/禁 metadata，P0㉜）
             observer.register("redis-pubsub", "chat-cancellation",
-                    "travel.chat.cancellation.enabled", lifecycle::start, lifecycle::stop);
+                    AgenticNamespace.resolve(environment) + ".chat.cancellation.enabled",
+                    lifecycle::start, lifecycle::stop);
         }
         return lifecycle;
     }

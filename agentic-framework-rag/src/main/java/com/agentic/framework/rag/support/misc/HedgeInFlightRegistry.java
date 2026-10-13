@@ -1,6 +1,7 @@
 package com.agentic.framework.rag.support.misc;
 
 
+import com.agentic.framework.rag.core.RetrievedDoc;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -26,11 +27,14 @@ import java.util.concurrent.ConcurrentMap;
  *       future 必须有界（B-2 预启 future 携带 orTimeout，F23）。</li>
  * </ul>
  *
+ * <p>BN-1（E-98 泛型定界第四机器收口）：{@code <T extends RetrievedDoc>} 定界——载荷=检索
+ * 结果族；业务侧经 RetrievedSearchDoc 适配承载（BL-5b QueryCoalescer/QueryTtlCache 同款形态），禁留无界。</p>
+ *
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
 @Component
-public class HedgeInFlightRegistry<T> {
+public class HedgeInFlightRegistry<T extends RetrievedDoc> {
 
     /** cacheKey → 在飞对冲 future。 */
     private final ConcurrentMap<String, CompletableFuture<List<T>>> inFlight = new ConcurrentHashMap<>();

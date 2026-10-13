@@ -51,22 +51,18 @@ public class SupervisorTraceSupport {
         TraceContext.current().ttftMs = ttftMs;
     }
 
-    /** F89：调用路径 [supervisor, preference_analysis, ...] 写入追溯上下文 */
+    /** F89：调用路径 [supervisor, preference_analysis, ...] 写入追溯上下文。
+     *  BN-2（G-BN2）：段键映射经 {@link SupervisorResponseRenderer#segmentKeys()} 下沉业务侧
+     *  （缺省空 map=退化仅 supervisor 段；宿主运行时业务实现承载同映射=ns=travel 下逐字节等价）。 */
     public void applyTracePath(OverAllState state) {
         if (!TraceContext.active()) {
             return;
         }
         TraceContext.Holder h = TraceContext.current();
         h.addPath("supervisor");
-        String[][] sections = {
-                {"preference", "preference_analysis"},
-                {"attractions", "attraction_filter"},
-                {"routePlan", "route_arrangement"},
-                {"budgetEstimate", "budget_estimation"},
-        };
-        for (String[] s : sections) {
-            if (!renderer.toText(state.value(s[0])).isBlank()) {
-                h.addPath(s[1]);
+        for (java.util.Map.Entry<String, String> e : renderer.segmentKeys().entrySet()) {
+            if (!renderer.toText(state.value(e.getKey())).isBlank()) {
+                h.addPath(e.getValue());
             }
         }
     }

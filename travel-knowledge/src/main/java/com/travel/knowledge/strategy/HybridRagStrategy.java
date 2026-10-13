@@ -88,8 +88,8 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
     private QueryVectorCache queryVectorCache;
     /** MR-D2：LLM 多 Query 扩展器（llm-expand.enabled=true 才有 bean；未注入=现状单路） */
     private LlmQueryExpander llmQueryExpander;
-    /** S-B2/B-2a（L1c）：对冲单飞注册表（optional 注入，bean 缺省=关闭态零变更，构造签名零变更——MR-D2 先例） */
-    private HedgeInFlightRegistry hedgeRegistry;
+    /** S-B2/B-2a（L1c）：对冲单飞注册表（optional 注入，bean 缺省=关闭态零变更，构造签名零变更——MR-D2 先例；BN-1 定界实例=RetrievedSearchDoc，BL-5b Coalescer 同款） */
+    private HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry;
     /** S-B2：hedge-enabled 默认 false=关闭态逐字节等价（E-33） */
     @Value("${" + TravelConfigKeys.RAG_HEDGE_ENABLED + ":false}")
     private boolean hedgeEnabled;
@@ -166,7 +166,7 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
 
     /** S-B2：optional 注入对冲协作件（B-1 注册表 bean） */
     @Autowired(required = false)
-    void setHedgeRegistry(HedgeInFlightRegistry hedgeRegistry) {
+    void setHedgeRegistry(HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry) {
         this.hedgeRegistry = hedgeRegistry;
     }
 
@@ -185,7 +185,7 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
     }
 
     /** 包内可见（S-B2a 单测观察用） */
-    HedgeInFlightRegistry getHedgeRegistry() {
+    HedgeInFlightRegistry<RetrievedSearchDoc> getHedgeRegistry() {
         return hedgeRegistry;
     }
 
@@ -228,18 +228,20 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
             return doRetrieveInternal(intent, poolSize);
         }
         String hedgeKey = QueryCacheKeys.buildKey("hybrid", intent, poolSize);
-        CompletableFuture<List<SearchResult>> created = new CompletableFuture<>();
-        CompletableFuture<List<SearchResult>> existing = hedgeRegistry.register(hedgeKey, created);
+        // BN-1（E-98）：注册表载荷=框架检索面（RetrievedSearchDoc），completeInline 出入口 source() 还原
+        // （BL-5b Coalescer 同款适配；元素引用不复制，单飞复用返回值与内联返回值对调用方等价）
+        CompletableFuture<List<RetrievedSearchDoc>> created = new CompletableFuture<>();
+        CompletableFuture<List<RetrievedSearchDoc>> existing = hedgeRegistry.register(hedgeKey, created);
         if (existing != created) {
             try {
                 log.info("[HedgeInFlight] 单飞复用预启对冲结果: key={}", hedgeKey);
-                return existing.join();
+                return existing.join().stream().map(RetrievedSearchDoc::source).toList();
             } catch (CompletionException e) {
                 log.warn("[HedgeInFlight] 预启对冲失败，内联重取兜底: key={}", hedgeKey);
                 created = new CompletableFuture<>();
                 existing = hedgeRegistry.register(hedgeKey, created);
                 if (existing != created) {
-                    return existing.join();
+                    return existing.join().stream().map(RetrievedSearchDoc::source).toList();
                 }
                 return completeInline(created, intent, poolSize);
             }
@@ -247,11 +249,11 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
         return completeInline(created, intent, poolSize);
     }
 
-    private List<SearchResult> completeInline(CompletableFuture<List<SearchResult>> created,
+    private List<SearchResult> completeInline(CompletableFuture<List<RetrievedSearchDoc>> created,
                                               QueryIntent intent, int poolSize) throws Exception {
         try {
             List<SearchResult> results = doRetrieveInternal(intent, poolSize);
-            created.complete(results);
+            created.complete(results.stream().map(RetrievedSearchDoc::new).toList());
             return results;
         } catch (Exception e) {
             created.completeExceptionally(e);
