@@ -34,6 +34,19 @@ public class FrameworkRagAutoConfiguration {
      * 健康探针嵌套装配：仅当 actuator 在类路径时注册；ES 客户端经 ObjectProvider 软依赖
      * （无 bean=unknown 不启动失败），BG-3 修订的简化探针形态（见 AgenticRagHealthIndicator）。
      */
+    /**
+     * BO-audit1（2026-10-13）：嵌套 Properties Bean 化——@EnableConfigurationProperties 只注册外层
+     * AgenticRagProperties，静态嵌套类不随之成 Bean；WebSearchProviderRegistry 注入
+     * AgenticRagProperties$WebSearch 无候选（knowledge 起服崩，仅起服可检缺陷族 #6：模块测试
+     * mock 上下文不装配宿主组合根）。桥接等价：travel.rag.web-search.* 旧键经 NamespaceBridge
+     * 绑定到本 Bean 的字段（R4 绑定链）。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public AgenticRagProperties.WebSearch ragWebSearchProperties(AgenticRagProperties props) {
+        return props.getWebSearch();
+    }
+
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
     static class RagHealthConfiguration {
