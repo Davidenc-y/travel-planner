@@ -1,6 +1,5 @@
 package com.agentic.framework.lock.core;
 
-import com.travel.common.exception.LockAcquireException;
 import com.agentic.framework.lock.core.LockPort;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -70,7 +69,7 @@ public class RedissonLockPort implements LockPort {
                 return action.get();
             }
             // BL-4：用户文案外提 GlobalExceptionHandler（业务侧），框架仅持协议 code
-            throw new LockAcquireException(40901);
+            throw new LockFailureException(40901);
         }
         try {
             return action.get();

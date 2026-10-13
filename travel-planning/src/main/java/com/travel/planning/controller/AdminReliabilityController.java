@@ -1,6 +1,7 @@
 package com.travel.planning.controller;
 
 import com.agentic.framework.async.core.ExecutorRegistry;
+import com.agentic.framework.async.core.PoolSnapshot;
 import com.travel.common.config.GrayReleaseManager;
 import com.travel.common.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
@@ -254,7 +255,7 @@ public class AdminReliabilityController {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         boolean degraded = false;
-        List<Map<String, Object>> pools;
+        List<PoolSnapshot> pools;
         try {
             pools = ExecutorRegistry.snapshot();
         } catch (Exception e) {

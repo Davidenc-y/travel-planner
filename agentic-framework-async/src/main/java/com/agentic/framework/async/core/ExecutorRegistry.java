@@ -1,7 +1,6 @@
 package com.agentic.framework.async.core;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,31 +26,24 @@ public final class ExecutorRegistry {
     }
 
     /**
-     * 只读快照（AdminReliability 看板消费；无池时空表）。
+     * 只读快照（AdminReliability 看板消费；无池时空表）。BP-5：行对象化——
+     * {@link PoolSnapshot} 组件与原 Map 键逐字对齐；非标准池指标组件 null
+     * （R3"null 键缺失容忍"条款+兼容矩阵披露面）。
      *
      * @return 每池一行：name/poolSize/active/queueSize/completed
      */
-    public static List<Map<String, Object>> snapshot() {
-        List<Map<String, Object>> out = new ArrayList<>();
+    public static List<PoolSnapshot> snapshot() {
+        List<PoolSnapshot> out = new ArrayList<>();
         POOLS.forEach((name, p) -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("name", name);
             if (p instanceof ThreadPoolExecutor tpe) {
-                row.put("type", "thread-pool");
-                row.put("poolSize", tpe.getPoolSize());
-                row.put("active", tpe.getActiveCount());
-                row.put("queueSize", tpe.getQueue().size());
-                row.put("completed", tpe.getCompletedTaskCount());
+                out.add(new PoolSnapshot(name, "thread-pool", tpe.getPoolSize(),
+                        tpe.getActiveCount(), tpe.getQueue().size(), tpe.getCompletedTaskCount()));
             } else if (p instanceof java.util.concurrent.ScheduledThreadPoolExecutor spe) {
-                row.put("type", "scheduled");
-                row.put("poolSize", spe.getPoolSize());
-                row.put("active", spe.getActiveCount());
-                row.put("queueSize", spe.getQueue().size());
-                row.put("completed", spe.getCompletedTaskCount());
+                out.add(new PoolSnapshot(name, "scheduled", spe.getPoolSize(),
+                        spe.getActiveCount(), spe.getQueue().size(), spe.getCompletedTaskCount()));
             } else {
-                row.put("type", p.getClass().getSimpleName());
+                out.add(new PoolSnapshot(name, p.getClass().getSimpleName(), null, null, null, null));
             }
-            out.add(row);
         });
         return out;
     }

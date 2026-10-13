@@ -25,11 +25,8 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-core</artifactId>
         </dependency>
-        <!-- RedisSetnxLockPort/TravelLockAspect 的 BusinessException -->
-        <dependency>
-            <groupId>com.travel.common</groupId>
-            <artifactId>travel-common</artifactId>
-        </dependency>
+        <!-- BP-6（E-92 终清）：travel-common 依赖边撤除——LockFailureException 框架自持，
+             框架→业务方向依赖归零（handler 映射面在业务 common 反向依赖本模块） -->
         <!-- Spring Boot 基础（context/autoconfigure/expression-SpEL 随行） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

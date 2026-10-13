@@ -1,6 +1,7 @@
 package com.travel.planning.controller;
 
 import com.agentic.framework.gateway.core.ModelRegistry;
+import com.agentic.framework.gateway.core.ModelSummary;
 import com.agentic.framework.gateway.guard.ModelCircuitGuard;
 import com.travel.common.dto.ModelOptionDTO;
 import com.travel.common.exception.BusinessException;
@@ -52,12 +53,12 @@ public class ModelController {
         if (!adminAccessService.isAdmin(userId)) {
             throw new BusinessException(40302, "无权访问模型注册表快照");
         }
-        List<Map<String, Object>> models = modelRegistry.snapshot();
+        List<ModelSummary> models = modelRegistry.snapshot();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("models", models);
         out.put("roleBindings", modelRegistry.roleBindings());
         out.put("circuitStates", modelCircuitGuard.snapshotStates(
-                models.stream().map(m -> String.valueOf(m.get("key"))).toList()));
+                models.stream().map(ModelSummary::key).toList()));
         // LegacyModelFallbackConfig 激活条件 = travel.ai.model-registry.enabled 非 true
         // （@ConditionalOnProperty havingValue=false, matchIfMissing=true 同口径）
         out.put("legacyFallbackActive",

@@ -8,10 +8,10 @@ package com.agentic.framework.trace.spi;
 public interface SpanSink {
 
     /** 开始一个 Span（返回不透明句柄，原样传回 endSpan） */
-    Object startSpan(String requestId, String kind, String name);
+    SpanToken startSpan(String requestId, String kind, String name);
 
     /** 结束 Span（句柄为 startSpan 返回值；attrs=属性负载） */
-    void endSpan(String requestId, Object span, String status, java.util.Map<String, Object> attrs);
+    void endSpan(String requestId, SpanToken span, String status, java.util.Map<String, Object> attrs);
 
     /** 倾泻该请求的 Span 树 JSON（取走即清理；null=无采集） */
     String drainSpansJson(String requestId);

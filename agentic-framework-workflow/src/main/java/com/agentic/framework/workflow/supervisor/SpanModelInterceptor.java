@@ -1,6 +1,7 @@
 package com.agentic.framework.workflow.supervisor;
 
 import com.agentic.framework.trace.spi.SpanSink;
+import com.agentic.framework.trace.spi.SpanToken;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelCallHandler;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelRequest;
@@ -47,7 +48,7 @@ public class SpanModelInterceptor extends ModelInterceptor {
         if (!(rid instanceof String requestId) || requestId.isBlank()) {
             return handler.call(request);
         }
-        Object span = spanSink.startSpan(requestId, "llm", "llm");
+        SpanToken span = spanSink.startSpan(requestId, "llm", "llm");
         try {
             ModelResponse response = handler.call(request);
             if (response != null && response.getMessage() instanceof Flux<?> flux) {
@@ -68,7 +69,7 @@ public class SpanModelInterceptor extends ModelInterceptor {
     }
 
     /** 流式三终态恰好一次收口（complete/error/cancel 互斥，AtomicBoolean 防重复入队） */
-    private void endOnce(String requestId, Object span, AtomicBoolean ended,
+    private void endOnce(String requestId, SpanToken span, AtomicBoolean ended,
                          String status, Map<String, Object> attrs) {
         if (ended.compareAndSet(false, true)) {
             spanSink.endSpan(requestId, span, status, attrs);

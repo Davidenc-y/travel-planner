@@ -23,6 +23,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-core</artifactId>
         </dependency>
+        <!-- BP-6（E-92 终清）：GlobalExceptionHandler 映射 LockFailureException（lock→common 旧边已撤，方向反转合法） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-lock</artifactId>
+        </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/归一化/合并策略），无自动配置 -->
         <dependency>
             <groupId>com.travel.core</groupId>

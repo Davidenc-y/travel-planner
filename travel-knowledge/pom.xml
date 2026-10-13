@@ -48,6 +48,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-lock</artifactId>
         </dependency>
+        <!-- BP-6（E-92 终清）：lock→common 传递边撤除，直用面转显式直依赖 -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+        </dependency>
         <!-- M6-9 P2：MVC 横切组件（全局异常/限流拦截器） -->
         <!-- M22-2：横切组件已下沉 travel-common/web，web-mvc 依赖移除（D-01-001） -->
         <!-- M6-19：RAG 流式（StreamPayloadMapper / 流式框架） -->

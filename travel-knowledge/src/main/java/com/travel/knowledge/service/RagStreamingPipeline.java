@@ -6,6 +6,7 @@ import com.agentic.framework.stream.core.StreamEvent;
 import com.agentic.framework.stream.core.StreamMeta;
 import com.agentic.framework.stream.core.StreamMetrics;
 import com.agentic.framework.stream.core.StreamPreflight;
+import com.agentic.framework.stream.core.StreamPreflightContext;
 import com.agentic.framework.stream.core.StreamRequest;
 import com.agentic.framework.stream.core.StreamingChunker;
 import com.travel.knowledge.rag.model.SearchResult;
@@ -52,12 +53,19 @@ public class RagStreamingPipeline extends AbstractStreamingPipeline {
         if (query == null || query.isBlank()) {
             return StreamPreflight.fail(40001, "检索关键词不能为空");
         }
-        return StreamPreflight.ok(query);
+        return StreamPreflight.ok(new StringQuery(query));
+    }
+
+    /** BP-1：门禁产物包装——String 为 final 类不可继承（R2 判例），record 包装实现标记接口。 */
+    record StringQuery(String value) implements StreamPreflightContext {
     }
 
     @Override
     protected Flux<StreamEvent> doStream(StreamRequest request, StreamPreflight preflight) {
-        String query = (String) preflight.context();
+        if (!(preflight.context() instanceof StringQuery(String query))) {
+            throw new IllegalStateException("rag 流式门禁产物类型缺失: "
+                    + (preflight.context() == null ? "null" : preflight.context().getClass()));
+        }
         String ragType = request.attributes().get("ragType") == null
                 ? "hybrid" : String.valueOf(request.attributes().get("ragType"));
         int topK = request.attributes().get("topK") == null

@@ -30,8 +30,13 @@ public final class StreamTurnAggregator {
         events.takeUntil(e -> e.type() == StreamEventType.ERROR)
                 .doOnNext(e -> {
                     switch (e.type()) {
-                        case TOKEN -> content.append(textOf(e));
-                        case DONE -> done.set(castDone(e));
+                        case TOKEN -> {
+                            Map<String, Object> data = e.dataAsMap();
+                            if (data != null && data.get("text") instanceof String text) {
+                                content.append(text);
+                            }
+                        }
+                        case DONE -> done.set(e.dataAsMap());
                         case ERROR -> error.set(e);
                         default -> {
                         }
@@ -39,18 +44,5 @@ public final class StreamTurnAggregator {
                 })
                 .blockLast();
         return new TurnAggregate(content.toString(), done.get(), error.get());
-    }
-
-    /** done 工厂契约（done(meta, Map)）保证 data 为 Map 形态 */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> castDone(StreamEvent e) {
-        return e.data() instanceof Map<?, ?> data ? (Map<String, Object>) data : null;
-    }
-
-    private static String textOf(StreamEvent e) {
-        if (e.data() instanceof Map<?, ?> data && data.get("text") instanceof String text) {
-            return text;
-        }
-        return "";
     }
 }

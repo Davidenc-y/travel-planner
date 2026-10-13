@@ -15,6 +15,10 @@ package com.travel.common.exception;
  * 业务码 40906（轮次已中断）收敛；未来其他控制流异常（超时/取消类）
  * 实现同一标记即自动收编。标记接口零依赖反转：travel-common 不引 chat-stream。</p>
  *
+ * <p>BP-6（E-92 终清）协议族同址定版：本标记与 BusinessException 居 common=
+ * handler 唯一映射点的结构理据（终端态标注，禁再触；Lock 族已迁框架自持
+ * LockFailureException，不属本协议族）。</p>
+ *
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */

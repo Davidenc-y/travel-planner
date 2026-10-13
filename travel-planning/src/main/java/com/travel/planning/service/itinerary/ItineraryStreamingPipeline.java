@@ -12,6 +12,7 @@ import com.agentic.framework.stream.core.StreamEvent;
 import com.agentic.framework.stream.core.StreamMeta;
 import com.agentic.framework.stream.core.StreamMetrics;
 import com.agentic.framework.stream.core.StreamPreflight;
+import com.agentic.framework.stream.core.StreamPreflightContext;
 import com.agentic.framework.stream.core.StreamRequest;
 import com.agentic.framework.stream.core.StreamingChunker;
 import com.travel.planning.stream.ItineraryStreamProperties;
@@ -58,13 +59,19 @@ public class ItineraryStreamingPipeline extends AbstractStreamingPipeline {
         if (req.getClientRequestId() == null || req.getClientRequestId().isBlank()) {
             return StreamPreflight.fail(40001, "clientRequestId 不能为空");
         }
-        return StreamPreflight.ok(req);
+        return StreamPreflight.ok(new ItineraryPreflight(req));
+    }
+
+    /** BP-1：门禁产物包装——DTO 居 travel-common（不依赖 stream 模块），record 包装实现标记接口。 */
+    public record ItineraryPreflight(ItineraryGenerateRequestDTO req) implements StreamPreflightContext {
     }
 
     @Override
     protected Flux<StreamEvent> doStream(StreamRequest request, StreamPreflight preflight) {
-        ItineraryGenerateRequestDTO req =
-                (ItineraryGenerateRequestDTO) preflight.context();
+        if (!(preflight.context() instanceof ItineraryPreflight(ItineraryGenerateRequestDTO req))) {
+            throw new IllegalStateException("itinerary 流式门禁产物类型缺失: "
+                    + (preflight.context() == null ? "null" : preflight.context().getClass()));
+        }
         Long userId = request.userId();
         StreamMeta meta = new StreamMeta(newRequestId(), null, null, "itinerary", null, false);
         return Flux.<StreamEvent>create(sink -> {

@@ -64,6 +64,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-lock</artifactId>
         </dependency>
+        <!-- BP-6（E-92 终清）：lock→common 传递边撤除，直用面转显式直依赖 -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+        </dependency>
         <!-- BE-3：异步件平移至 agentic-framework-async（E-61 中性包同包平移，import 零改动） -->
         <dependency>
             <groupId>com.agentic</groupId>

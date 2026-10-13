@@ -1,5 +1,7 @@
 package com.agentic.framework.stream.transport;
 
+import java.util.Map;
+
 import reactor.core.publisher.Flux;
 
 import com.agentic.framework.stream.core.StreamEvent;
@@ -21,6 +23,7 @@ public interface StreamResponseRenderer {
         }
     }
 
-    /** 渲染：SSE 形态返回 SseEmitter，JSON 形态返回聚合 Map（R16 体由 BJ-6 控制器映射）。 */
-    Object render(Flux<StreamEvent> events, RenderOptions options);
+    /** 渲染：返回聚合 Map（R16 体由 BJ-6 控制器映射；BP-5 自 Object 收窄——
+     * BN-4 终删后本策略面仅 JSON 形态，唯一实现者实返 LinkedHashMap）。 */
+    Map<String, Object> render(Flux<StreamEvent> events, RenderOptions options);
 }

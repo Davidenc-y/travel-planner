@@ -1,7 +1,7 @@
 package com.travel.common.web.exception;
 
+import com.agentic.framework.lock.core.LockFailureException;
 import com.travel.common.exception.BusinessException;
-import com.travel.common.exception.LockAcquireException;
 import com.travel.common.exception.ControlFlowException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ExternalApiException;
@@ -37,11 +37,12 @@ public class GlobalExceptionHandler {
     private boolean httpStatusAligned;
 
     /**
-     * 业务异常
-     
- BL-4：40901 用户文案外提承载点（框架 throw 仅持 code）——响应与文案外提前逐字节一致。 */
-    @ExceptionHandler(LockAcquireException.class)
-    public R<Void> handleLockAcquire(LockAcquireException e, HttpServletResponse response) {
+     * 锁获取失败（BP-6/E-92 终清：框架自持 LockFailureException——原业务 common
+     * LockAcquireException 随迁移终删；BL-4：40901 用户文案外提承载点，
+     * 响应与迁移前逐字节一致）。
+     */
+    @ExceptionHandler(LockFailureException.class)
+    public R<Void> handleLockFailure(LockFailureException e, HttpServletResponse response) {
         log.warn("锁获取失败: code={}", e.getCode());
         if (httpStatusAligned) {
             response.setStatus(409);

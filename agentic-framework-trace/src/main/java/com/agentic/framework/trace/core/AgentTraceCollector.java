@@ -6,6 +6,7 @@ import com.agentic.framework.trace.config.AgenticTraceProperties;
 import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.trace.spi.TraceSpan;
 import com.agentic.framework.trace.spi.SpanSink;
+import com.agentic.framework.trace.spi.SpanToken;
 import com.agentic.framework.trace.spi.TraceStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.annotation.PostConstruct;
@@ -38,12 +39,12 @@ public class AgentTraceCollector {
     /** S-B6a：Span 采集（optional 注入，缺省自给=无 bean 也不影响 trace 主流程） */
     private SpanSink spanSink = new SpanSink() {
         @Override
-        public Object startSpan(String requestId, String kind, String name) {
-            return new Object();
+        public SpanToken startSpan(String requestId, String kind, String name) {
+            return SpanToken.NOOP;
         }
 
         @Override
-        public void endSpan(String requestId, Object span, String status, java.util.Map<String, Object> attrs) {
+        public void endSpan(String requestId, SpanToken span, String status, java.util.Map<String, Object> attrs) {
         }
 
         @Override

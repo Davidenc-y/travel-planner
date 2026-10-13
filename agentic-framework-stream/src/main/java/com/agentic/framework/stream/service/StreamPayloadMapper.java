@@ -29,10 +29,10 @@ public class StreamPayloadMapper {
                 payload.put("message", event.message() == null ? "" : event.message());
             }
             case TOKEN, DONE, ERROR -> {
-                if (event.data() instanceof Map<?, ?> data) {
-                    data.forEach((k, v) -> payload.put(String.valueOf(k), v));
-                } else if (event.data() != null) {
-                    payload.put("value", event.data());
+                // BP-3 R1：工厂契约（三型 data 恒为 Map，键恒 String）——形状链与 value 兜底死分支删除
+                Map<String, Object> data = event.dataAsMap();
+                if (data != null) {
+                    data.forEach(payload::put);
                 }
             }
             default -> {

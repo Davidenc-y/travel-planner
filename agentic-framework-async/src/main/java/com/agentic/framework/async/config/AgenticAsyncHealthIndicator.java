@@ -1,11 +1,11 @@
 package com.agentic.framework.async.config;
 
 import com.agentic.framework.async.core.ExecutorRegistry;
+import com.agentic.framework.async.core.PoolSnapshot;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 框架异步健康指示器（BG-1）：线程池注册表快照（ExecutorRegistry.snapshot 只读面）。
@@ -26,7 +26,7 @@ public class AgenticAsyncHealthIndicator implements HealthIndicator {
 
     @Override
     public Health health() {
-        List<Map<String, Object>> snapshot = ExecutorRegistry.snapshot();
+        List<PoolSnapshot> snapshot = ExecutorRegistry.snapshot();
         Health.Builder builder = Health.up()
                 .withDetail("poolsTotal", snapshot.size());
         if (snapshot.size() > detailLimit) {

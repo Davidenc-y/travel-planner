@@ -54,8 +54,9 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
         try {
             ChatStreamExecutor.ChatStreamPrepared prepared = executor.prepareStream(
                     request.userId(), request.sessionId(), request.input(),
-                    request.clientMessageId(), modelOf(request), anchorIdsOf(request),
-                    preferencesOf(request));
+                    request.clientMessageId(), modelOf(request),
+                    ChatTransportAttrs.anchorIds(request.attributes()),
+                    ChatTransportAttrs.preferences(request.attributes()));
             return StreamPreflight.ok(prepared);
         } catch (BusinessException e) {
             return StreamPreflight.fail(e.getCode(), e.getMessage());
@@ -65,38 +66,8 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
         }
     }
 
-    /** M23b（E4）：从 StreamRequest.attributes 读取偏好标签（BO-3：管道值中性化为 Map——
-     * 历史 DTO 直传经 Jackson 归一为 Map，语义等价；业务终端在业务侧 Map→DTO）。 */
-    @SuppressWarnings("unchecked")
-    private static java.util.Map<String, Object> preferencesOf(StreamRequest request) {
-        Object prefs = request.attributes().get("preferences");
-        // M28-12：控制器直传 body 反序列化产物——此前两端流式
-        // 控制器均只放 model，preferences/anchorIds 无生产方，面板设置静默失效
-        if (prefs == null) {
-            return null;
-        }
-        if (prefs instanceof Map) {
-            return (java.util.Map<String, Object>) prefs;
-        }
-        try {
-            return new com.fasterxml.jackson.databind.ObjectMapper()
-                    .convertValue(prefs, java.util.Map.class);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /** M23（E1）：从 StreamRequest.attributes 读取消息内锚定快照（per-turn truth）。 */
-    private static java.util.List<Long> anchorIdsOf(StreamRequest request) {
-        Object ids = request.attributes().get("anchorIds");
-        if (ids instanceof java.util.List<?> list) {
-            return list.stream()
-                    .filter(x -> x instanceof Number)
-                    .map(x -> ((Number) x).longValue())
-                    .toList();
-        }
-        return java.util.List.of();
-    }
+    /** M23b（E4）：偏好/锚定读取契约单点=ChatTransportAttrs（BP-4：裸键重复实现与
+     * 自建 ObjectMapper 消除——E-86 回潮清除，Jackson 归一语义经其 MAPPER 单例等价保留）。 */
 
     /** M7 Batch 2：从 StreamRequest.attributes 读取请求级 model（无则 null）。 */
     private static String modelOf(StreamRequest request) {
@@ -106,8 +77,10 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
 
     @Override
     protected Flux<StreamEvent> doStream(StreamRequest request, StreamPreflight preflight) {
-        ChatStreamExecutor.ChatStreamPrepared prepared =
-                (ChatStreamExecutor.ChatStreamPrepared) preflight.context();
+        if (!(preflight.context() instanceof ChatStreamExecutor.ChatStreamPrepared prepared)) {
+            throw new IllegalStateException("chat 流式门禁产物类型缺失: "
+                    + (preflight.context() == null ? "null" : preflight.context().getClass()));
+        }
         StreamMeta meta = new StreamMeta(newRequestId(), request.sessionId(),
                 request.clientMessageId(), request.domain(), null, prepared.replay());
         if (prepared.replay()) {

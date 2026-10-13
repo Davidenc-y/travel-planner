@@ -123,18 +123,13 @@ public class ModelRegistry {
 
     /**
      * MM-6：注册表全量描述符只读快照（脱敏——仅 key/roles/enabled/selectable/endpointMode，
-     * 禁 baseUrl 明文与 apiKeyEnv；既有四查询方法零变更）。
+     * 禁 baseUrl 明文与 apiKeyEnv；既有四查询方法零变更）。BP-5：行对象化——
+     * {@link ModelSummary} 组件与原 Map 键逐字对齐（㊵）。
      */
-    public List<Map<String, Object>> snapshot() {
-        List<Map<String, Object>> out = new ArrayList<>();
+    public List<ModelSummary> snapshot() {
+        List<ModelSummary> out = new ArrayList<>();
         for (ModelDescriptor d : byKey.values()) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("key", d.key());
-            m.put("roles", d.roles());
-            m.put("selectable", d.selectable());
-            m.put("enabled", d.enabled());
-            m.put("endpointMode", d.endpointMode());
-            out.add(Collections.unmodifiableMap(m));
+            out.add(new ModelSummary(d.key(), d.roles(), d.selectable(), d.enabled(), d.endpointMode()));
         }
         return List.copyOf(out);
     }

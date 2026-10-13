@@ -7,9 +7,9 @@ package com.agentic.framework.stream.core;
  * context 承载门禁产物（如幂等 gate），供 {@link StreamingPipeline#stream} 复用，
  * 避免门禁重复执行。</p>
  */
-public record StreamPreflight(boolean ok, Integer code, String message, Object context) {
+public record StreamPreflight(boolean ok, Integer code, String message, StreamPreflightContext context) {
 
-    public static StreamPreflight ok(Object context) {
+    public static StreamPreflight ok(StreamPreflightContext context) {
         return new StreamPreflight(true, null, null, context);
     }
 

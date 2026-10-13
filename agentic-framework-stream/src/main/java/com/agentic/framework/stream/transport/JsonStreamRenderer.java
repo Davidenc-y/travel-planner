@@ -20,14 +20,14 @@ public class JsonStreamRenderer implements StreamResponseRenderer {
     public static final String CONTENT_KEY = "content";
 
     @Override
-    public Object render(Flux<StreamEvent> events, RenderOptions options) {
+    public Map<String, Object> render(Flux<StreamEvent> events, RenderOptions options) {
         StreamTurnAggregator.TurnAggregate agg = StreamTurnAggregator.aggregate(events);
         if (agg.firstError() != null) {
             Map<String, Object> error = new LinkedHashMap<>();
             error.put("error", true);
             error.put("message", agg.firstError().message() == null ? "" : agg.firstError().message());
-            Object data = agg.firstError().data();
-            if (data instanceof Map<?, ?> dm && dm.get("code") instanceof Number code) {
+            Map<String, Object> dm = agg.firstError().dataAsMap();
+            if (dm != null && dm.get("code") instanceof Number code) {
                 error.put("code", code.intValue());
             }
             return error;
