@@ -105,3 +105,5 @@ scripts/regression/*.log
 coverage/
 rabbitmq-cluster.conf
 restart.sh
+node_modules/
+travel-stream-gateway/src/main/resources/gateway-local.yml

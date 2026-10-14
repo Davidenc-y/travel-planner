@@ -67,9 +67,8 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
     }
 
     /** M23b（E4）：偏好/锚定读取契约单点=ChatTransportAttrs（BP-4：裸键重复实现与
-     * 自建 ObjectMapper 消除——E-86 回潮清除，Jackson 归一语义经其 MAPPER 单例等价保留）。 */
-
-    /** M7 Batch 2：从 StreamRequest.attributes 读取请求级 model（无则 null）。 */
+     * BP-4：裸键重复实现与自建 ObjectMapper 消除——E-86 回潮清除，Jackson 归一语义经其 MAPPER 单例等价保留）。
+     * M7 Batch 2：从 StreamRequest.attributes 读取请求级 model（无则 null）。 */
     private static String modelOf(StreamRequest request) {
         Object model = request.attributes().get("model");
         return model instanceof String s && !s.isBlank() ? s : null;

@@ -301,3 +301,25 @@ else
   echo "arch check FAILED"
 fi
 exit "$FAIL"
+
+# E-104 gate: framework public-signature bare Object outside 4-exemption + StreamEvent.data (BP series)
+python3 - << 'PYEOF'
+import subprocess, re
+exempt = {'AgenticLockAspect', 'JsonOps', 'ModelRouteInterceptor', 'DedupSubAgentHook',
+          'ActionFingerprinter', 'StreamEvent', 'AgentTraceCollector'}
+violations = []
+for line in subprocess.run(['grep','-rna','public.*Object ','agentic-framework-gateway/src/main',
+    'agentic-framework-lock/src/main','agentic-framework-cache/src/main','agentic-framework-async/src/main',
+    'agentic-framework-stream/src/main','agentic-framework-rag/src/main','agentic-framework-etl/src/main',
+    'agentic-framework-workflow/src/main','agentic-framework-memory/src/main','agentic-framework-trace/src/main',
+    'agentic-framework-core/src/main','--include=*.java'], capture_output=True, text=True).stdout.splitlines():
+    f = line.split(':')[0].split('/')[-1][:-5]
+    if f in exempt: continue
+    if '/**' in line or ' *' in line or '//' in line: continue
+    if re.search(r'public\s+\w+(<[^>]+>)?\s+\w+\(.*Object\b', line):
+        violations.append(line[:120])
+print(f"E-104 gate: public bare-Object in framework signatures outside exemption={len(violations)} (BP; 4-ext-contract + util + AOP + StreamEvent.data exempt)")
+if violations:
+    for v in violations[:5]: print(f"  VIOLATION: {v}")
+    import sys; sys.exit(1)
+PYEOF
