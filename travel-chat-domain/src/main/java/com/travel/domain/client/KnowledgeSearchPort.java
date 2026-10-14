@@ -1,6 +1,7 @@
 package com.travel.domain.client;
 
 import com.travel.common.result.R;
+import com.travel.domain.client.dto.SearchResultDTO;
 
 import java.util.List;
 import java.util.Map;
@@ -18,9 +19,9 @@ import java.util.Map;
 public interface KnowledgeSearchPort {
 
     /**
-     * RAG 检索（knowledge /api/v1/rag/search）。
+     * RAG 检索（knowledge /api/v1/rag/search；BS-6a 18 键强类型契约）。
      */
-    R<List<Map<String, Object>>> search(String ragType, String query, int topK);
+    R<List<SearchResultDTO>> search(String ragType, String query, int topK);
 
     /**
      * Phase C/F78：写入一条会话知识切片（knowledge /api/v1/memory/session-context）。

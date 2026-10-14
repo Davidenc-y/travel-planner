@@ -38,6 +38,7 @@
         <module>agentic-framework-memory</module>
         <module>travel-chat-domain</module>
         <module>agentic-framework-gateway</module>
+        <module>agentic-bom</module>
         <module>travel-planning</module>
         <module>travel-knowledge</module>
         <module>travel-stream-gateway</module>

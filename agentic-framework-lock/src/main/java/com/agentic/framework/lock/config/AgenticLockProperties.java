@@ -6,8 +6,8 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 框架锁配置属性（BG-2，前缀 {@code agentic.lock.*}——E-71 全覆盖铁律）。
  *
- * <p>面向新部署的声明面。既有部署 {@code travel.lock.redisson.enabled}/
- * {@code travel.lock.setnx.enabled} 通道开关原样保留（红线⑧ 零触碰，E-33 缺省关语义不变）；
+ * <p>面向新部署的声明面。既有部署 travel.lock.* 旧键经 NamespaceBridge 桥接投影为
+ * {@code agentic.lock.*} 续命（红线⑧ 零触碰，E-33 缺省关语义不变）；
  * BG-5 兼容层统一 @Value 双读时再接旧键（§六披露：同一决策点禁混用两种机制）。</p>
  *
  * @author david_ency

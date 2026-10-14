@@ -1,6 +1,7 @@
 package com.travel.domain.client;
 
 import com.travel.common.result.R;
+import com.travel.domain.client.dto.SearchResultDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
@@ -41,7 +42,7 @@ public class KnowledgeClientFallbackFactory implements FallbackFactory<Knowledge
     static final class KnowledgeUnavailableFallback implements KnowledgeClient, KnowledgeDiscoveryClient {
 
         @Override
-        public R<List<Map<String, Object>>> search(String ragType, String query, int topK) {
+        public R<List<SearchResultDTO>> search(String ragType, String query, int topK) {
             return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
         }
 

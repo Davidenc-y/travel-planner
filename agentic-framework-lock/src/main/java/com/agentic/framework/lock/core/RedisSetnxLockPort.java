@@ -14,7 +14,7 @@ import org.springframework.core.env.Environment;
  * <p>修订 2026-10-06 四问复审：装配原=@Component+@Primary+@ConditionalOnProperty；BF-2 起三注解
  * 随 @Bean 方法迁移至 {@link FrameworkLockAutoConfiguration#redisSetnxLockPort(StringRedisTemplate)}
  * （类级条件注解对 @Bean 注册无效，必须同单元随迁防装配真空），NoOpLockPort 永远兜底；
- * {@code travel.lock.setnx.enabled} 缺省 false=E-33 现状等价，与 redisson 开关文档声明互斥
+ * {@code agentic.lock.setnx.enabled} 缺省 false=E-33 现状等价，与 redisson 开关文档声明互斥
  * （同开=双 @Primary 启动失败快速暴露）。无 Redisson 依赖的场景（knowledge/gateway）与
  * @AgenticLock 配套使用。</p>
  *

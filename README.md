@@ -641,6 +641,64 @@ component-scan registration documented in their AutoConfiguration Javadoc
 (cache has no container beans / stream = knowledge service-package hard constraint /
 ai-gateway = BE-4 no-double-registration ruling).
 
+### MemorySlot SPI — consumption adjudication (BS-5)
+
+**Verdict: dormant port with explicit reservation** (assembly-active, zero read paths).
+
+| Face | Status |
+|---|---|
+| SPI contract | `agentic-framework-memory/core/MemorySlot` — `slotName()/schema()/read()/write()` (BE-10b: framework owns mechanics, business declares schema) |
+| Sole implementor | `travel-memory` `BehaviorProfileServiceImpl` (`slotName="profile.behavior"`) — its live traffic flows via the `BehaviorProfileService` interface, **not** the slot channel |
+| Sole collection point | `DefaultMemoryFacade` constructor: Spring `Map<String,MemorySlot>` injection re-keyed by `slotName()` (duplicate slot names warn, first wins) |
+| Read paths | **Zero** — the re-keyed `memorySlots` field is never read after construction (grep-verified) |
+
+Ruling: the slot infrastructure is **not dead code** (wiring + re-key + warn branch all execute at startup) and **must not be deleted** while unconsumed — it is reserved infrastructure awaiting the first slot consumer. Future readers should consume `DefaultMemoryFacade.memorySlots` (or expose it through the `MemoryFacade` port) rather than re-scanning beans. Re-adjudicate if the reservation stays unclaimed after the framework-neutralization axis closes.
+
+### Cross-service Feign contract: SearchResultDTO (BS-6a/6d)
+
+The knowledge→planning retrieval contract is now strongly typed. `search()` returns
+`R<List<SearchResultDTO>>` across the whole chain (`KnowledgeClient` / `KnowledgeDiscoveryClient` /
+`KnowledgeSearchPort` / fallback / selector adapter); the DTO is an 18-key frozen record
+(`docId/title/snippet/score/lowConfidence/hardLowConfidence/city/type/ticketPrice/freeEntry/openHours/rating/duration/recommendedDuration/dataSource/cost/reason/conflictNote`
+— contains `title`, **not** `name`; `name` is a middle-layer conversion product).
+
+| Aspect | Ruling |
+|---|---|
+| Typed | `search()` only. The two session-context methods keep `List<Map<String,Object>>` — they return **chunk schema** (`seq/content/createdAt/type`), a different shape; typing them as SearchResultDTO would be a modeling error |
+| Middle layer | `KnowledgeRetrievalServiceImpl` converts DTO→local Map (title→name mapping preserved) — the ~20 downstream Map consumers are untouched |
+| Direct consumers touched | 1 file (the middle layer); `AttractionFilterAgent` needed zero code change |
+| Phantom keys | `duration/cost/reason` are in the frozen set but the server never sends them (always null, `NON_NULL` omits them) |
+| BOM | `agentic-bom` (packaging=pom) declares all 11 framework coordinates with `${project.version}` — import-side version alignment, zero runtime change |
+
+### Remaining audit adjudications (BS-6d, evaluation-only — no implementation)
+
+1. **ChatServiceImpl 1039 lines** (re-verified 2026-10-14): BH-13 extracted only the stream-preparation
+   slice; the orchestration core remains. Split options (turn orchestration / history composition /
+   tool dispatch) exist but the change surface exceeds batch capacity — deferred to a future batch,
+   documented here to prevent re-discovery.
+2. **Framework configuration surface (G-BS8)**: framework behavior is tuned via `agentic.*` keys with
+   Java defaults + the NamespaceBridge projection; the README config tables are the canonical tuning
+   surface. The "externally tunable surface = 0" reading from the audit is rejected: keys exist, they
+   are simply namespaced — library self-containment and tunability coexist.
+3. **crawl R mirror (G-BS9)**: `travel-crawl` intentionally ships its own `com.travel.crawl.common.R`
+   — the crawler is framework-free by design (independently publishable); the cost is a duplicated
+   result envelope, accepted and documented rather than "fixed".
+
+Axis status: the framework-neutralization line spans **15 batches (BE~BS)**; BS closes the
+independent-audit findings (6 of 9 adjudicated false-positive at annotation/consumer level, the rest
+implemented or documented above) — see the BS audit log for the per-batch line table.
+
+### Terminal declaration — framework-neutralization axis (BS-8, second + independent-audit-confirmed)
+
+**BE~BS, fifteen batches: code surface + assembly surface + configuration surface + test surface —
+all grade A, terminal.** Confirmed by a prior-free independent audit (9 findings: 4 implemented,
+2 disclosed-as-evaluations, 1 dialectically resolved, and 6 adjudicated false-positive once checked
+at annotation/consumer level — three-layer verification: independent scan + annotation-level grep +
+consumer-face stratification). Gate evidence at closure: full-reactor clean install 1623/0F/0E/3skip
+(incl. `agentic-bom`), vitest 296/296, arch-check all green (E-1~E-108), live-fire deferred to the
+audit window per the BS-6c handover checklist. **Any further batch-level work on this axis requires
+a mandatory re-briefing (方案 §〇 retrospective) first** — the axis is closed, not "available".
+
 ### Pending architecture clauses (BK-10 ledger)
 
 1. **Cross-module `@ConditionalOnBean` / `@ConditionalOnMissingBean`** MUST declare
@@ -667,6 +725,8 @@ ai-gateway = BE-4 no-double-registration ruling).
 - **查询构造**：行程查询统一 `ItineraryQueryWrapper.itinerary().userId(..).build()`（列名单源，旧直构路径保留）。
 - **方案编写约定（R9 元判例，BM-7 落档）**：新增批次/专项实施方案的"§五 兼容性矩阵"节**必含批内文件竞争矩阵**（文件×触碰单元×时序三列）——BK-R25/BL-R11/BM-R8 三次靠复审补做的模板级修复固化；无矩阵节的方案视为未完稿，复审轮不再补做。
 - **注释规范（E-102，BM-4 沉淀）**：源文件 UTF-8 单一编码——乱码判定=配对序列命中+合法 CJK 零共存双条件（含 × 乘号等符号的健康文件勿误报）；同元素单 javadoc（双 doc 合一保信息全集）；注释替换行尾/缩进逐位保真（R6）；乱码修复优先字节级逆变换（纯 latin-1 可整文件逆变换；**0x85→NEL→LF 字节丢失变体不可逆**，走历史恢复或按职责新写）；静态分析注释面须 text-block（三引号）感知，配平终审=编译器；恢复禁整文件 checkout（R10），仅注释块替换。
+- **装配注册纪律（E-107，BS-7 定版）**：`AutoConfiguration.imports` 登记类须为**活装配**（具备 @Bean 活面或 @EnableConfigurationProperties 活注册），不得为零 @Bean 死壳、不得携陈旧 @Deprecated 注解或"待删除"叙述——BS-7 实锚：10 个 .imports 全登记类零死注册；FrameworkEtlAutoConfiguration/TraceAutoConfiguration 两处"待删除"陈旧叙述系 BO-2b 迁移中间态遗留（曾误导独立审计死注册判读），已订正为活装配定版叙述。
+- **独立审计纪律（E-108，BS-7 落档）**：每五批做一次**无先验独立审计**（提示词禁含"预期/已达标/验证"等预设词）。独立审计≠真值——BS 批实证 6 处假阳性（本源=R1 读 javadoc 推注解行为），**三层验证缺一不可：独立无先验扫描 + 注解级 grep 实锚（^@Annotation）+ 消费面分层（直接/中间层/下游）**。审计发现未经三层验证不得直接进入实施序列（BS-1/BS-4②/BS-6a/BS-7② 四次半途证伪即成本佐证）。
 - **configuration-metadata 官方形态（BM-2 对标 Spring 官方）**：`META-INF/additional-spring-configuration-metadata.json` 弃用键一律官方 deprecation 形态 `{"name": "...", "deprecation": {"reason": "...", "replacement": "agentic.*"}}`，replacement 须指向 json 在案键；新增 `agentic.*` 键条目与产生代码的单元同落（R6 联动）；travel.* 旧键仅存 deprecation 形态（E-101），活描述条目=守卫 ⑬ 门违规。
 - **死类双零扫描（BM-6）**：`ci/arch-check.sh` ⑭ 门报告态——零引用判定=Java 引用（主树+测试树）+资源 FQCN 联查双零（R7）；容器注册注解（@Component 族宿主扫描锚）与字符串注册面（factories/.imports/XML）豁免；候选类只报告不删除（删除属 BH-8 独立决策面）。
 

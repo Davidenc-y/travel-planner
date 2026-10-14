@@ -3,6 +3,7 @@ package com.travel.domain.memory;
 import com.travel.memory.knowledge.RagQualityCounters;
 import com.travel.common.util.JsonUtils;
 import com.travel.domain.client.KnowledgeSearchPort;
+import com.travel.domain.client.dto.SearchResultDTO;
 import com.agentic.framework.trace.core.TraceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,39 +75,40 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             }
             List<Map<String, Object>> compact = new ArrayList<>();
             int lowConfidenceDropped = 0;
-            for (Map<String, Object> item : resp.getData()) {
+            for (SearchResultDTO item : resp.getData()) {
                 // RK-1：filter 策略丢弃 RerankGate 标记的低置信候选（keep=旧全量注入行为）
                 // AF-1a：两级阈值解耦——hard-filter=只丢 hard 级（soft 级保留注入）；filter=现状丢全部 lowConfidence
                 boolean drop;
                 if (injectionPolicy.isHardFilterEnabled()) {
-                    drop = Boolean.TRUE.equals(item.get("hardLowConfidence")); // AF-1a：hard-filter 只丢 hard 级
+                    drop = Boolean.TRUE.equals(item.hardLowConfidence()); // AF-1a：hard-filter 只丢 hard 级
                 } else {
-                    drop = injectionPolicy.isFilterEnabled() && Boolean.TRUE.equals(item.get("lowConfidence")); // 现状分支逐字保留
+                    drop = injectionPolicy.isFilterEnabled() && Boolean.TRUE.equals(item.lowConfidence()); // 现状分支逐字保留
                 }
                 if (drop) {
                     lowConfidenceDropped++;
                     ragQualityCounters.recordLowConfidenceDropped(1);
                     continue;
                 }
+                // BS-6a：DTO→本地 Map 转换（title→name 键映射维持）——下游 Map 消费零改动（P0㊿⁺ 中间层隔离）
                 Map<String, Object> c = new LinkedHashMap<>();
-                c.put("docId", item.get("docId"));
-                c.put("name", item.get("title"));
+                c.put("docId", item.docId());
+                c.put("name", item.title());
                 // M8-1：结构化事实字段（null 不注入 = 知识库暂无该数据）
-                putIfNotNull(c, "city", item.get("city"));
-                putIfNotNull(c, "type", item.get("type"));
-                putIfNotNull(c, "openHours", item.get("openHours"));
-                putIfNotNull(c, "recommendedDuration", item.get("recommendedDuration"));
-                putIfNotNull(c, "rating", item.get("rating"));
-                putIfNotNull(c, "dataSource", item.get("dataSource"));
+                putIfNotNull(c, "city", item.city());
+                putIfNotNull(c, "type", item.type());
+                putIfNotNull(c, "openHours", item.openHours());
+                putIfNotNull(c, "recommendedDuration", item.recommendedDuration());
+                putIfNotNull(c, "rating", item.rating());
+                putIfNotNull(c, "dataSource", item.dataSource());
                 // RK-8：冲突标注透传（null=无冲突不注入）
-                putIfNotNull(c, "conflictNote", item.get("conflictNote"));
+                putIfNotNull(c, "conflictNote", item.conflictNote());
                 // freeEntry=true 显式计 0 元，避免 LLM 对免费景点编造价格
-                if (Boolean.TRUE.equals(item.get("freeEntry"))) {
+                if (Boolean.TRUE.equals(item.freeEntry())) {
                     c.put("ticketPrice", 0);
                 } else {
-                    putIfNotNull(c, "ticketPrice", item.get("ticketPrice"));
+                    putIfNotNull(c, "ticketPrice", item.ticketPrice());
                 }
-                String snippet = item.get("snippet") == null ? "" : item.get("snippet").toString();
+                String snippet = item.snippet() == null ? "" : item.snippet();
                 c.put("description", snippet.length() > SNIPPET_MAX
                         ? snippet.substring(0, SNIPPET_MAX) + "…" : snippet);
                 compact.add(c);

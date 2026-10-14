@@ -1,6 +1,7 @@
 package com.travel.domain.client;
 
 import com.travel.common.result.R;
+import com.travel.domain.client.dto.SearchResultDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,10 +46,10 @@ public interface KnowledgeClient {
      * @param ragType 策略类型（naive/hybrid/self_rag/corrective_rag）
      * @param query   查询文本
      * @param topK    返回结果数
-     * @return R<List<Map>> 检索结果（docId/title/snippet/score/...）
+     * @return R<List<SearchResultDTO>> 检索结果（BS-6a 18 键强类型契约；docId/title/snippet/...）
      */
     @GetMapping("/api/v1/rag/search")
-    R<List<Map<String, Object>>> search(
+    R<List<SearchResultDTO>> search(
             @RequestParam("ragType") String ragType,
             @RequestParam("query") String query,
             @RequestParam("topK") int topK);

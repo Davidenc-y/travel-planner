@@ -21,9 +21,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * 框架内读取单源=AgenticTraceProperties（{@code agentic.trace.*}，镜像字段）；
  * BO-2a（E-103①②）：末位业务消费方 TraceAspect 已迁 AgenticTraceProperties，
  * legacy TraceProperties 注册撤除（BL-audit1 判例反转面——当时注册在位是因业务注入
- * legacy 型，现业务零注入），类本体 @Deprecated 待 BO-2b 删除；旧键经 NamespaceBridge
- * 投影续命。本壳仅叠加 {@code agentic.trace.enabled} 总开关声明面
- * （缺省 true=现状等价），为 BI-6 TraceStore SPI 收集点提供主闸门。</p>
+ * legacy 型，现业务零注入）；旧键经 NamespaceBridge
+ * 投影续命。<b>BS-7 实锚定版</b>：BO-2b 删除对象=legacy TraceProperties 类（已删），
+ * 本类为活装配家（TraceGateway/AgentTraceCollector 活 @Bean 面）非删除对象——早前
+ * "类本体 @Deprecated 待 BO-2b 删除"叙述系迁移中间态遗留、与现状不符（曾误导独立
+ * 审计死注册判读，R1 判例复刻），已订正。本类叠加 {@code agentic.trace.enabled}
+ * 总开关声明面（缺省 true=现状等价），为 BI-6 TraceStore SPI 收集点提供主闸门。</p>
  */
 @AutoConfiguration
 @ConditionalOnClass(name = "com.agentic.framework.trace.core.TraceGateway")

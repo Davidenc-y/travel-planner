@@ -3,6 +3,7 @@ package com.travel.domain.client;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import com.travel.common.result.R;
+import com.travel.domain.client.dto.SearchResultDTO;
 
 import java.util.List;
 import java.util.Map;
@@ -81,7 +82,7 @@ public class KnowledgeClientSelector {
 
     @FunctionalInterface
     interface SearchFn {
-        R<List<Map<String, Object>>> search(
+        R<List<SearchResultDTO>> search(
                 String ragType, String query, int topK);
     }
 
@@ -129,7 +130,7 @@ public class KnowledgeClientSelector {
         }
 
         @Override
-        public R<List<Map<String, Object>>> search(
+        public R<List<SearchResultDTO>> search(
                 String ragType, String query, int topK) {
             return searchFn.search(ragType, query, topK);
         }

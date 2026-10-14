@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 /**
- * X-7a：Redisson 分布式锁装配（{@code travel.lock.redisson.enabled=false} 默认关=E-33 现状等价：
+ * X-7a：Redisson 分布式锁装配（{@code agentic.lock.redisson.enabled=false} 默认关=E-33 现状等价：
  * 两 Bean 均不装配，LockPort 注入落至 NoOpLockPort）。
  *
  * <p>r3 裁定：独立 {@code Redisson.create(config)} core 实例直连——禁 redisson-spring-boot-starter

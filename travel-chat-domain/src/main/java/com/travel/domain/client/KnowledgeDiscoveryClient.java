@@ -1,6 +1,7 @@
 package com.travel.domain.client;
 
 import com.travel.common.result.R;
+import com.travel.domain.client.dto.SearchResultDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -42,7 +43,7 @@ public interface KnowledgeDiscoveryClient {
 
     /** RAG 检索（knowledge /api/v1/rag/search；契约与 KnowledgeClient 逐字一致）。 */
     @GetMapping("/api/v1/rag/search")
-    R<List<Map<String, Object>>> search(
+    R<List<SearchResultDTO>> search(
             @RequestParam("ragType") String ragType,
             @RequestParam("query") String query,
             @RequestParam("topK") int topK);

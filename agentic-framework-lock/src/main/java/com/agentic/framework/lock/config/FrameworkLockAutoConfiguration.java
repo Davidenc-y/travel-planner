@@ -22,15 +22,15 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  * 框架锁装配（BE-2 壳，BF-2 实质化，BG-2 条件化；装配风格参照
  * spring-boot-autoconfigure:RedisAutoConfiguration——E-70 禁偏离自行设计）。
  *
- * <p>容器面：NoOpLockPort 常驻兜底；RedisSetnxLockPort 按 {@code travel.lock.setnx.enabled}
+ * <p>容器面：NoOpLockPort 常驻兜底；RedisSetnxLockPort 按 {@code agentic.lock.setnx.enabled}
  * 条件装配（@Primary 接管注入）；Redisson 通道经 @Import 接管 RedissonLockConfig——其自带
- * {@code travel.lock.redisson.enabled} 条件原样生效；@AgenticLock 切面常驻（无 LockPort 时零拦截放行）。
+ * {@code agentic.lock.redisson.enabled} 条件原样生效；@AgenticLock 切面常驻（无 LockPort 时零拦截放行）。
  * 消费方扫描面扩展仅为 belt-and-braces 双通道保底，主通道=AutoConfiguration.imports。</p>
  *
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticLock} 统一承载（E-73）：类路径
  * StringRedisTemplate + {@code agentic.lock.enabled}（原 agentic.framework.lock 键自 BF-9
  * 引入以来全仓零引用，键面随 E-71 前缀方案统一为 agentic.lock，matchIfMissing 语义不变）。
- * 既有 travel.lock.* 通道开关零触碰（E-71/红线⑧）。</p>
+ * 既有 travel.lock.* 旧键经 NamespaceBridge 桥接投影续命、零触碰（E-71/红线⑧）。</p>
  */
 @AutoConfiguration
 @ConditionalOnAgenticLock
@@ -53,7 +53,7 @@ public class FrameworkLockAutoConfiguration {
     /**
      * SETNX 锁端口：value=实例标识防误删，不可重入（与 redisson 通道互斥声明，同开=双 @Primary 启动失败快速暴露）。
      *
-     * <p>何时生效：{@code travel.lock.setnx.enabled=true}（缺省 false=E-33 现状等价）且无自定义实现。
+     * <p>何时生效：{@code agentic.lock.setnx.enabled=true}（缺省 false=E-33 现状等价）且无自定义实现。
      * 如何覆盖：业务侧声明 RedisSetnxLockPort 类型 bean，或以 @Primary 声明其他 LockPort 实现。</p>
      */
     @Bean

@@ -17,8 +17,11 @@ import org.springframework.context.annotation.Configuration;
  * <p>Properties 通道：原 EtlChangeScanProperties（{@code travel.etl.change-scan.*} 既有键绑定）
  * 注册迁至本类 @EnableConfigurationProperties（原 @Component 走 knowledge 扫描退役）；
  * BO-2b（E-103②）：业务消费方 EtlChangeScanService 已迁 AgenticEtlProperties（R6 异名对
- * 经桥接三精确规则等价），legacy 注册撤除（零注入+注册点单化双核验），类本体 @Deprecated
- * 待删除。零 @Bean 维持：EtlChannel SPI 实现按方案留业务侧（BF-7a 已挂接 ReindexEtlChannel/
+ * 经桥接三精确规则等价），legacy 注册撤除（零注入+注册点单化双核验）。
+ * <b>BS-7 实锚定版</b>：本类=活装配家（@EnableConfigurationProperties(AgenticEtlProperties)
+ * +健康探针 @Bean）——早前"类本体 @Deprecated 待删除"叙述系 BO-2b 迁移中间态遗留、
+ * 与现状不符（曾误导独立审计死注册判读，R1 判例复刻：读注释推代码），已订正。
+ * EtlChannel SPI 实现按方案留业务侧（BF-7a 已挂接 ReindexEtlChannel/
  * CacheInvalidateEtlChannel 双通道），本模块无上下文无关的可注册 bean。</p>
  *
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticEtl} 统一承载（E-73）：类路径
