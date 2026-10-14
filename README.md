@@ -555,6 +555,36 @@ Redis keyspace notes: `RedisKeyRegistry` entries are `{ns}`-templated and expand
 | agentic.trace | `enabled=true`, `store=mysql`, `buffer-size=1024`, `flush-interval-ms=1000`, `batch-size=50` (BL-2b binding face; mirror `travel.trace.*`) |
 | agentic.gateway | `enabled=true` (module switch); `ai.models.main=qwen-max`, `ai.models.light=qwen-turbo`, `ai.timeout.seconds=120`, `ai.model-circuit.*`, `ai.budget.*` (BL-2a single-read family over `travel.ai.*`) |
 
+#### New-deployment guide: write `agentic.*` directly (BR-5, 2026-10-14)
+
+New deployments should declare framework switches in the `agentic.*` form only — canonical,
+single-read (`${agentic.x:default}`), type-safe with IDE hints via each module's
+`additional-spring-configuration-metadata.json`. Legacy `travel.*` keys keep working through
+the **NamespaceBridge** startup projection (BL-2), so existing yml needs no migration; do not
+mix both forms at the same decision point (an explicit `agentic.*` value always wins over the
+bridged projection of a legacy key).
+
+Dual-format comparison (same effect — pick one form and stick to it per deployment):
+
+| Intent | Canonical (new deployments) | Legacy (bridged, existing yml) |
+|---|---|---|
+| Cache on/off + jitter | `agentic.cache.enabled: true`, `agentic.cache.ttl-jitter-percent: 20` | `travel.cache.enabled: true`, `travel.cache.ttl-jitter-percent: 20` |
+| Stream pipeline | `agentic.stream.enabled: true`, `agentic.stream.timeout-ms: 330000` | `travel.chat.stream.enabled: true`, `travel.chat.stream.timeout-ms: 330000` |
+| Lock family | `agentic.lock.enabled: true`, `agentic.lock.setnx.enabled: true` | `travel.lock.enabled: true`, `travel.lock.setnx.enabled: true` |
+| RAG knobs | `agentic.rag.quality-enabled: false` | `travel.rag.quality-enabled: false` |
+| ETL change scan | `agentic.etl.scan-enabled: true`, `agentic.etl.scan-batch-size: 500` | `travel.etl.change-scan.enabled: true`, `travel.etl.change-scan.batch-size: 500` (exact-key rewrite pair) |
+| Trace | `agentic.trace.enabled: true`, `agentic.trace.store: mysql` | `travel.trace.enabled: true`, `travel.trace.store: mysql` |
+| LLM governor | `agentic.memory.llm.background-max-concurrent: 2` | `travel.llm.background-max-concurrent: 2` (segment rewrite) |
+| Model registry | `agentic.ai.models.main` | `travel.ai.models.main` |
+
+Assembly face (BR-5 convergence): services discover framework components via
+**class-anchored `scanBasePackageClasses`** (Marker classes — compile failure instead of
+silent bean loss on package renames), e.g. `com.travel.common.CommonMarker` +
+`com.agentic.framework.rag.FrameworkRagMarker`, while `@Bean`-only families register
+exclusively through `META-INF/spring/...AutoConfiguration.imports`. Only the rag module
+keeps component scanning (11 `@Component` service SPIs need a model context;
+strong-registering them from AutoConfiguration would break model-less applications).
+
 #### Legacy dual-track terminal state (BO series, E-103)
 
 E-103 closes the BG-era transitional "do-not-delete" redline (红线⑬) in three stages

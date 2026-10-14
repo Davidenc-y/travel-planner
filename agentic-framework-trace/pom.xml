@@ -30,11 +30,6 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-async</artifactId>
         </dependency>
-        <!-- AgentTrace 实体 + AgentTraceMapper + com.travel.common.trace.TraceStore/SpanCollector 契约（中性面） -->
-        <dependency>
-            <groupId>com.travel.common</groupId>
-            <artifactId>travel-common</artifactId>
-        </dependency>
         <!-- Spring Boot 基础（配置/DI/条件注解，非 Web 栈） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -44,6 +39,12 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <scope>provided</scope>
+        </dependency>
+        <!-- BR-3：测试树首发（模块此前零测试）——mockito/assertj/junit5 随 starter-test -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

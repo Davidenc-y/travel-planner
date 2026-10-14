@@ -20,11 +20,6 @@
     <description>框架工作流件：React 基座/supervisor 执行件/拦截器/取消状态机/链路追踪</description>
 
     <dependencies>
-        <!-- JsonUtils/AgentTrace/TraceStore/Markers/AgentTraceMapper（中性件） -->
-        <dependency>
-            <groupId>com.travel.common</groupId>
-            <artifactId>travel-common</artifactId>
-        </dependency>
         <!-- Spring Boot 基础 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

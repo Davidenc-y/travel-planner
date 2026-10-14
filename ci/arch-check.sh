@@ -32,6 +32,24 @@ for p in agentic-framework-*/pom.xml; do
   [ "$hits" -eq 0 ] || { echo "dependency-matrix violation in $p: $hits"; FAIL=1; }
 done
 
+# ③b E-106：框架 pom 零业务依赖（BR-2，2026-10-14）——<dependencies> 面 travel-* 坐标=0
+#   FAIL-gate（parent 块 travel-planner 豁免；XML 注释剥离防误报——BL-1b 等溯源注释合法提及 travel-*）
+python - <<'PYEOF' || FAIL=1
+import glob, re, sys
+bad = []
+for p in sorted(glob.glob('agentic-framework-*/pom.xml')):
+    txt = open(p, encoding='utf-8').read()
+    txt = re.sub(r'<!--.*?-->', '', txt, flags=re.S)
+    deps = re.findall(r'<artifactId>(travel-[^<]+)</artifactId>', txt)
+    hits = [d for d in deps if d != 'travel-planner']
+    if hits:
+        bad.append((p, hits))
+for p, hits in bad:
+    print('E-106 framework pom travel-* violation in %s: %s' % (p, hits))
+sys.exit(1 if bad else 0)
+PYEOF
+echo "E-106 gate: framework pom travel-* coordinates = 0 (BR-2 FAIL-gate)"
+
 # ④ E-67 SPI 活化度（闸门 B 起硬门：每 SPI ≥1 生产 implements；WorkflowNode 在册+活化）
 for spi in Retriever GatePolicy EtlChannel MemorySlot; do
   n=$(grep -rlE "implements [^;{]*\b$spi\b" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | wc -l || true)

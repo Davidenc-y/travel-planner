@@ -41,8 +41,9 @@ import org.mybatis.spring.annotation.MapperScan;
         MemoryModuleMarker.class,   // travel-memory（com.travel.memory，E-1c 新增：V1 契约/治理件 LlmGovernor 等）
         FrameworkWorkflowMarker.class,      // agentic-framework-workflow（BE-9b，com.agentic.framework.workflow）
         FrameworkCancellationMarker.class,  // agentic-framework-workflow（BE-9b，com.agentic.framework.workflow.cancellation）
-        FrameworkMemoryMarker.class},  // agentic-framework-memory（BE-10b，com.agentic.framework.memory）        // agentic-framework-workflow（BE-9b，com.agentic.framework.trace）
-        scanBasePackages = {"com.agentic.framework.async", "com.agentic.framework.cache", "com.agentic.framework.lock"}) // BF-1/BF-2：框架包名统一扫描面（belt-and-braces，AutoConfig.imports 为主通道）
+        FrameworkMemoryMarker.class})  // agentic-framework-memory（BE-10b，com.agentic.framework.memory）        // agentic-framework-workflow（BE-9b，com.agentic.framework.trace）
+// BR-5（R4）：残留三字符串扫描面（async/cache/lock "belt-and-braces"）删除——R4 四核实锚
+// 三包 0 实体 @Component（AutoConfig imports 主通道唯一注册面，BF 时代双注册卫生清零）。
 // E-2fix（二次审批 2026-09-18）：E-1a 三 mapper 迁 com.travel.memory.repository 后超出 MyBatis-Plus
 // 自动扫描根（com.travel.planning），8081 启动即 ReliabilityStatsService 缺 AgentTraceMapper bean——
 // 显式双包扫描对齐 webflux（TravelStreamWebfluxApplication 同款），单测不起全上下文故漏检，双进程冒烟拦截。

@@ -11,7 +11,8 @@ import java.util.Map;
  * 三处，签名 {@code httpStatus(Integer)->int} 零变更）；未知码回落 500=原 of() 的
  * SYSTEM_ERROR 回落语义，null→400 原语义保留。逐码等价由测试树对照 ErrorCode 全枚举断言。
  * 40906（轮次中断）不在 ErrorCode 枚举内，经本表同样回落 500——与改造前行为逐字节一致
- * （GlobalExceptionHandler 对 ControlFlowException 家族的 40906 收敛在 HTTP 层之上游）。</p>
+ * （GlobalExceptionHandler 对 ControlFlowException/AgenticTurnInterruptSignal 家族的
+ * 40906 收敛在 HTTP 层之上游——BR-1 后 TIE 挂框架信号族）。</p>
  */
 public final class StreamErrorMapper {
 

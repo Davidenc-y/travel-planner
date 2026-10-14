@@ -1,6 +1,8 @@
 package com.travel.common.web.exception;
 
+import com.agentic.framework.core.exception.AgenticCodedException;
 import com.agentic.framework.lock.core.LockFailureException;
+import com.agentic.framework.stream.service.cancellation.AgenticTurnInterruptSignal;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ControlFlowException;
 import com.travel.common.exception.ErrorCode;
@@ -145,9 +147,26 @@ public class GlobalExceptionHandler {
         // AA-1a：控制流中断标记收编（M7-8 同根异径——prepareStream 阶段 SSE 头未
         // flush、Content-Type 仍 JSON，预期轮次中断此前落入 ERROR+50000）。
         // 序位于 SSE 检查之后：SSE 已建立路径保持 M7-8 DEBUG 降噪不回归。
-        if (findRootCause(e) instanceof ControlFlowException) {
+        // BR-1（R2）：TurnInterruptedException 改挂框架 AgenticTurnInterruptSignal
+        // （ControlFlowException implements 删）——根因分支增补框架族，log/响应与
+        // 原标记分支逐字节等价（log.info+40906+「轮次已中断」）；业务侧标记分支保留。
+        Throwable rootCause = findRootCause(e);
+        if (rootCause instanceof AgenticTurnInterruptSignal signal) {
+            log.info("控制流中断: {}", e.getMessage());
+            return R.fail(signal.getCode(), "轮次已中断");
+        }
+        if (rootCause instanceof ControlFlowException) {
             log.info("控制流中断: {}", e.getMessage());
             return R.fail(40906, "轮次已中断");
+        }
+        // BR-1（R1 接口形态·语法实锚修正）：编码异常 passthrough 协议位——纯接口不可作
+        // @ExceptionHandler 参数（仅收 Throwable 子型，编译实锚），映射分支落位本处根因
+        // instanceof（与 40906 分支同型）。现有可达路由零变：BusinessException 由专属
+        // handleBusiness 承接（更具体不落此处）；本分支承接未来框架编码实现的 HTTP
+        // 透传位（当前无生产者）。
+        if (rootCause instanceof AgenticCodedException coded) {
+            log.warn("业务异常: code={}, msg={}", coded.getCode(), rootCause.getMessage());
+            return R.fail(coded.getCode(), rootCause.getMessage());
         }
         log.error("系统异常", e);
         return R.fail(50000, "系统异常，请稍后重试");

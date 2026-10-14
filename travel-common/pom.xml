@@ -28,6 +28,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-lock</artifactId>
         </dependency>
+        <!-- BR-1（R2）：GlobalExceptionHandler 映射 AgenticTurnInterruptSignal（stream→common 旧边已撤，方向反转合法——BP-6 lock 同构先例）；handleAgenticCoded 协议位 -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-stream</artifactId>
+        </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/归一化/合并策略），无自动配置 -->
         <dependency>
             <groupId>com.travel.core</groupId>

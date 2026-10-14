@@ -26,9 +26,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 // 误吸入（knowledge 不依赖 chat-domain、fat-jar 内无 application-chat.yml → 空词表 fail-fast 拒启）；
 // 修复落在 ChatWordLists 自身 @ConditionalOnResource（classpath:application-chat.yml）——knowledge
 // 类路径无该资源自动跳过装配，planning/webflux 经 chat-domain 依赖条件成立，本类无需感知。
-@SpringBootApplication(scanBasePackages = {
-        "com.travel.knowledge", "com.travel.common", "com.agentic.framework.rag", "com.agentic.framework.etl",
-        "com.agentic.framework.async", "com.agentic.framework.cache", "com.agentic.framework.lock"}) // BF-1/BF-2：框架包名统一扫描面（belt-and-braces，AutoConfig.imports 为主通道）
+// BR-5（R4 一删四保终态）：七字符串扫描收敛——业务双包改类锚点（KnowledgeApplication
+// 自模块锚+CommonMarker），rag 改 FrameworkRagMarker 类锚点（11 实体 @Component 扫描面，
+// M16-4 同型）；async/cache/lock/etl 四条删除（R4 四核实锚=0 实体 @Component，AutoConfig
+// imports 主通道唯一注册面，删扫描即消双注册卫生）。P0 ㊽ 对照=RagMarkerScanAssemblyTest。
+@SpringBootApplication(scanBasePackageClasses = {
+        KnowledgeApplication.class,        // travel-knowledge 本模块（原字符串等价根）
+        com.travel.common.CommonMarker.class,   // travel-common
+        com.agentic.framework.rag.FrameworkRagMarker.class})   // agentic-framework-rag（BR-5 新建）
 // RK-15/E-5：AgentTraceMapper 收敛至 com.travel.common.repository（E-4 删 knowledge 副本）——
 // 显式双包扫描注册原两 mapper+common 单副本（显式 @MapperScan 在场时 mybatis-plus 自动扫描退位，
 // 原两 mapper 必须显式列出，防漏注册）

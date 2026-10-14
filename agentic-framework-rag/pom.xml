@@ -30,15 +30,13 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-async</artifactId>
         </dependency>
-        <!-- JsonUtils/OpenHoursParser/PromptFiles/SpanCollector/RagRetrievalException（中性件） -->
+        <!-- BR-2：travel-common 依赖删除后补显式声明（原经 common 传递获得——TavilyQuotaManager
+             的 StringRedisTemplate 类型面；optional=不向下游传递，运行时激活面零变化=E-33，
+             gateway 同 artifact 同形态先例） -->
         <dependency>
-            <groupId>com.travel.common</groupId>
-            <artifactId>travel-common</artifactId>
-        </dependency>
-        <!-- CircuitBreaker/RateLimiter（中性件） -->
-        <dependency>
-            <groupId>com.travel.core</groupId>
-            <artifactId>travel-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+            <optional>true</optional>
         </dependency>
         <!-- Spring Boot 基础 -->
         <dependency>

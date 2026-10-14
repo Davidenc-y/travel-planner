@@ -24,10 +24,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-async</artifactId>
         </dependency>
-        <!-- StreamErrorMapper/ChatStreamServiceImpl 的 ErrorCode/BusinessException/ControlFlowException/PreferenceTagsDTO -->
+        <!-- BR-1（R1）：ChatStreamServiceImpl catch/分派面 AgenticCodedException（fw-core）——
+             travel-common 反向边（BusinessException/ControlFlowException import）终清，依赖随删（E-106） -->
         <dependency>
-            <groupId>com.travel.common</groupId>
-            <artifactId>travel-common</artifactId>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
         </dependency>
         <!-- Spring Boot 基础（@Component/@Configuration/autoconfigure 随行） -->
         <dependency>

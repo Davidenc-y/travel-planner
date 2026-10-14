@@ -3,7 +3,7 @@ package com.agentic.framework.stream.service.executor;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
 
-import com.travel.common.exception.BusinessException;
+import com.agentic.framework.core.exception.AgenticCodedException;
 import com.agentic.framework.stream.core.AbstractStreamingPipeline;
 import com.agentic.framework.stream.core.StreamEvent;
 import com.agentic.framework.stream.core.StreamMeta;
@@ -58,9 +58,13 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
                     ChatTransportAttrs.anchorIds(request.attributes()),
                     ChatTransportAttrs.preferences(request.attributes()));
             return StreamPreflight.ok(prepared);
-        } catch (BusinessException e) {
-            return StreamPreflight.fail(e.getCode(), e.getMessage());
         } catch (RuntimeException e) {
+            // BR-1（R1 修正形态）：编码异常面经 instanceof 分流（纯接口不可直接 catch
+            // 也不可 extends Throwable——编译双实锚）；code/message 提取面与原
+            // catch(BusinessException) 分支逐点等价（coded 不进 log.error）
+            if (e instanceof AgenticCodedException ce) {
+                return StreamPreflight.fail(ce.getCode(), e.getMessage());
+            }
             log.error("[ChatStream] preflight 意外异常: sessionId={}", request.sessionId(), e);
             return StreamPreflight.fail(50000, "流式处理失败，请稍后重试");
         }
@@ -187,10 +191,11 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
                         String.valueOf(tokenSeq.get() + 1)));
                 sink.complete();
             } catch (Exception e) {
-                // M8-9h：业务异常（如模型额度不足 40303）透传业务码与友好文案，
+                // M8-9h：编码异常（BR-1 接口形态——业务 BusinessException 为现有实现，
+                // 如模型额度不足 40303）透传业务码与友好文案，
                 // 前端据此展示“模型额度不足”明确提示；其余异常仍按 50000 原始信息
-                if (e instanceof BusinessException be) {
-                    sink.next(StreamEvent.error(meta, be.getCode(), be.getMessage()));
+                if (e instanceof AgenticCodedException ce) {
+                    sink.next(StreamEvent.error(meta, ce.getCode(), e.getMessage()));
                 } else if (e instanceof TurnInterruptedException) {
                     // AA-1a/AR-2：控制流中断=预期事件（40906），与 GlobalExceptionHandler
                     // 标记分支同口径——SSE 内部路径不经全局处理器，须独立收敛

@@ -25,11 +25,6 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-async</artifactId>
         </dependency>
-        <!-- ChatMessage/ChatSession/ChatRole/JsonUtils（中性件） -->
-        <dependency>
-            <groupId>com.travel.common</groupId>
-            <artifactId>travel-common</artifactId>
-        </dependency>
         <!-- Spring Boot 基础 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
