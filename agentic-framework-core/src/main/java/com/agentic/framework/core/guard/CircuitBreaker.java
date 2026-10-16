@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * 轻量三态熔断器（F91 下沉至 travel-core，F110-B）。
+ * 轻量三态熔断器（F91 自宿主业务侧下沉入框架，F110-B）。
  *
  * <p>CLOSED（正常）→ 窗口内失败率超阈值 → OPEN（熔断 openTimeoutMs）→ HALF_OPEN
  * （放行一个探测请求）→ 成功回 CLOSED / 失败回 OPEN。线程安全、无外部依赖，

@@ -7,7 +7,7 @@ import reactor.core.publisher.Flux;
 import java.util.function.Supplier;
 
 /**
- * M10-2c：按模型 key 维度熔断（复用 travel-core CircuitBreaker.Registry）。
+ * M10-2c：按模型 key 维度熔断（复用本框架 CircuitBreaker.Registry）。
  *
  * <p>失败判定：连接超时/5xx/429 计失败；40005/40303 等配置/额度类错误不计
  * （语义与 QuotaTripwire 对称）。OPEN 时直接抛

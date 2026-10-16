@@ -1,5 +1,6 @@
 package com.agentic.framework.stream.config;
 
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -22,12 +23,14 @@ public class AgenticStreamProperties {
     private boolean enabled = true;
 
     /** SSE 响应超时毫秒（镜像 travel.chat.stream.timeout-ms 缺省 330000）。 */
+    @Min(1)
     private long timeoutMs = 330_000;
 
     /** keepalive 推送间隔毫秒（镜像 travel.chat.stream.keepalive-ms 缺省 15000）。 */
     private long keepaliveMs = 15_000;
 
     /** 分块最大字符数（镜像 travel.chat.stream.chunk-max-chars 缺省 16）。 */
+    @Min(1)
     private int chunkMaxChars = 16;
 
     /** P-BJ1（BJ-5）：取消登记表 TTL 清扫声明面（键 agentic.stream.cancellation.*）。 */

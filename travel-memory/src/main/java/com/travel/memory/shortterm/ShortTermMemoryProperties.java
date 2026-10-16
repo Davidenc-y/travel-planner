@@ -1,5 +1,7 @@
 package com.travel.memory.shortterm;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -11,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @ConfigurationProperties 经绑定后处理器生效，与注册通道无关；原 @Component 退役防双注册——E-63）。</p>
  */
 @Data
+@Validated
 @ConfigurationProperties(prefix = "travel.memory.shortterm")
 public class ShortTermMemoryProperties {
 
@@ -18,6 +21,7 @@ public class ShortTermMemoryProperties {
     private boolean enabled = true;
 
     /** 历史注入最大轮数 */
+    @Min(1)
     private int maxTurns = 10;
 
     /** 历史 token 预算上限（触发摘要的基准） */

@@ -1,5 +1,8 @@
 package com.travel.domain.guard;
 
+import jakarta.validation.Valid;
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -10,6 +13,7 @@ import java.util.List;
 /** 安全防护配置（F90/F91）：对应 yml {@code travel.guard.*} */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.guard")
 public class GuardProperties {
 
@@ -18,6 +22,7 @@ public class GuardProperties {
 
     private PromptInjection promptInjection = new PromptInjection();
 
+    @Valid
     private CircuitBreaker circuitBreaker = new CircuitBreaker();
 
     @Data
@@ -29,8 +34,10 @@ public class GuardProperties {
 
     @Data
     public static class CircuitBreaker {
+        @Min(1)
         private int failureThreshold = 3;
         private long windowMs = 60_000;
+        @Min(1)
         private long openTimeoutMs = 15_000;
     }
 }

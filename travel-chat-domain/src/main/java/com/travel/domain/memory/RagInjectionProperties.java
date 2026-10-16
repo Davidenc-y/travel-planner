@@ -1,5 +1,7 @@
 package com.travel.domain.memory;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -13,13 +15,16 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.rag")
 public class RagInjectionProperties {
 
     /** F83：会话知识检索注入 topK（默认 8，避免类型加分把行程切片挤出注入） */
+    @Min(1)
     private int sessionContextTopK = 8;
 
     /** F63：知识库候选景点注入 topK（默认 5；下游另有 min(topK,10) 夹逼） */
+    @Min(1)
     private int attractionCandidatesTopK = 5;
 
     /**

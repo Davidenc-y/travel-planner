@@ -1,5 +1,7 @@
 package com.travel.domain.memory.chat;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.chat.intent")
 public class ChatIntentProperties {
 
@@ -18,6 +21,7 @@ public class ChatIntentProperties {
     private boolean enabled = true;
 
     /** 分类结果 LRU 缓存容量（0 表示不缓存） */
+    @Min(1)
     private int cacheSize = 256;
 
     /** 规则无法判定时是否用轻模型兜底；false → 直接回退 PLANNING */

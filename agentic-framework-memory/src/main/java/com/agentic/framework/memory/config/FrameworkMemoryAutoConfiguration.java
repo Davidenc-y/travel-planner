@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
  * spring-boot-autoconfigure:RedisAutoConfiguration——E-70 禁偏离自行设计）。
  *
  * <p>容器面（BK-4a/4b）：knowledge 包+会话域三包（pipeline/sessionstore/shortterm）
- * 已迁 travel-memory，业务侧 @Component 扫描承接（RedisSummaryStoreAdapter/
+ * 已迁宿主业务模块，业务侧 @Component 扫描承接（RedisSummaryStoreAdapter/
  * WindowComposer/ShortTermMemoryProperties/ChatBreakpointStore/三 Chat*Properties
  * 等原位恢复或随包落位）；本类余 LlmGovernor 装配+健康指示器嵌套装配。</p>
  *
@@ -49,7 +49,7 @@ public class FrameworkMemoryAutoConfiguration {
 
     /**
      * 健康探针嵌套装配：仅当 actuator 在类路径时注册（消费方无 actuator 不受累）；
-     * BK-4b：SessionStorePort 随会话域迁 travel-memory，探测目标改 AgenticMemoryProperties
+     * BK-4b：SessionStorePort 随会话域迁宿主业务模块，探测目标改 AgenticMemoryProperties
      * 装配面（存在性语义，缺失态=unknown 形态沿用；SessionStorePort 的 Redis ping 随实现
      * 归业务侧健康面）。
      */

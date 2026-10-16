@@ -108,8 +108,9 @@ travel:
   # F104 P1：MinIO 业务对象存储（docker-compose travel-minio，9000/9001）
   minio:
     endpoint: http://${MIDDLEWARE_HOST:192.168.253.129}:9000
-    access-key: minioadmin
-    secret-key: minioadmin
+    # BT-4：凭据 env 注入（空=凭据缺失快速失败，杜绝 minioadmin 缺省）
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
     attractions-bucket: attractions
     avatars-bucket: avatars
     # F121：对象访问模式（proxy=应用代理（默认）；presign=签名 URL；direct=公网直连）

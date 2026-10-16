@@ -313,31 +313,80 @@ e98_raw=$(grep -rnE "HedgeInFlightRegistry[^<A-Za-z]" --include="*.java" agentic
 [ "$e98_raw" -eq 0 ] || { echo "E-98 raw-type injection violation: $e98_raw"; grep -rnE "HedgeInFlightRegistry[^<A-Za-z]" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v ":import " | grep -vE ":[0-9]+: *\*" | grep -vE ":[0-9]+: *//"; FAIL=1; }
 echo "E-98 gate: HedgeInFlightRegistry bounded + raw-type injection in main=0 (BN-1)"
 
+# ⑮ E-109 守卫（BT-1 2026-10-15）：框架 @ConfigurationProperties prefix 含 travel.=FAIL
+#   （块/行注释剥离防误报——BS-1 判例 javadoc 文字计数陷阱；本批首例执法=BT-1 两处前缀终清；
+#   覆盖 prefix= 命名形态，positional/value= 形态当轮全仓实锚=0 不在执法面）
+python - <<'PYEOF' || FAIL=1
+import glob, re, sys
+bad = []
+for p in sorted(glob.glob('agentic-framework-*/src/main/java/**/*.java', recursive=True)):
+    txt = re.sub(r'/\*.*?\*/', '', open(p, encoding='utf-8', errors='replace').read(), flags=re.S)
+    for i, l in enumerate(txt.splitlines(), 1):
+        if l.strip().startswith('//'):
+            continue
+        if re.search(r'@ConfigurationProperties\s*\(\s*prefix\s*=\s*"travel\.', l):
+            bad.append(f'{p}:{i}: {l.strip()[:100]}')
+for b in bad:
+    print('E-109 framework Properties travel-prefix violation:', b)
+print(f"E-109 gate: framework @ConfigurationProperties travel.* prefix={len(bad)} (BT-1 FAIL-gate)")
+sys.exit(1 if bad else 0)
+PYEOF
+
+# ⑯ E-110 守卫（BT-audit1 2026-10-16）：框架 main 代码业务子代理名=FAIL（块/行注释剥离防误报
+#   ——WorkflowNode/SupervisorTraceSupport javadoc 示例不计数）。BT-2 清了 Properties 默认值，
+#   但 RoutingChatClient 静态 CANONICAL_ORDER 仍持 4 业务名（闸门 A "全框架赋值形双查"漏网形态=
+#   List.of 多行）——BT-audit1 终清后本守卫防回归；词表=4 子代理名（无歧义业务名词；
+#   模型/城市名涉 SDK 类名与示例散文，维持抽验不入机械面）。
+python - <<'PYEOF' || FAIL=1
+import glob, re, sys
+NAMES = ['preference_analysis', 'attraction_filter', 'route_arrangement', 'budget_estimation']
+bad = []
+for p in sorted(glob.glob('agentic-framework-*/src/main/java/**/*.java', recursive=True)):
+    txt = re.sub(r'/\*.*?\*/', '', open(p, encoding='utf-8', errors='replace').read(), flags=re.S)
+    for i, l in enumerate(txt.splitlines(), 1):
+        if l.strip().startswith('//'):
+            continue
+        for n in NAMES:
+            if n in l:
+                bad.append(f'{p}:{i}: [{n}] {l.strip()[:100]}')
+for b in bad:
+    print('E-110 framework business-noun violation:', b)
+print(f"E-110 gate: framework main-code business subagent names={len(bad)} (BT-audit1 FAIL-gate; comments stripped)")
+sys.exit(1 if bad else 0)
+PYEOF
+
+# E-104 gate: framework public-signature bare Object outside 4-exemption + StreamEvent.data (BP series)
+#   BT-1 2026-10-15 前移修复：BQ-4 加入时被置于 `exit "$FAIL"` 之后=死守卫从未执行（BQ~BS 闸门
+#   "incl E-104" 报告失实，实测输出无 E-104 行）；+python3→python（Windows 无 python3 别名）
+#   +subprocess 显式 utf-8 解码（cp936 默认解码 UTF-8 中文注释会 UnicodeDecodeError）。
+python - <<'PYEOF' || FAIL=1
+import subprocess, re, sys
+exempt = {'AgenticLockAspect', 'JsonOps', 'ModelRouteInterceptor', 'DedupSubAgentHook',
+          'ActionFingerprinter', 'StreamEvent', 'AgentTraceCollector',
+          # +BT-1 首跑校准（守卫 BQ~BS 从未真执行，2026-10-15 首次实跑）：
+          # toText(Object) 存根=SupervisorResponseRenderer 中性接口 ext-contract no-op（BM-3，与 4-ext-contract 豁免同类）
+          'FrameworkWorkflowAutoConfiguration'}
+violations = []
+for line in subprocess.run(['grep','-rna','public.*Object ','agentic-framework-gateway/src/main',
+    'agentic-framework-lock/src/main','agentic-framework-cache/src/main','agentic-framework-async/src/main',
+    'agentic-framework-stream/src/main','agentic-framework-rag/src/main','agentic-framework-etl/src/main',
+    'agentic-framework-workflow/src/main','agentic-framework-memory/src/main','agentic-framework-trace/src/main',
+    'agentic-framework-core/src/main','--include=*.java'], capture_output=True,
+    encoding='utf-8', errors='replace').stdout.splitlines():
+    f = line.split(':')[0].split('/')[-1][:-5]
+    if f in exempt: continue
+    if '/**' in line or ' *' in line or '//' in line: continue
+    if 'boolean equals(Object' in line: continue  # +BT-1 首跑校准：equals(Object)=Java 协议强制签名，非 API 面 Object 泄漏
+    if re.search(r'public\s+\w+(<[^>]+>)?\s+\w+\(.*Object\b', line):
+        violations.append(line[:120])
+print(f"E-104 gate: public bare-Object in framework signatures outside exemption={len(violations)} (BP; 4-ext-contract + util + AOP + StreamEvent.data exempt)")
+for v in violations[:5]: print(f"  VIOLATION: {v}")
+sys.exit(1 if violations else 0)
+PYEOF
+
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"
 else
   echo "arch check FAILED"
 fi
 exit "$FAIL"
-
-# E-104 gate: framework public-signature bare Object outside 4-exemption + StreamEvent.data (BP series)
-python3 - << 'PYEOF'
-import subprocess, re
-exempt = {'AgenticLockAspect', 'JsonOps', 'ModelRouteInterceptor', 'DedupSubAgentHook',
-          'ActionFingerprinter', 'StreamEvent', 'AgentTraceCollector'}
-violations = []
-for line in subprocess.run(['grep','-rna','public.*Object ','agentic-framework-gateway/src/main',
-    'agentic-framework-lock/src/main','agentic-framework-cache/src/main','agentic-framework-async/src/main',
-    'agentic-framework-stream/src/main','agentic-framework-rag/src/main','agentic-framework-etl/src/main',
-    'agentic-framework-workflow/src/main','agentic-framework-memory/src/main','agentic-framework-trace/src/main',
-    'agentic-framework-core/src/main','--include=*.java'], capture_output=True, text=True).stdout.splitlines():
-    f = line.split(':')[0].split('/')[-1][:-5]
-    if f in exempt: continue
-    if '/**' in line or ' *' in line or '//' in line: continue
-    if re.search(r'public\s+\w+(<[^>]+>)?\s+\w+\(.*Object\b', line):
-        violations.append(line[:120])
-print(f"E-104 gate: public bare-Object in framework signatures outside exemption={len(violations)} (BP; 4-ext-contract + util + AOP + StreamEvent.data exempt)")
-if violations:
-    for v in violations[:5]: print(f"  VIOLATION: {v}")
-    import sys; sys.exit(1)
-PYEOF

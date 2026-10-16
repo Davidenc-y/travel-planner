@@ -1,5 +1,7 @@
 package com.travel.planning.weather;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.weather")
 public class WeatherProperties {
 
@@ -21,6 +24,7 @@ public class WeatherProperties {
     private String forecastBaseUrl = "https://api.open-meteo.com/v1";
     private String geocodingBaseUrl = "https://geocoding-api.open-meteo.com/v1";
 
+    @Min(1)
     private int timeoutMs = 8000;
     private int connectTimeoutMs = 5000;
 

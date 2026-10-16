@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * M6：聊天域流式 Pipeline（中立模块，不依赖 travel-planning）。
+ * M6：聊天域流式 Pipeline（中立模块，不依赖宿主规划模块）。
  *
  * <p>AD-2a 接口化：原类改名 Impl（方法体零变更），@Component 在 Impl；
  * 公共契约为 {@link ChatStreamService} 接口。通过 {@link ChatStreamExecutor} 端口复用

@@ -14,7 +14,7 @@ import com.alibaba.cloud.ai.graph.agent.ReactAgent;
  */
 public interface WorkflowNode {
 
-    /** 节点名（编排注册键/观测埋点，如 attraction_filter/preference_analysis/route_arrangement/budget_estimation）。 */
+    /** 节点名（编排注册键/观测埋点，宿主自定义如 step-first/step-second）。 */
     String name();
 
     /** 节点承载的可执行 ReAct 代理（编排层取用面）。 */

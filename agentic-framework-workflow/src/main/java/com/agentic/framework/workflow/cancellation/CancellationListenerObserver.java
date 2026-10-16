@@ -1,7 +1,7 @@
 package com.agentic.framework.workflow.cancellation;
 
 /**
- * 取消订阅观测 SPI（BK-6c/R14：解绑 turn-cancellation 对 travel-common EventConsumerRegistry
+ * 取消订阅观测 SPI（BK-6c/R14：解绑 turn-cancellation 对宿主公共层 EventConsumerRegistry
  * 的直接依赖——fw 定义观测契约，业务侧桥接 bean 委托 EventConsumerRegistry 保观测面；
  * 缺省 no-op 由 FrameworkWorkflowAutoConfiguration 供给）。
  */

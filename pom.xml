@@ -24,7 +24,6 @@
 
     <modules>
         <module>agentic-framework-core</module>
-        <module>travel-core</module>
         <module>travel-common</module>
         <module>agentic-framework-cache</module>
         <module>agentic-framework-lock</module>
@@ -165,11 +164,6 @@
             </dependency>
 
             <!-- 内部模块 -->
-            <dependency>
-                <groupId>com.travel.core</groupId>
-                <artifactId>travel-core</artifactId>
-                <version>${project.version}</version>
-            </dependency>
             <dependency>
                 <groupId>com.travel.common</groupId>
                 <artifactId>travel-common</artifactId>
@@ -392,6 +386,13 @@
                                 <groupId>org.projectlombok</groupId>
                                 <artifactId>lombok</artifactId>
                                 <version>${lombok.version}</version>
+                            </path>
+                            <!-- BT-3（2026-10-15）：显式清单存在时类路径处理器不执行——
+                                 配置元数据处理器必须入列；版本经 annotationProcessorPathsInheritDependencyManagement
+                                 （compiler 3.13 默认 true）自 parent DM 解析，零版本硬编码 -->
+                            <path>
+                                <groupId>org.springframework.boot</groupId>
+                                <artifactId>spring-boot-configuration-processor</artifactId>
                             </path>
                         </annotationProcessorPaths>
                     </configuration>

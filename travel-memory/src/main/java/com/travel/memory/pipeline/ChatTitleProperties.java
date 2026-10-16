@@ -1,5 +1,7 @@
 package com.travel.memory.pipeline;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -12,9 +14,11 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.chat.title")
 public class ChatTitleProperties {
 
     /** 标题最大长度（字符） */
+    @Min(1)
     private int maxLength = 20;
 }

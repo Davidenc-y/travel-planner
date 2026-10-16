@@ -1,7 +1,7 @@
 package com.travel.crawl.pipeline;
 
-import com.travel.core.data.MergeRules;
-import com.travel.core.data.SourceConfidence;
+import com.travel.common.data.MergeRules;
+import com.travel.common.data.SourceConfidence;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.detail.DetailEnrichment;
 import com.travel.crawl.detail.DetailSource;

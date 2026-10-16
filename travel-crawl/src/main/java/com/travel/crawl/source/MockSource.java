@@ -1,6 +1,6 @@
 package com.travel.crawl.source;
 
-import com.travel.core.data.SourceConfidence;
+import com.travel.common.data.SourceConfidence;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

@@ -2,7 +2,7 @@ package com.travel.crawl.detail;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.core.data.SourceConfidence;
+import com.travel.common.data.SourceConfidence;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;

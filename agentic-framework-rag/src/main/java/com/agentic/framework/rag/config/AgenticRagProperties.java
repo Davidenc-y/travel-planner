@@ -1,5 +1,7 @@
 package com.agentic.framework.rag.config;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.Valid;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -12,8 +14,8 @@ import org.springframework.validation.annotation.Validated;
  * 保留不删（红线⑬ 禁删防断链），既有 @Autowired 注入点不受影响。缺省值与对应旧键缺省
  * 严格相等（语义镜像零漂移）。既有部署旧键经 BG-5 兼容层双读继续生效（§六：同一决策点
  * 禁混用两种机制）。web-search/source-registry 两附属前缀不纳入本外观面（后续批按需扩展）。</p>
- * QualityProperties({@code travel.rag.quality.*}) 已随 BK-1a 迁 travel-knowledge（键名前缀不变，业务模块合法）。
- * RagRetrievalProperties/QueryUnderstandingProperties 亦已随 BK-1c 迁 travel-knowledge（rag.config）；本类镜像字段经 BG-5 兼容层双读旧键继续生效。
+ * QualityProperties({@code travel.rag.quality.*}) 已随 BK-1a 迁宿主业务模块（键名前缀不变，业务模块合法）。
+ * RagRetrievalProperties/QueryUnderstandingProperties 亦已随 BK-1c 迁宿主业务模块（rag.config）；本类镜像字段经 BG-5 兼容层双读旧键继续生效。
  * R4（BO-2a）：webSearch 嵌套镜像新增（原"两附属前缀不纳入"裁定由 BO 批 R4 反转）——
  * WebSearchProperties({@code travel.rag.web-search.*}) 字段逐字迁入含 ProviderProperties
  * 与行为方法；消费方迁移与 legacy 终删按 E-103 时序随 BO-2a 下半段/BO-2b。
@@ -70,6 +72,7 @@ public class AgenticRagProperties {
     }
 
     /** webSearch 嵌套镜像（R4/BO-2a；键 {@code agentic.rag.web-search.*}，relaxed binding 承接）。 */
+    @Valid
     private final WebSearch webSearch = new WebSearch();
 
     public WebSearch getWebSearch() {
@@ -88,9 +91,10 @@ public class AgenticRagProperties {
         private boolean enabled = false;
 
         /** 单次搜索超时（SSE 流式路径延迟保护） */
+        @Min(1)
         private long timeoutMs = 1500;
 
-        /** 每分钟限频（travel-core RateLimiter） */
+        /** 每分钟限频（框架 RateLimiter） */
         private int rateLimitPerMinute = 10;
 
         /** 日配额（超限熔断至次日；本地内存计数） */

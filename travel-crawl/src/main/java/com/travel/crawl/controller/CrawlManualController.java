@@ -1,6 +1,6 @@
 package com.travel.crawl.controller;
 
-import com.travel.core.data.SourceConfidence;
+import com.travel.common.data.SourceConfidence;
 import com.travel.crawl.common.R;
 import com.travel.crawl.model.AttractionRaw;
 import com.travel.crawl.service.CrawlService;

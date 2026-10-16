@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
- * M6-57/T9 Step2：响应式阻塞与取消协作工具（从 TravelSupervisorAgent 迁出）。
+ * M6-57/T9 Step2：响应式阻塞与取消协作工具（自宿主业务侧迁入，历史迁移注记）。
  *
  * <p>纯静态、零状态；被直答/图流执行器共用。行为与迁移前逐字节等价
  * （取消/超时/根因解包语义保留，M6-40~46 护栏不动）。</p>

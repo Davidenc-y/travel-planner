@@ -34,10 +34,6 @@
             <artifactId>agentic-framework-stream</artifactId>
         </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/归一化/合并策略），无自动配置 -->
-        <dependency>
-            <groupId>com.travel.core</groupId>
-            <artifactId>travel-core</artifactId>
-        </dependency>
 
         <!-- M6-9 P2：travel-common 不再传递引入 Web Starter；仅保留 Spring Boot 基础 -->
         <dependency>

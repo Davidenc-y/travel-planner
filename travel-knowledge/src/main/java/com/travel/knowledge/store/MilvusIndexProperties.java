@@ -1,5 +1,7 @@
 package com.travel.knowledge.store;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.knowledge.milvus.index")
 public class MilvusIndexProperties {
 
@@ -23,6 +26,7 @@ public class MilvusIndexProperties {
     private String indexType = "HNSW";
 
     /** IVF 类索引聚类中心数 nlist（IVF_FLAT 回退场景用；HNSW 不使用） */
+    @Min(1)
     private int nlist = 1024;
 
     /** HNSW 每节点最大邻居数 M（文章 §6.3 建议 16~32；MR2-1 起现值 16） */

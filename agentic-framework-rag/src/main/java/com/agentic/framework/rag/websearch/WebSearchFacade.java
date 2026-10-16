@@ -20,6 +20,12 @@ public class WebSearchFacade implements WebSearchPort {
 
     private final WebSearchProviderRegistry registry;
 
+    /** BT-9：门面自报名（registry 依类型豁免收录——门面=出口非源，防自引用环）。 */
+    @Override
+    public String providerName() {
+        return "facade";
+    }
+
     @Override
     public Optional<WebSearchResult> search(String query) {
         return registry.search(query);

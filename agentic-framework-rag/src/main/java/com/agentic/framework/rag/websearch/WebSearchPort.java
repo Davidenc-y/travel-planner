@@ -14,6 +14,9 @@ public interface WebSearchPort {
     /** 单页搜索；失败/超时/限频返回 empty（调用方静默降级） */
     Optional<WebSearchResult> search(String query);
 
+    /** BT-9（E-72 两步 re-key）：端口自报名（registry 以此为键收录；与 yml providers.name 语义对齐——tavily/duckduckgo/noop）。 */
+    String providerName();
+
     /** 搜索结果（结构化抽取输入；原文不进 prompt） */
     record WebSearchResult(String title, String snippet, String url, String retrievedAt) {
     }

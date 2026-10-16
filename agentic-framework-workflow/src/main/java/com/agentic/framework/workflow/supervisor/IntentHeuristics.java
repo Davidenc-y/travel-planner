@@ -1,8 +1,8 @@
 package com.agentic.framework.workflow.supervisor;
 
 /**
- * 规划/回顾启发式判定契约（BK-6d/R17：实现 PlanningHeuristics 迁 travel-chat-domain，
- * 词表消费（ChatWordLists/Markers）随实现在业务侧；路由决策判定无词表依赖，保持接口静态）。
+ * 规划/回顾启发式判定契约（BK-6d/R17：实现与词表消费随宿主业务侧承载；
+ * 路由决策判定无词表依赖，保持接口静态）。
  */
 public interface IntentHeuristics {
 

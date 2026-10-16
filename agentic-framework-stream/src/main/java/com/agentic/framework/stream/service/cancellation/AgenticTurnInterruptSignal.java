@@ -2,7 +2,7 @@ package com.agentic.framework.stream.service.cancellation;
 
 /**
  * BR-1（R2 基类形态）：轮次中断信号基类（框架自持，40906 语义载体）——
- * 替代 TurnInterruptedException 对 travel-common ControlFlowException 标记的
+ * 替代 TurnInterruptedException 对宿主公共层 ControlFlowException 标记的
  * implements（stream→common 反向边终清的最后一个 main import 前提，E-106）。
  *
  * <p>刻意的隔离设计：本类【不】实现 {@code AgenticCodedException}——若实现，

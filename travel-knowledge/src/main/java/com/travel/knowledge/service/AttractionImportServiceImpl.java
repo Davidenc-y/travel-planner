@@ -1,7 +1,7 @@
 package com.travel.knowledge.service;
 
 import com.travel.common.entity.attraction.Attraction;
-import com.travel.core.data.SourceConfidence;
+import com.travel.common.data.SourceConfidence;
 import com.travel.common.util.JsonUtils;
 import com.travel.knowledge.etl.AttractionEtlService;
 import com.travel.knowledge.etl.AttractionFieldNormalizer;

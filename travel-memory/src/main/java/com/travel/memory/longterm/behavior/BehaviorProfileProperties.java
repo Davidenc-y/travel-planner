@@ -1,5 +1,7 @@
 package com.travel.memory.longterm.behavior;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.memory.behavior-profile")
 public class BehaviorProfileProperties {
 
@@ -26,6 +29,7 @@ public class BehaviorProfileProperties {
     private boolean injectEnabled = false;
 
     /** 滚动统计窗口（天） */
+    @Min(1)
     private int statsWindowDays = 90;
 
     /** 重算结果新鲜期（分钟）：窗口内直接复用，不重复聚合 */

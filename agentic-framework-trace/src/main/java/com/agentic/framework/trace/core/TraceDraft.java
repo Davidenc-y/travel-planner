@@ -5,7 +5,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 追溯草稿收集器（BK-5b：替代 Holder 内部的 AgentTrace 实体草稿——E-92：fw 不再触 com.travel.common 实体）。
+ * 追溯草稿收集器（BK-5b：替代 Holder 内部的实体草稿——E-92：fw 不再触宿主业务实体）。
  *
  * <p>字段与 AgentTrace 同名同 setter/getter，调用方（holder.trace.setXxx）零改动；快照边界经 Holder.snapshot() 一次成像 TraceSpan。</p>
  */

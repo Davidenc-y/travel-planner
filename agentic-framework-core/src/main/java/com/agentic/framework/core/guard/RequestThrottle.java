@@ -5,9 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * 安全限频（F104 2.2，M12-0 自 travel-crawl util 下沉）：minInterval + 随机退避，串行等待。
+ * 安全限频（F104 2.2，M12-0 自宿主业务侧 util 下沉）：minInterval + 随机退避，串行等待。
  *
- * <p>供 travel-crawl / travel-planning 等所有外部 HTTP 调用方复用，保证单一实现；
+ * <p>供宿主各业务模块等所有外部 HTTP 调用方复用，保证单一实现；
  * 最小间隔允许 1ms（如 500ms = 2 QPS），由调用方按配额安全值配置。</p>
  */
 @Slf4j

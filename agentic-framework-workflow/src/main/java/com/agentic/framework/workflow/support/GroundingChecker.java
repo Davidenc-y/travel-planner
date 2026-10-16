@@ -13,8 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * M8-2/BK-3b2：生成端确定性引用校验端口（R17 接口抽取——实现
- * {@code com.travel.domain.guard.AttractionGroundingChecker} 迁 travel-chat-domain）。
+ * M8-2/BK-3b2：生成端确定性引用校验端口（R17 接口抽取——实现随宿主业务侧承载）。
  *
  * <p>延续 M7-8「确定性兜底优先」哲学：查询理解输入端已有 validateLlmType 锚定，
  * 本契约把同一思路扩展到<b>生成输出端</b>——校验子 Agent 输出的景点名是否落在

@@ -21,6 +21,20 @@
     <description>框架 RAG 件：模型/检索/重排门控/质量/联网搜索/查询理解（自 knowledge 分界平移改名）</description>
 
     <dependencies>
+        <!-- BT-3（2026-10-15）：配置元数据处理器（optional=true 零运行时足迹；生成
+        spring-configuration-metadata.json 与 additional 手写件合并，IDE 补全面激活） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- BT-5a（2026-10-15）：JSR-303 校验运行面（optional=true——框架自身测试执法；
+        宿主侧经自身 validation starter 或 travel-common 传递生效） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+            <optional>true</optional>
+        </dependency>
         <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
         <dependency>
             <groupId>com.agentic</groupId>

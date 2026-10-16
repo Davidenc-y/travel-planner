@@ -20,7 +20,7 @@ import java.time.Duration;
 /**
  * M7 Batch 5（T28）：注册表关闭时的回滚兜底配置。
  *
- * <p>{@code travel.ai.model-registry.enabled=false}（或缺失）时，本配置提供与旧
+ * <p>{@code agentic.ai.model-registry.enabled=false}（或缺失）时，本配置提供与旧
  * AiModelConfig 同名的 {@code chatModel}(@Primary) / {@code lightModel} Bean
  * （DashScope 直连，模型名走旧键 {@code travel.ai.models.main/light}，默认
  * qwen-max/qwen-turbo），保证 Batch 2 删除 AiModelConfig 后回滚开关仍然成立。

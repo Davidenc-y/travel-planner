@@ -3,10 +3,10 @@ package com.agentic.framework.workflow.support;
 import java.util.Optional;
 
 /**
- * M13-2b：行程版本回写端口（chat-domain 定义，travel-planning 实现注入）。
+ * M13-2b：行程版本回写端口（宿主聊天域定义，宿主规划模块实现注入）。
  *
  * <p>复刻 {@link ArtifactConflictPort} 中立端口范式，避免 chat-domain 反向依赖
- * travel-planning。回写失败一律静默降级（观测优先，不阻断回答）。</p>
+ * 宿主规划模块。回写失败一律静默降级（观测优先，不阻断回答）。</p>
  */
 public interface ArtifactSyncPort {
 

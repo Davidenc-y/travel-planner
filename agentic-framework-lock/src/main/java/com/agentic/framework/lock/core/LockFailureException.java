@@ -3,7 +3,7 @@ package com.agentic.framework.lock.core;
 /**
  * BP-6（E-92 终清/R4）：框架自持锁获取失败协议异常——原两 Port 抛业务 common 的
  * LockAcquireException（extends BusinessException），框架→业务依赖链就此断除
- * （lock 模块 pom 的 travel-common 边随本类落地撤除）。
+ * （lock 模块 pom 的宿主公共层依赖边随本类落地撤除）。
  *
  * <p>协议形态沿 BL-4：仅持 code（40901），用户文案由 GlobalExceptionHandler 分支
  * 外提承载，HTTP 响应逐字节等价（409 状态对齐分支+R.fail(40901,"操作频繁，请稍后重试")）。

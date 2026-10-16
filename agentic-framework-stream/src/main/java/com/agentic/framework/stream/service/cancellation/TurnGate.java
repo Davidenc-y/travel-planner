@@ -1,7 +1,7 @@
 package com.agentic.framework.stream.service.cancellation;
 
 /**
- * M6-6-R1 Step 0：聊天轮次幂等门禁结果（自 travel-planning ChatPersistenceStep 下沉，
+ * M6-6-R1 Step 0：聊天轮次幂等门禁结果（自宿主规划模块 ChatPersistenceStep 下沉，
  * 使中立流模块不依赖业务模块）。
  *
  * <p>语义（M4-3）：proceed=false + replayResponse 非空 → COMPLETED 重放；

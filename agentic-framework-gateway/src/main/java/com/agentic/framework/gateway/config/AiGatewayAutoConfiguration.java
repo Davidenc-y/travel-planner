@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
  * LLM 网关装配化总开关（BE-4 壳，BF-5 归位 com.agentic.framework.gateway；E-63 防双注册）。
  *
  * <p>既有装配原样保留：{@code com.agentic.framework.gateway.config.GatewayAutoConfig}
- * （{@code travel.ai.model-registry.enabled} 门控+@EnableConfigurationProperties+@Bean 实质化，
+ * （{@code agentic.ai.model-registry.enabled} 门控+@EnableConfigurationProperties+@Bean 实质化，
  * 经 planning/knowledge @Import 注册——BF-5 勘查修正：BE-4 javadoc「组件扫描注册」实为
  * @Import 注册）；本壳仅叠加 {@code agentic.framework.llm.enabled} 总开关（缺省 true=现状等价，
  * BE 既有 agentic.* 键零触碰），为框架对外发布批的真实装配迁移提供主闸门。
@@ -53,7 +53,7 @@ public class AiGatewayAutoConfiguration {
     // BO-1：外层注册单化（E-103② 注册点降级）——ModelProperties 由 ModelGatewayAssembly 唯一注册，
     // 其消费者（ModelRegistry/ChatModelFactory @Bean）恰在同装配类内，绑定行为等价。
 
-    /** M7：模型网关实质装配（travel.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
+    /** M7：模型网关实质装配（agentic.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled", havingValue = "true")
     @EnableConfigurationProperties(ModelProperties.class)

@@ -1,7 +1,7 @@
 package com.travel.knowledge.etl;
 
-import com.travel.core.data.MergeRules;
-import com.travel.core.data.SourceConfidence;
+import com.travel.common.data.MergeRules;
+import com.travel.common.data.SourceConfidence;
 
 /**
  * DG-2：字段合并策略单点（空值防护收口）。

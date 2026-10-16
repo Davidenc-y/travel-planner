@@ -1,5 +1,7 @@
 package com.agentic.framework.trace.config;
 
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -31,9 +33,11 @@ public class AgenticTraceProperties {
     }
 
     /** store 选择镜像（travel.trace.store 缺省 mysql——BK-2b 声明面；运行装配接线随 BK-5 R19 store 拆分）。 */
+    @Pattern(regexp = "mysql|log", message = "store 仅支持 mysql|log")
     private String store = "mysql";
 
     /** 缓冲区容量镜像（travel.trace.buffer-size 缺省 1024）。 */
+    @Min(1)
     private int bufferSize = 1024;
 
     /** 刷新间隔毫秒镜像（travel.trace.flush-interval-ms 缺省 1000）。 */

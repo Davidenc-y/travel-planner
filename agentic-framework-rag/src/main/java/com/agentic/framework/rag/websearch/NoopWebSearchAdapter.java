@@ -15,6 +15,12 @@ import java.util.Optional;
 @ConditionalOnMissingBean(WebSearchPort.class)
 public class NoopWebSearchAdapter implements WebSearchPort {
 
+    /** BT-9：registry 收录名（兜底空实现；仅 @ConditionalOnMissingBean 全缺时在册）。 */
+    @Override
+    public String providerName() {
+        return "noop";
+    }
+
     @Override
     public Optional<WebSearchResult> search(String query) {
         log.debug("[WebSearch] noop 直通（web-search.enabled=false）: query={}", query);

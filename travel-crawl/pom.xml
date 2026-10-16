@@ -26,10 +26,6 @@
             <artifactId>agentic-framework-async</artifactId>
         </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/城市名归一化/合并策略），不引入 JDBC 自动配置 -->
-        <dependency>
-            <groupId>com.travel.core</groupId>
-            <artifactId>travel-core</artifactId>
-        </dependency>
 
         <!-- Spring Boot Web（测试接口 /api/v1/crawl/* 用） -->
         <dependency>
@@ -47,8 +43,22 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
-        <!-- 说明：骨架阶段不依赖 travel-common，保持轻量与解耦；
-             后续导入联动通过 HTTP 调用 knowledge /api/v1/etl/import 实现 -->
+        <!-- BT-6 补全（2026-10-15）：crawl 消费 com.travel.common.{data,util}（原 travel-core 类，
+             BT-6a/6b 迁移）——依赖与被移除的 travel-core 1:1 对位声明；骨架解耦注释废止
+             （导入联动早已不止 HTTP：KnowledgeSearchClient 等直连面已在用） -->
+        <dependency>
+            <groupId>com.travel.common</groupId>
+            <artifactId>travel-common</artifactId>
+            <exclusions>
+                <!-- crawl 无 DB 为设计事实：common 传递携带的 mybatis-plus-starter
+                     会激活 DataSource/MyBatis 自动装配（AppTest/生产启动双面炸）——外科排除；
+                     crawl 仅消费 com.travel.common.{data,util} 三纯常量类（零 MP 引用实锚） -->
+                <exclusion>
+                    <groupId>com.baomidou</groupId>
+                    <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
 
         <!-- X-1b：Nacos 配置中心（版本随 SCA 2025.0.0.0 BOM；白名单四件之一；
              NACOS_ENABLED=false 时禁用解析器跳过 import，行为与引入前零差异） -->

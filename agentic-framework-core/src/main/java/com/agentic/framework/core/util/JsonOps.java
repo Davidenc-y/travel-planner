@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
- * 框架本地 JSON 操作（BK-6b-1：替代 com.travel.common.util.JsonUtils——E-92 fw import com.travel=0）。
+ * 框架本地 JSON 操作（BK-6b-1：替代宿主业务侧 JsonUtils——E-92 fw import 业务包=0）。
  *
  * <p>MAPPER 配置与 JsonUtils 逐项同构（JavaTimeModule/WRITE_DATES_AS_TIMESTAMPS 禁用/FAIL_ON_UNKNOWN_PROPERTIES 关闭），方法同名同语义（toJson/fromJson/getMapper）——调用点零改动。
  * 模块自治冗余（workflow/rag 各一份，无依赖关系）：合并评审留审计窗。</p>

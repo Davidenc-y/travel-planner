@@ -69,6 +69,15 @@ import com.agentic.framework.async.core.AgenticExecutors;
 @SuppressWarnings("deprecation")
 public class TravelSupervisorAgent {
 
+    /**
+     * BT-audit1：业务子代理规范序回退常量（E-110 终清后自框架迁入）。
+     * M20-2 数据依赖序：route 消费 attraction 输出、budget 消费 route 输出；
+     * 与 agentic.workflow.subagents.* yml 显式配置同字面量同序——yml 缺配时兜底，
+     * 两路径均与 BT-2 前行为逐字节等价。
+     */
+    private static final java.util.List<String> TRAVEL_SUBAGENT_FALLBACK_ORDER = java.util.List.of(
+            "preference_analysis", "attraction_filter", "route_arrangement", "budget_estimation");
+
     private final ChatModel chatModel;
     private final com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties;
     private final PreferenceAnalysisAgent prefAgent;
@@ -184,12 +193,17 @@ public class TravelSupervisorAgent {
     public void init() throws Exception {
         try {
             // 创建 mainAgent（路由决策者）— Spring AI Alibaba 1.1.2.0 必须设置
+            // BT-audit1（E-110 终清）：框架 RoutingChatClient 缺省序本批起为空（中性默认），
+            // 业务子代理序由本类自持——yml 显式配置优先，未配置时回落业务回退常量
+            // （与旧框架缺省列表逐字节等价，行为零变化；业务语义归业务侧）。
+            java.util.List<String> subagentOrder = workflowProperties.getSubagents().canonicalOrder();
             ReactAgent mainAgent = ReactAgent.builder()
                     .name("travel_supervisor_main")
                     // M7-8：主代理路由输出经 RoutingChatClient 归一化——模型偶发在
                     // 路由数组前输出散文时，框架 MainAgentNodeAction 整段解析会失败并
                     // 回退 FINISH，导致子 Agent 流程被跳过；出口层提取末尾数组可根治
-                    .chatClient(RoutingChatClient.wrap(chatModel, workflowProperties.getSubagents().canonicalOrder()))
+                    .chatClient(RoutingChatClient.wrap(chatModel,
+                            subagentOrder.isEmpty() ? TRAVEL_SUBAGENT_FALLBACK_ORDER : subagentOrder))
                     .description("旅游行程规划总协调器,负责路由决策")
                     .systemPrompt(promptTemplates.supervisorSystem())
                     .instruction("用户的请求是: {input}")

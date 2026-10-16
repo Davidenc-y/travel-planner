@@ -1,7 +1,7 @@
 package com.agentic.framework.trace.spi;
 
 /**
- * Span 树收集 SPI（BK-6c/R8：解绑 trace/workflow 对 travel-common trace.SpanCollector
+ * Span 树收集 SPI（BK-6c/R8：解绑 trace/workflow 对宿主公共层 SpanCollector
  * 的直接依赖——fw 定义收集契约（不透明句柄 Object），业务侧桥接 bean 委托
  * SpanCollector；缺省 no-op 由 AgentTraceCollector 字段初始化承载）。
  */

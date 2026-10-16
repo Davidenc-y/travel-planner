@@ -1,6 +1,6 @@
 package com.travel.crawl.model;
 
-import com.travel.core.data.SourceConfidence;
+import com.travel.common.data.SourceConfidence;
 
 import java.util.List;
 

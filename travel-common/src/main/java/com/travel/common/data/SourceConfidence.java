@@ -1,4 +1,4 @@
-package com.travel.core.data;
+package com.travel.common.data;
 
 /**
  * 字段来源置信度（F110-B + M8-5）：MANUAL > ENRICH > API > WEB。

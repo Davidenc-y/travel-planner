@@ -1,5 +1,6 @@
 package com.agentic.framework.memory.config;
 
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -25,9 +26,11 @@ public class AgenticMemoryProperties {
     private boolean shorttermEnabled = true;
 
     /** 窗口轮数镜像（travel.memory.shortterm.max-turns 缺省 10）。 */
+    @Min(1)
     private int maxTurns = 10;
 
     /** 历史最大 token 镜像（travel.memory.shortterm.history-max-tokens 缺省 2000）。 */
+    @Min(1)
     private int historyMaxTokens = 2000;
 
     public boolean isEnabled() {

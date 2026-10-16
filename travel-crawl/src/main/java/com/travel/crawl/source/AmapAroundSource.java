@@ -2,7 +2,7 @@ package com.travel.crawl.source;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.core.util.CityNames;
+import com.travel.common.util.CityNames;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
 import com.agentic.framework.core.guard.QuotaGuard;

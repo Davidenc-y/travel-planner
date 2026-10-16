@@ -1,5 +1,7 @@
 package com.travel.knowledge.rag.graph;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,7 @@ import java.util.List;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.rag.graph-expand")
 public class GraphExpandProperties {
 
@@ -23,12 +26,14 @@ public class GraphExpandProperties {
     private boolean enabled = false;
 
     /** 单次扩展邻域项进池上限（P0⑫ 界：&gt;0；超限截断防池爆炸） */
+    @Min(1)
     private int expandTopK = 8;
 
     /** 邻域项 boost 权重（P0⑫ 界：(0,1]；score=原候选分×boost-weight×边衰减权重） */
     private double boostWeight = 0.8;
 
     /** AI-2a：扩展跳深（默认 1=E-33 单跳字节等价；2=两跳受限 BFS；其他值启动即拒 IllegalStateException=E-56 防护五） */
+    @Min(1)
     private int expandHops = 1;
 
     /** AI-2a：两跳扩展路径总数上限（E-56 防护二：paths 计数顶停防组合爆炸） */

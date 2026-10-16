@@ -1,5 +1,7 @@
 package com.travel.planning.config;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.itinerary.conflict-check")
 public class ItineraryConflictCheckProperties {
 
@@ -23,8 +26,10 @@ public class ItineraryConflictCheckProperties {
     private int maxRouteRetry = 2;
 
     /** DurationCapacityRule 可用时间窗开始 */
+    @Pattern(regexp = "\\d{2}:\\d{2}", message = "dayStart 须 HH:mm 形态")
     private String dayStart = "08:00";
 
     /** DurationCapacityRule 可用时间窗结束 */
+    @Pattern(regexp = "\\d{2}:\\d{2}", message = "dayEnd 须 HH:mm 形态")
     private String dayEnd = "21:00";
 }

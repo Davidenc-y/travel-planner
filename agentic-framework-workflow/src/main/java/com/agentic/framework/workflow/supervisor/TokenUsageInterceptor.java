@@ -50,8 +50,8 @@ public class TokenUsageInterceptor extends ModelInterceptor {
 
     /**
      * M6-42：RunnableConfig metadata 中传递轮次取消 key（clientMessageId）的键。
-     * 由 TravelSupervisorAgent 构造 config 时写入；拦截器据此查取消登记表，
-     * 命中已取消则在发起下一次 LLM 调用前短路。（BM-1b：ns 拼接，ns=travel 时
+     * 由宿主业务代理构造 config 时写入；拦截器据此查取消登记表，
+     * 命中已取消则在发起下一次 LLM 调用前短路。（BM-1b：ns 拼接，宿主 ns 下
      * 逐字节等价旧字面量 {@code travel_turn_cancellation_key}。）
      */
     public static String turnCancellationKey() {

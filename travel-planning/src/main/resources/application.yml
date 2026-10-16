@@ -152,8 +152,9 @@ travel:
   # F104 P1：MinIO 业务对象存储（头像 avatars 桶）
   minio:
     endpoint: http://${MIDDLEWARE_HOST:192.168.253.129}:9000
-    access-key: minioadmin
-    secret-key: minioadmin
+    # BT-4：凭据 env 注入（空=凭据缺失快速失败，杜绝 minioadmin 缺省）
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
     attractions-bucket: attractions
     avatars-bucket: avatars
 # ============ Actuator ============
@@ -178,6 +179,18 @@ springdoc:
 # ============ BD-2：SETNX 分布式锁开关（仅 local profile 激活；修订 2026-10-06 四问复审）============
 # 本地开发即真实生效（单实例拿锁必成功=零行为变化，双实例保护到位）；CI/容器形态维持缺省 false，
 # 开启走 env TRAVEL_LOCK_SETNX_ENABLED 等价键（ci/00_env 注释说明）
+
+# ============ BT-2（2026-10-15，E-110）：子代理规范序显式补配 ============
+# 框架 AgenticWorkflowProperties.subagents 默认值本批起清空（E-110：框架默认值零业务语义）；
+# 本显式配置=planning 宿主子代理名的唯一来源（㊿ 时序：本块先于框架默认值清除落盘）。
+# 规范序语义=M20-2 数据依赖序（route 消费 attraction 输出、budget 消费 route 输出）。
+agentic:
+  workflow:
+    subagents:
+      preference-analysis: preference_analysis
+      attraction-filter: attraction_filter
+      route-arrangement: route_arrangement
+      budget-estimation: budget_estimation
 ---
 spring:
   config:

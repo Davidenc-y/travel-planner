@@ -7,7 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * M6-58/T9 Step4：Supervisor 追溯上下文写入工具（从 TravelSupervisorAgent 迁出）。
+ * M6-58/T9 Step4：Supervisor 追溯上下文写入工具（自宿主业务侧迁入，历史迁移注记）。
  *
  * <p>F89 调用路径与 token 累计语义逐字节等价，被阻塞/图流执行器共用。
  * BM-3（R17/R5）：改注入 {@link SupervisorResponseRenderer} 中性接口——框架缺省 no-op
@@ -51,9 +51,9 @@ public class SupervisorTraceSupport {
         TraceContext.current().ttftMs = ttftMs;
     }
 
-    /** F89：调用路径 [supervisor, preference_analysis, ...] 写入追溯上下文。
+    /** F89：调用路径 [supervisor, <宿主子代理名>, ...] 写入追溯上下文。
      *  BN-2（G-BN2）：段键映射经 {@link SupervisorResponseRenderer#segmentKeys()} 下沉业务侧
-     *  （缺省空 map=退化仅 supervisor 段；宿主运行时业务实现承载同映射=ns=travel 下逐字节等价）。 */
+     *  （缺省空 map=退化仅 supervisor 段；宿主运行时业务实现承载同映射=宿主 ns 下逐字节等价）。 */
     public void applyTracePath(OverAllState state) {
         if (!TraceContext.active()) {
             return;

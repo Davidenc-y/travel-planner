@@ -1,5 +1,6 @@
 package com.agentic.framework.etl.config;
 
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -24,9 +25,11 @@ public class AgenticEtlProperties {
     private boolean scanEnabled = false;
 
     /** 扫描批大小镜像（travel.etl.change-scan.batch-size 缺省 500）。 */
+    @Min(1)
     private int scanBatchSize = 500;
 
     /** 扫描间隔毫秒镜像（travel.etl.change-scan.interval-ms 缺省 86400000=24h）。 */
+    @Min(1)
     private long scanIntervalMs = 86_400_000L;
 
     public boolean isEnabled() {

@@ -1,5 +1,6 @@
 package com.agentic.framework.async.config;
 
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -24,6 +25,7 @@ public class AgenticAsyncProperties {
      * 健康快照池数上限（AgenticAsyncHealthIndicator 明细截断，防极端注册量拖重
      * /actuator/health 响应——修订「简化健康检查面」同源约束。约束：≥1，以 Javadoc 声明）。
      */
+    @Min(1)
     private int healthDetailLimit = 20;
 
     public boolean isEnabled() {

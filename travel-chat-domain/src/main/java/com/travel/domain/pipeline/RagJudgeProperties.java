@@ -1,5 +1,7 @@
 package com.travel.domain.pipeline;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.rag.judge")
 public class RagJudgeProperties {
 
@@ -24,5 +27,6 @@ public class RagJudgeProperties {
     private boolean enabled = false;
 
     /** 单次判定的硬性超时（毫秒），超时即放行（fail-open） */
+    @Min(1)
     private long timeoutMs = 3000;
 }

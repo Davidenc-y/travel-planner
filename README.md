@@ -697,6 +697,25 @@ at annotation/consumer level — three-layer verification: independent scan + an
 consumer-face stratification). Gate evidence at closure: full-reactor clean install 1623/0F/0E/3skip
 (incl. `agentic-bom`), vitest 296/296, arch-check all green (E-1~E-108), live-fire deferred to the
 audit window per the BS-6c handover checklist. **Any further batch-level work on this axis requires
+
+### BT series — three-way audit clearance (BE~BT line extends to sixteen; BT-10 reconciliation, 2026-10-16)
+
+**BE~BT, sixteen batches.** BT (v2.0.9.16, pending squash) is a special-clearance batch for the
+three-way independent audit leftover pool (12 items P0~P3): 10 closed, 2 dialectically rejected as
+active adjudications (thin-module aggregation -> no runtime aggregate; workflow->gateway/trace
+layering -> upstream-contract duplication). Highlights: prefix-leak terminal cleanup with the E-109
+guard landing in arch-check; subagent business names purged from framework defaults (E-110);
+configuration-processor metadata live on 10 framework poms; MinIO/Amap credentials env-only
+(crawl plaintext key removed, value staged for .env); 25 Properties classes validated with
+enforcement tests (R5 caliber); travel-core dissolved into travel-common (with a hard lesson: a
+changed dependency graph must be CLEAN-built downstream before calling it green — incremental
+installs masked a broken graph for two rounds); RAG indirect-injection defense completed to three
+layers (L1 write-path fail-closed + L2 assembly-time never-ADD + L3 existing user gate); memory
+test surface +10 cases; WebSearchProviderRegistry unified onto providerName() self-keying
+(E-72 two-step re-key, facade-cycle form disclosure). Gates: A/B/C all green — final clean install
+1667/0F/0E/3skip + vitest 296/296 + arch-check full set incl E-109/E-110; live-fire handed to the
+audit window. **The BS-8 "axis closed" declaration stands — BT is the audit-leftover clearance
+batch, not a reopening of the neutralization axis.**
 a mandatory re-briefing (方案 §〇 retrospective) first** — the axis is closed, not "available".
 
 ### Pending architecture clauses (BK-10 ledger)
@@ -728,6 +747,16 @@ a mandatory re-briefing (方案 §〇 retrospective) first** — the axis is clo
 - **装配注册纪律（E-107，BS-7 定版）**：`AutoConfiguration.imports` 登记类须为**活装配**（具备 @Bean 活面或 @EnableConfigurationProperties 活注册），不得为零 @Bean 死壳、不得携陈旧 @Deprecated 注解或"待删除"叙述——BS-7 实锚：10 个 .imports 全登记类零死注册；FrameworkEtlAutoConfiguration/TraceAutoConfiguration 两处"待删除"陈旧叙述系 BO-2b 迁移中间态遗留（曾误导独立审计死注册判读），已订正为活装配定版叙述。
 - **独立审计纪律（E-108，BS-7 落档）**：每五批做一次**无先验独立审计**（提示词禁含"预期/已达标/验证"等预设词）。独立审计≠真值——BS 批实证 6 处假阳性（本源=R1 读 javadoc 推注解行为），**三层验证缺一不可：独立无先验扫描 + 注解级 grep 实锚（^@Annotation）+ 消费面分层（直接/中间层/下游）**。审计发现未经三层验证不得直接进入实施序列（BS-1/BS-4②/BS-6a/BS-7② 四次半途证伪即成本佐证）。
 - **configuration-metadata 官方形态（BM-2 对标 Spring 官方）**：`META-INF/additional-spring-configuration-metadata.json` 弃用键一律官方 deprecation 形态 `{"name": "...", "deprecation": {"reason": "...", "replacement": "agentic.*"}}`，replacement 须指向 json 在案键；新增 `agentic.*` 键条目与产生代码的单元同落（R6 联动）；travel.* 旧键仅存 deprecation 形态（E-101），活描述条目=守卫 ⑬ 门违规。
+- **策略收集统一与解层评估（BT-9，2026-10-15）**：WebSearchProviderRegistry 弃类型硬编码注入点
+  （ObjectProvider<Tavily>/ObjectProvider<Mcp>）→`ObjectProvider<WebSearchPort>` 统一收集+`providerName()` 自报名 re-key
+  （E-72 两步；同名保留先到；新增搜索源零改注册表）。**形态披露：Map 直注不可行**——WebSearchFacade(@Primary)
+  实现 Port 且注入 Registry，Map 直注=构造期自引用环；故惰性收录（首次 search 触发）+按类型豁免门面（门面=出口非源）。
+  **辩证不实施：workflow→gateway/trace 解层**——拦截器族实现的是 Spring AI Alibaba Advisor 上游契约，
+  抽自有 SPI=对上游的重复包装（零收益+双份维护面）；评估留存，无实施。
+- **模块粒度裁决（BT-6，2026-10-15）**：travel-core 退役——MergeRules/SourceConfidence/CityNames 三数据常量类并入 travel-common
+  （包名随迁 `com.travel.core.*`→`com.travel.common.{data,util}.*`，模块/依赖/根 pom 三面清零，12 消费文件 FQCN 跟改零编译断）。
+  **辩证不采纳：cache/etl/memory 三薄模块聚合为 agentic-framework-runtime**——三模块各有独立 SPI+Properties+HealthIndicator 活面，
+  聚合=版本耦合+可选依赖复杂化；薄≠错误（Spring 生态 spring-boot-starter-logging 同型先例：数类独立发布即合格模块）。禁建 runtime 聚合模块。
 - **死类双零扫描（BM-6）**：`ci/arch-check.sh` ⑭ 门报告态——零引用判定=Java 引用（主树+测试树）+资源 FQCN 联查双零（R7）；容器注册注解（@Component 族宿主扫描锚）与字符串注册面（factories/.imports/XML）豁免；候选类只报告不删除（删除属 BH-8 独立决策面）。
 
 ## License

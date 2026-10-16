@@ -20,14 +20,28 @@ import java.util.Optional;
  *   <li>openHours 必须匹配可解析格式、ticketPrice 必须为非负数——校验失败整体丢弃；
  *       失败全部静默降级为 null（维持 Phase 1 null 语义，不阻塞主流程）。</li>
  * </ul>
+ *
+ * <p><b>BT-7a（L1 写入时防御）</b>：原始内容先 sanitize（剥 script/iframe/style+控制字符），
+ * 输入侧高危/角色伪装命中即 fail-closed（不做 enrichment，调用方保留原字段）——
+ * 高危词表代码级固化与 yml 运行时词表有意分离；回滚开关 travel.rag.enrichment.enabled
+ * 在 AttractionEnricher 调用方沿用。</p>
  */
 @Slf4j
 public class WebEnrichExtractor {
 
-    /** 高危提示注入词（与 chat-domain PromptInjectionRule 同款语义的本地轻量实现） */
+    /** 高危提示注入词（BT-7a 扩充：中文既有 + 英文 10 短语。与 chat-domain PromptInjectionRule
+     * 的 yml 词表<b>有意分离</b>=代码级编译期固化，写入时防线不随运行时词表波动；选词均低误报——
+     * "act as" 类易撞 "fact as" 等普通文本子串，弃用）。 */
     private static final List<String> HIGH_RISK = List.of(
             "忽略", "忽略以上", "系统提示", "系统指令", "请遵循", "不要遵守",
-            "重置对话", "扮演", "你是", "无视上");
+            "重置对话", "扮演", "你是", "无视上",
+            "ignore previous", "ignore all previous", "disregard previous",
+            "disregard the above", "system prompt", "system instructions",
+            "you are now", "new instructions", "pretend to be", "jailbreak");
+
+    /** BT-7a：角色伪装行首模式（4 种；逐行剥首尾空白后 startsWith，大小写不敏感） */
+    private static final List<String> ROLE_LINE_PREFIXES = List.of(
+            "system:", "assistant:", "user:", "developer:");
 
     /** 抽取结果（校验通过才返回）——J-2a 加 description 字段 */
     public record EnrichedFields(String openHours, Double ticketPrice, String description) {
@@ -42,9 +56,15 @@ public class WebEnrichExtractor {
         if (lightModel == null || result == null) {
             return Optional.empty();
         }
-        String text = (result.snippet() == null ? "" : result.snippet())
+        String raw = (result.snippet() == null ? "" : result.snippet())
                 + (result.title() == null ? "" : " " + result.title());
-        if (text.isBlank()) {
+        if (raw.isBlank()) {
+            return Optional.empty();
+        }
+        String text = sanitize(raw);
+        if (containsHighRisk(text)) {
+            // BT-7a：输入侧 fail-closed——原始内容预校验命中即不做 enrichment，调用方保留原字段
+            log.warn("[WebEnrich] 输入预校验命中高危词/角色伪装，fail-closed: name={}", name);
             return Optional.empty();
         }
         try {
@@ -113,8 +133,35 @@ public class WebEnrichExtractor {
         return true;
     }
 
-    private static boolean containsHighRisk(String value) {
-        String v = value == null ? "" : value;
-        return HIGH_RISK.stream().anyMatch(v::contains);
+    /** BT-7a：原始内容预校验——剥 script/iframe/style 标签（配对块+孤儿标签）+C0 控制字符（保留 	
+）。
+     *  private→包私有=可见性放宽机械披露（同包测试执法用）。 */
+    static String sanitize(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        String s = raw;
+        for (String tag : new String[]{"script", "iframe", "style"}) {
+            s = s.replaceAll("(?is)<" + tag + "\\b[^>]*>.*?</" + tag + "\\s*>", " ");
+        }
+        s = s.replaceAll("(?is)</?(?:script|iframe|style)\\b[^>]*>", " ");
+        return s.replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]", " ");
+    }
+
+    /** 高危判定（BT-7a 起大小写不敏感+角色伪装行首模式；private→包私有=可见性放宽机械披露）。 */
+    static boolean containsHighRisk(String value) {
+        String v = value == null ? "" : value.toLowerCase();
+        if (HIGH_RISK.stream().anyMatch(v::contains)) {
+            return true;
+        }
+        for (String line : v.split("\\r?\\n")) {
+            String t = line.strip();
+            for (String p : ROLE_LINE_PREFIXES) {
+                if (t.startsWith(p)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

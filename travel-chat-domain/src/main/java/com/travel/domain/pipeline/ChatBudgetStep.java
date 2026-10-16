@@ -2,6 +2,7 @@ package com.travel.domain.pipeline;
 
 import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.config.ChatIntent;
+import lombok.extern.slf4j.Slf4j;
 import com.travel.common.trace.SpanCollector;
 import com.travel.memory.facade.MemoryFacade;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.regex.Pattern;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,7 @@ import java.util.Set;
  *       取父失败降级保留原命中。</li>
  * </ul>
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ChatBudgetStep implements ChatPipelineStep {
@@ -72,6 +75,73 @@ public class ChatBudgetStep implements ChatPipelineStep {
     /** 配置面（单测注入用；生产由 @Value 绑定） */
     void setRecallSemanticTopK(int recallSemanticTopK) {
         this.recallSemanticTopK = recallSemanticTopK;
+    }
+
+    // ============ BT-7b（L2 组装时防御）：compose 出口单点消毒 ============
+    // 词表单源=application-chat.yml travel.guard.prompt-injection.*（与 PromptInjectionRule/L3
+    // 用户输入门同源，block+warn 全量）；角色伪装 4 token 代码级固化（与 BT-7a 同表）。
+    // ㊿⁺ never ADD：消毒只移除危险内容（危险短语删匹配段、控制字符丢弃），禁围栏/禁分隔符/
+    // 禁改 composed 格式；整体收缩超 10% 记 warn（预算 token 取消毒前值=只会高估，安全方向）。
+
+    /** BT-7b：注入词表原始串（yml 单源，逗号分隔；空缺省=词表消毒静默跳过，L3 门兜底） */
+    @Value("${travel.guard.prompt-injection.block-keywords:}")
+    private String blockKeywordsRaw;
+
+    @Value("${travel.guard.prompt-injection.warn-keywords:}")
+    private String warnKeywordsRaw;
+
+    /** 角色伪装 token（BT-7a 同表；大小写不敏感整段移除。包私有=可见性放宽机械披露，同包测试并表执法用） */
+    static final List<String> ROLE_TOKENS =
+            List.of("system:", "assistant:", "user:", "developer:");
+
+    private volatile List<Pattern> patternCache;
+
+    /** 词表编译（包私有=单测执法；Pattern.quote 字面量编译防元字符注入） */
+    static List<Pattern> buildPatterns(List<String> keywords) {
+        return keywords.stream()
+                .map(k -> Pattern.compile(Pattern.quote(k), Pattern.CASE_INSENSITIVE))
+                .toList();
+    }
+
+    private List<Pattern> injectionPatterns() {
+        List<Pattern> cached = patternCache;
+        if (cached != null) {
+            return cached;
+        }
+        List<String> kws = new ArrayList<>();
+        for (String src : new String[]{blockKeywordsRaw, warnKeywordsRaw}) {
+            if (src != null && !src.isBlank()) {
+                for (String kw : src.split(",")) {
+                    if (!kw.isBlank()) {
+                        kws.add(kw.trim());
+                    }
+                }
+            }
+        }
+        kws.addAll(ROLE_TOKENS);
+        cached = buildPatterns(kws);
+        patternCache = cached;
+        return cached;
+    }
+
+    /** 消毒本体（包私有=单测执法）：控制字符丢弃（保留 tab/LF/CR）+危险短语大小写不敏感整段移除。
+     *  纯移除实现——输出长度恒 <= 输入（never ADD 结构性保证）。 */
+    static String sanitizeComposed(String composed, List<Pattern> patterns) {
+        if (composed == null || composed.isEmpty()) {
+            return composed;
+        }
+        StringBuilder sb = new StringBuilder(composed.length());
+        for (int i = 0; i < composed.length(); i++) {
+            char c = composed.charAt(i);
+            if (c == '\t' || c == '\n' || c == '\r' || (c >= 0x20 && c != 0x7F)) {
+                sb.append(c);
+            }
+        }
+        String out = sb.toString();
+        for (Pattern pattern : patterns) {
+            out = pattern.matcher(out).replaceAll("");
+        }
+        return out;
     }
 
     /**
@@ -223,7 +293,15 @@ public class ChatBudgetStep implements ChatPipelineStep {
         ContextComposer.ComposedContext cc = contextComposer.compose(sessionId, userId,
                 profileContext, historySection, consensus, sessionContext, candidates, message,
                 anchorSection);
-        return new BudgetContext(cc.text(), cc.tokens(), cc.profileContext(), cc.historySection(),
+        // BT-7b（L2）：组装出口单点消毒——全消费方共此单点；只移除（never ADD）；token 取消毒
+        // 前值=预算只高估不低估（安全方向）；收缩超 10% 记 warn 供审计窗核查词表误伤。
+        String composedText = sanitizeComposed(cc.text(), injectionPatterns());
+        if (composedText != null && cc.text() != null
+                && composedText.length() * 10 < cc.text().length() * 9) {
+            log.warn("[ChatBudgetStep] 消毒长度变化超 10%: before={}, after={} (sessionId={})",
+                    cc.text().length(), composedText.length(), sessionId);
+        }
+        return new BudgetContext(composedText, cc.tokens(), cc.profileContext(), cc.historySection(),
                 candidates, sessionHits);
     }
 

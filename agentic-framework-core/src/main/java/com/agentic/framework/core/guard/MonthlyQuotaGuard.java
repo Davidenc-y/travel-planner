@@ -6,7 +6,7 @@ import java.time.YearMonth;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 月度免费配额保护（F104 2.5，M12-0 自 travel-crawl util 下沉）：
+ * 月度免费配额保护（F104 2.5，M12-0 自宿主业务侧 util 下沉）：
  * 85% 告警、100% 停、次月重置。
  */
 @Slf4j

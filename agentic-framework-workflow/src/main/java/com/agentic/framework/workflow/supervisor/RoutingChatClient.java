@@ -31,17 +31,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class RoutingChatClient {
 
     /**
-     * M20-2：子 Agent 流水线规范序（preference → attraction → route → budget 存在
-     * 数据依赖：route 消费 attraction 输出、budget 消费 route 输出）。多元素并行
-     * 数组串行化时按此序保留"最靠前"的一个，而非 LLM 列举序。
+     * M20-2：子 Agent 流水线规范序（存在数据依赖：后段消费前段输出）。
+     * 多元素并行数组串行化时按此序保留"最靠前"的一个，而非 LLM 列举序。
+     *
+     * <p>BT-audit1（E-110 终清）：框架缺省改为<b>空序</b>（中性默认——框架默认值零业务
+     * 语义）；业务子代理名由宿主业务侧显式供给（自持回退常量，经 2 参 wrap 注入）。空序语义=所有名称排名 -1，串行化守卫保留
+     * LLM 列举首位（M20-2 并行合并缺陷防护不降级，仅无业务排序）。</p>
      */
-    private static final List<String> CANONICAL_ORDER = List.of(
-            "preference_analysis", "attraction_filter", "route_arrangement", "budget_estimation");
+    private static final List<String> CANONICAL_ORDER = List.of();
 
     /** M20-2：串行化守卫开关（默认开；关闭恢复 M7-8 仅归一化行为）。 */
     private static final AtomicBoolean SERIALIZE_DISPATCH = new AtomicBoolean(true);
     /** BK-3b：规范序运行期覆盖（agentic.workflow.subagents.* 注入点；null=缺省 CANONICAL_ORDER）。 */
     private static volatile java.util.List<String> CANONICAL_ORDER_OVERRIDE;
+
+    /** BT-audit1：规范序测试注入点（生产路径经 2 参 wrap 注入；null=恢复空缺省）。 */
+    static void canonicalOrderForTest(java.util.List<String> order) {
+        CANONICAL_ORDER_OVERRIDE = order == null ? null : java.util.List.copyOf(order);
+    }
 
     private static java.util.List<String> effectiveOrder() {
         java.util.List<String> o = CANONICAL_ORDER_OVERRIDE;

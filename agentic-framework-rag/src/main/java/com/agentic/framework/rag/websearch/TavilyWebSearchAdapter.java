@@ -22,7 +22,7 @@ import java.util.Optional;
 /**
  * M9-2：Tavily 直连 HTTP Adapter（WebSearchPort SPI 第二个实现）。
  *
- * <p>与 {@link McpWebSearchAdapter} 同规格：限频（travel-core RateLimiter）+
+ * <p>与 {@link McpWebSearchAdapter} 同规格：限频（框架 RateLimiter）+
  * 熔断（"web_search_tavily"）+ 超时（provider.timeoutMs）；失败/超时/限频一律返回
  * empty（调用方静默降级）。API Key 走 api-key-env 环境变量引用，不落 yml。</p>
  */
@@ -58,6 +58,12 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
         this.metrics = metrics;
         this.rateLimiter = new RateLimiter(Math.max(1, properties.getRateLimitPerMinute()));
         this.circuitBreaker = new CircuitBreaker(3, 60_000, 30_000);
+    }
+
+    /** BT-9：registry 收录名（yml providers.name 同语义）。 */
+    @Override
+    public String providerName() {
+        return "tavily";
     }
 
     @Override

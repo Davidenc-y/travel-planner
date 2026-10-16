@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
- * 简单固定窗口限流器（F90 下沉至 travel-core，F110-B）。
+ * 简单固定窗口限流器（F90 自宿主业务侧下沉入框架，F110-B）。
  *
  * <p>按 key（如 userId:接口）在每分钟窗口内允许 perMinute 次；窗口滑动后重置。
  * 线程安全、无外部依赖，供 planning/knowledge/crawl 复用，未来可替换为

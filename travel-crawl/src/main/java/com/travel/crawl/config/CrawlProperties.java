@@ -1,5 +1,8 @@
 package com.travel.crawl.config;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -15,6 +18,7 @@ import java.util.Map;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.crawl")
 public class CrawlProperties {
 
@@ -32,15 +36,19 @@ public class CrawlProperties {
     private String scheduleCron = "0 0 * * * ?";
 
     /** 每轮请求上限（月度配额控制，默认 5） */
+    @Min(1)
     private int maxRequestsPerRound = 5;
 
     /** 高德免费月度配额（搜索服务 5000 次/月） */
+    @Min(1)
     private int monthlyQuota = 5000;
 
     /** 配额预警比例（累计到 85% 告警） */
     private double monthlyWarnRatio = 0.85;
 
     /** 配额重置日（每月 1 日 0 点重置） */
+    @Min(1)
+    @Max(28)
     private int monthlyResetDay = 1;
 
     /** 分批轮转：每轮抓取城市数（默认 2） */

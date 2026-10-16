@@ -2,11 +2,11 @@ package com.agentic.framework.core.exception;
 
 /**
  * BR-1（R1 接口形态）：框架编码异常契约——业务异常实现框架接口（方向=业务→框架 ✓），
- * 替代框架对 travel-common 的反向依赖（E-106 反向边终清的接口前提）。
+ * 替代框架对宿主公共层的反向依赖（E-106 反向边终清的接口前提）。
  *
  * <p>消费面=ChatStreamServiceImpl preflight 与 doStream error 分派：
  * {@code e instanceof AgenticCodedException} 分流提取 code/message（提取面等价，
- * 零行为变化——现有唯一实现=travel-common BusinessException）。
+ * 零行为变化——现有唯一实现=宿主业务侧 BusinessException）。
  * Lock 族模式第三例：LockFailureException（类继承形态，BP-6）→ 本接口（实现形态），
  * 更适合 catch 面（业务异常基类继承树零改动）。</p>
  *

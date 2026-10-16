@@ -7,7 +7,7 @@ import com.agentic.framework.gateway.core.GatewayException;
  */
 public class ModelCircuitOpenException extends GatewayException {
 
-    /** 业务码（与 travel-common ErrorCode.MODEL_CIRCUIT_OPEN 对齐，避免网关依赖 common） */
+    /** 业务码（与宿主公共层 ErrorCode.MODEL_CIRCUIT_OPEN 对齐，避免网关依赖宿主公共层） */
     public static final int CODE = 40304;
 
     public ModelCircuitOpenException(String message) {

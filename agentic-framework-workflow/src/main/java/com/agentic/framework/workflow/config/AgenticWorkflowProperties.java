@@ -1,5 +1,7 @@
 package com.agentic.framework.workflow.config;
 
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -24,9 +26,11 @@ public class AgenticWorkflowProperties {
     private boolean traceEnabled = true;
 
     /** 追踪存储镜像（travel.trace.store 缺省 mysql；log=mysql 二选一）。 */
+    @Pattern(regexp = "mysql|log", message = "traceStore 仅支持 mysql|log")
     private String traceStore = "mysql";
 
     /** 追踪缓冲区镜像（travel.trace.buffer-size 缺省 1024）。 */
+    @Min(1)
     private int traceBufferSize = 1024;
 
     public boolean isEnabled() {
@@ -61,7 +65,7 @@ public class AgenticWorkflowProperties {
         this.traceBufferSize = traceBufferSize;
     }
 
-    /** BK-3b：子代理规范序 4 键（agentic.workflow.subagents.*，缺省=现值——方案 §一白名单授权键族）。 */
+    /** BK-3b：子代理规范序 4 键（agentic.workflow.subagents.*；BT-2/E-110 起缺省空——框架默认值零业务语义，业务名由宿主 yml 显式补配，planning 已在位）。 */
     private final Subagents subagents = new Subagents();
 
     public Subagents getSubagents() {
@@ -71,13 +75,13 @@ public class AgenticWorkflowProperties {
     /** 子代理名规范序（M20-2 数据依赖序：route 消费 attraction 输出、budget 消费 route 输出）。 */
     public static class Subagents {
 
-        private String preferenceAnalysis = "preference_analysis";
+        private String preferenceAnalysis = "";
 
-        private String attractionFilter = "attraction_filter";
+        private String attractionFilter = "";
 
-        private String routeArrangement = "route_arrangement";
+        private String routeArrangement = "";
 
-        private String budgetEstimation = "budget_estimation";
+        private String budgetEstimation = "";
 
         public String getPreferenceAnalysis() {
             return preferenceAnalysis;
@@ -111,9 +115,14 @@ public class AgenticWorkflowProperties {
             this.budgetEstimation = budgetEstimation;
         }
 
-        /** 规范序视图（与 RoutingChatClient CANONICAL_ORDER 缺省等价）。 */
+        /**
+         * 规范序视图（BT-2：空白项过滤——缺省全空时返回空列表，消费方以空=宿主未显式配置，
+         * 回落 RoutingChatClient 静态规范序[M20-2 基线]；显式配置宿主逐项等价旧缺省）。
+         */
         public java.util.List<String> canonicalOrder() {
-            return java.util.List.of(preferenceAnalysis, attractionFilter, routeArrangement, budgetEstimation);
+            return java.util.stream.Stream.of(preferenceAnalysis, attractionFilter, routeArrangement, budgetEstimation)
+                    .filter(s -> s != null && !s.isBlank())
+                    .toList();
         }
     }
 }

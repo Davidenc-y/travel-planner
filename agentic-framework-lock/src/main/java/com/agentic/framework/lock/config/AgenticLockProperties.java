@@ -1,5 +1,6 @@
 package com.agentic.framework.lock.config;
 
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -24,6 +25,7 @@ public class AgenticLockProperties {
      * 健康探针锁业务键（AgenticLockHealthIndicator 每次健康检查经 LockPort 主适配器
      * 执行一次 executeWithLock 即获即释；键独立于业务命名空间，无碰撞面）。
      */
+    @NotBlank
     private String healthProbeKey = "agentic:health:lock";
 
     public boolean isEnabled() {

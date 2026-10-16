@@ -20,6 +20,13 @@
         不引任何 starter 自动配置激活（openai 用核心库手工构建）</description>
 
     <dependencies>
+        <!-- BT-3（2026-10-15）：配置元数据处理器（optional=true 零运行时足迹；生成
+        spring-configuration-metadata.json 与 additional 手写件合并，IDE 补全面激活） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
+        </dependency>
         <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
         <dependency>
             <groupId>com.agentic</groupId>

@@ -15,7 +15,7 @@ import java.lang.annotation.Target;
  *
  * <p>语义：类路径存在 StringRedisTemplate（cancellation 广播通道真实依赖）且
  * {@code agentic.workflow.enabled} 缺省或为 true 时装配。既有 {@code travel.trace.*} 与
- * {@code travel.chat.cancellation.*} 键（ChatCancellationPubSubProperties 台账保留；TraceProperties 已删）
+ * {@code travel.chat.cancellation.*} 业务 yml 旧键（BT-1 起框架绑定单读 {@code agentic.chat.cancellation.*}，旧键经桥接承接；TraceProperties 已删）
  * 原样保留零触碰（E-71/红线⑧）。</p>
  *
  * @author david_ency

@@ -1,5 +1,7 @@
 package com.agentic.framework.cache.config;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -27,6 +29,8 @@ public class AgenticCacheProperties {
      * 操作接线随后续批；缺省 20 与硬编码值相等保证语义一致。约束：[0,200]，
      * 以 Javadoc 声明——jakarta.validation-api 不在 starter 树内，零新依赖红线）。
      */
+    @Min(0)
+    @Max(100)
     private int ttlJitterPercent = 20;
 
     public boolean isEnabled() {

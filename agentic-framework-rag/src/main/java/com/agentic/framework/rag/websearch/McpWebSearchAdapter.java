@@ -40,7 +40,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  *   <li>M8-9b：改用 MCP Java SDK 在后台线程自行建立 stdio 连接。原 Spring AI MCP
  *       client 自动装配在启动期 initialize 失败会直接终止应用（20s 超时后抛异常），
  *       无法满足“web-search 灰度不阻断启动”；后台建连失败仅降级为空搜索工具。</li>
- *   <li>限频（travel-core RateLimiter per-minute）+ 日配额 + 熔断（CircuitBreaker
+ *   <li>限频（框架 RateLimiter per-minute）+ 日配额 + 熔断（CircuitBreaker
  *       "web_search"）+ 超时硬上限，失败/超时/限频一律返回 empty；</li>
  *   <li>搜索原文只进抽取器（WebEnrichExtractor），不进 prompt。</li>
  * </ul>
@@ -78,7 +78,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
         this(properties, props -> buildClient(props, "test-client"), "test-client");
     }
 
-    /** 测试注入：可替换客户端构建逻辑与 clientInfo 标识（缺省=ns 拼接，ns=travel 时逐字节等价旧值 travel-knowledge） */
+    /** 测试注入：可替换客户端构建逻辑与 clientInfo 标识（缺省=ns 拼接，宿主 ns 下与迁移前旧值逐字节等价） */
     McpWebSearchAdapter(AgenticRagProperties.WebSearch properties, McpClientFactory clientFactory, String clientInfo) {
         this.properties = properties;
         this.rateLimiter = new RateLimiter(Math.max(1, properties.getRateLimitPerMinute()));
@@ -88,7 +88,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
         connectAsync();
     }
 
-    /** BM-1a：clientInfo 缺省经 ns 拼接（ns=travel 时逐字节等价旧字面量 travel-knowledge） */
+    /** BM-1a：clientInfo 缺省经 ns 拼接（宿主 ns 下与迁移前旧字面量逐字节等价） */
     private static String clientInfoOf(org.springframework.core.env.Environment environment) {
         return com.agentic.framework.core.AgenticNamespace.resolve(environment) + "-knowledge";
     }
@@ -149,6 +149,12 @@ public class McpWebSearchAdapter implements WebSearchPort {
 
     private boolean isSearchTool(String name) {
         return name != null && (name.contains("web_search") || name.contains("search"));
+    }
+
+    /** BT-9：registry 收录名（legacy 键语义=duckduckgo，与既有注册表键逐字节对齐）。 */
+    @Override
+    public String providerName() {
+        return "duckduckgo";
     }
 
     @Override

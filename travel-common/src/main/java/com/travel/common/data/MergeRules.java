@@ -1,4 +1,4 @@
-package com.travel.core.data;
+package com.travel.common.data;
 
 /**
  * 字段合并策略（F110-B）：incoming 非空 且 置信度不低于 existing 时覆盖；

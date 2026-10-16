@@ -1,5 +1,7 @@
 package com.agentic.framework.workflow.cancellation;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
@@ -10,7 +12,8 @@ import org.springframework.core.env.Environment;
 /**
  * M6-44：轮次取消广播配置。
  *
- * <p>对应 yml：{@code travel.chat.cancellation.*}（既有键零触碰）。默认开启；单实例部署或
+ * <p>对应键：{@code agentic.chat.cancellation.*}（BT-1 前缀就地迁移；业务 yml 旧键 travel.chat.cancellation.*
+ * 经 NamespaceBridge 通用投影等价承接，既有键零触碰）。默认开启；单实例部署或
  * Redis 不可用时置 {@code enabled=false} 走纯本地取消（正确性不受影响，
  * 仅跨实例推送加速失效）。BF-9（E-68）：注册迁至 FrameworkWorkflowAutoConfiguration
  * #EnableConfigurationProperties 通道（原 @Component 退役防双注册——E-63）。</p>
@@ -21,7 +24,8 @@ import org.springframework.core.env.Environment;
  * 同走 {@link #getChannel()} 单源（R9 双端同源沿袭）。</p>
  */
 @Data
-@ConfigurationProperties(prefix = "travel.chat.cancellation")
+@Validated
+@ConfigurationProperties(prefix = "agentic.chat.cancellation")
 public class ChatCancellationPubSubProperties implements EnvironmentAware {
 
     /** 频道 ns 后段（逐字冻结；缺省值=ns 拼接该段，ns=travel 时逐字节等价 BL-3a 前字面量） */
@@ -31,6 +35,7 @@ public class ChatCancellationPubSubProperties implements EnvironmentAware {
     private boolean enabled = true;
 
     /** 取消广播频道（null=未显式配置，经 {@link #getChannel()} ns 拼接缺省） */
+    @Pattern(regexp = ".+", message = "channel 显式配置时须非空白（缺省 ns 派生为合法 null）")
     private String channel;
 
     @ToString.Exclude

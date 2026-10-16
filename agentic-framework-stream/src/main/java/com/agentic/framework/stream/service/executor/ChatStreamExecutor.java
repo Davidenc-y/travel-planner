@@ -4,7 +4,7 @@ import com.agentic.framework.stream.core.StreamPreflightContext;
 import com.agentic.framework.stream.service.cancellation.TurnGate;
 
 /**
- * M6-6-R1 Step 0：聊天流执行端口——由 travel-planning 的 {@code ChatService}
+ * M6-6-R1 Step 0：聊天流执行端口——由宿主规划模块的 {@code ChatService}
  * 实现，使中立流模块不依赖业务模块。
  */
 public interface ChatStreamExecutor {
