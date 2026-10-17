@@ -181,16 +181,16 @@ springdoc:
 # 开启走 env TRAVEL_LOCK_SETNX_ENABLED 等价键（ci/00_env 注释说明）
 
 # ============ BT-2（2026-10-15，E-110）：子代理规范序显式补配 ============
-# 框架 AgenticWorkflowProperties.subagents 默认值本批起清空（E-110：框架默认值零业务语义）；
+# BU-13①：框架绑定面=泛化 List（agentic.workflow.subagent-order；Subagents 四键族已删）；
 # 本显式配置=planning 宿主子代理名的唯一来源（㊿ 时序：本块先于框架默认值清除落盘）。
 # 规范序语义=M20-2 数据依赖序（route 消费 attraction 输出、budget 消费 route 输出）。
 agentic:
   workflow:
-    subagents:
-      preference-analysis: preference_analysis
-      attraction-filter: attraction_filter
-      route-arrangement: route_arrangement
-      budget-estimation: budget_estimation
+    subagent-order:
+      - preference_analysis
+      - attraction_filter
+      - route_arrangement
+      - budget_estimation
 ---
 spring:
   config:

@@ -16,10 +16,17 @@ public class ModelRouteTracker {
 
     private final ConcurrentMap<String, String> routed = new ConcurrentHashMap<>();
 
+    /** BU-14 顺带：容量阀值兜底（超限整清——同族 TtftChannel 形态；防 take 缺失泄漏无界增长） */
+    private static final int MAX_ENTRIES = 1024;
+
     public void record(String requestId, String model) {
-        if (requestId != null && model != null) {
-            routed.put(requestId, model);
+        if (requestId == null || model == null) {
+            return;
         }
+        if (routed.size() >= MAX_ENTRIES) {
+            routed.clear();
+        }
+        routed.put(requestId, model);
     }
 
     /** 取出并清理（追溯结束时消费）。 */

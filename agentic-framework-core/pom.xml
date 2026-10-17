@@ -20,11 +20,7 @@
         推导 ns 落盘 NamespacePropertySource（R8）；BL-1b 起 guard 自 travel-core 收编（模块环两半断之一）。</description>
 
     <dependencies>
-        <!-- BL-1b：RateLimiter 清理守护线程经 AgenticExecutors 注册（框架内层级方向，async 无反向依赖） -->
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
+        <!-- BU-12③：core 零 async 依赖——清理调度自持 DaemonSchedulerHolder（R6 倒置修复收口） -->
         <!-- SpringBootApplication 注解 + spring-context/beans/core 传递面（非 Web 栈） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -17,6 +17,16 @@ import java.util.Set;
 @Component
 public class AttractionGroundingChecker implements GroundingChecker {
 
+    /** BU-13②：非景点行停用词表（自框架接口常量迁入——业务判断语义留业务侧） */
+    public static final java.util.List<String> SKIP_PREFIXES = java.util.List.of(
+            "备注", "说明", "推荐理由", "交通", "住宿建议", "住宿", "门票",
+            "餐饮", "其他", "总费用", "人均");
+
+    @Override
+    public java.util.List<String> skipPrefixes() {
+        return SKIP_PREFIXES;
+    }
+
     /** S-D1：strict-attraction 开关（方案 01 §S-D/D-2；默认 true，回退 false=关闭标注） */
     @org.springframework.beans.factory.annotation.Value("${travel.rag.grounding.strict-attraction:true}")
     private boolean strictAttraction;
@@ -40,9 +50,10 @@ public class AttractionGroundingChecker implements GroundingChecker {
         for (String line : lines) {
             String trimmed = line.strip();
             boolean skippable = trimmed.isEmpty()
-                    || SKIP_PREFIX.stream().anyMatch(trimmed::startsWith)
+                    || SKIP_PREFIXES.stream().anyMatch(trimmed::startsWith)
                     || trimmed.endsWith("：") || trimmed.endsWith(":");
-            List<String> names = skippable ? List.of() : GroundingChecker.extractAttractionNames(line);
+            List<String> names = skippable ? List.of()
+                    : GroundingChecker.extractAttractionNames(line, SKIP_PREFIXES);
             boolean hasUnmatched = names.stream().anyMatch(n -> !matchedAny(candidateNames, n));
             out.append(line);
             if (hasUnmatched && !line.contains(UNKNOW_SOURCE_MARK)) {

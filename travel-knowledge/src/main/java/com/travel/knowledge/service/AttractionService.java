@@ -1,6 +1,5 @@
 package com.travel.knowledge.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.agentic.framework.cache.core.RedisResultCache;
 import com.travel.common.entity.attraction.Attraction;
@@ -11,6 +10,7 @@ import com.travel.knowledge.rag.model.QueryIntent;
 import com.travel.knowledge.rag.service.QueryUnderstandingService;
 import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.trace.KnowledgeTraceRecorder;
+import com.travel.knowledge.view.AttractionView;
 import com.travel.knowledge.repository.AttractionMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -53,28 +53,28 @@ public class AttractionService {
     }
 
     /**
-     * 分页查询景点
+     * 分页查询景点（BU-3b-ii：分表契约冻结㊿⁺ 浏览 JOIN 面——t_attraction LEFT JOIN
+     * t_attraction_metric，ORDER BY m.rating 库侧；返回元素为 AttractionView（继承
+     * Attraction=PageResult/控制器/JSON 键集零跟改），删列后价格/开放时间等指标值
+     * 仍经视图承载=前端零改动。city/type 过滤语义与原 LambdaQueryWrapper 逐条对齐；
+     * 依赖指标表在位（R26 序列：审计段建表+回填后本包才部署）。）
      */
     public PageResult<Attraction> list(String city, String type, int page, int size) {
-        LambdaQueryWrapper<Attraction> wrapper = new LambdaQueryWrapper<>();
+        // F101：多城市筛选——前端以逗号分隔（"北京,上海"）传入，按 in 查询
+        List<String> cityList = null;
         if (city != null && !city.isBlank()) {
-            // F101：多城市筛选——前端以逗号分隔（"北京,上海"）传入，按 in 查询
-            List<String> cities = Arrays.stream(city.split(","))
+            cityList = Arrays.stream(city.split(","))
                     .map(String::trim)
                     .filter(c -> !c.isBlank())
                     .toList();
-            if (cities.size() == 1) {
-                wrapper.eq(Attraction::getCity, cities.get(0));
-            } else if (!cities.isEmpty()) {
-                wrapper.in(Attraction::getCity, cities);
+            if (cityList.isEmpty()) {
+                cityList = null;
             }
         }
-        if (type != null && !type.isBlank()) {
-            wrapper.eq(Attraction::getType, type);
-        }
-        wrapper.orderByDesc(Attraction::getRating);
-        Page<Attraction> p = attractionMapper.selectPage(new Page<>(page, size), wrapper);
-        return PageResult.of(p.getRecords(), p.getTotal(), page, size);
+        Page<AttractionView> p = new Page<>(page, size);
+        List<AttractionView> views = attractionMapper.selectViewPage(p, cityList, type);
+        List<Attraction> out = new java.util.ArrayList<>(views);
+        return PageResult.of(out, p.getTotal(), page, size);
     }
 
     /**
@@ -87,14 +87,14 @@ public class AttractionService {
     }
 
     /**
-     * 查询景点详情
+     * 查询景点详情（BU-3b-ii：JOIN 视图形态，同 list()——缺指标行=全 NULL 视图）
      */
-    public Attraction getById(Long id) {
-        Attraction a = attractionMapper.selectById(id);
-        if (a == null) {
+    public AttractionView getById(Long id) {
+        AttractionView v = attractionMapper.selectViewById(id);
+        if (v == null) {
             throw new AttractionNotFoundException(id);
         }
-        return a;
+        return v;
     }
 
     /**

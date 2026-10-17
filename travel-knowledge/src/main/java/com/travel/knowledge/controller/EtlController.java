@@ -6,6 +6,7 @@ import com.travel.knowledge.etl.AttractionEtlService;
 import com.agentic.framework.cache.core.RedisKeyRegistry;
 import com.agentic.framework.etl.core.CacheInvalidationContract;
 import com.travel.knowledge.repository.AttractionMapper;
+import com.travel.knowledge.service.AttractionService;
 import com.travel.knowledge.service.AttractionImportService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -31,6 +32,7 @@ public class EtlController {
     private final AttractionEtlService etlService;
     private final AttractionImportService importService;
     private final AttractionMapper attractionMapper;
+    private final AttractionService attractionService;
     /** AP-A5a：city-counts 缓存失效广播发布端（契约=CacheInvalidationContract，P0㉖ 逐字冻结） */
     private final StringRedisTemplate redisTemplate;
     private final org.springframework.core.env.Environment environment;
@@ -40,11 +42,13 @@ public class EtlController {
     public EtlController(AttractionEtlService etlService,
                          AttractionImportService importService,
                          AttractionMapper attractionMapper,
+                         AttractionService attractionService,
                          StringRedisTemplate redisTemplate,
                          org.springframework.core.env.Environment environment) {
         this.etlService = etlService;
         this.importService = importService;
         this.attractionMapper = attractionMapper;
+        this.attractionService = attractionService;
         this.redisTemplate = redisTemplate;
         this.environment = environment;
         this.attractionCache = new RedisResultCache(redisTemplate, com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:");
@@ -150,7 +154,16 @@ public class EtlController {
         try {
             AttractionImportService.ImportResult result = importService.importWithStats(filePath, mode);
             // F119：入库事务提交后，并行 ETL（await 完成，契约不变）
-            int etlOk = etlService.etlBatch(result.affected());
+            // BU-3b-iv：etlBatch 以 JOIN 视图运行——导入产物（实体）按 id 捞视图
+            java.util.List<com.travel.knowledge.view.AttractionView> affectedViews =
+                    new java.util.ArrayList<>();
+            for (com.travel.common.entity.attraction.Attraction a : result.affected()) {
+                com.travel.knowledge.view.AttractionView v = attractionService.getById(a.getId());
+                if (v != null) {
+                    affectedViews.add(v);
+                }
+            }
+            int etlOk = etlService.etlBatch(affectedViews);
             log.info("导入后并行 ETL: 处理 {} 条, 成功 {} 条", result.affected().size(), etlOk);
             // AP-A5a（GP-5）：导入成功（含并行 ETL）→广播 city-counts 失效；失败路径 catch 内不发布
             publishCityCountsInvalidation();

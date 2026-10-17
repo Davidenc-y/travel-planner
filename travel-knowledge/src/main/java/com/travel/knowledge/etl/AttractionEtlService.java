@@ -18,7 +18,7 @@ public interface AttractionEtlService {
     boolean reindexOne(Long attractionId);
 
     /** 批量 ETL（返回处理数）。 */
-    int etlBatch(List<Attraction> rows);
+    int etlBatch(List<com.travel.knowledge.view.AttractionView> rows);
 
     /** 全量 ETL。 */
     int etlAll();
@@ -27,7 +27,7 @@ public interface AttractionEtlService {
     int etlUnindexed();
 
     /** 单点 ETL（返回成功与否）。 */
-    boolean etlOne(Attraction attraction);
+    boolean etlOne(com.travel.knowledge.view.AttractionView attraction);
 
     /** 定时 ETL 入口（调度触发）。 */
     void scheduledEtl();
@@ -36,7 +36,7 @@ public interface AttractionEtlService {
     Map<String, Object> getStats();
 
     /** 检索内容组装（embedding 输入文本，EtlChangeScanService 契约依赖）。 */
-    String buildContent(Attraction a);
+    String buildContent(com.travel.knowledge.view.AttractionView a);
 
     /** 内容哈希（变更扫描期望值计算，EtlChangeScanService 契约依赖）。 */
     static String contentHashOf(String content) {

@@ -39,7 +39,12 @@ public class CspReportController {
             return;
         }
         log.info("[CspReport] len={} uri={} violated-directive={}", body.length(),
-                extractDocumentUri(body), extractViolatedDirective(body));
+                stripCtl(extractDocumentUri(body)), stripCtl(extractViolatedDirective(body)));
+    }
+
+    /** BU-14 顺带：日志字段剥控制字符（CSP 报告为外部输入——防日志注入） */
+    private static String stripCtl(String v) {
+        return v == null ? null : v.replaceAll("[\\p{Cntrl}]", "");
     }
 
     /**

@@ -11,12 +11,21 @@ public final class TtlJitter {
     private TtlJitter() {
     }
 
-    /** 在基准 TTL 上加 [0, base*0.2] 的随机抖动（恒正偏移——只增不减，不缩短有效窗口）。 */
+    /** BU-12 收尾：抖动百分比接线（Properties.ttlJitterPercent 装配期注入；缺省 20=原常量等价）。 */
+    private static volatile int jitterPercent = 20;
+
+    /** AutoConfiguration 装配期单点注入（AgenticCacheProperties.ttlJitterPercent）。 */
+    public static void configure(int percent) {
+        jitterPercent = Math.max(0, percent);
+    }
+
+    /** 在基准 TTL 上加 [0, base*jitterPercent%] 的随机抖动（恒正偏移——只增不减，不缩短有效窗口）。 */
     public static long jitter(long baseMillis) {
         if (baseMillis <= 0) {
             return baseMillis;
         }
-        return baseMillis + ThreadLocalRandom.current().nextLong(0, Math.max(1, baseMillis / 5));
+        long amp = Math.max(1, baseMillis * jitterPercent / 100);
+        return baseMillis + ThreadLocalRandom.current().nextLong(0, amp);
     }
 
     /** Duration 版。 */

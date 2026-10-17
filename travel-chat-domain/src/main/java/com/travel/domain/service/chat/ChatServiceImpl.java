@@ -833,11 +833,22 @@ public class ChatServiceImpl implements ChatService {
                         sessionId, clientMessageId);
                 throw new TurnInterruptedException("Redis 命令被中断（轮次取消）");
             }
+            // BU-1（E-111 三分）：模型限流（HTTP 429 状态级）→40301——消息=
+            // ErrorCode.RATE_LIMITED 原样（不加模型名前缀，模型名进日志）；先于
+            // 额度判定：429 错误体含 quota 字样（DashScope Throttling.RateQuota）
+            // 禁入额度类绊线（BT 批实弹根因：限流误判额度杀 95% 完成轮）。
+            if (ModelQuotaExceptionSupport.isRateLimited(e)) {
+                log.warn("[ChatStream] 模型限流(429→40301): sessionId={}, key={}, model={}",
+                        sessionId, clientMessageId, prepared.model());
+                chatPersistenceStep.failTurn(clientMessageId);
+                throw new BusinessException(ErrorCode.RATE_LIMITED.code(),
+                        ErrorCode.RATE_LIMITED.message(), e);
+            }
             // M8-9h/M8-9i/M8-9m：模型额度不足（如 DashScope 403 Free quota
             // exhausted）——统一转为明确业务码 40303，SSE/JSON 前端可展示“模型额度
             // 不足”提示而非原始 403；覆盖三种形态：原始 403（cause 链）、
             // ChatRoutingStep 包装的 40303、QuotaShortCircuitInterceptor 短路抛出的
-            // 无 cause 40303。
+            // 无 cause 40303。BU-1 后语义恢复准确（三分后 40303=真额度不足）。
             if (isQuotaFailure(e)) {
                 log.warn("[ChatStream] 模型额度不足: sessionId={}, key={}", sessionId, clientMessageId);
                 chatPersistenceStep.failTurn(clientMessageId);

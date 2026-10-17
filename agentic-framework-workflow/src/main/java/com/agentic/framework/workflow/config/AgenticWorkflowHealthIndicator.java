@@ -23,22 +23,7 @@ public class AgenticWorkflowHealthIndicator implements HealthIndicator {
 
     @Override
     public Health health() {
-        if (!"mysql".equals(properties.getTraceStore()) && !"log".equals(properties.getTraceStore())) {
-            return Health.down()
-                    .withDetail("reason", "traceStore must be mysql or log")
-                    .withDetail("traceStore", properties.getTraceStore())
-                    .build();
-        }
-        if (properties.getTraceBufferSize() <= 0) {
-            return Health.down()
-                    .withDetail("reason", "traceBufferSize must be positive")
-                    .withDetail("traceBufferSize", properties.getTraceBufferSize())
-                    .build();
-        }
-        return Health.up()
-                .withDetail("traceEnabled", properties.isTraceEnabled())
-                .withDetail("traceStore", properties.getTraceStore())
-                .withDetail("traceBufferSize", properties.getTraceBufferSize())
-                .build();
+        // BU-12②：workflow 三镜像 trace 键已删——健康面不再暴露镜像（真面=agentic.trace.*）
+        return Health.up().build();
     }
 }

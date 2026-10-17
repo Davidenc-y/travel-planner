@@ -125,6 +125,11 @@ public class WebEnrichExtractor {
                         || containsHighRisk(fields.openHours()))) {
             return false;
         }
+        // BU-14①：description 与 openHours 同法复检——命中即整条丢弃 fail-closed
+        // （正常描述误报=丢弃富化保原字段，BT-7a 已披露同族代价；L1 输出侧补口终态）
+        if (fields.description() != null && containsHighRisk(fields.description())) {
+            return false;
+        }
         if (fields.ticketPrice() != null
                 && (fields.ticketPrice() < 0 || fields.ticketPrice() > 10000
                         || Double.isNaN(fields.ticketPrice()))) {
@@ -134,7 +139,8 @@ public class WebEnrichExtractor {
     }
 
     /** BT-7a：原始内容预校验——剥 script/iframe/style 标签（配对块+孤儿标签）+C0 控制字符（保留 	
-）。
+
+）。
      *  private→包私有=可见性放宽机械披露（同包测试执法用）。 */
     static String sanitize(String raw) {
         if (raw == null || raw.isEmpty()) {

@@ -70,7 +70,7 @@
             <artifactId>agentic-framework-trace</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.travel.aigateway</groupId>
+            <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-gateway</artifactId>
         </dependency>
         <!-- Flux（既有 artifact） -->

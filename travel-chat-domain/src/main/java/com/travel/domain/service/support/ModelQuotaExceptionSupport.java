@@ -15,9 +15,19 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * ChatService 负责补充模型名后沿 SSE/JSON 链路透传，避免前端只看到
  * "Agent 流式调用失败"或原始 403 而没有任何明确提示。</p>
  *
- * <p>S-A3/A-5（P1-②）语义区分：额度类（403+quota／429／Throttling）→40303；
+ * <p>S-A3/A-5（P1-②）语义区分：额度类（403+quota）→40303；
  * 403 且错误体无任何额度码（模型未授权/不可用）→40302 {@link ErrorCode#MODEL_UNAVAILABLE}
  * （文案"该模型当前不可用，请切换模型"），不再吞成兜底文案。</p>
+ *
+ * <p>BU-1（E-111 三分定版，BT 批实弹根因修复）：原"429/Throttling→额度类"分类把
+ * 供应商限流误判为额度不足——BT 批四轮终局实证 BudgetAgent 恒 lightModel 限流被
+ * 40303 额度绊线杀 95% 完成轮。三分后：限流=HTTP 429 <b>状态级</b>判定
+ * {@link #isRateLimited}（非 Throttling 词形级——openai-compatible 端点 429 body
+ * 格式各异，deepseek 端点 body 异构防漏判）→40301
+ * {@link ErrorCode#RATE_LIMITED}（可重试，经 BU-2 装饰器重试+降级）；
+ * 额度类收窄=403 且错误体含 quota/arrears 字样→40303（绊线自动收窄）；
+ * 403 裸（无额度码）→40302 原样。S-A3/A-5 与 BU-1 的历史合并注记：原三分支
+ * （额度/不可用/429 并额度）自本单元起拆分为真三分（额度/限流/不可用）。</p>
  */
 public final class ModelQuotaExceptionSupport {
 
@@ -76,13 +86,42 @@ public final class ModelQuotaExceptionSupport {
     }
 
     private static boolean isQuotaLike(int status, String body) {
-        // S-A3/A-5（P1-②）：额度类 = 429（DashScope Throttling.* 限流/额度窗口）或错误体含 quota/throttling；
-        // 其余 403（无任何额度码）不再是"无分类"，走 isModelUnavailable → 40302。
-        if (status == 429) {
-            return true;
+        // E-111（BU-1 三分）：额度类收窄=403 且错误体含 quota/arrears 字样（free quota
+        // 为 quota 子串不单列）；限流状态级判定已移交 isRateLimited——本方法体禁再现
+        // 限流状态码字面量（arch-check E-111 方法体级守卫执法面，违者 FAIL）。
+        String lower = body == null ? "" : body.toLowerCase();
+        return status == 403 && (lower.contains("quota") || lower.contains("arrears"));
+    }
+
+    /**
+     * BU-1（E-111 三分）：沿 cause 链（最多 16 层）识别<b>限流</b>异常——
+     * HTTP 429 <b>状态级</b>判定：RestClient/WebClientResponseException 的响应状态码，
+     * 或 NonTransientAiException（body 在 message 的直答流包装形态）message 以"429"
+     * 开头。刻意不做 Throttling 词形匹配（openai-compatible 端点 429 body 格式各异，
+     * deepseek 端点 body 异构——状态级防漏判）。
+     *
+     * <p>本方法内 429 判定合法（E-111 守卫仅限定额度分类器方法体）。</p>
+     */
+    public static boolean isRateLimited(Throwable e) {
+        Throwable cur = e;
+        int depth = 0;
+        while (cur != null && depth < 16) {
+            if (cur instanceof RestClientResponseException rce
+                    && rce.getStatusCode().value() == 429) {
+                return true;
+            }
+            if (cur instanceof WebClientResponseException wce
+                    && wce.getStatusCode().value() == 429) {
+                return true;
+            }
+            if (cur instanceof org.springframework.ai.retry.NonTransientAiException nae
+                    && String.valueOf(nae.getMessage()).startsWith("429")) {
+                return true;
+            }
+            cur = cur.getCause();
+            depth++;
         }
-        return body != null && (body.toLowerCase().contains("quota")
-                || body.toLowerCase().contains("throttling"));
+        return false;
     }
 
     /**
@@ -112,6 +151,23 @@ public final class ModelQuotaExceptionSupport {
             depth++;
         }
         return false;
+    }
+
+    /**
+     * BU-1（E-111 三分）：命中限流时上抛业务异常 40301——消息=ErrorCode.RATE_LIMITED
+     * <b>原样</b>（不加模型名前缀，模型名在调用方日志）；已是 40301 业务异常则原样上抛。
+     * 未命中则静默返回。调用方（三分路由）须先于 {@link #rethrowIfQuotaExceeded} 调用，
+     * 防 429 错误体含 quota 字样（如 DashScope Throttling.RateQuota）被额度类误收。
+     */
+    public static void rethrowIfRateLimited(Throwable e) {
+        if (e instanceof BusinessException be
+                && be.getCode() == ErrorCode.RATE_LIMITED.code()) {
+            throw be;
+        }
+        if (isRateLimited(e)) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED.code(),
+                    ErrorCode.RATE_LIMITED.message(), e);
+        }
     }
 
     /**

@@ -44,9 +44,10 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AttractionEnricher {
+public class AttractionEnricher implements com.agentic.framework.rag.strategy.ResultEnricherPort<com.travel.knowledge.rag.model.SearchResult> {
 
     private final AttractionMapper attractionMapper;
+    private final com.travel.knowledge.repository.AttractionMetricMapper metricMapper;
     private final RagEnrichmentProperties properties;
 
     /** M8-2：补全失败降级指标（setter 注入；直构单测为 null 时跳过记录） */
@@ -95,19 +96,26 @@ public class AttractionEnricher {
      * 按 docId（= t_attraction.id 字符串）批量回查事实源，补全结构化字段。
      * 关闭开关（travel.rag.enrichment.enabled=false）时原样直通（回滚开关）。
      */
+    @Override
     public List<SearchResult> enrich(List<SearchResult> results) {
         if (results == null || results.isEmpty() || !properties.isEnabled()) {
             return results;
         }
         try {
-            Map<Long, Attraction> byId = attractionMapper.selectBatchIds(
-                            results.stream()
-                                    .map(SearchResult::getDocId)
-                                    .map(this::parseId)
-                                    .filter(Objects::nonNull)
-                                    .toList())
+            java.util.List<Long> ids = results.stream()
+                    .map(SearchResult::getDocId)
+                    .map(this::parseId)
+                    .filter(Objects::nonNull)
+                    .toList();
+            Map<Long, Attraction> byId = attractionMapper.selectBatchIds(ids)
                     .stream()
                     .collect(Collectors.toMap(Attraction::getId, Function.identity()));
+            Map<Long, com.travel.knowledge.entity.AttractionMetric> metricById =
+                    metricMapper.selectBatchIds(ids)
+                            .stream()
+                            .collect(Collectors.toMap(
+                                    com.travel.knowledge.entity.AttractionMetric::getAttractionId,
+                                    Function.identity()));
             if (byId.isEmpty()) {
                 return results;
             }
@@ -121,11 +129,14 @@ public class AttractionEnricher {
                 r.setCity(a.getCity());
                 r.setType(a.getType());
                 r.setAddress(blankToNull(a.getAddress()));
-                r.setOpenHours(blankToNull(a.getOpenHours()));
-                r.setTicketPrice(a.getTicketPrice() == null ? null : a.getTicketPrice().doubleValue());
-                r.setFreeEntry(a.getFreeEntry() != null && a.getFreeEntry() == 1);
-                r.setRating(a.getRating() == null ? null : a.getRating().doubleValue());
-                r.setRecommendedDuration(blankToNull(a.getRecommendedDuration()));
+                com.travel.knowledge.entity.AttractionMetric m = metricById.get(id);
+                r.setOpenHours(m == null ? null : blankToNull(m.getOpenHours()));
+                r.setTicketPrice(m == null || m.getTicketPrice() == null ? null
+                        : m.getTicketPrice().doubleValue());
+                r.setFreeEntry(m != null && m.getFreeEntry() != null && m.getFreeEntry() == 1);
+                r.setRating(m == null || m.getRating() == null ? null
+                        : m.getRating().doubleValue());
+                r.setRecommendedDuration(m == null ? null : blankToNull(m.getRecommendedDuration()));
                 r.setDataSource(a.getSource());
                 filled++;
             }
@@ -181,14 +192,15 @@ public class AttractionEnricher {
             return Set.of();
         }
         try {
-            return attractionMapper.selectList(
-                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Attraction>()
-                                    .in(Attraction::getId, ids)
-                                    .eq(Attraction::getEnrichSource, "web_enrich")
-                                    .ge(Attraction::getEnrichUpdatedAt,
+            // BU-3b-iv-a：防抖判定迁指标表（enrich_source/enrich_updated_at 已分表）
+            return metricMapper.selectList(
+                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.travel.knowledge.entity.AttractionMetric>()
+                                    .in(com.travel.knowledge.entity.AttractionMetric::getAttractionId, ids)
+                                    .eq(com.travel.knowledge.entity.AttractionMetric::getEnrichSource, "web_enrich")
+                                    .ge(com.travel.knowledge.entity.AttractionMetric::getEnrichUpdatedAt,
                                             java.time.LocalDateTime.now().minusDays(7)))
                     .stream()
-                    .map(Attraction::getId)
+                    .map(com.travel.knowledge.entity.AttractionMetric::getAttractionId)
                     .collect(Collectors.toSet());
         } catch (Exception e) {
             return Set.of();

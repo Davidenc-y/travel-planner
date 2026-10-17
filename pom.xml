@@ -224,7 +224,7 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.travel.aigateway</groupId>
+                <groupId>com.agentic</groupId>
                 <artifactId>agentic-framework-gateway</artifactId>
                 <version>${project.version}</version>
             </dependency>

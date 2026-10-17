@@ -82,7 +82,7 @@
 
         <!-- M7：模型网关（注册表/工厂/路由代理；内含 DashScope/OpenAI 核心 SDK） -->
         <dependency>
-            <groupId>com.travel.aigateway</groupId>
+            <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-gateway</artifactId>
         </dependency>
         <dependency>

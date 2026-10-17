@@ -184,8 +184,9 @@ echo "E-86 gate: non-static-final new ObjectMapper()=0 (R22 four-form)"
 # ⑩ E-87 线程池收敛守卫（BJ-2 2026-10-10）：主代码线程池构建必须经 TravelExecutors
 #   （create/createScheduled/createVirtual，构建即入 ExecutorRegistry 命名纳管）——
 #   散装 Executors.new*/new ScheduledThreadPoolExecutor/new ThreadPoolExecutor 禁止；
-#   豁免=AgenticExecutors 自身（工厂本体，BK-7 改名）+测试树。
-e87_violations=$(grep -rnE "Executors\.new|new ScheduledThreadPoolExecutor|new ThreadPoolExecutor" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v "AgenticExecutors.java" || true)
+#   豁免=AgenticExecutors 自身（工厂本体，BK-7 改名）+测试树+DaemonSchedulerHolder
+#   （BU-12③ R6 授权例外：core 零 async 依赖的自持守护持有器——命名 daemon+静态注册同纪律）。
+e87_violations=$(grep -rnE "Executors\.new|new ScheduledThreadPoolExecutor|new ThreadPoolExecutor" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v "AgenticExecutors.java" | grep -v "DaemonSchedulerHolder.java" || true)
 e87_n=$(printf '%s' "$e87_violations" | grep -c . || true)
 [ "$e87_n" -eq 0 ] || { echo "E-87 executor violation: $e87_n"; printf '%s\n' "$e87_violations"; FAIL=1; }
 echo "E-87 gate: main-code executor construction outside AgenticExecutors=0"
@@ -279,7 +280,7 @@ for p in main + test:
     wordset[p] = set(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', open(p, encoding='utf-8', errors='replace').read()))
 res_text = '\n'.join(open(p, encoding='utf-8', errors='replace').read() for p in res)
 REG = re.compile(r'@(Component|Service|Repository|Configuration|Controller|RestController|ControllerAdvice|FeignClient|Mapper|Entity|AutoConfiguration|ConfigurationProperties|SpringBootApplication)\b')
-WHITELIST = {'WebSearchFacade', 'TurnCancellationSweeper', 'TravelStyle'}  # +TravelStyle BN-audit1: output-contract typing anchor (zero-ref enum kept as contract documentation; contract-freeze priority)
+WHITELIST = {'WebSearchFacade', 'TurnCancellationSweeper', 'TravelStyle', 'TurnStateStore', 'CandidateFilterPort', 'QueryExpanderPort', 'ResultEnricherPort'}  # +TurnStateStore BU-8: SPI 端口（业务 MyBatis 适配器跨模块实现，与 Retriever 同族形态）  # +TravelStyle BN-audit1: output-contract typing anchor (zero-ref enum kept as contract documentation; contract-freeze priority)
 cands = []
 for p in main:
     name = p.split('/')[-1][:-5]
@@ -340,6 +341,9 @@ PYEOF
 python - <<'PYEOF' || FAIL=1
 import glob, re, sys
 NAMES = ['preference_analysis', 'attraction_filter', 'route_arrangement', 'budget_estimation']
+# BU-4 扩充（词域标签类）：仅字符串字面量形态匹配（标签泄漏本义）——planning 等作
+# camelCase 标识符子串（如 planningExpansionEnabled 属性）属 BU-13② 邻域，不在本面
+LABEL_WORDS = ['chat-domain', 'planning', 'knowledge']
 bad = []
 for p in sorted(glob.glob('agentic-framework-*/src/main/java/**/*.java', recursive=True)):
     txt = re.sub(r'/\*.*?\*/', '', open(p, encoding='utf-8', errors='replace').read(), flags=re.S)
@@ -349,6 +353,10 @@ for p in sorted(glob.glob('agentic-framework-*/src/main/java/**/*.java', recursi
         for n in NAMES:
             if n in l:
                 bad.append(f'{p}:{i}: [{n}] {l.strip()[:100]}')
+        for w in LABEL_WORDS:
+            q = chr(34) + chr(39)
+            if re.search('[' + q + ']' + re.escape(w) + '[' + q + ']', l):
+                bad.append(f'{p}:{i}: [label:{w}] {l.strip()[:100]}')
 for b in bad:
     print('E-110 framework business-noun violation:', b)
 print(f"E-110 gate: framework main-code business subagent names={len(bad)} (BT-audit1 FAIL-gate; comments stripped)")
@@ -381,6 +389,34 @@ for line in subprocess.run(['grep','-rna','public.*Object ','agentic-framework-g
         violations.append(line[:120])
 print(f"E-104 gate: public bare-Object in framework signatures outside exemption={len(violations)} (BP; 4-ext-contract + util + AOP + StreamEvent.data exempt)")
 for v in violations[:5]: print(f"  VIOLATION: {v}")
+sys.exit(1 if violations else 0)
+PYEOF
+
+# ⑰ E-111 守卫（BU-1 2026-10-16）：模型错误语义三分——额度分类器方法体内禁限流状态码
+#   字面量（R33 逻辑修正：不 grep 全文件——isRateLimited 的 429 状态级判定合法且必需；
+#   守卫范围限定 isQuotaLike 方法体）。若额度分类重新纳入限流状态码则 FAIL（BT 批实弹
+#   根因防回归：限流误判额度→40303 绊线杀轮）。注释剥离后检查（防 javadoc 历史注记误报）。
+python - <<'PYEOF' || FAIL=1
+import re, sys
+p = 'travel-chat-domain/src/main/java/com/travel/domain/service/support/ModelQuotaExceptionSupport.java'
+src = open(p, encoding='utf-8', errors='replace').read()
+m = re.search(r'private\s+static\s+boolean\s+isQuotaLike\s*\(', src)
+if not m:
+    print('E-111 quota classifier isQuotaLike not found:', p); sys.exit(1)
+i = src.index('{', m.end())
+depth, j = 0, i
+while j < len(src):
+    if src[j] == '{': depth += 1
+    elif src[j] == '}':
+        depth -= 1
+        if depth == 0: break
+    j += 1
+body = src[i:j+1]
+body = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
+body = '\n'.join(l for l in body.splitlines() if not l.strip().startswith('//'))
+violations = [] if '429' not in body else [l.strip()[:100] for l in body.splitlines() if '429' in l]
+for v in violations: print('E-111 quota-classifier contains rate-limit status literal:', v)
+print(f"E-111 gate: isQuotaLike method-body 429-literal check={len(violations)} (BU-1 FAIL-gate; comments stripped; isRateLimited exempt)")
 sys.exit(1 if violations else 0)
 PYEOF
 

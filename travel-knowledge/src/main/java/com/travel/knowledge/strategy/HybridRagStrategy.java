@@ -17,6 +17,7 @@ import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.agentic.framework.rag.core.RagQuery;
 import com.agentic.framework.rag.core.RetrievedDoc;
 import com.agentic.framework.rag.core.Retriever;
+import com.agentic.framework.rag.model.RagResult;
 import com.travel.knowledge.rag.model.QueryIntent;
 import com.travel.knowledge.rag.support.AuthorityTieBreaker;
 import com.travel.knowledge.rag.support.RagFilterBuilder;
@@ -62,13 +63,24 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 @Slf4j
 @Component("hybridRag")
 @SuppressWarnings("deprecation")
-public class HybridRagStrategy extends AbstractRagStrategy implements Retriever {
+public class HybridRagStrategy extends com.agentic.framework.rag.strategy.AbstractRagStrategy<SearchResult>
+        implements RagStrategy, Retriever {
 
     private static final String ES_INDEX = "attraction_index";
     private static final String MILVUS_COLLECTION = "attraction_vectors";
 
     /** AJ-2a：并行检索虚拟线程执行器（静态单例，DashScopeReranker:50 先例同款） */
     private static final ExecutorService VIRTUAL_EXECUTOR = AgenticExecutors.createVirtual("knowledge-hybridrag-retrieval");
+
+    /** BU-9b-ii-b：业务六扩展点（框架钩子桥接注入面；optional=直构单测 null 直通） */
+    protected com.travel.knowledge.rag.support.AttractionEnricher attractionEnricher;
+    protected com.travel.knowledge.rag.quality.CandidateQualityFilter qualityFilter;
+    protected com.travel.knowledge.rag.quality.QualityProperties qualityProperties;
+    protected com.travel.knowledge.rag.expander.QueryExpander queryExpander;
+    protected com.travel.knowledge.rag.quality.ExactMatchBoostRule exactMatchBoostRule;
+
+    /** 意图桥接上下文（意图面 retrieve 装载；单请求单线程语义） */
+    private QueryIntent currentIntent;
 
     private final EsDocumentStore esStore;
     private final EmbeddingModel embeddingModel;
@@ -219,7 +231,105 @@ public class HybridRagStrategy extends AbstractRagStrategy implements Retriever 
         this.authorityTieBreaker = authorityTieBreaker;
     }
 
+    @Autowired(required = false)
+    void setAttractionEnricher(com.travel.knowledge.rag.support.AttractionEnricher e) {
+        this.attractionEnricher = e;
+    }
+
+    @Autowired(required = false)
+    void setQualityFilter(com.travel.knowledge.rag.quality.CandidateQualityFilter q) {
+        this.qualityFilter = q;
+    }
+
+    @Autowired(required = false)
+    void setQualityProperties(com.travel.knowledge.rag.quality.QualityProperties q) {
+        this.qualityProperties = q;
+    }
+
+    @Autowired(required = false)
+    void setQueryExpander(com.travel.knowledge.rag.expander.QueryExpander q) {
+        this.queryExpander = q;
+    }
+
+    @Autowired(required = false)
+    void setExactMatchBoostRule(com.travel.knowledge.rag.quality.ExactMatchBoostRule r) {
+        this.exactMatchBoostRule = r;
+    }
+
+    /** 业务意图面（RagDispatcher 既有调用面）——装载桥接上下文后进框架管线 */
     @Override
+    public List<SearchResult> retrieve(QueryIntent intent, int topK) {
+        this.currentIntent = intent;
+        List<? extends RagResult> out = super.retrieve(
+                new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(), java.util.Map.of()), topK);
+        @SuppressWarnings("unchecked")
+        List<SearchResult> typed = (List<SearchResult>) out;
+        return typed;
+    }
+
+    /** 框架检索钩子：RagQuery → 结构化意图（relaxed 标记=放宽去 type）→ 既有管线 */
+    @Override
+    protected List<SearchResult> doRetrieve(com.agentic.framework.rag.model.RagQuery query, int poolSize)
+            throws Exception {
+        boolean relaxed = Boolean.TRUE.equals(query.attrs().get("relaxed"));
+        QueryIntent base = currentIntent;
+        QueryIntent intent = base == null
+                ? new QueryIntent(null, null, List.of(), false, query.rawQuery())
+                : new QueryIntent(base.city(), relaxed ? null : base.type(),
+                        base.keywords(), base.freeOnly(), query.rawQuery());
+        return doRetrieve(intent, poolSize);
+    }
+
+    // BU-9b-ii-b：六钩子桥接（语义与业务模板逐条对齐）
+    @Override
+    protected String expandQuery(String rawQuery) {
+        if (queryExpander == null) {
+            return rawQuery;
+        }
+        QueryIntent base = currentIntent == null
+                ? new QueryIntent(null, null, List.of(), false, rawQuery)
+                : currentIntent;
+        return queryExpander.expand(new QueryIntent(base.city(), base.type(),
+                base.keywords(), base.freeOnly(), rawQuery));
+    }
+
+    @Override
+    protected List<SearchResult> selectCandidates(List<SearchResult> results, int topK) {
+        return qualityFilter == null ? truncate(results, topK) : qualityFilter.select(results, topK);
+    }
+
+    @Override
+    protected List<SearchResult> boostRank(List<SearchResult> selected, String rawQuery) {
+        return exactMatchBoostRule != null && qualityProperties != null
+                && qualityProperties.isExactMatchBoost()
+                ? exactMatchBoostRule.apply(selected, rawQuery)
+                : selected;
+    }
+
+    @Override
+    protected List<SearchResult> enrich(List<SearchResult> ranked) {
+        return attractionEnricher == null ? ranked : attractionEnricher.enrich(ranked);
+    }
+
+    @Override
+    protected void recordDegraded(String reason) {
+        if (routingMetrics != null) {
+            routingMetrics.recordDegraded(reason);
+        }
+    }
+
+    /** 空结果放宽：type 去除（保 city）——经 attrs relaxed 标记传递给 doRetrieve 桥 */
+    @Override
+    protected com.agentic.framework.rag.model.RagQuery relaxQuery(
+            com.agentic.framework.rag.model.RagQuery query) {
+        if (currentIntent == null || currentIntent.type() == null || currentIntent.type().isBlank()) {
+            return null;
+        }
+        java.util.Map<String, Object> attrs = new java.util.HashMap<>(query.attrs());
+        attrs.put("relaxed", Boolean.TRUE);
+        return new com.agentic.framework.rag.model.RagQuery(query.rawQuery(), attrs);
+    }
+
     protected List<SearchResult> doRetrieve(QueryIntent intent, int poolSize) throws Exception {
         // S-B2/B-2a（L1c）：对冲单飞——hedge 关闭（默认）逐字节等价直通（E-33）；
         // 开启时同键（hybrid|intent|poolSize）仅一路执行：预启（B-2b dispatcher）与工具/兜底路径

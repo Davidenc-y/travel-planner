@@ -1,161 +1,155 @@
 {
-    "properties": [
-        {
-            "name": "agentic.gateway.enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "网关路由 SPI 收集点总开关（chatModel/lightModel 实体装配门控仍为 travel.ai.model-registry.enabled）"
-        },
-        {
-            "name": "travel.ai.models.main",
-            "type": "java.lang.String",
-            "deprecation": {
-                "reason": "主模型回退链键（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.models.main"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.models.main"
-        },
-        {
-            "name": "travel.ai.models.light",
-            "type": "java.lang.String",
-            "deprecation": {
-                "reason": "轻模型回退链键（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.models.light"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.models.light"
-        },
-        {
-            "name": "travel.ai.timeout.seconds",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "调用超时秒数（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.timeout.seconds"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.timeout.seconds"
-        },
-        {
-            "name": "travel.ai.model-circuit.enabled",
-            "type": "java.lang.Boolean",
-            "deprecation": {
-                "reason": "模型熔断开关（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.model-circuit.enabled"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.model-circuit.enabled"
-        },
-        {
-            "name": "travel.ai.model-circuit.failure-threshold",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "熔断失败阈值（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.model-circuit.failure-threshold"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.model-circuit.failure-threshold"
-        },
-        {
-            "name": "travel.ai.model-circuit.open-ms",
-            "type": "java.lang.Long",
-            "deprecation": {
-                "reason": "熔断开启时长 ms（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.model-circuit.open-ms"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.model-circuit.open-ms"
-        },
-        {
-            "name": "travel.ai.budget.enabled",
-            "type": "java.lang.Boolean",
-            "deprecation": {
-                "reason": "token 预算闸开关（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.budget.enabled"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.budget.enabled"
-        },
-        {
-            "name": "travel.ai.budget.daily-tokens",
-            "type": "java.lang.Long",
-            "deprecation": {
-                "reason": "日 token 预算（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.budget.daily-tokens"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.budget.daily-tokens"
-        },
-        {
-            "name": "travel.ai.budget.hourly-tokens",
-            "type": "java.lang.Long",
-            "deprecation": {
-                "reason": "小时 token 预算（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.budget.hourly-tokens"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.budget.hourly-tokens"
-        },
-        {
-            "name": "travel.ai.budget.redis-enabled",
-            "type": "java.lang.Boolean",
-            "deprecation": {
-                "reason": "预算 Redis 共享层开关（BK-2a 嵌套双读迁移）",
-                "replacement": "agentic.ai.budget.redis-enabled"
-            },
-            "description": "[deprecated by BK-2a] use agentic.ai.budget.redis-enabled"
-        },
-        {
-            "name": "agentic.ai.models.main",
-            "type": "java.lang.String",
-            "description": "主模型名（BL-2a 单读；旧键 travel.ai.models.main 桥接续命）",
-            "defaultValue": "qwen-max"
-        },
-        {
-            "name": "agentic.ai.models.light",
-            "type": "java.lang.String",
-            "description": "轻模型名（BL-2a 单读）",
-            "defaultValue": "qwen-turbo"
-        },
-        {
-            "name": "agentic.ai.timeout.seconds",
-            "type": "java.lang.Integer",
-            "description": "模型调用超时秒（BL-2a 单读）",
-            "defaultValue": "120"
-        },
-        {
-            "name": "agentic.ai.model-circuit.enabled",
-            "type": "java.lang.Boolean",
-            "description": "模型维度熔断开关（BL-2a 单读）",
-            "defaultValue": "true"
-        },
-        {
-            "name": "agentic.ai.model-circuit.failure-threshold",
-            "type": "java.lang.Integer",
-            "description": "熔断失败阈值（BL-2a 单读）",
-            "defaultValue": "5"
-        },
-        {
-            "name": "agentic.ai.model-circuit.open-ms",
-            "type": "java.lang.Long",
-            "description": "熔断打开时长毫秒（BL-2a 单读）",
-            "defaultValue": "60000"
-        },
-        {
-            "name": "agentic.ai.budget.enabled",
-            "type": "java.lang.Boolean",
-            "description": "Token 预算守卫开关（BL-2a 单读）",
-            "defaultValue": "true"
-        },
-        {
-            "name": "agentic.ai.budget.daily-tokens",
-            "type": "java.lang.Long",
-            "description": "日 Token 预算（BL-2a 单读）",
-            "defaultValue": "3000000"
-        },
-        {
-            "name": "agentic.ai.budget.hourly-tokens",
-            "type": "java.lang.Long",
-            "description": "时 Token 预算（BL-2a 单读）",
-            "defaultValue": "600000"
-        },
-        {
-            "name": "agentic.ai.budget.redis-enabled",
-            "type": "java.lang.Boolean",
-            "description": "预算 Redis 持久开关（BL-2a 单读）",
-            "defaultValue": "false"
-        }
-    ],
-    "hints": []
+  "properties": [
+    {
+      "name": "travel.ai.models.main",
+      "type": "java.lang.String",
+      "deprecation": {
+        "reason": "主模型回退链键（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.models.main"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.models.main"
+    },
+    {
+      "name": "travel.ai.models.light",
+      "type": "java.lang.String",
+      "deprecation": {
+        "reason": "轻模型回退链键（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.models.light"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.models.light"
+    },
+    {
+      "name": "travel.ai.timeout.seconds",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "调用超时秒数（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.timeout.seconds"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.timeout.seconds"
+    },
+    {
+      "name": "travel.ai.model-circuit.enabled",
+      "type": "java.lang.Boolean",
+      "deprecation": {
+        "reason": "模型熔断开关（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.model-circuit.enabled"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.model-circuit.enabled"
+    },
+    {
+      "name": "travel.ai.model-circuit.failure-threshold",
+      "type": "java.lang.Integer",
+      "deprecation": {
+        "reason": "熔断失败阈值（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.model-circuit.failure-threshold"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.model-circuit.failure-threshold"
+    },
+    {
+      "name": "travel.ai.model-circuit.open-ms",
+      "type": "java.lang.Long",
+      "deprecation": {
+        "reason": "熔断开启时长 ms（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.model-circuit.open-ms"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.model-circuit.open-ms"
+    },
+    {
+      "name": "travel.ai.budget.enabled",
+      "type": "java.lang.Boolean",
+      "deprecation": {
+        "reason": "token 预算闸开关（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.budget.enabled"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.budget.enabled"
+    },
+    {
+      "name": "travel.ai.budget.daily-tokens",
+      "type": "java.lang.Long",
+      "deprecation": {
+        "reason": "日 token 预算（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.budget.daily-tokens"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.budget.daily-tokens"
+    },
+    {
+      "name": "travel.ai.budget.hourly-tokens",
+      "type": "java.lang.Long",
+      "deprecation": {
+        "reason": "小时 token 预算（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.budget.hourly-tokens"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.budget.hourly-tokens"
+    },
+    {
+      "name": "travel.ai.budget.redis-enabled",
+      "type": "java.lang.Boolean",
+      "deprecation": {
+        "reason": "预算 Redis 共享层开关（BK-2a 嵌套双读迁移）",
+        "replacement": "agentic.ai.budget.redis-enabled"
+      },
+      "description": "[deprecated by BK-2a] use agentic.ai.budget.redis-enabled"
+    },
+    {
+      "name": "agentic.ai.models.main",
+      "type": "java.lang.String",
+      "description": "主模型名（BL-2a 单读；旧键 travel.ai.models.main 桥接续命）",
+      "defaultValue": "qwen-max"
+    },
+    {
+      "name": "agentic.ai.models.light",
+      "type": "java.lang.String",
+      "description": "轻模型名（BL-2a 单读）",
+      "defaultValue": "qwen-turbo"
+    },
+    {
+      "name": "agentic.ai.timeout.seconds",
+      "type": "java.lang.Integer",
+      "description": "模型调用超时秒（BL-2a 单读）",
+      "defaultValue": "120"
+    },
+    {
+      "name": "agentic.ai.model-circuit.enabled",
+      "type": "java.lang.Boolean",
+      "description": "模型维度熔断开关（BL-2a 单读）",
+      "defaultValue": "true"
+    },
+    {
+      "name": "agentic.ai.model-circuit.failure-threshold",
+      "type": "java.lang.Integer",
+      "description": "熔断失败阈值（BL-2a 单读）",
+      "defaultValue": "5"
+    },
+    {
+      "name": "agentic.ai.model-circuit.open-ms",
+      "type": "java.lang.Long",
+      "description": "熔断打开时长毫秒（BL-2a 单读）",
+      "defaultValue": "60000"
+    },
+    {
+      "name": "agentic.ai.budget.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Token 预算守卫开关（BL-2a 单读）",
+      "defaultValue": "true"
+    },
+    {
+      "name": "agentic.ai.budget.daily-tokens",
+      "type": "java.lang.Long",
+      "description": "日 Token 预算（BL-2a 单读）",
+      "defaultValue": "3000000"
+    },
+    {
+      "name": "agentic.ai.budget.hourly-tokens",
+      "type": "java.lang.Long",
+      "description": "时 Token 预算（BL-2a 单读）",
+      "defaultValue": "600000"
+    },
+    {
+      "name": "agentic.ai.budget.redis-enabled",
+      "type": "java.lang.Boolean",
+      "description": "预算 Redis 持久开关（BL-2a 单读）",
+      "defaultValue": "false"
+    }
+  ],
+  "hints": []
 }

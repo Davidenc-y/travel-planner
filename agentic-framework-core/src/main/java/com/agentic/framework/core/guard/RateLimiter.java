@@ -8,7 +8,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
  * 简单固定窗口限流器（F90 自宿主业务侧下沉入框架，F110-B）。
@@ -25,7 +24,7 @@ public class RateLimiter {
     // M6-55/T3：定时清理守护线程（每分钟移除非当前分钟窗口），
     // 防止长期运行 key 空间无界增长（阈值快速路径仍保留）
     private final ScheduledExecutorService cleaner =
-            AgenticExecutors.createScheduled("core-ratelimiter-cleaner", 1);
+            DaemonSchedulerHolder.shared();
 
     public RateLimiter(int perMinute) {
         this.perMinute = Math.max(1, perMinute);
@@ -66,8 +65,12 @@ public class RateLimiter {
     }
 
     /** 释放清理线程（应用关闭时调用；不调用也无碍，daemon 线程随 JVM 退出）。 */
+    /**
+     * API 兼容面（既有 try-finally 调用点保留）——调度器为 Holder 共享守护
+     * （应用生命周期），无独立释放面，本方法不再 shutdown（防共享池误杀）。
+     */
     public void close() {
-        cleaner.shutdownNow();
+        // no-op：共享守护调度器由 DaemonSchedulerHolder 持有至应用退出
     }
 
     /** 当前窗口计数（观测用） */

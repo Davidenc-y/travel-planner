@@ -30,6 +30,11 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @EnableConfigurationProperties(AgenticCacheProperties.class)
 public class FrameworkCacheAutoConfiguration {
 
+    /** BU-12 收尾：TtlJitter 抖动百分比装配期接线（Properties→静态工具面单点注入）。 */
+    public FrameworkCacheAutoConfiguration(AgenticCacheProperties properties) {
+        com.agentic.framework.cache.core.TtlJitter.configure(properties.getTtlJitterPercent());
+    }
+
     /**
      * 健康探针嵌套装配：仅当 actuator 在类路径时注册（消费方无 actuator 不受累），
      * ping 探针只在 Redis ping 路径取数，不做键计数（方案 BG-1 修订）。

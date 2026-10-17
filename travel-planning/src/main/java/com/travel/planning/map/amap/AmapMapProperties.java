@@ -1,5 +1,12 @@
 package com.travel.planning.map.amap;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -12,12 +19,13 @@ import org.springframework.stereotype.Component;
 @Data
 @Component
 @ConfigurationProperties(prefix = "travel.map.amap")
+@Validated
 public class AmapMapProperties {
 
     private boolean enabled = true;
 
     /** M18-2：无交通文本时的步行/驾车距离阈值（米）——原 RouteModeResolver 硬编码 5000 */
-    private int modeWalkMaxMeters = 5000;
+    @Positive private int modeWalkMaxMeters = 5000;
 
     /** 高德 Web 服务 Key（与 travel-crawl 同源环境变量）。 */
     private String webApiKey = "";
@@ -25,13 +33,13 @@ public class AmapMapProperties {
     private String routeBaseUrl = "https://restapi.amap.com/v3/direction";
     private String geocodeBaseUrl = "https://restapi.amap.com/v3/geocode/geo";
 
-    private int timeoutMs = 8000;
-    private int connectTimeoutMs = 5000;
+    @Positive private int timeoutMs = 8000;
+    @Positive private int connectTimeoutMs = 5000;
 
     /** 内部请求 QPS 上限（默认 2，低于个人默认约 3 QPS）。 */
-    private int maxQps = 2;
-    private int maxRetries = 1;
-    private int retryBackoffMs = 1000;
+    @Min(1) private int maxQps = 2;
+    @Min(0) private int maxRetries = 1;
+    @Positive private int retryBackoffMs = 1000;
 
     private int routeDayQuota = 4500;
     private int routeMonthQuota = 120_000;

@@ -11,7 +11,11 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 景点实体（t_attraction）
+ * 景点实体（t_attraction，原始数据表）。
+ *
+ * <p>BU-3b-iv（R10 定版）：11 指标/富化列已分表 t_attraction_metric——本实体只承载
+ * 原始数据；指标读面经 AttractionView（JOIN 视图），写面经指标表 Mapper。
+ * {@code source}（爬取来源）属原始数据留本表（R10 反混淆）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT
@@ -45,26 +49,8 @@ public class Attraction extends BaseEntity {
     /** 详细地址 */
     private String address;
 
-    /** 开放时间 */
-    private String openHours;
-
-    /** 门票价格 */
-    private BigDecimal ticketPrice;
-
-    /** 是否免费: 0=否, 1=是 */
-    private Integer freeEntry;
-
-    /** 评分 0-5 */
-    private BigDecimal rating;
-
-    /** 评分人数 */
-    private Integer ratingCount;
-
     /** JSON 数组: ["文化","历史"] */
     private String tags;
-
-    /** 推荐时长: 3-4小时 */
-    private String recommendedDuration;
 
     /** 图片 OSS URL */
     private String imageUrl;
@@ -76,20 +62,4 @@ public class Attraction extends BaseEntity {
     /** 来源: ctrip/mafengwo/manual */
     private String source;
 
-    /** 是否已索引到 Milvus/ES */
-    private Integer indexed;
-
-    /** M8-5：补充来源标记（web_enrich/wikidata；与主 source 语义分离） */
-    @TableField("enrich_source")
-    private String enrichSource;
-
-    /** M8-5：补充来源更新时间（7 天防抖依据） */
-    @TableField("enrich_updated_at")
-    private LocalDateTime enrichUpdatedAt;
-
-    /** DG-1b：规范化营业时间（normalizeOpenHours 输出；列 open_hours_norm，DDL 由人工/审计执行） */
-    private String openHoursNorm;
-
-    /** DG-1b：规范化推荐游玩时长分钟数（normalizeDuration 输出；列 recommended_duration_min） */
-    private Integer recommendedDurationMin;
 }

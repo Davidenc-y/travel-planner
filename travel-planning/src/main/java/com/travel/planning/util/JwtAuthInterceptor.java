@@ -38,7 +38,7 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
      * on：非豁免路径（WebConfig excludePathPatterns）未认证一律 40101，结构性杜绝"逐点调用遗漏"复发；
      * off：回退纯解析语义（等价 M21-4 前行为，回滚开关）。
      */
-    @org.springframework.beans.factory.annotation.Value("${travel.auth.enforce-mode:observe}")
+    @org.springframework.beans.factory.annotation.Value("${travel.auth.enforce-mode:on}")
     private String enforceMode;
 
     @Override

@@ -77,7 +77,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * @return true=已重索引；false=目标不存在
      */
     public boolean reindexOne(Long attractionId) {
-        Attraction a = attractionMapper.selectById(attractionId);
+        com.travel.knowledge.view.AttractionView a = attractionMapper.selectViewById(attractionId);
         if (a == null) {
             log.warn("[EtlOutbox] 重索引发现景点不存在（事件视为已处理）: id={}", attractionId);
             return false;
@@ -91,14 +91,14 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      *
      * @return 成功条数
      */
-    public int etlBatch(List<Attraction> rows) {
+    public int etlBatch(List<com.travel.knowledge.view.AttractionView> rows) {
         if (rows == null || rows.isEmpty()) {
             return 0;
         }
         long t0 = System.currentTimeMillis();
         ExecutorService exec = AgenticExecutors.createVirtual("knowledge-etl-batch");
         List<Future<Boolean>> futures = new ArrayList<>(rows.size());
-        for (Attraction a : rows) {
+        for (com.travel.knowledge.view.AttractionView a : rows) {
             futures.add(exec.submit(() -> etlOneGuarded(a)));
         }
         int success = 0;
@@ -135,7 +135,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * @return 成功处理数量
      */
     public int etlAll() {
-        List<Attraction> all = attractionMapper.selectList(null);
+        List<com.travel.knowledge.view.AttractionView> all = attractionMapper.selectAllViews();
         log.info("开始全量 ETL, 共 {} 条景点", all.size());
         return processBatch(all);
     }
@@ -146,7 +146,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * @return 成功处理数量
      */
     public int etlUnindexed() {
-        List<Attraction> unindexed = attractionMapper.findUnindexed(etlProps.getBatchSize());
+        List<com.travel.knowledge.view.AttractionView> unindexed = attractionMapper.findUnindexed(etlProps.getBatchSize());
         log.info("开始增量 ETL, 共 {} 条未索引景点", unindexed.size());
         return processBatch(unindexed);
     }
@@ -157,7 +157,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * @param attraction 景点实体
      * @return 是否成功
      */
-    public boolean etlOne(Attraction attraction) {
+    public boolean etlOne(com.travel.knowledge.view.AttractionView attraction) {
         try {
             String content = buildContent(attraction);
             String docId = String.valueOf(attraction.getId());
@@ -208,12 +208,12 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
 
     // ==================== 内部方法 ====================
 
-    private int processBatch(List<Attraction> attractions) {
+    private int processBatch(List<com.travel.knowledge.view.AttractionView> attractions) {
         return etlBatch(attractions);
     }
 
     /** 信号量 + Embedding 节流 + 单条 ETL（F119） */
-    private boolean etlOneGuarded(Attraction a) {
+    private boolean etlOneGuarded(com.travel.knowledge.view.AttractionView a) {
         try {
             etlGate.acquire();
             try {
@@ -259,7 +259,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     /**
      * 构建景点内容文本（用于 Embedding）
      */
-    public String buildContent(Attraction a) {
+    public String buildContent(com.travel.knowledge.view.AttractionView a) {
         return String.format("""
                 名称：%s
                 城市：%s
@@ -292,7 +292,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     /**
      * 写入 Milvus 向量库
      */
-    private void insertToMilvus(String docId, float[] vector, Attraction a) {
+    private void insertToMilvus(String docId, float[] vector, com.travel.knowledge.view.AttractionView a) {
         List<String> tags = JsonUtils.parseList(a.getTags(), String.class);
         // M3-3：统一经 MilvusVectorStore 写入（装箱/upsert/回退语义封装）
         Map<String, Object> meta = new LinkedHashMap<>();
@@ -315,7 +315,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     /**
      * 写入 Elasticsearch 全文索引
      */
-    private void insertToEs(String docId, Attraction a, String content) throws Exception {
+    private void insertToEs(String docId, com.travel.knowledge.view.AttractionView a, String content) throws Exception {
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("id", docId);
         doc.put("name", a.getName());

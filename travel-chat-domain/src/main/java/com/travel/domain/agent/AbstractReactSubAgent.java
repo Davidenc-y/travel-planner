@@ -62,6 +62,11 @@ public abstract class AbstractReactSubAgent {
             if (quotaInterceptor != null) {
                 interceptors.add(quotaInterceptor);
             }
+            // BU-2b：限流降级拦截器（子类注入；最后加入=链最外层——quota 语义保持内层）
+            ModelInterceptor degradeInterceptor = degradeInterceptor();
+            if (degradeInterceptor != null) {
+                interceptors.add(degradeInterceptor);
+            }
             // S-B6b：Span 拦截器挂最内层（index 0=最贴 handler）——量纯模型调用耗时；
             // requestId 经 ModelRequest context 显式传递（跨线程合规，见 SpanModelInterceptor）
             if (spanModelInterceptor != null) {
@@ -111,6 +116,11 @@ public abstract class AbstractReactSubAgent {
 
     /** M8-9m：额度不足短路拦截器（子类注入共享 Bean；null=不挂载）。 */
     protected QuotaShortCircuitInterceptor quotaShortCircuitInterceptor() {
+        return null;
+    }
+
+    /** BU-2b：限流降级拦截器（子类注入新实例；null=不挂载；链最外层——quota 之后）。 */
+    protected ModelInterceptor degradeInterceptor() {
         return null;
     }
 

@@ -36,7 +36,7 @@
         </dependency>
         <!-- E-84 修订 P2：依赖 gateway 仅取 spi.ModelRoutingContext 契约类 -->
         <dependency>
-            <groupId>com.travel.aigateway</groupId>
+            <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-gateway</artifactId>
         </dependency>
         <!-- AgentTraceCollector 执行器面（TravelExecutors 注册表） -->

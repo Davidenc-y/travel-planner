@@ -2,6 +2,8 @@ package com.travel.gateway.security;
 
 import com.travel.common.auth.TokenAuthService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -38,6 +40,10 @@ public class ReactiveJwtAuthFilter implements WebFilter {
     private static final String ACTUATOR_PREFIX = "/actuator/";
 
     private final TokenAuthService tokenAuthService;
+    private final ReactiveStringRedisTemplate redisTemplate;
+    /** BU-14③：ns 拼接键域（与 Registry/宿主同 ns；缺省 travel 逐字节等价 planning 键形） */
+    @Value("${agentic.namespace:travel}")
+    private String namespace;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -72,7 +78,15 @@ public class ReactiveJwtAuthFilter implements WebFilter {
                         return unauthorized(exchange, "invalid or expired token");
                     }
                     exchange.getAttributes().put(ATTR_USER_ID, userId);
-                    return chain.filter(exchange);
+                    // BU-14③：jti 吊销黑名单响应式直查（ns 拼接，与 planning 键形一致
+                    // travel:jwt:blacklist:{jti}；Redis 不可达 fail-open=未吊销放行）
+                    String jti = tokenAuthService.getJti(token);
+                    String blacklistKey = namespace + ":jwt:blacklist:" + jti;
+                    return redisTemplate.hasKey(blacklistKey)
+                            .onErrorReturn(Boolean.FALSE)
+                            .flatMap(revoked -> Boolean.TRUE.equals(revoked)
+                                    ? unauthorized(exchange, "token revoked")
+                                    : chain.filter(exchange));
                 })
                 .onErrorResume(e -> {
                     log.warn("[GatewayAuth] token 校验异常: {}", e.getMessage());

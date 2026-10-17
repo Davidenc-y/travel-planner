@@ -9,6 +9,7 @@ import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
+import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,7 +47,8 @@ public class PreferenceAnalysisAgent extends AbstractReactSubAgent implements Wo
 
     @Override
     protected ChatModel model() {
-        return lightModel;
+        // BU-2（R21 装饰器）：限流 429 状态级退避重试 2 次（2s/5s）；额度/其他异常零重试原样抛
+        return new com.travel.domain.agent.RateLimitRetryChatModel(lightModel);
     }
 
     /** BF-7b：可见性放宽 protected→public（WorkflowNode SPI 契约，机械披露）。 */
@@ -99,5 +101,12 @@ public class PreferenceAnalysisAgent extends AbstractReactSubAgent implements Wo
     @Override
     protected QuotaShortCircuitInterceptor quotaShortCircuitInterceptor() {
         return quotaShortCircuitInterceptor;
+    }
+
+    /** BU-2b：限流重试尽→空结构降级（下游空偏好容忍，BK 先例；图继续轮次完整完成）。 */
+    @Override
+    protected ModelInterceptor degradeInterceptor() {
+        return new com.travel.domain.agent.RateLimitDegradeInterceptor(
+                com.travel.domain.agent.RateLimitDegradeInterceptor.DegradeMode.PREFERENCE);
     }
 }

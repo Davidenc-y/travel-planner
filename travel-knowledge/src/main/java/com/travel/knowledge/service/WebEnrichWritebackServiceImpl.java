@@ -52,6 +52,7 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
             AgenticExecutors.createVirtual("knowledge-webenrich-etl");
 
     private final AttractionMapper attractionMapper;
+    private final com.travel.knowledge.repository.AttractionMetricMapper metricMapper;
     private final AttractionEtlService etlService;
     /** DG-3b：变更事件 outbox 写入（兜底一致性通道） */
     private final EtlOutboxService etlOutboxService;
@@ -131,45 +132,51 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
             return false;
         }
         try {
-            Attraction update = new Attraction();
-            update.setId(attractionId);
-            // DG-2：回填条件经 FieldMergePolicy 单点判定（新值非空才尝试写；
-            // 旧值空保护由下方 SQL WHERE isNull 兜底，7 天防抖为独立判定保留在下方）
+            // BU-3b-iii：enrich 字段全部落指标表（openHours/openHoursNorm/ticketPrice/
+            // enrichSource/enrichUpdatedAt——R10 指标侧），空字段保护+7 天防抖 WHERE 语义
+            // 逐条随迁；description 为主表 J-2b 原始字段回写（独立主表条件写）。双写无
+            // 显式事务披露：内部调用绕过代理+静默降级既有语义，两写各自原子，失败跳过。
+            com.travel.knowledge.entity.AttractionMetric mupdate = new com.travel.knowledge.entity.AttractionMetric();
+            mupdate.setAttractionId(attractionId);
             if (FieldMergePolicy.shouldOverwrite("openHours", null, openHours,
                     null, SourceConfidence.ofSource("web_enrich"))) {
-                update.setOpenHours(openHours.trim());
-                // DG-1b：回填处同样规范化（norm 列随源列写入；列 DDL 人工/审计执行——E-13）
-                update.setOpenHoursNorm(
+                mupdate.setOpenHours(openHours.trim());
+                // DG-1b：回填处同样规范化（norm 列随源列写入）
+                mupdate.setOpenHoursNorm(
                         AttractionFieldNormalizer.normalizeOpenHours(openHours.trim()));
             }
             if (FieldMergePolicy.shouldOverwrite("ticketPrice", null, ticketPrice,
                     null, SourceConfidence.ofSource("web_enrich"))) {
-                update.setTicketPrice(BigDecimal.valueOf(ticketPrice));
+                mupdate.setTicketPrice(BigDecimal.valueOf(ticketPrice));
             }
-            // J-2b：description 回写（空值保护 + FieldMergePolicy 双重防护）
+            mupdate.setEnrichSource("web_enrich");
+            mupdate.setEnrichUpdatedAt(LocalDateTime.now());
+            int rows = metricMapper.update(mupdate, new LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric>()
+                    .eq(com.travel.knowledge.entity.AttractionMetric::getAttractionId, attractionId)
+                    // 空字段保护：仅当至少一个目标字段仍为 null 时允许写入
+                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getOpenHours)
+                            .or().isNull(com.travel.knowledge.entity.AttractionMetric::getTicketPrice))
+                    // 7 天防抖：未补充过，或上次补充已超 7 天
+                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getEnrichSource)
+                            .or().lt(com.travel.knowledge.entity.AttractionMetric::getEnrichUpdatedAt,
+                                    LocalDateTime.now().minusDays(DEBOUNCE_DAYS))));
+            // J-2b：description 主表回写（空值保护 + FieldMergePolicy 双重防护；主表侧独立条件写）
             if (description != null && !description.isBlank()
                     && FieldMergePolicy.shouldOverwrite("description", null, description,
                             null, SourceConfidence.ofSource("web_enrich"))) {
-                update.setDescription(description.trim());
+                Attraction descUpdate = new Attraction();
+                descUpdate.setId(attractionId);
+                descUpdate.setDescription(description.trim());
+                attractionMapper.update(descUpdate, new LambdaUpdateWrapper<Attraction>()
+                        .eq(Attraction::getId, attractionId)
+                        .isNull(Attraction::getDescription));
             }
-            update.setEnrichSource("web_enrich");
-            update.setEnrichUpdatedAt(LocalDateTime.now());
-            int rows = attractionMapper.update(update, new LambdaUpdateWrapper<Attraction>()
-                    .eq(Attraction::getId, attractionId)
-                    // 空字段保护：仅当至少一个目标字段仍为 null 时允许写入（J-2b +description）
-                    .and(w -> w.isNull(Attraction::getOpenHours)
-                            .or().isNull(Attraction::getTicketPrice)
-                            .or().isNull(Attraction::getDescription))
-                    // 7 天防抖：未补充过，或上次补充已超 7 天
-                    .and(w -> w.isNull(Attraction::getEnrichSource)
-                            .or().lt(Attraction::getEnrichUpdatedAt,
-                                    LocalDateTime.now().minusDays(DEBOUNCE_DAYS))));
             if (rows == 0) {
                 log.info("[WebEnrichWriteback] 跳过（已有值或 7 天防抖命中）: id={}", attractionId);
                 return false;
             }
             log.info("[WebEnrichWriteback] 回写成功: id={}, openHours={}, ticketPrice={}",
-                    attractionId, update.getOpenHours(), update.getTicketPrice());
+                    attractionId, mupdate.getOpenHours(), mupdate.getTicketPrice());
             // DG-3b：同事务写 outbox 变更事件（enrich 更新点；XADD 接线随 DG-3c/审计裁决）
             etlOutboxService.writeEvent(attractionId, "UPDATE");
             triggerIncrementalEtl(attractionId);
@@ -185,7 +192,7 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
     private void triggerIncrementalEtl(Long attractionId) {
         ETL_EXECUTOR.submit(() -> {
             try {
-                Attraction a = attractionMapper.selectById(attractionId);
+                com.travel.knowledge.view.AttractionView a = attractionMapper.selectViewById(attractionId);
                 if (a != null) {
                     etlService.etlOne(a);
                     log.info("[WebEnrichWriteback] 增量 ETL 完成: id={}", attractionId);

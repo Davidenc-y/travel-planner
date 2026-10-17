@@ -105,7 +105,7 @@ public class ChatIntentClassifier {
         if (result == null && properties.isLlmFallback() && chatModel != null) {
             ChatIntent llm = extractByLlm(q);
             result = llm != null ? llm : ChatIntent.PLANNING;
-            log.info("[ChatIntent] LLM 判定: query={}, intent={}", q, result);
+            log.info("[ChatIntent] LLM 判定: query={}, intent={}", q.replaceAll("\\p{Cntrl}", ""), result); // BU-14 顺带：日志剥控制字符
         }
         if (result == null) {
             result = ChatIntent.PLANNING;

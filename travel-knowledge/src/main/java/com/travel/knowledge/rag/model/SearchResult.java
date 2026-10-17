@@ -1,48 +1,30 @@
 package com.travel.knowledge.rag.model;
 
+import com.agentic.framework.rag.model.RagResult;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import lombok.Builder;
 import lombok.Data;
-import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-
-import java.util.List;
+import lombok.ToString;
+import lombok.experimental.SuperBuilder;
 
 /**
- * RAG 检索结果 DTO
+ * RAG 检索结果 DTO。
+ *
+ * <p>BU-9a（R35）：八字段通用面（docId/title/snippet/score/source/sourceDate/
+ * imageUrl/keywords）继承框架 {@link RagResult} 基类；本类只承载旅游富化字段。
+ * 继承天然扁平序列化=对外 JSON 形态零变化；SearchResultDTO 18 键映射链不动
+ * （分表契约冻结㊿⁺）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
 @Data
-@Builder
+@ToString(callSuper = true)
+@EqualsAndHashCode(callSuper = true)
+@SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
-public class SearchResult {
-
-    /** 文档 ID */
-    private String docId;
-
-    /** 标题（景点名称） */
-    private String title;
-
-    /** 摘要（景点描述） */
-    private String snippet;
-
-    /** 融合后得分 */
-    private double score;
-
-    /** 关键词标签 */
-    private List<String> keywords;
-
-    /** 来源日期 */
-    private String sourceDate;
-
-    /** F121/P1：景点图片 URL（ES/Milvus 检索结果带图；无图为空） */
-    private String imageUrl;
-
-    /** 检索来源：milvus / es / hybrid / self_rag / corrective_rag */
-    private String source;
+public class SearchResult extends RagResult {
 
     /** MR-B1：低置信标记（rerank 阈值门控 gated 时置 true；NON_NULL 保证门控关时响应体逐字节等价，E-33） */
     @JsonInclude(JsonInclude.Include.NON_NULL)

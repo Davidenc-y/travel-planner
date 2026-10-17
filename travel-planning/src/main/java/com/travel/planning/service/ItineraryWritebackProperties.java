@@ -1,5 +1,12 @@
 package com.travel.planning.service;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+
 import com.travel.planning.service.export.ItineraryVersionPortImpl;
 
 import lombok.Data;
@@ -18,6 +25,7 @@ import java.util.List;
 @Data
 @Component
 @ConfigurationProperties(prefix = "travel.itinerary-writeback.parse")
+@Validated
 public class ItineraryWritebackProperties {
 
     /** 天数（数字）：(\d{1,2})\s*(?:日游|天) */
@@ -47,8 +55,8 @@ public class ItineraryWritebackProperties {
             "把", "第", "到", "改", "的");
 
     /** 城市名长度区间（含） */
-    private int cityNameMinLen = 2;
-    private int cityNameMaxLen = 4;
+    @Min(1) private int cityNameMinLen = 2;
+    @Min(1) private int cityNameMaxLen = 4;
 
     // ---------------- 解析器（M18-2：词表与算法同处，供回写/天气注入共用） ----------------
 

@@ -147,7 +147,10 @@ public class ChatRoutingStep implements ChatPipelineStep {
     private RouteResult fallbackOf(Exception e, String phase) {
         // M8-9i：模型额度不足必须上抛 40303（前端展示明确提示），
         // 不得吞成“抱歉，请稍后重试”兜底文案
+        // BU-1（E-111 三分）：限流（429 状态级）→40301 先于额度判定——
+        // 429 错误体含 quota 字样（Throttling.RateQuota）禁入额度类绊线
         ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
+        ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
         ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
         // T-3b：分类器未命中时的实测类型取证（WARN+DEBUG 均可见；审计相起服读此定位
         // 扩展点，分类器扩展按决策②"实测名适配"授权）
@@ -209,7 +212,9 @@ public class ChatRoutingStep implements ChatPipelineStep {
             throw e;
         } catch (Exception e) {
             // M8-9i：模型额度不足必须上抛 40303，不得吞成兜底文案
+            // BU-1（E-111 三分）：限流→40301 先于额度判定（同 fallbackOf）
             ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
+            ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
             ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
             // T-3b：同 route() 的实测类型取证（SSE 兜底路径对齐）
             String diagMsg = String.valueOf(e.getMessage());

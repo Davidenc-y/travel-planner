@@ -44,10 +44,11 @@ public interface GroundingChecker {
     Pattern TIME_PREFIX = Pattern.compile(
             "^\\s*\\d{1,2}:\\d{2}(?:\\s*[-—~至到]\\s*\\d{1,2}:\\d{2})?\\s*");
 
-    /** 非景点行（说明/备注/交通/预算明细等）直接跳过 */
-    List<String> SKIP_PREFIX = List.of(
-            "备注", "说明", "推荐理由", "交通", "住宿建议", "住宿", "门票",
-            "餐饮", "其他", "总费用", "人均");
+    /** BU-13②（R27）：非景点行前缀词表——default 方法（缺省空表=框架中性）；
+     *  停用词=业务判断语义，业务实现覆盖注入（原常量词表迁 AttractionGroundingChecker）。 */
+    default List<String> skipPrefixes() {
+        return List.of();
+    }
 
     /**
      * 校验子 Agent 输出 JSON 中引用的景点名是否落在候选集中。
@@ -61,7 +62,7 @@ public interface GroundingChecker {
                 || outputJson.isBlank()) {
             return new GroundingReport(List.of(), 0, 0, false);
         }
-        List<String> names = extractNames(outputJson);
+        List<String> names = extractNames(outputJson, skipPrefixes());
         return buildReport(candidateNames, names);
     }
 
@@ -79,7 +80,7 @@ public interface GroundingChecker {
                 || outputText == null || outputText.isBlank()) {
             return new GroundingReport(List.of(), 0, 0, false);
         }
-        return buildReport(candidateNames, extractAttractionNames(outputText));
+        return buildReport(candidateNames, extractAttractionNames(outputText, skipPrefixes()));
     }
 
     /**
@@ -128,7 +129,7 @@ public interface GroundingChecker {
     }
 
     /** 从文本中提取 JSON 数组并解析每个元素的 name 字段（失败返回空列表） */
-    private static List<String> extractNames(String text) {
+    private static List<String> extractNames(String text, java.util.List<String> skipPrefixes) {
         try {
             String json = extractJsonArray(text);
             if (json == null) {
@@ -155,7 +156,7 @@ public interface GroundingChecker {
      * M8-6：从任意 JSON 文本（对象/数组/散文混排）中递归提取景点名（name 字段）。
      * 用于会话知识 itinerary_day 切片 → 原行程景点集（保留性校验）。
      */
-    static List<String> extractAttractionNames(String text) {
+    static List<String> extractAttractionNames(String text, java.util.List<String> skipPrefixes) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
@@ -194,7 +195,7 @@ public interface GroundingChecker {
             }
         }
         // ③ 格式化文本行（编号/圆点列表）
-        names.addAll(extractNamesFromFormattedLines(text));
+        names.addAll(extractNamesFromFormattedLines(text, skipPrefixes));
         return List.copyOf(names);
     }
 
@@ -203,7 +204,7 @@ public interface GroundingChecker {
      * 支持 "1. 故宫博物院（文化·…）" / "- 09:00-12:00 天坛公园（自然）"；
      * 备注/说明/交通等行跳过。
      */
-    static List<String> extractNamesFromFormattedLines(String text) {
+    static List<String> extractNamesFromFormattedLines(String text, java.util.List<String> skipPrefixes) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
@@ -222,7 +223,7 @@ public interface GroundingChecker {
                 continue;
             }
             String lower = item;
-            if (SKIP_PREFIX.stream().anyMatch(lower::startsWith)) {
+            if (skipPrefixes.stream().anyMatch(lower::startsWith)) {
                 continue;
             }
             item = TIME_PREFIX.matcher(item).replaceFirst("").trim();

@@ -1,5 +1,6 @@
 package com.travel.knowledge.rag.graph;
 
+import com.agentic.framework.rag.graph.GraphKernel;
 import com.travel.knowledge.rag.model.SearchResult;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;

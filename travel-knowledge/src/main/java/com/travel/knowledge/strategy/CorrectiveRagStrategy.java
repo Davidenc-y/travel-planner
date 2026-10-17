@@ -14,6 +14,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
+ * BU-9b-ii-b 形态裁定：本类=组合式装饰器（委托 hybrid 内核+纠错重建=业务判断
+ * 语义），非内核策略——框架骨架面向内核策略（Naive/Hybrid 已迁移），装饰器留
+ * 业务侧（辩证披露同 SelfRagStrategy）。
+ */
+/**
  * Corrective-RAG 策略（查询重写）
  *
  * <p>借鉴开源 Travel-Agent 的 Corrective-RAG 思想：</p>

@@ -52,7 +52,7 @@ public class AdminCacheController {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("index", i);
             row.put("pattern", expanded(e));
-            row.put("module", e.module());
+            row.put("owner", e.owner());
             row.put("purpose", e.purpose());
             row.put("ttlType", e.ttl().name());
             row.put("eviction", e.eviction().name());

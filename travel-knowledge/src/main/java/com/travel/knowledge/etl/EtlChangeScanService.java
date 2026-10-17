@@ -52,7 +52,7 @@ public class EtlChangeScanService {
         // 1. MySQL 全量先行（决定对照基数）；ES 取数覆盖整个对照基数（size=max(预算, 语料数)，
         //    取大避免 ES 分页截断导致误判 missing——审计修复 2026-09-20：原实现两侧各截前 limit 条，
         //    超出 limit 的语料永远对不上且两侧排序不保证对齐）
-        List<Attraction> attractions = attractionMapper.selectList(null);
+        List<com.travel.knowledge.view.AttractionView> attractions = attractionMapper.selectAllViews();
         Map<String, String> esHashes = new HashMap<>();
         try {
             int fetchSize = Math.max(limit, attractions.size());
@@ -72,7 +72,7 @@ public class EtlChangeScanService {
         int missing = 0;
         int stale = 0;
         int reindexed = 0;
-        for (Attraction attraction : attractions) {
+        for (com.travel.knowledge.view.AttractionView attraction : attractions) {
             scanned++;
             String docId = String.valueOf(attraction.getId());
             String expected = AttractionEtlService.contentHashOf(etlService.buildContent(attraction));

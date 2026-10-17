@@ -1,8 +1,11 @@
 package com.travel.knowledge.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.travel.common.entity.attraction.Attraction;
+import com.travel.knowledge.view.AttractionView;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 import java.util.Map;
@@ -21,7 +24,12 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
     /**
      * 查询未索引的景点（indexed=0）
      */
-    List<Attraction> findUnindexed(int limit);
+    List<com.travel.knowledge.view.AttractionView> findUnindexed(int limit);
+
+    /**
+     * BU-3b-iv：全量 JOIN 视图（etlAll/对账数据源；指标列已分表）。
+     */
+    List<com.travel.knowledge.view.AttractionView> selectAllViews();
 
     /**
      * 标记景点已索引
@@ -31,7 +39,21 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
     /**
      * 按城市查询景点
      */
-    List<Attraction> findByCity(String city);
+    List<com.travel.knowledge.view.AttractionView> findByCity(String city);
+
+    /**
+     * BU-3b-ii：浏览分页 JOIN 视图（t_attraction LEFT JOIN t_attraction_metric，
+     * ORDER BY m.rating 库侧；cityList null/空=不过滤，单元素=eq，多元素=in——
+     * 与原 LambdaQueryWrapper F101 语义逐条对齐）。依赖指标表在位（R26 部署序列）。
+     */
+    List<AttractionView> selectViewPage(Page<AttractionView> page,
+                                        @Param("cityList") List<String> cityList,
+                                        @Param("type") String type);
+
+    /**
+     * BU-3b-ii：详情 JOIN 视图（缺指标行=全 NULL 视图；未命中=null）。
+     */
+    AttractionView selectViewById(@Param("id") Long id);
 
     /**
      * 统计景点总数

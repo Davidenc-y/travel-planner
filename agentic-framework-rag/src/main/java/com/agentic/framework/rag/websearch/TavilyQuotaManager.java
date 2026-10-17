@@ -20,7 +20,7 @@ import java.time.YearMonth;
  * <ul>
  *   <li><b>exhausted</b>（≥1000）：完全停止搜索，返回 empty 静默降级</li>
  *   <li><b>degraded_a</b>（≥800）：暂停 description 批量补全，保留 openHours/ticketPrice</li>
- *   <li><b>degraded_c</b>（≥500）：只处理 rating&gt;4.0 高价值景点</li>
+ *   <li><b>degraded_c</b>（≥500）：只处理高价值景点（阈值语义定义在业务消费侧，框架面不持业务评分规则）</li>
  *   <li><b>normal</b>（&lt;500）：正常运行</li>
  * </ul>
  *

@@ -1,5 +1,8 @@
 package com.travel.knowledge.rag.config;
 
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.constraints.Min;
+
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -16,6 +19,7 @@ import java.util.Map;
  */
 @Data
 @Component
+@Validated
 @ConfigurationProperties(prefix = "travel.rag.query-understanding")
 public class QueryUnderstandingProperties {
 
@@ -23,12 +27,15 @@ public class QueryUnderstandingProperties {
     private boolean enabled = true;
 
     /** 意图缓存容量（LRU），0 表示不缓存 */
+    @Min(1)
     private int cacheSize = 256;
 
     /** AN-1 QU 并发帽：在途 LLM 抽取信号量上限；0=不限（E-33 现状字节等价，默认关） */
+    @Min(0)
     private int maxConcurrentLlm = 0;
 
     /** AN-1 QU 调用超时：单次 LLM 抽取限时毫秒；0=不限（E-33 现状字节等价，默认关） */
+    @Min(0)
     private int llmTimeoutMs = 0;
 
     /** 城市清单（启发式兜底与过滤使用） */

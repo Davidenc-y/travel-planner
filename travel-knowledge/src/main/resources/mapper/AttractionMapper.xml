@@ -2,19 +2,61 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.travel.knowledge.repository.AttractionMapper">
 
-    <!-- 查询未索引的景点（indexed=0） -->
-    <select id="findUnindexed" resultType="com.travel.common.entity.attraction.Attraction">
-        SELECT * FROM t_attraction WHERE indexed = 0 ORDER BY id LIMIT #{limit}
+    <!-- BU-3b-iv：全量 JOIN 视图（etlAll/EtlChangeScan 数据源） -->
+    <select id="selectAllViews" resultType="com.travel.knowledge.view.AttractionView">
+        SELECT
+            a.id, a.name, a.city, a.district, a.type, a.description,
+            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
+            a.created_at, a.updated_at,
+            m.rating, m.rating_count AS ratingCount, m.ticket_price AS ticketPrice,
+            m.free_entry AS freeEntry, m.open_hours AS openHours,
+            m.open_hours_norm AS openHoursNorm, m.recommended_duration AS recommendedDuration,
+            m.recommended_duration_min AS recommendedDurationMin,
+            m.enrich_source AS enrichSource, m.enrich_updated_at AS enrichUpdatedAt, m.indexed
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        ORDER BY a.id
     </select>
 
-    <!-- 标记景点已索引 -->
+    <!-- BU-3b-iv-a：未索引查询迁指标表 JOIN（indexed 列已分表；视图形态=ETL 索引读
+         R3 经视图 getter 免疫删字段）。依赖指标表在位（R26 部署序列）。 -->
+    <select id="findUnindexed" resultType="com.travel.knowledge.view.AttractionView">
+        SELECT
+            a.id, a.name, a.city, a.district, a.type, a.description,
+            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
+            a.created_at, a.updated_at,
+            m.rating, m.rating_count AS ratingCount, m.ticket_price AS ticketPrice,
+            m.free_entry AS freeEntry, m.open_hours AS openHours,
+            m.open_hours_norm AS openHoursNorm, m.recommended_duration AS recommendedDuration,
+            m.recommended_duration_min AS recommendedDurationMin,
+            m.enrich_source AS enrichSource, m.enrich_updated_at AS enrichUpdatedAt, m.indexed
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        WHERE m.indexed = 0
+        ORDER BY a.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- BU-3b-iv-a：indexed 翻转迁指标表（列已分表） -->
     <update id="markIndexed">
-        UPDATE t_attraction SET indexed = 1 WHERE id = #{id}
+        UPDATE t_attraction_metric SET indexed = 1 WHERE attraction_id = #{id}
     </update>
 
-    <!-- 按城市查询景点 -->
-    <select id="findByCity" resultType="com.travel.common.entity.attraction.Attraction">
-        SELECT * FROM t_attraction WHERE city = #{city} ORDER BY rating DESC
+    <!-- BU-3b-iv-a：按城市查询迁 JOIN（排序面 rating 已分表，同视图形态） -->
+    <select id="findByCity" resultType="com.travel.knowledge.view.AttractionView">
+        SELECT
+            a.id, a.name, a.city, a.district, a.type, a.description,
+            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
+            a.created_at, a.updated_at,
+            m.rating, m.rating_count AS ratingCount, m.ticket_price AS ticketPrice,
+            m.free_entry AS freeEntry, m.open_hours AS openHours,
+            m.open_hours_norm AS openHoursNorm, m.recommended_duration AS recommendedDuration,
+            m.recommended_duration_min AS recommendedDurationMin,
+            m.enrich_source AS enrichSource, m.enrich_updated_at AS enrichUpdatedAt, m.indexed
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        WHERE a.city = #{city}
+        ORDER BY m.rating DESC
     </select>
 
     <!-- 统计景点总数 -->
@@ -22,9 +64,9 @@
         SELECT COUNT(*) FROM t_attraction
     </select>
 
-    <!-- 统计已索引数 -->
+    <!-- BU-3b-iv-a：已索引计数迁指标表 -->
     <select id="countIndexed" resultType="long">
-        SELECT COUNT(*) FROM t_attraction WHERE indexed = 1
+        SELECT COUNT(*) FROM t_attraction_metric WHERE indexed = 1
     </select>
 
     <!-- M5-1：全部城市去重列表（景点"浏览全部"下拉数据源） -->
@@ -35,5 +77,68 @@
     <!-- AL-2a（GL-2）：城市语料计数（planning 侧 CityCorpusCache 数据源；纯 SELECT 零 DDL） -->
     <select id="cityCounts" resultType="java.util.HashMap">
         SELECT city, COUNT(*) AS c FROM t_attraction GROUP BY city
+    </select>
+
+    <!-- BU-3b-ii：景点浏览 JOIN 视图（分页）——分表契约冻结㊿⁺：删列后 11 指标值经
+         LEFT JOIN 仍在浏览 JSON（键集不变）；ORDER BY m.rating 落库侧（分页正确性）。
+         city/type 动态过滤与原 LambdaQueryWrapper 语义逐条对齐（F101 多城市 in 查询）。
+         注意：本查询依赖 t_attraction_metric 在位（R26 序列：审计段建表+回填后才部署本包）。 -->
+    <select id="selectViewPage" resultType="com.travel.knowledge.view.AttractionView">
+        SELECT
+            a.id, a.name, a.city, a.district, a.type, a.description,
+            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
+            a.created_at, a.updated_at,
+            m.rating,
+            m.rating_count AS ratingCount,
+            m.ticket_price AS ticketPrice,
+            m.free_entry AS freeEntry,
+            m.open_hours AS openHours,
+            m.open_hours_norm AS openHoursNorm,
+            m.recommended_duration AS recommendedDuration,
+            m.recommended_duration_min AS recommendedDurationMin,
+            m.enrich_source AS enrichSource,
+            m.enrich_updated_at AS enrichUpdatedAt,
+            m.indexed
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        <where>
+            <if test="cityList != null and cityList.size() > 0">
+                <choose>
+                    <when test="cityList.size() == 1">
+                        AND a.city = #{cityList[0]}
+                    </when>
+                    <otherwise>
+                        AND a.city IN
+                        <foreach collection="cityList" item="c" open="(" separator="," close=")">#{c}</foreach>
+                    </otherwise>
+                </choose>
+            </if>
+            <if test="type != null and type != ''">
+                AND a.type = #{type}
+            </if>
+        </where>
+        ORDER BY m.rating DESC
+    </select>
+
+    <!-- BU-3b-ii：景点详情 JOIN 视图（同 selectViewPage 单行形态；缺指标行=全 NULL 视图） -->
+    <select id="selectViewById" resultType="com.travel.knowledge.view.AttractionView">
+        SELECT
+            a.id, a.name, a.city, a.district, a.type, a.description,
+            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
+            a.created_at, a.updated_at,
+            m.rating,
+            m.rating_count AS ratingCount,
+            m.ticket_price AS ticketPrice,
+            m.free_entry AS freeEntry,
+            m.open_hours AS openHours,
+            m.open_hours_norm AS openHoursNorm,
+            m.recommended_duration AS recommendedDuration,
+            m.recommended_duration_min AS recommendedDurationMin,
+            m.enrich_source AS enrichSource,
+            m.enrich_updated_at AS enrichUpdatedAt,
+            m.indexed
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        WHERE a.id = #{id}
     </select>
 </mapper>

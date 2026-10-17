@@ -69,6 +69,11 @@ public class RagDispatcher {
     @Value("${travel.rag.default-type:hybrid}")
     private String defaultType;
 
+    /** BU-9b-ii：auto 启发式决策器（HYBRID_ONLY 缺省=现状恒 hybrid 逐字节保真；
+     * KEYWORD_GATED/naive 放行=参数面留给配置化后续） */
+    private final com.agentic.framework.rag.route.RagRouteDecider routeDecider =
+            com.agentic.framework.rag.route.RagRouteDecider.hybridOnly();
+
     /** P3：auto 复杂查询首选路由（supervisor / agent / heuristic），A/B 用 */
     @Value("${travel.rag.auto-router:supervisor}")
     private String autoRouterMode;
@@ -378,7 +383,9 @@ public class RagDispatcher {
      * 不再注入无低置信标记的垃圾卡（原 naive 单路 BM25 绕开门控实证，20260920 三进程日志 P2-④）。
      */
     private String heuristicRoute(QueryIntent intent) {
-        return "hybrid";
+        // BU-9b-ii：启发式路由委托框架决策器（HYBRID_ONLY 缺省=现状恒 hybrid
+        // 逐字节等价；KEYWORD_GATED+naive 放行为参数面，缺省不动）
+        return routeDecider.decideHeuristic(intent.rawQuery());
     }
 
     private List<SearchResult> dispatchByName(String type, QueryIntent intent, int topK) {

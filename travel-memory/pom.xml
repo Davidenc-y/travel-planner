@@ -37,7 +37,7 @@
         </dependency>
         <!-- M7：模型网关（LlmGovernor 治理所依赖的模型注册/工厂口径） -->
         <dependency>
-            <groupId>com.travel.aigateway</groupId>
+            <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-gateway</artifactId>
         </dependency>
         <!-- MyBatis Plus（repository 3 mapper 接口随迁 D-4d；D-4f 起测试用 spring-boot-starter-test

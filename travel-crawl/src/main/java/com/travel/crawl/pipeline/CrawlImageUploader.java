@@ -155,6 +155,21 @@ public class CrawlImageUploader {
 
     /** 下载并上传单张图片（包可见，便于单元测试边界方法） */
     String uploadOne(String imageUrl) throws Exception {
+        // BU-14 顺带：URL scheme 白名单（http/https）+ 私网段拒绝（SSRF 面——
+        // 源头 URL 来自外部页面抓取，禁 file/ftp 与回环/私网目标）
+        java.net.URI uri = java.net.URI.create(imageUrl);
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        if (!scheme.equals("http") && !scheme.equals("https")) {
+            log.warn("[ImageUpload] 非 http(s) scheme 拒绝: {}", scheme);
+            return null;
+        }
+        String host = uri.getHost() == null ? "" : uri.getHost();
+        if (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("0.0.0.0")
+                || host.startsWith("10.") || host.startsWith("192.168.")
+                || host.matches("172[.]([1-9][0-9]|2[0-9]|3[01])[.].*")) {
+            log.warn("[ImageUpload] 私网/回环目标拒绝: {}", host);
+            return null;
+        }
         String ext = guessExt(imageUrl);
         if (ext == null) {
             return null;

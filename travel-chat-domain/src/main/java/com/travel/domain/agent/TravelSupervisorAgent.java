@@ -196,7 +196,7 @@ public class TravelSupervisorAgent {
             // BT-audit1（E-110 终清）：框架 RoutingChatClient 缺省序本批起为空（中性默认），
             // 业务子代理序由本类自持——yml 显式配置优先，未配置时回落业务回退常量
             // （与旧框架缺省列表逐字节等价，行为零变化；业务语义归业务侧）。
-            java.util.List<String> subagentOrder = workflowProperties.getSubagents().canonicalOrder();
+            java.util.List<String> subagentOrder = workflowProperties.getSubagentOrder();
             ReactAgent mainAgent = ReactAgent.builder()
                     .name("travel_supervisor_main")
                     // M7-8：主代理路由输出经 RoutingChatClient 归一化——模型偶发在

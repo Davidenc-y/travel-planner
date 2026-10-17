@@ -13,6 +13,9 @@ import com.travel.common.enums.ChatRole;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.util.TextTokens;
 import com.agentic.framework.stream.service.cancellation.TurnGate;
+import com.agentic.framework.stream.turn.state.TurnAdmission;
+import com.agentic.framework.stream.turn.state.TurnState;
+import com.agentic.framework.stream.turn.state.TurnStateMachine;
 import com.travel.memory.anchor.SessionAnchorStore;
 import com.travel.memory.sessionstore.SessionStorePort;
 import com.travel.domain.repository.ChatMessageIdemMapper;
@@ -113,31 +116,35 @@ public class ChatPersistenceStep implements ChatPipelineStep {
             if (!sessionId.equals(existing.getSessionId())) {
                 throw new BusinessException(40302, "幂等键已绑定其他会话: " + clientMessageId);
             }
-            switch (existing.getStatus() == null ? "" : existing.getStatus()) {
-                case ChatMessageIdem.STATUS_COMPLETED -> {
+            // BU-8：状态判定/准入全部委托框架状态机（R4 边界：框架产出枚举，
+            // 业务码 40904/重放/复用翻译留在本层）
+            TurnState state = TurnStateMachine.stateOf(existing.getStatus());
+            TurnAdmission admission = TurnStateMachine.admit(state, existing.getUserMessageId() != null);
+            switch (admission) {
+                case RESUMED_WITH_BREAKPOINT -> {
                     return replayOf(existing);
                 }
-                case ChatMessageIdem.STATUS_PENDING -> {
-                    // AA-2（T4）：预写占位行（PENDING+userMessageId NULL，无用户消息）——
-                    // 收编为本轮幂等行：补追加用户消息+条件回填（仅 NULL 可抢，并发双发仍 40904）；
-                    // 真实在途行（userMessageId 非空）保持原 40904 语义零变。
-                    if (existing.getUserMessageId() == null) {
-                        Long userMessageId = sessionStorePort.appendMessage(
-                                sessionId, ChatRole.USER, message, TextTokens.estimate(message));
-                        existing.setUserMessageId(userMessageId);
-                        existing.setUpdatedAt(LocalDateTime.now());
-                        int adopted = idemMapper.update(existing,
-                                new UpdateWrapper<ChatMessageIdem>()
-                                        .eq("client_message_id", existing.getClientMessageId())
-                                        .isNull("user_message_id"));
-                        if (adopted == 0) {
-                            throw new BusinessException(40904, "消息处理中，请稍后重试");
-                        }
-                        return TurnGate.freshAppended();
+                case DUPLICATE_IN_FLIGHT ->
+                        throw new BusinessException(40904, "消息处理中，请稍后重试");
+                case FRESH -> {
+                    // AA-2（T4）：占位行收编（PENDING+userMessageId NULL）——补追加用户
+                    // 消息+条件回填（仅 NULL 可抢，并发双发仍 40904）；真实在途行
+                    // （userMessageId 非空）在 admit 已判 DUPLICATE_IN_FLIGHT。
+                    Long userMessageId = sessionStorePort.appendMessage(
+                            sessionId, ChatRole.USER, message, TextTokens.estimate(message));
+                    existing.setUserMessageId(userMessageId);
+                    existing.setUpdatedAt(LocalDateTime.now());
+                    int adopted = idemMapper.update(existing,
+                            new UpdateWrapper<ChatMessageIdem>()
+                                    .eq("client_message_id", existing.getClientMessageId())
+                                    .isNull("user_message_id"));
+                    if (adopted == 0) {
+                        throw new BusinessException(40904, "消息处理中，请稍后重试");
                     }
-                    throw new BusinessException(40904, "消息处理中，请稍后重试");
+                    return TurnGate.freshAppended();
                 }
-                default -> { // FAILED：重新执行，复用原用户消息，不重复追加
+                case RESUMED_FULL -> {
+                    TurnStateMachine.guard(TurnState.FAILED, TurnState.PENDING);
                     existing.setStatus(ChatMessageIdem.STATUS_PENDING);
                     existing.setAssistantMessageId(null);
                     existing.setUpdatedAt(LocalDateTime.now());
@@ -146,6 +153,7 @@ public class ChatPersistenceStep implements ChatPipelineStep {
                 }
             }
         }
+        TurnStateMachine.guard(TurnState.ABSENT, TurnState.PENDING);
         Long userMessageId = sessionStorePort.appendMessage(
                 sessionId, ChatRole.USER, message, TextTokens.estimate(message));
         ChatMessageIdem row = new ChatMessageIdem();

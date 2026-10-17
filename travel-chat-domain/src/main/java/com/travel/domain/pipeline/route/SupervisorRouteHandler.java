@@ -238,7 +238,10 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             } catch (Exception e) {
                 // M8-9i：额度不足不得降级阻塞重跑（会再次 403 且多耗请求），
                 // 直接上抛由外层统一转换
+                // BU-1（E-111 三分）：限流（429 状态级）→40301 先于额度判定，
+                // 且同样禁入降级阻塞重跑（限流重跑只会再 429）
                 ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
+                ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
                 ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
                 log.warn("[ChatRouting][graph-stream] 图流失败，降级阻塞: {}",
                         e.getMessage());
@@ -251,6 +254,8 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             blocking = answer(ctx);
         } catch (Exception e) {
             ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
+            // BU-1（E-111 三分）：限流→40301 上抛（禁吞成兜底文案，同额度语义）
+            ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
             ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
             log.warn("[ChatRouting][graph-stream] 阻塞降级失败兜底: {}", e.getMessage());
             blocking = new ChatRoutingStep.RouteResult(

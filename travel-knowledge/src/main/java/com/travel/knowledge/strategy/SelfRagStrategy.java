@@ -11,6 +11,11 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
+ * BU-9b-ii-b 形态裁定：本类=组合式装饰器（委托 hybrid 内核+自反思过滤=业务判断
+ * 语义），非内核策略——框架 AbstractRagStrategy 骨架面向内核策略（Naive/Hybrid
+ * 已迁移），装饰器留业务侧（强制继承=空 doRetrieve 内核的形态扭曲，辩证披露）。
+ */
+/**
  * Self-RAG 策略（自适应检索）
  *
  * <p>借鉴开源 Travel-Agent 的 Self-RAG 思想：</p>
