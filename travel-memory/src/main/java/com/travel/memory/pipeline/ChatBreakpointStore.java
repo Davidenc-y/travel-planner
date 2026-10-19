@@ -1,11 +1,13 @@
 package com.travel.memory.pipeline;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.agentic.framework.core.AgenticNamespace;
 import com.travel.common.util.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -16,9 +18,9 @@ import java.util.Set;
  * M6-36：聊天轮次中断标记与断点快照（Redis 临时态，不落库）。
  *
  * <ul>
- *   <li>中断标记 {@code chat:interrupt:{clientMessageId}}（TTL 5min）：路由前/落库前
+ *   <li>中断标记 {@code {ns}:chat:interrupt:{clientMessageId}}（TTL 5min）：路由前/落库前
  *       检查，命中则终止并保持幂等 FAILED；</li>
- *   <li>断点快照 {@code chat:breakpoint:{sessionId}:{clientMessageId}}（TTL 30min，
+ *   <li>断点快照 {@code {ns}:chat:breakpoint:{sessionId}:{clientMessageId}}（TTL 30min，
  *       JSON）：步骤 3~7 产物，重试时跳过上下文组装直达路由。</li>
  * </ul>
  *
@@ -29,8 +31,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ChatBreakpointStore {
 
-    private static final String INTERRUPT_PREFIX = "chat:interrupt:";
-    private static final String BREAKPOINT_PREFIX = "chat:breakpoint:";
+    @Value("${agentic.namespace:travel}")
+    private String namespace = "travel";
     private static final Duration INTERRUPT_TTL = Duration.ofMinutes(5);
     private static final Duration BREAKPOINT_TTL = Duration.ofMinutes(30);
 
@@ -40,21 +42,21 @@ public class ChatBreakpointStore {
         if (clientMessageId == null || clientMessageId.isBlank()) {
             return;
         }
-        redisTemplate.opsForValue().set(INTERRUPT_PREFIX + clientMessageId, "1", INTERRUPT_TTL);
+        redisTemplate.opsForValue().set(interruptPrefix() + clientMessageId, "1", INTERRUPT_TTL);
     }
 
     public boolean isInterrupted(String clientMessageId) {
         if (clientMessageId == null || clientMessageId.isBlank()) {
             return false;
         }
-        return Boolean.TRUE.equals(redisTemplate.hasKey(INTERRUPT_PREFIX + clientMessageId));
+        return Boolean.TRUE.equals(redisTemplate.hasKey(interruptPrefix() + clientMessageId));
     }
 
     public void clearInterrupt(String clientMessageId) {
         if (clientMessageId == null || clientMessageId.isBlank()) {
             return;
         }
-        redisTemplate.delete(INTERRUPT_PREFIX + clientMessageId);
+        redisTemplate.delete(interruptPrefix() + clientMessageId);
     }
 
     public void saveBreakpoint(String sessionId, String clientMessageId, Map<String, Object> snapshot) {
@@ -99,13 +101,21 @@ public class ChatBreakpointStore {
         if (sessionId == null) {
             return;
         }
-        Set<String> keys = redisTemplate.keys(BREAKPOINT_PREFIX + sessionId + ":*");
+        Set<String> keys = redisTemplate.keys(breakpointPrefix() + sessionId + ":*");
         if (keys != null && !keys.isEmpty()) {
             redisTemplate.delete(keys);
         }
     }
 
-    private static String breakpointKey(String sessionId, String clientMessageId) {
-        return BREAKPOINT_PREFIX + sessionId + ":" + clientMessageId;
+    private String breakpointKey(String sessionId, String clientMessageId) {
+        return breakpointPrefix() + sessionId + ":" + clientMessageId;
+    }
+
+    private String interruptPrefix() {
+        return AgenticNamespace.of(namespace).prefix() + "chat:interrupt:";
+    }
+
+    private String breakpointPrefix() {
+        return AgenticNamespace.of(namespace).prefix() + "chat:breakpoint:";
     }
 }

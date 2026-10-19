@@ -35,22 +35,6 @@
             "type": "java.lang.Long",
             "defaultValue": "5000",
             "description": "BG-5 双读新键（旧键 travel.llm.acquire-timeout-ms 兜底）"
-        },
-        {
-            "name": "travel.llm.background-max-concurrent",
-            "type": "java.lang.Integer",
-            "deprecation": {
-                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-                "replacement": "agentic.memory.llm.background-max-concurrent"
-            }
-        },
-        {
-            "name": "travel.llm.acquire-timeout-ms",
-            "type": "java.lang.Long",
-            "deprecation": {
-                "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-                "replacement": "agentic.memory.llm.acquire-timeout-ms"
-            }
         }
     ],
     "hints": []

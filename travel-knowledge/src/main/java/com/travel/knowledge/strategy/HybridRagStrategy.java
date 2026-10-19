@@ -79,8 +79,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     protected com.travel.knowledge.rag.expander.QueryExpander queryExpander;
     protected com.travel.knowledge.rag.quality.ExactMatchBoostRule exactMatchBoostRule;
 
-    /** 意图桥接上下文（意图面 retrieve 装载；单请求单线程语义） */
-    private QueryIntent currentIntent;
+    /** BV-1：intent 经 RagQuery attrs 每请求下传（原单例字段 currentIntent 已消除——E-113 跨请求串台） */
+    private static final String ATTR_INTENT = "intent";
 
     private final EsDocumentStore esStore;
     private final EmbeddingModel embeddingModel;
@@ -256,15 +256,25 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         this.exactMatchBoostRule = r;
     }
 
-    /** 业务意图面（RagDispatcher 既有调用面）——装载桥接上下文后进框架管线 */
+    /**
+     * 业务意图面（RagDispatcher 既有调用面）——intent 作为不可变局部经 RagQuery attrs
+     * 下传（BV-1：每请求独立快照，异步钩子零单例可变状态）；检索文本扩展同点前移，
+     * 扩展器直接消费完整 intent（与原 expandQuery 桥的重建意图逐字段等价）。
+     */
     @Override
     public List<SearchResult> retrieve(QueryIntent intent, int topK) {
-        this.currentIntent = intent;
+        String raw = queryExpander == null ? intent.rawQuery() : queryExpander.expand(intent);
         List<? extends RagResult> out = super.retrieve(
-                new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(), java.util.Map.of()), topK);
+                new com.agentic.framework.rag.model.RagQuery(raw, java.util.Map.of(ATTR_INTENT, intent)), topK);
         @SuppressWarnings("unchecked")
         List<SearchResult> typed = (List<SearchResult>) out;
         return typed;
+    }
+
+    /** BV-1：从 RagQuery attrs 取本请求意图快照（无=SPI/直构路径，空意图语义同原 null 分支） */
+    private static QueryIntent intentFrom(com.agentic.framework.rag.model.RagQuery query) {
+        Object v = query.attrs().get(ATTR_INTENT);
+        return v instanceof QueryIntent qi ? qi : null;
     }
 
     /** 框架检索钩子：RagQuery → 结构化意图（relaxed 标记=放宽去 type）→ 既有管线 */
@@ -272,7 +282,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     protected List<SearchResult> doRetrieve(com.agentic.framework.rag.model.RagQuery query, int poolSize)
             throws Exception {
         boolean relaxed = Boolean.TRUE.equals(query.attrs().get("relaxed"));
-        QueryIntent base = currentIntent;
+        QueryIntent base = intentFrom(query);
         QueryIntent intent = base == null
                 ? new QueryIntent(null, null, List.of(), false, query.rawQuery())
                 : new QueryIntent(base.city(), relaxed ? null : base.type(),
@@ -281,17 +291,6 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     }
 
     // BU-9b-ii-b：六钩子桥接（语义与业务模板逐条对齐）
-    @Override
-    protected String expandQuery(String rawQuery) {
-        if (queryExpander == null) {
-            return rawQuery;
-        }
-        QueryIntent base = currentIntent == null
-                ? new QueryIntent(null, null, List.of(), false, rawQuery)
-                : currentIntent;
-        return queryExpander.expand(new QueryIntent(base.city(), base.type(),
-                base.keywords(), base.freeOnly(), rawQuery));
-    }
 
     @Override
     protected List<SearchResult> selectCandidates(List<SearchResult> results, int topK) {
@@ -322,7 +321,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     @Override
     protected com.agentic.framework.rag.model.RagQuery relaxQuery(
             com.agentic.framework.rag.model.RagQuery query) {
-        if (currentIntent == null || currentIntent.type() == null || currentIntent.type().isBlank()) {
+        QueryIntent base = intentFrom(query);
+        if (base == null || base.type() == null || base.type().isBlank()) {
             return null;
         }
         java.util.Map<String, Object> attrs = new java.util.HashMap<>(query.attrs());

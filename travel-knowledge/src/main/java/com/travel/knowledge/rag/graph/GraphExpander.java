@@ -5,6 +5,7 @@ import com.travel.knowledge.rag.model.SearchResult;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -26,6 +27,8 @@ import java.util.Set;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "agentic.rag.graph", name = "enabled",
+        havingValue = "true", matchIfMissing = true)
 public class GraphExpander {
 
     /** AI-2a：第 2 跳衰减因子（方案定稿常量不设键） */

@@ -11,14 +11,6 @@
       "type": "java.lang.Boolean",
       "description": "会话取消广播开关（BL-2a 条件键迁移；运行时观察键同步面）",
       "defaultValue": "true"
-    },
-    {
-      "name": "travel.chat.cancellation.enabled",
-      "type": "java.lang.Boolean",
-      "deprecation": {
-        "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-        "replacement": "agentic.chat.cancellation.enabled"
-      }
     }
   ],
   "hints": []

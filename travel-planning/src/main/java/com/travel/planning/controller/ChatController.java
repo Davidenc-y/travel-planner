@@ -203,6 +203,7 @@ public class ChatController {
                 message, clientMessageId, attrs, jsonMode ? null : lastEventId);
         StreamPreflight preflight = chatStreamService.preflight(request);
         if (!preflight.ok()) {
+            chatTurnPrewriteService.discard(clientMessageId, sessionId);
             return jsonMode ? StreamResponseSupport.jsonError(preflight.code(), preflight.message())
                     : sseError(preflight.code(), preflight.message());
         }
@@ -305,6 +306,7 @@ public class ChatController {
         chatTurnPrewriteService.prewrite(
                 (String) body.get("clientMessageId"),
                 (String) body.get("sessionId"),
+                (String) body.get("body"),
                 (String) body.get("accessToken"));
         return R.ok();
     }

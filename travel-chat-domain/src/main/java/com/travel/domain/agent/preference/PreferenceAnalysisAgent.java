@@ -1,6 +1,7 @@
 package com.travel.domain.agent.preference;
 
 import com.travel.domain.agent.AbstractReactSubAgent;
+import com.travel.domain.config.AgentModelResolver;
 import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
@@ -10,9 +11,7 @@ import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
-import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -24,20 +23,20 @@ import java.util.List;
 @Component
 public class PreferenceAnalysisAgent extends AbstractReactSubAgent implements WorkflowNode {
 
-    private final ChatModel lightModel;
+    private final AgentModelResolver modelResolver;
     private final TokenUsageInterceptor tokenUsageInterceptor;
     private final ModelRouteInterceptor modelRouteInterceptor;
     private final QuotaShortCircuitInterceptor quotaShortCircuitInterceptor;
     private final ProfileToolProvider profileToolProvider;
     private final PromptTemplates promptTemplates;
 
-    public PreferenceAnalysisAgent(@Qualifier("lightModel") ChatModel lightModel,
+    public PreferenceAnalysisAgent(AgentModelResolver modelResolver,
                                    TokenUsageInterceptor tokenUsageInterceptor,
                                    ModelRouteInterceptor modelRouteInterceptor,
                                    QuotaShortCircuitInterceptor quotaShortCircuitInterceptor,
                                    ProfileToolProvider profileToolProvider,
                                    PromptTemplates promptTemplates) {
-        this.lightModel = lightModel;
+        this.modelResolver = modelResolver;
         this.tokenUsageInterceptor = tokenUsageInterceptor;
         this.modelRouteInterceptor = modelRouteInterceptor;
         this.quotaShortCircuitInterceptor = quotaShortCircuitInterceptor;
@@ -46,9 +45,8 @@ public class PreferenceAnalysisAgent extends AbstractReactSubAgent implements Wo
     }
 
     @Override
-    protected ChatModel model() {
-        // BU-2（R21 装饰器）：限流 429 状态级退避重试 2 次（2s/5s）；额度/其他异常零重试原样抛
-        return new com.travel.domain.agent.RateLimitRetryChatModel(lightModel);
+    protected org.springframework.ai.chat.model.ChatModel model() {
+        return modelResolver.decorated(name());
     }
 
     /** BF-7b：可见性放宽 protected→public（WorkflowNode SPI 契约，机械披露）。 */
@@ -106,7 +104,6 @@ public class PreferenceAnalysisAgent extends AbstractReactSubAgent implements Wo
     /** BU-2b：限流重试尽→空结构降级（下游空偏好容忍，BK 先例；图继续轮次完整完成）。 */
     @Override
     protected ModelInterceptor degradeInterceptor() {
-        return new com.travel.domain.agent.RateLimitDegradeInterceptor(
-                com.travel.domain.agent.RateLimitDegradeInterceptor.DegradeMode.PREFERENCE);
+        return modelResolver.degradeInterceptor(name());
     }
 }

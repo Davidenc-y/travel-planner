@@ -93,7 +93,7 @@ public class TurnCancellation {
     }
 
     /**
-     * M6-44：挂载外部权威取消检查（通常为 Redis chat:interrupt:* 标记查询）。
+     * M6-44：挂载外部权威取消检查（通常为 Redis {ns}:chat:interrupt:* 标记查询）。
      * 幂等可重复挂载；已取消时无需处理（下一次检查立即命中）。
      */
     public void attachExternalCancelCheck(Supplier<Boolean> check) {

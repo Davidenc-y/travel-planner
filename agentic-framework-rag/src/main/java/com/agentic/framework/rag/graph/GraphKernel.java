@@ -3,10 +3,6 @@ package com.agentic.framework.rag.graph;
 import lombok.extern.slf4j.Slf4j;
 import org.jgrapht.graph.DefaultWeightedEdge;
 import org.jgrapht.graph.SimpleWeightedGraph;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
-
-import jakarta.annotation.PostConstruct;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,14 +17,21 @@ import java.util.Map;
  * JGraphT 自 business pom 随迁本模块（总量不变非新增）。</p>
  */
 @Slf4j
-@Component
 public class GraphKernel {
 
     private final GraphStorePort storePort;
 
-    /** 不可变快照（volatile 引用整体替换；SimpleWeightedGraph 构建后不再改动） */
-    private volatile SimpleWeightedGraph<Long, DefaultWeightedEdge> snapshot = emptyGraph();
-    private volatile int nodeCount = 0;
+    /** BV-1（C-3.3）：四字段不可变快照——单 volatile 引用整体替换，消除逐字段替换的混合读窗口 */
+    private record Snapshot(SimpleWeightedGraph<Long, DefaultWeightedEdge> graph,
+                            Map<Long, GraphNodeData> nodeIndex,
+                            Map<String, String> edgeTypeIndex,
+                            int nodeCount) {
+    }
+
+    private static final Snapshot EMPTY_SNAPSHOT = new Snapshot(emptyGraph(), Map.of(), Map.of(), 0);
+
+    /** 不可变快照（volatile 引用整体替换；graph/nodeIndex/edgeTypeIndex 构建后不再改动） */
+    private volatile Snapshot current = EMPTY_SNAPSHOT;
 
     public GraphKernel(GraphStorePort storePort) {
         this.storePort = storePort;
@@ -38,11 +41,11 @@ public class GraphKernel {
         return new SimpleWeightedGraph<>(DefaultWeightedEdge.class);
     }
 
-    @PostConstruct
     public void loadOnStartup() {
         try {
             rebuild();
-            log.info("[GraphKernel] 启动加载完成: nodes={}, edges={}", nodeCount, snapshot.edgeSet().size());
+            Snapshot s = current;
+            log.info("[GraphKernel] 启动加载完成: nodes={}, edges={}", s.nodeCount(), s.graph().edgeSet().size());
         } catch (Exception e) {
             log.warn("[GraphKernel] 启动加载失败，空图 fail-open: {}", e.getMessage());
         }
@@ -53,7 +56,6 @@ public class GraphKernel {
      * （脏门控缺陷修订 2026-09-29 追问R2 在案：change-scan 生产默认 false，脏标记
      * 永不产生→图静默陈旧；全量重建毫秒级）；脏标记清理保留为规模化优化位。
      */
-    @Scheduled(cron = "${agentic.rag.graph.refresh-cron:0 30 3 * * ?}")
     public void refreshDaily() {
         try {
             rebuild();
@@ -62,7 +64,7 @@ public class GraphKernel {
             if (dirty != null && !dirty.isEmpty()) {
                 storePort.clearDirty(dirty);
             }
-            log.info("[GraphKernel] 日级全量重建完成: nodes={}", nodeCount);
+            log.info("[GraphKernel] 日级全量重建完成: nodes={}", current.nodeCount());
         } catch (Exception e) {
             log.warn("[GraphKernel] 日级刷新失败保持现快照: {}", e.getMessage());
         }
@@ -88,37 +90,29 @@ public class GraphKernel {
                 typeIdx.put(e.dstId() + ":" + e.srcId(), e.edgeType());
             }
         }
-        this.edgeTypeIndex = typeIdx;
         Map<Long, GraphNodeData> idx = new HashMap<>();
         for (GraphNodeData n : nodes) {
             idx.put(n.id(), n);
         }
-        this.nodeIndex = idx;
-        this.snapshot = g;
-        this.nodeCount = nodes.size();
+        this.current = new Snapshot(g, idx, typeIdx, nodes.size());
     }
 
-    /** 边类型旁路索引（"src:dst" -> edgeType） */
-    private volatile Map<String, String> edgeTypeIndex = Map.of();
-
-    /** 节点内容索引（id -> 节点数据；与快照/边类型索引同批 volatile 整体替换） */
-    private volatile Map<Long, GraphNodeData> nodeIndex = Map.of();
-
-    /** 邻域详情三源合一（边权+边类型+节点内容） */
+    /** 邻域详情三源合一（边权+边类型+节点内容）——单快照局部读，重建中读侧零混合态 */
     public Map<Long, NeighborInfo> neighborsDetailed(Long id) {
-        SimpleWeightedGraph<Long, DefaultWeightedEdge> g = snapshot;
+        Snapshot s = current;
+        SimpleWeightedGraph<Long, DefaultWeightedEdge> g = s.graph();
         if (!g.containsVertex(id)) {
             return Map.of();
         }
         Map<Long, NeighborInfo> out = new LinkedHashMap<>();
         for (DefaultWeightedEdge e : g.edgesOf(id)) {
             Long other = g.getEdgeSource(e).equals(id) ? g.getEdgeTarget(e) : g.getEdgeSource(e);
-            GraphNodeData n = nodeIndex.get(other);
+            GraphNodeData n = s.nodeIndex().get(other);
             out.put(other, new NeighborInfo(
                     g.getEdgeWeight(e),
-                    edgeType(id, other),
+                    s.edgeTypeIndex().getOrDefault(id + ":" + other, "UNKNOWN"),
                     n != null ? n.name() : null,
-                    n != null ? n.city() : null,
+                    n != null ? n.attrs().get("city") : null,
                     n != null ? n.nodeType() : null));
         }
         return out;
@@ -137,14 +131,14 @@ public class GraphKernel {
 
     /** 边类型查询（无索引=UNKNOWN） */
     public String edgeType(Long src, Long dst) {
-        return edgeTypeIndex.getOrDefault(src + ":" + dst, "UNKNOWN");
+        return current.edgeTypeIndex().getOrDefault(src + ":" + dst, "UNKNOWN");
     }
 
     public int nodeCount() {
-        return nodeCount;
+        return current.nodeCount();
     }
 
-    /** 邻域详情值对象（weight=边权，edgeType=NEAR/SAME_TYPE/UNKNOWN，name/city/nodeType=节点内容） */
+    /** 邻域详情值对象（weight=边权，edgeType/city=业务映射后的展示字段） */
     public record NeighborInfo(double weight, String edgeType, String name, String city, String nodeType) {
     }
 }

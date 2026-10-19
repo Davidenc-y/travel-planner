@@ -5,6 +5,7 @@ import com.travel.common.entity.chat.ChatMessageIdem;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.memory.pipeline.ChatIdempotencyProperties;
+import com.travel.domain.pipeline.ChatGuardStep;
 import com.travel.domain.pipeline.ChatPersistenceStep;
 import com.travel.domain.repository.ChatMessageIdemMapper;
 import com.travel.planning.util.AccessTokenBlacklistService;
@@ -34,13 +35,14 @@ public class ChatTurnPrewriteService {
     private final TokenAuthService tokenAuthService;
     private final AccessTokenBlacklistService blacklistService;
     private final ChatPersistenceStep chatPersistenceStep;
+    private final ChatGuardStep chatGuardStep;
     private final ChatIdempotencyProperties idemProps;
 
     /**
      * 幂等预写：占位行已存在（含并发预写/主链路已登记）=幂等 no-op，
      * 绝不覆盖既有状态机状态；幂等开关关闭=no-op（与 beginTurn 同开关）。
      */
-    public void prewrite(String clientMessageId, String sessionId, String accessToken) {
+    public void prewrite(String clientMessageId, String sessionId, String message, String accessToken) {
         if (clientMessageId == null || clientMessageId.isBlank()
                 || sessionId == null || sessionId.isBlank()) {
             return;
@@ -54,6 +56,9 @@ public class ChatTurnPrewriteService {
             throw new BusinessException(ErrorCode.SESSION_ACCESS_DENIED.code(),
                     ErrorCode.SESSION_ACCESS_DENIED.message());
         }
+        // 与流式 preflight 使用同一安全步骤：sendBeacon 无法展示错误，但至少不得
+        // 为必然被拒绝的消息留下幂等占位行。
+        chatGuardStep.check(userId, message);
         if (idemMapper.selectById(clientMessageId) != null) {
             return;
         }
@@ -67,6 +72,14 @@ public class ChatTurnPrewriteService {
             log.info("[TurnPrewrite] 占位行已预写: session={}, key={}", sessionId, clientMessageId);
         } catch (DuplicateKeyException e) {
             // 竞态兜底：主链路/并发预写先到——幂等 no-op
+        }
+    }
+
+    /** 流式预检失败时清除未收编占位行；条件删除，不触碰真实在途/已完成轮次。 */
+    public void discard(String clientMessageId, String sessionId) {
+        if (chatPersistenceStep.discardPlaceholder(sessionId, clientMessageId)) {
+            log.info("[TurnPrewrite] 预检失败，占位行已清理: session={}, key={}",
+                    sessionId, clientMessageId);
         }
     }
 

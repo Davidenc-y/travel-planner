@@ -79,22 +79,6 @@
       "defaultValue": "86400000"
     },
     {
-      "name": "travel.rag.query-cache.enabled",
-      "type": "java.lang.Boolean",
-      "deprecation": {
-        "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-        "replacement": "agentic.rag.query-cache.enabled"
-      }
-    },
-    {
-      "name": "travel.rag.embedding.cache-size",
-      "type": "java.lang.Integer",
-      "deprecation": {
-        "reason": "BL-2 命名空间中立化（桥接式单读/双类形态）；键经 NamespaceBridge 投影续命，新部署用 agentic.*",
-        "replacement": "agentic.rag.embedding.cache-size"
-      }
-    },
-    {
       "name": "agentic.rag.mcp.client-info",
       "type": "java.lang.String",
       "description": "MCP 客户端标识（缺省经 agentic.namespace 拼接，ns=travel 时逐字节等价旧值 travel-knowledge；BM-1a R6 同单元联动）"

@@ -6,6 +6,7 @@ import com.travel.common.util.JsonUtils;
 import com.travel.domain.agent.AbstractReactSubAgent;
 import com.agentic.framework.workflow.core.WorkflowNode;
 import com.travel.domain.agent.DestinationContext;
+import com.travel.domain.config.AgentModelResolver;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.travel.domain.agent.QuotaShortCircuitInterceptor;
@@ -14,11 +15,9 @@ import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
-import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -33,7 +32,7 @@ import java.util.Optional;
 @Component
 public class AttractionFilterAgent extends AbstractReactSubAgent implements WorkflowNode {
 
-    private final ChatModel chatModel;
+    private final AgentModelResolver modelResolver;
     private final TokenUsageInterceptor tokenUsageInterceptor;
     private final ModelRouteInterceptor modelRouteInterceptor;
     private final QuotaShortCircuitInterceptor quotaShortCircuitInterceptor;
@@ -45,14 +44,14 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
     @Value("${travel.chat.attraction-search.destination-prefix-enabled:true}")
     boolean destinationPrefixEnabled = true;
 
-    public AttractionFilterAgent(@Qualifier("chatModel") ChatModel chatModel,
+    public AttractionFilterAgent(AgentModelResolver modelResolver,
                                  TokenUsageInterceptor tokenUsageInterceptor,
                                  ModelRouteInterceptor modelRouteInterceptor,
                                  QuotaShortCircuitInterceptor quotaShortCircuitInterceptor,
                                  KnowledgeSearchPort knowledgeClient,
                                  ProfileToolProvider profileToolProvider,
                                  PromptTemplates promptTemplates) {
-        this.chatModel = chatModel;
+        this.modelResolver = modelResolver;
         this.tokenUsageInterceptor = tokenUsageInterceptor;
         this.modelRouteInterceptor = modelRouteInterceptor;
         this.quotaShortCircuitInterceptor = quotaShortCircuitInterceptor;
@@ -62,8 +61,8 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
     }
 
     @Override
-    protected ChatModel model() {
-        return chatModel;
+    protected org.springframework.ai.chat.model.ChatModel model() {
+        return modelResolver.decorated(name());
     }
 
     /** BF-7b：可见性放宽 protected→public（WorkflowNode SPI 契约，机械披露）。 */

@@ -16,8 +16,10 @@ import org.springframework.context.annotation.Primary;
  *
  * <p>r3 裁定：独立 {@code Redisson.create(config)} core 实例直连——禁 redisson-spring-boot-starter
  * 入模块（starter 会替换 Boot 的 Redis 连接工厂，被动回归 22 处 StringRedisTemplate 触点）；
- * config 读 {@code spring.data.redis.host/port}，无密码不设 password 字段（既有 Redis 语义：
- * 避免发送 AUTH 空密码）。</p>
+ * config 读 {@code spring.data.redis.host/port}，认证值优先读取
+ * {@code spring.data.redis.auth-param}，并以 Boot 标准 {@code spring.data.redis.password}
+ * 兼容兜底；两者均空时不设置密码字段，避免发送空 AUTH。Sentinel、Cluster、TLS
+ * 地址形态不在当前单机连接配置范围内，启用前须单独扩展。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT
@@ -29,8 +31,9 @@ public class RedissonLockConfig {
     @Bean(destroyMethod = "shutdown")
     public RedissonClient agenticRedissonClient(
             @Value("${spring.data.redis.host:localhost}") String host,
-            @Value("${spring.data.redis.port:6379}") int port) {
-        return Redisson.create(buildConfig(host, port));
+            @Value("${spring.data.redis.port:6379}") int port,
+            @Value("${spring.data.redis.auth-param:${spring.data.redis.password:}}") String authParam) {
+        return Redisson.create(buildConfig(host, port, authParam));
     }
 
     /** @Primary：启用时接管 LockPort 注入（NoOpLockPort 仍存在作兜底）。 */
@@ -43,8 +46,16 @@ public class RedissonLockConfig {
 
     /** 包级可见供单测参数断言（纯 Config 构建，不连真实 Redis）。 */
     static Config buildConfig(String host, int port) {
+        return buildConfig(host, port, "");
+    }
+
+    /** BV-9：非空 auth-param（或 password 兼容兜底）才写入认证字段。 */
+    static Config buildConfig(String host, int port, String authParam) {
         Config config = new Config();
-        config.useSingleServer().setAddress("redis://" + host + ":" + port);
+        var server = config.useSingleServer().setAddress("redis://" + host + ":" + port);
+        if (authParam != null && !authParam.isBlank()) {
+            server.setPassword(authParam);
+        }
         return config;
     }
 }

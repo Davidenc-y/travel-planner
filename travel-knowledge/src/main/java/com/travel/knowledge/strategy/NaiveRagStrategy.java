@@ -14,6 +14,8 @@ import com.travel.knowledge.rag.expander.QueryExpander;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import com.travel.knowledge.rag.support.AttractionEnricher;
 import com.travel.knowledge.rag.support.RagFilterBuilder;
+import com.travel.knowledge.rerank.RerankGate;
+import com.travel.knowledge.rerank.RerankProperties;
 import com.travel.knowledge.store.EsDocumentStore;
 import lombok.extern.slf4j.Slf4j;
 import org.elasticsearch.search.SearchHit;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Naive RAG 策略。
@@ -64,9 +67,10 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
     protected QualityProperties qualityProperties;
     protected QueryExpander queryExpander;
     protected ExactMatchBoostRule exactMatchBoostRule;
+    private RerankGate rerankGate;
 
-    /** 意图桥接上下文（意图面 retrieve 装载；框架钩子读取——单请求单线程语义） */
-    private QueryIntent currentIntent;
+    /** BV-1 audit：意图随 RagQuery.attrs 每请求下传，单例策略禁止保存当前请求状态。 */
+    private static final String ATTR_INTENT = "intent";
 
     @Autowired
     public NaiveRagStrategy(EsDocumentStore esStore, RagFilterBuilder ragFilterBuilder) {
@@ -104,12 +108,21 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
         this.exactMatchBoostRule = exactMatchBoostRule;
     }
 
-    /** 业务意图面（RagDispatcher 既有调用面）——装载桥接上下文后进框架管线 */
+    @Autowired(required = false)
+    void setRerankProperties(RerankProperties rerankProperties) {
+        if (rerankProperties != null) {
+            this.rerankGate = new RerankGate(rerankProperties);
+            setGate(results -> rerankGate.apply(results));
+        }
+    }
+
+    /** 业务意图面（RagDispatcher 既有调用面）——每请求意图快照经 attrs 下传。 */
     @Override
     public List<SearchResult> retrieve(QueryIntent intent, int topK) {
-        this.currentIntent = intent;
+        String raw = queryExpander == null ? intent.rawQuery() : queryExpander.expand(intent);
         List<? extends RagResult> out = super.retrieve(
-                new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(), java.util.Map.of()), topK);
+                new com.agentic.framework.rag.model.RagQuery(
+                        raw, Map.of(ATTR_INTENT, intent)), topK);
         @SuppressWarnings("unchecked")
         List<SearchResult> typed = (List<SearchResult>) out;
         return typed;
@@ -117,10 +130,11 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
 
     @Override
     protected List<SearchResult> doRetrieve(com.agentic.framework.rag.model.RagQuery query, int poolSize) {
-        QueryIntent intent = currentIntent == null
+        QueryIntent base = intentFrom(query);
+        QueryIntent intent = base == null
                 ? new QueryIntent(null, null, List.of(), false, query.rawQuery())
-                : new QueryIntent(currentIntent.city(), currentIntent.type(),
-                        currentIntent.keywords(), currentIntent.freeOnly(), query.rawQuery());
+                : new QueryIntent(base.city(), base.type(),
+                        base.keywords(), base.freeOnly(), query.rawQuery());
         List<SearchResult> results = new ArrayList<>();
         try {
             // M3-3：统一经 EsDocumentStore 检索（既有 Retriever SPI 同源路径零变更）
@@ -140,12 +154,6 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
             log.warn("[NaiveRagStrategy] bm25 检索失败返回空: {}", e.getMessage());
         }
         return results;
-    }
-
-    @Override
-    protected String expandQuery(String rawQuery) {
-        return queryExpander == null ? rawQuery
-                : queryExpander.expand(withRaw(rawQuery));
     }
 
     @Override
@@ -173,12 +181,9 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
         }
     }
 
-    private QueryIntent withRaw(String raw) {
-        QueryIntent base = currentIntent;
-        if (base == null) {
-            return new QueryIntent(null, null, List.of(), false, raw);
-        }
-        return new QueryIntent(base.city(), base.type(), base.keywords(), base.freeOnly(), raw);
+    private static QueryIntent intentFrom(com.agentic.framework.rag.model.RagQuery query) {
+        Object value = query.attrs().get(ATTR_INTENT);
+        return value instanceof QueryIntent intent ? intent : null;
     }
 
     @Override

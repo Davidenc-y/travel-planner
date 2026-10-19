@@ -2,6 +2,7 @@ package com.travel.planning.controller;
 
 import com.agentic.framework.async.core.ExecutorRegistry;
 import com.agentic.framework.async.core.PoolSnapshot;
+import com.agentic.framework.core.AgenticNamespace;
 import com.travel.common.config.GrayReleaseManager;
 import com.travel.common.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
@@ -49,6 +50,8 @@ public class AdminReliabilityController {
     /** RK-13/D-5：RAG 质量指标 Redis 读（BK-4a：前缀经配置键 agentic.memory.rag-quality.key-prefix 双上下文同值，缺省=chat-domain 写侧现值）。 */
     @org.springframework.beans.factory.annotation.Value("${agentic.memory.rag-quality.key-prefix:travel:rag:metrics:}")
     private String ragQualityKeyPrefix;
+    @org.springframework.beans.factory.annotation.Value("${agentic.namespace:travel}")
+    private String namespace = "travel";
     private final StringRedisTemplate stringRedisTemplate;
     /** AL-3（GL-3）：事件消费者注册中心（AR-5 计数器的进程内读取面，travel-common @Component 既有装配）。 */
     private final EventConsumerRegistry eventConsumerRegistry;
@@ -212,7 +215,7 @@ public class AdminReliabilityController {
         return R.ok(eventConsumerRegistry.status());
     }
 
-    /** AY-2：LLM 预算水位（只读）——权威口径=Redis 共享键 ai:budget:*（AK-3b/AX 审计
+    /** AY-2：LLM 预算水位（只读）——权威口径=Redis 共享键 {ns}:ai:budget:*（AK-3b/AX 审计
      * 结论）；限额键与 ai-gateway LLMBudgetGuard 同源同默认（展示近似，行为权威在网关）。
      * Redis 异常 fail-open：used=0 + degraded=true（不阻断看板）。 */
     @GetMapping("/budget")
@@ -221,8 +224,9 @@ public class AdminReliabilityController {
         if (!adminAccessService.isAdmin(userId)) {
             throw new BusinessException(40302, "无权访问可靠性看板");
         }
-        String dayKey = "ai:budget:d:" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        String hourKey = "ai:budget:h:" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
+        String budgetPrefix = AgenticNamespace.of(namespace).prefix() + "ai:budget:";
+        String dayKey = budgetPrefix + "d:" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String hourKey = budgetPrefix + "h:" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
         Map<String, Object> body = new LinkedHashMap<>();
         boolean degraded = false;
         try {

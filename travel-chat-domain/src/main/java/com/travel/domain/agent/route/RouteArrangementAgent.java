@@ -1,6 +1,7 @@
 package com.travel.domain.agent.route;
 
 import com.travel.domain.agent.AbstractReactSubAgent;
+import com.travel.domain.config.AgentModelResolver;
 import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
@@ -8,8 +9,6 @@ import com.travel.domain.agent.QuotaShortCircuitInterceptor;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,18 +18,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class RouteArrangementAgent extends AbstractReactSubAgent implements WorkflowNode {
 
-    private final ChatModel chatModel;
+    private final AgentModelResolver modelResolver;
     private final TokenUsageInterceptor tokenUsageInterceptor;
     private final ModelRouteInterceptor modelRouteInterceptor;
     private final QuotaShortCircuitInterceptor quotaShortCircuitInterceptor;
     private final PromptTemplates promptTemplates;
 
-    public RouteArrangementAgent(@Qualifier("chatModel") ChatModel chatModel,
+    public RouteArrangementAgent(AgentModelResolver modelResolver,
                                  TokenUsageInterceptor tokenUsageInterceptor,
                                  ModelRouteInterceptor modelRouteInterceptor,
                                  QuotaShortCircuitInterceptor quotaShortCircuitInterceptor,
                                  PromptTemplates promptTemplates) {
-        this.chatModel = chatModel;
+        this.modelResolver = modelResolver;
         this.tokenUsageInterceptor = tokenUsageInterceptor;
         this.modelRouteInterceptor = modelRouteInterceptor;
         this.quotaShortCircuitInterceptor = quotaShortCircuitInterceptor;
@@ -38,8 +37,8 @@ public class RouteArrangementAgent extends AbstractReactSubAgent implements Work
     }
 
     @Override
-    protected ChatModel model() {
-        return chatModel;
+    protected org.springframework.ai.chat.model.ChatModel model() {
+        return modelResolver.decorated(name());
     }
 
     /** BF-7b：可见性放宽 protected→public（WorkflowNode SPI 契约，机械披露）。 */

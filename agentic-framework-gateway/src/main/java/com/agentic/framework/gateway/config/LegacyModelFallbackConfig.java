@@ -25,7 +25,8 @@ import java.time.Duration;
  * （DashScope 直连，模型名走旧键 {@code travel.ai.models.main/light}，默认
  * qwen-max/qwen-turbo），保证 Batch 2 删除 AiModelConfig 后回滚开关仍然成立。
  * contentModel 因零消费者不再提供。api-key 读取顺序兼容 local 配置：
- * {@code spring.ai.dashscope.api-key} → {@code DASHSCOPE_API_KEY}。</p>
+ * {@code spring.ai.dashscope.api-key} → {@code DASHSCOPE_API_KEY}。
+ * BV-5：回退路径仅注册 main/light；mid 缺席时 AgentModelResolver 降级到 main。</p>
  */
 @Slf4j
 @Configuration

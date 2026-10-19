@@ -1,6 +1,7 @@
 package com.travel.gateway.security;
 
 import com.travel.common.auth.TokenAuthService;
+import com.agentic.framework.core.AgenticNamespace;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,7 +44,7 @@ public class ReactiveJwtAuthFilter implements WebFilter {
     private final ReactiveStringRedisTemplate redisTemplate;
     /** BU-14③：ns 拼接键域（与 Registry/宿主同 ns；缺省 travel 逐字节等价 planning 键形） */
     @Value("${agentic.namespace:travel}")
-    private String namespace;
+    private String namespace = "travel";
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -73,24 +74,32 @@ public class ReactiveJwtAuthFilter implements WebFilter {
                             ? tokenAuthService.getUserIdFromToken(token) : -1L;
                 })
                 .subscribeOn(Schedulers.boundedElastic())
+                // 错误恢复只覆盖 token 解析；不得吞掉下游业务响应/异常。
+                .onErrorResume(e -> {
+                    log.warn("[GatewayAuth] token 校验异常: {}", e.getMessage());
+                    return Mono.just(-2L);
+                })
                 .flatMap(userId -> {
                     if (userId == null || userId <= 0) {
-                        return unauthorized(exchange, "invalid or expired token");
+                        return unauthorized(exchange, userId != null && userId == -2L
+                                ? "token validation error" : "invalid or expired token");
                     }
                     exchange.getAttributes().put(ATTR_USER_ID, userId);
-                    // BU-14③：jti 吊销黑名单响应式直查（ns 拼接，与 planning 键形一致
-                    // travel:jwt:blacklist:{jti}；Redis 不可达 fail-open=未吊销放行）
-                    String jti = tokenAuthService.getJti(token);
-                    String blacklistKey = namespace + ":jwt:blacklist:" + jti;
+                    // BU-14③/BV-4：jti 吊销黑名单响应式直查（ns 拼接，与 planning 键形一致；
+                    // Redis 不可达=安全关闭，拒绝 token）
+                    String jti;
+                    try {
+                        jti = tokenAuthService.getJti(token);
+                    } catch (Exception e) {
+                        log.warn("[GatewayAuth] jti 解析异常: {}", e.getMessage());
+                        return unauthorized(exchange, "token validation error");
+                    }
+                    String blacklistKey = AgenticNamespace.of(namespace).prefix() + "jwt:blacklist:" + jti;
                     return redisTemplate.hasKey(blacklistKey)
-                            .onErrorReturn(Boolean.FALSE)
+                            .onErrorReturn(Boolean.TRUE)
                             .flatMap(revoked -> Boolean.TRUE.equals(revoked)
                                     ? unauthorized(exchange, "token revoked")
                                     : chain.filter(exchange));
-                })
-                .onErrorResume(e -> {
-                    log.warn("[GatewayAuth] token 校验异常: {}", e.getMessage());
-                    return unauthorized(exchange, "token validation error");
                 });
     }
 

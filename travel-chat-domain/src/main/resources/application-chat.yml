@@ -48,7 +48,7 @@ travel:
           base-url: https://dashscope.aliyuncs.com/compatible-mode
           display-name: "Qwen3.7 Plus · 均衡"
           api-key-env: DASHSCOPE_API_KEY
-          roles: []
+          roles: [mid]
           selectable: true
           enabled: true
         - key: deepseek-chat
@@ -128,6 +128,13 @@ travel:
     background-max-concurrent: 2
     acquire-timeout-ms: 5000
   chat:
+    # BV-5：Agent 模型角色绑定（缺省值=改造前四代理接线，零行为变化）
+    agent-models:
+      supervisor: main
+      preference_analysis: light
+      attraction_filter: main
+      route_arrangement: main
+      budget_estimation: light
     # M4-3/P0-3：消息级幂等（带 clientMessageId 的请求走幂等门禁；不带键走原路径）
     idempotency:
       enabled: true

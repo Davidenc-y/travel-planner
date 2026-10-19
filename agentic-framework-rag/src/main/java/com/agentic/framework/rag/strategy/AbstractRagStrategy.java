@@ -23,6 +23,19 @@ import java.util.List;
 @Slf4j
 public abstract class AbstractRagStrategy<T extends RagResult> implements RagStrategyPort {
 
+    /** BV-6：neutral result gate hook; business supplies the confidence-marking policy. */
+    @FunctionalInterface
+    public interface ResultGate<R extends RagResult> {
+        List<R> apply(List<R> results);
+    }
+
+    private ResultGate<T> gate;
+
+    /** Optional gate, invoked after candidate selection and before rank boosting. */
+    public final void setGate(ResultGate<T> gate) {
+        this.gate = gate;
+    }
+
     @Override
     public final List<? extends RagResult> retrieve(RagQuery query, int topK) {
         log.info("[{}] query={}, topK={}", getType(), query.rawQuery(), topK);
@@ -57,11 +70,25 @@ public abstract class AbstractRagStrategy<T extends RagResult> implements RagStr
             log.warn("[{}] 候选筛选异常，回退顺序截断: {}", getType(), e.getMessage());
             selected = truncate(results, topK);
         }
-        List<T> ranked = boostRank(selected, expanded);
+        List<T> gated = applyGate(selected);
+        List<T> ranked = boostRank(gated, expanded);
         List<T> enriched = enrich(ranked);
         log.info("[{}] 检索完成, 耗时={}ms, 结果数={}",
                 getType(), System.currentTimeMillis() - start, enriched.size());
         return enriched;
+    }
+
+    private List<T> applyGate(List<T> selected) {
+        if (gate == null) {
+            return selected;
+        }
+        try {
+            List<T> out = gate.apply(selected);
+            return out == null ? selected : out;
+        } catch (Exception e) {
+            log.warn("[{}] result gate failed, keep ungated candidates: {}", getType(), e.getMessage());
+            return selected;
+        }
     }
 
     /** 查询文本扩展（默认直通；业务桥接扩展器） */

@@ -7,12 +7,12 @@ import java.util.Map;
  *
  * <p>E-104④ 属性袋键契约（BP-3 冻结全列；新增键须先在此登记）：</p>
  * <ul>
- *   <li>{@code model}——请求级模型覆写（String，可空）；chat 域消费（ChatStreamServiceImpl.modelOf）</li>
- *   <li>{@code anchorIds}——消息内锚定快照 per-turn truth（List&lt;Number&gt;，消费侧归一 List&lt;Long&gt;）；chat 域消费（anchorIdsOf）</li>
- *   <li>{@code preferences}——偏好标签（Map 或可 Jackson 归一形态，可空）；chat 域消费（preferencesOf）</li>
- *   <li>{@code req}——行程生成请求体 DTO（宿主流式域业务类型）；宿主流式管线消费（ItineraryStreamingPipeline.preflight）</li>
- *   <li>{@code ragType}——检索类型（String 形态，缺省 hybrid）；knowledge 域消费（RagStreamingPipeline）</li>
- *   <li>{@code topK}——检索条数（Number 形态字符串，缺省 10）；knowledge 域消费（RagStreamingPipeline）</li>
+ *   <li>{@code model}——请求级模型覆写（String，可空）；chat 域消费</li>
+ *   <li>{@code anchorIds}——消息内锚定快照 per-turn truth（List&lt;Number&gt;，消费侧归一 List&lt;Long&gt;）；chat 域消费</li>
+ *   <li>{@code preferences}——偏好标签（Map 或可 Jackson 归一形态，可空）；chat 域消费</li>
+ *   <li>{@code req}——宿主流式管线的请求体（宿主流式域业务类型）；宿主流式管线消费</li>
+ *   <li>{@code ragType}——检索类型（String 形态，缺省 hybrid）；knowledge 域消费</li>
+ *   <li>{@code topK}——检索条数（Number 形态字符串，缺省 10）；knowledge 域消费</li>
  * </ul>
  */
 public record StreamRequest(

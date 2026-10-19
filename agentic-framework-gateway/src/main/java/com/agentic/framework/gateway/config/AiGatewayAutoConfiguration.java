@@ -14,11 +14,11 @@ import com.agentic.framework.gateway.route.RoleRoutingStrategy;
 import com.agentic.framework.gateway.guard.ModelCircuitGuard;
 import com.agentic.framework.gateway.guard.LLMBudgetGuard;
 import com.agentic.framework.gateway.spi.RoutingStrategy;
+import com.agentic.framework.core.AgenticNamespace;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.ConfigurationPropertiesBinding;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -56,7 +56,7 @@ public class AiGatewayAutoConfiguration {
     /** M7：模型网关实质装配（agentic.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled", havingValue = "true")
-    @EnableConfigurationProperties(ModelProperties.class)
+    @EnableConfigurationProperties({ModelProperties.class, AgenticGatewayModelProperties.class})
     static class ModelGatewayAssembly {
 
         @Bean
@@ -74,23 +74,23 @@ public class AiGatewayAutoConfiguration {
         /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）。 */
         @Bean
         @ConditionalOnMissingBean
-        public ModelCircuitGuard modelCircuitGuard(
-                @Value("${agentic.ai.model-circuit.enabled:true}") boolean enabled,
-                @Value("${agentic.ai.model-circuit.failure-threshold:5}") int failureThreshold,
-                @Value("${agentic.ai.model-circuit.open-ms:60000}") long openMs) {
-            return new ModelCircuitGuard(enabled, failureThreshold, openMs);
+        public ModelCircuitGuard modelCircuitGuard(AgenticGatewayModelProperties properties) {
+            var circuit = properties.getModelCircuit();
+            return new ModelCircuitGuard(circuit.isEnabled(),
+                    circuit.getFailureThreshold(), circuit.getOpenMs());
         }
 
         /** E-55：LLM token 预算硬闸（默认 true=用户授权的保护性行为变更）；AI-3a 可选 Redis 共享层。 */
         @Bean
         @ConditionalOnMissingBean
         public LLMBudgetGuard llmBudgetGuard(
-                @Value("${agentic.ai.budget.enabled:true}") boolean enabled,
-                @Value("${agentic.ai.budget.daily-tokens:3000000}") long dailyTokens,
-                @Value("${agentic.ai.budget.hourly-tokens:600000}") long hourlyTokens,
-                @Value("${agentic.ai.budget.redis-enabled:false}") boolean redisEnabled,
+                AgenticGatewayModelProperties properties,
+                Environment environment,
                 ObjectProvider<StringRedisTemplate> redisProvider) {
-            return new LLMBudgetGuard(enabled, dailyTokens, hourlyTokens, redisEnabled, redisProvider);
+            var budget = properties.getBudget();
+            return new LLMBudgetGuard(budget.isEnabled(), budget.getDailyTokens(),
+                    budget.getHourlyTokens(), budget.isRedisEnabled(), redisProvider,
+                    AgenticNamespace.resolve(environment));
         }
 
         @Bean
@@ -106,6 +106,13 @@ public class AiGatewayAutoConfiguration {
         public ChatModel lightModel(ModelRegistry registry, ChatModelFactory factory,
                                     ModelCircuitGuard modelCircuitGuard, LLMBudgetGuard budgetGuard) {
             return new RoleRoutingChatModel("light", registry, factory, modelCircuitGuard, budgetGuard);
+        }
+
+        @Bean("midModel")
+        @ConditionalOnMissingBean(name = "midModel")
+        public ChatModel midModel(ModelRegistry registry, ChatModelFactory factory,
+                                  ModelCircuitGuard modelCircuitGuard, LLMBudgetGuard budgetGuard) {
+            return new RoleRoutingChatModel("mid", registry, factory, modelCircuitGuard, budgetGuard);
         }
 
         /** BI-2：RoutingStrategy 生产 implements 注册（E-81 ≥1 活化）。 */

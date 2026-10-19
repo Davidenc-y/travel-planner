@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentMap;
 /**
  * M6-40：在途轮次取消登记表（内存，key=clientMessageId，UUID 全局唯一）。
  *
- * <p>本地低延迟取消；跨实例由 Redis 中断标记兜底（chat:interrupt:*）。
+ * <p>本地低延迟取消；跨实例由 Redis 中断标记兜底（{ns}:chat:interrupt:*）。
  * 生命周期：ChatService.runStream 开始 register、结束 remove；
  * 停止/新消息/断连调用 cancel。</p>
  */

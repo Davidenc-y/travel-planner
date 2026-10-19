@@ -3,6 +3,7 @@ package com.agentic.framework.gateway.guard;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import com.agentic.framework.core.AgenticNamespace;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -34,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>AK-3b（观测面）：进程内 check/reject 计数（AtomicLong 零依赖形态——
  * agentic-framework-gateway pom 无 actuator/micrometer 依赖，MeterRegistry 不可编译=withEf
  * 同族 API 存在性陷阱，二审实证禁引用）；getter 供测试/观测，拒绝时 INFO 摘要行
- * 供审计窗日志取证。跨实例共享口径的权威观测仍是 Redis 键 ai:budget:* 本身
+ * 供审计窗日志取证。跨实例共享口径的权威观测仍是 Redis 键 {ns}:ai:budget:* 本身
  * （AR-3），本地计数仅进程内辅助。</p>
  */
 @Slf4j
@@ -55,8 +56,8 @@ public final class LLMBudgetGuard {
     private final ObjectProvider<StringRedisTemplate> redisProvider;
 
     /** AR-3：Redis 键（日/时滚动窗，TTL 自清理） */
-    private static final String DAY_KEY_PREFIX = "ai:budget:d:";
-    private static final String HOUR_KEY_PREFIX = "ai:budget:h:";
+    private final String dayKeyPrefix;
+    private final String hourKeyPrefix;
     private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.BASIC_ISO_DATE;
     private static final DateTimeFormatter HOUR_FMT = DateTimeFormatter.ofPattern("yyyyMMddHH");
     private static final Duration DAY_KEY_TTL = Duration.ofHours(26);
@@ -72,17 +73,28 @@ public final class LLMBudgetGuard {
 
     /** E-55 既有三参构造（既有单测/装配零破坏）：委托五参=Redis 层关闭。 */
     public LLMBudgetGuard(boolean enabled, long dailyTokens, long hourlyTokens) {
-        this(enabled, dailyTokens, hourlyTokens, false, null);
+        this(enabled, dailyTokens, hourlyTokens, false, null, AgenticNamespace.APP_FALLBACK);
     }
 
     /** AI-3a：完整构造（ObjectProvider 可选注入——无 Redis bean 时 getIfAvailable()=null，GrayReleaseManager 同款先例）。 */
     public LLMBudgetGuard(boolean enabled, long dailyTokens, long hourlyTokens,
                           boolean redisEnabled, ObjectProvider<StringRedisTemplate> redisProvider) {
+        this(enabled, dailyTokens, hourlyTokens, redisEnabled, redisProvider,
+                AgenticNamespace.APP_FALLBACK);
+    }
+
+    /** BV-9: namespace-aware constructor used by gateway assembly. */
+    public LLMBudgetGuard(boolean enabled, long dailyTokens, long hourlyTokens,
+                          boolean redisEnabled, ObjectProvider<StringRedisTemplate> redisProvider,
+                          String namespace) {
         this.enabled = enabled;
         this.dailyTokens = Math.max(0, dailyTokens);
         this.hourlyTokens = Math.max(0, hourlyTokens);
         this.redisEnabled = redisEnabled;
         this.redisProvider = redisProvider;
+        String prefix = AgenticNamespace.of(namespace).prefix() + "ai:budget:";
+        this.dayKeyPrefix = prefix + "d:";
+        this.hourKeyPrefix = prefix + "h:";
     }
 
     /** 调用前预算检查（超限抛 LLMBudgetExceededException；关=直通；Redis 开=共享口径读数，异常降级进程内） */
@@ -173,8 +185,8 @@ public final class LLMBudgetGuard {
             return null;
         }
         try {
-            String dv = redis.opsForValue().get(DAY_KEY_PREFIX + LocalDate.now().format(DAY_FMT));
-            String hv = redis.opsForValue().get(HOUR_KEY_PREFIX + LocalDateTime.now().format(HOUR_FMT));
+            String dv = redis.opsForValue().get(dayKeyPrefix + LocalDate.now().format(DAY_FMT));
+            String hv = redis.opsForValue().get(hourKeyPrefix + LocalDateTime.now().format(HOUR_FMT));
             return new long[]{dv == null ? 0 : Long.parseLong(dv), hv == null ? 0 : Long.parseLong(hv)};
         } catch (Exception e) {
             log.warn("[LLMBudget] Redis 读数异常降级进程内: {}", e.getMessage());
@@ -189,12 +201,12 @@ public final class LLMBudgetGuard {
             return false;
         }
         try {
-            String dk = DAY_KEY_PREFIX + LocalDate.now().format(DAY_FMT);
+            String dk = dayKeyPrefix + LocalDate.now().format(DAY_FMT);
             Long dNew = redis.opsForValue().increment(dk, add);
             if (dNew != null && dNew == add) {
                 redis.expire(dk, DAY_KEY_TTL);
             }
-            String hk = HOUR_KEY_PREFIX + LocalDateTime.now().format(HOUR_FMT);
+            String hk = hourKeyPrefix + LocalDateTime.now().format(HOUR_FMT);
             Long hNew = redis.opsForValue().increment(hk, add);
             if (hNew != null && hNew == add) {
                 redis.expire(hk, HOUR_KEY_TTL);

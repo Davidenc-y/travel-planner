@@ -4,12 +4,14 @@ import com.travel.common.auth.TokenAuthService;
 import com.travel.common.entity.user.User;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
+import com.agentic.framework.core.AgenticNamespace;
 import com.travel.planning.repository.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
@@ -36,7 +38,8 @@ public class UserServiceImpl implements UserService {
     private final StringRedisTemplate redisTemplate;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    private static final String REFRESH_TOKEN_KEY = "refresh_token:";
+    @Value("${agentic.namespace:travel}")
+    private String namespace = "travel";
     private static final long REFRESH_TOKEN_TTL_DAYS = 7;
     /** M5-1：邮箱格式（与前端一致） */
     private static final Pattern EMAIL_PATTERN =
@@ -132,7 +135,7 @@ public class UserServiceImpl implements UserService {
         Long userId = tokenAuthService.getUserIdFromToken(refreshToken);
         String username = tokenAuthService.getUsernameFromToken(refreshToken);
 
-        String redisKey = REFRESH_TOKEN_KEY + userId;
+        String redisKey = refreshTokenPrefix() + userId;
         String storedToken = redisTemplate.opsForValue().get(redisKey);
         if (storedToken == null || !refreshToken.equals(storedToken)) {
             throw new BusinessException(40103, "refreshToken 已失效，请重新登录");
@@ -148,7 +151,7 @@ public class UserServiceImpl implements UserService {
      * 退出登录（注销 refreshToken）
      */
     public void logout(Long userId) {
-        String redisKey = REFRESH_TOKEN_KEY + userId;
+        String redisKey = refreshTokenPrefix() + userId;
         redisTemplate.delete(redisKey);
         log.info("用户退出登录: userId={}", userId);
     }
@@ -160,7 +163,7 @@ public class UserServiceImpl implements UserService {
         String accessToken = tokenAuthService.generateAccessToken(user.getId(), user.getUsername());
         String refreshToken = tokenAuthService.generateRefreshToken(user.getId(), user.getUsername());
 
-        String redisKey = REFRESH_TOKEN_KEY + user.getId();
+        String redisKey = refreshTokenPrefix() + user.getId();
         redisTemplate.opsForValue().set(redisKey, refreshToken, REFRESH_TOKEN_TTL_DAYS, TimeUnit.DAYS);
 
         log.info("Token 对已生成并存储 Redis: userId={}, key={}", user.getId(), redisKey);
@@ -171,5 +174,9 @@ public class UserServiceImpl implements UserService {
                 "userId", user.getId(),
                 "username", user.getUsername()
         );
+    }
+
+    private String refreshTokenPrefix() {
+        return AgenticNamespace.of(namespace).prefix() + "refresh_token:";
     }
 }

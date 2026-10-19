@@ -1,10 +1,12 @@
 package com.travel.domain.memory;
 
 import com.travel.memory.pipeline.ChatBreakpointStore;
+import com.agentic.framework.core.AgenticNamespace;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -16,7 +18,7 @@ import java.util.Set;
  *
  * <p>图流执行中逐节点捕获已完成子代理输出（T-5b 接线），同键重试时种子注入
  * state map（DedupSubAgentHook 既有语义自动短路，零框架依赖）。结构：
- * Redis hash {@code chat:supledger:{sessionId}:{clientMessageId}}，
+ * Redis hash {@code {ns}:chat:supledger:{sessionId}:{clientMessageId}}，
  * field=子代理 outputKey（{@link #NODE_TO_OUTPUT_KEY} 四映射，以
  * AbstractReactSubAgent 实际 outputKey 预检为准）、value=String 归一化文本。
  * TTL 30min 对齐断点（首写时 expire，非滑动）；生命周期与断点同生共死
@@ -28,7 +30,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class SupervisorResultLedger {
 
-    static final String LEDGER_PREFIX = "chat:supledger:";
+    @Value("${agentic.namespace:travel}")
+    private String namespace = "travel";
     static final Duration LEDGER_TTL = Duration.ofMinutes(30);
 
     /** 节点名→子代理 outputKey（四子代理；T-5b 捕获与 T-5c 种子共用） */
@@ -40,8 +43,8 @@ public class SupervisorResultLedger {
 
     private final StringRedisTemplate redisTemplate;
 
-    static String ledgerKey(String sessionId, String clientMessageId) {
-        return LEDGER_PREFIX + sessionId + ":" + clientMessageId;
+    String ledgerKey(String sessionId, String clientMessageId) {
+        return ledgerPrefix() + sessionId + ":" + clientMessageId;
     }
 
     /**
@@ -116,7 +119,7 @@ public class SupervisorResultLedger {
             return;
         }
         try {
-            Set<String> keys = redisTemplate.keys(LEDGER_PREFIX + sessionId + ":*");
+            Set<String> keys = redisTemplate.keys(ledgerPrefix() + sessionId + ":*");
             if (keys != null && !keys.isEmpty()) {
                 redisTemplate.delete(keys);
             }
@@ -124,6 +127,10 @@ public class SupervisorResultLedger {
             log.warn("[ResumeLedger] 台账 session 清理失败（fail-open）: sessionId={}, error={}",
                     sessionId, e.getMessage());
         }
+    }
+
+    private String ledgerPrefix() {
+        return AgenticNamespace.of(namespace).prefix() + "chat:supledger:";
     }
 
     /**

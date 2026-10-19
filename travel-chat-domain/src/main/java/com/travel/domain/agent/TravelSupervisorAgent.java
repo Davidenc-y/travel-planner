@@ -1,6 +1,7 @@
 package com.travel.domain.agent;
 
 import com.travel.domain.memory.SupervisorResultLedger;
+import com.travel.domain.config.AgentModelResolver;
 
 import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
@@ -128,7 +129,7 @@ public class TravelSupervisorAgent {
      */
     static final ExecutorService SUPERVISOR_EXECUTOR = AgenticExecutors.createVirtual("chatdomain-travelsupervisor-agent");
 
-    public TravelSupervisorAgent(ChatModel chatModel,
+    public TravelSupervisorAgent(AgentModelResolver agentModelResolver,
                                   PreferenceAnalysisAgent prefAgent,
                                   AttractionFilterAgent attrAgent,
                                   RouteArrangementAgent routeAgent,
@@ -150,7 +151,7 @@ public class TravelSupervisorAgent {
                                   com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties,
                                   com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
         this.traceSupport = traceSupport;
-        this.chatModel = chatModel;
+        this.chatModel = agentModelResolver.decorated("supervisor");
         this.workflowProperties = workflowProperties;
         this.prefAgent = prefAgent;
         this.attrAgent = attrAgent;

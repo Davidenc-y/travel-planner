@@ -73,8 +73,8 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         }
         // M22-1：路径级强制（"默认拒绝+显式豁免"——豁免由 WebConfig excludePathPatterns 框架层完成）
         if (!authenticated) {
-            // null 兜底=observe（未走 Spring 装配的构造路径/未配置时保持观测态，不阻断）
-            switch (enforceMode == null ? "observe" : enforceMode) {
+            // BV-4：null 兜底与 @Value 缺省一致=on；未完成装配时也不允许失败开放。
+            switch (enforceMode == null ? "on" : enforceMode) {
                 case "on" -> throw new BusinessException(40101, "用户未登录");
                 case "observe" -> log.warn("[Auth][observe] would-deny: {} {}",
                         request.getMethod(), request.getRequestURI());

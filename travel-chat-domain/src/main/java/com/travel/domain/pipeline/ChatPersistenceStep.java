@@ -250,23 +250,46 @@ public class ChatPersistenceStep implements ChatPipelineStep {
      *
      * @return 是否发生 PENDING→INTERRUPTED 迁移
      */
-    @Transactional
     public boolean markTurnInterrupted(String sessionId, String clientMessageId) {
         if (clientMessageId == null || clientMessageId.isBlank() || !idemProps.isEnabled()) {
             return false;
         }
-        ChatMessageIdem row = idemMapper.selectById(clientMessageId);
-        if (row == null || !sessionId.equals(row.getSessionId())) {
+        // 断连会中断 Reactor 工作线程；JDBC/Hikari 在 Thread 中断位存在时会拒绝
+        // 连接或提前关闭 socket。清理必须短暂清除中断位，完成单条 CAS 后恢复，
+        // 否则 PENDING 会永久悬挂并使同键重试持续返回 40904。
+        boolean interrupted = Thread.interrupted();
+        try {
+            int updated = idemMapper.update(null, new UpdateWrapper<ChatMessageIdem>()
+                    .eq("client_message_id", clientMessageId)
+                    .eq("session_id", sessionId)
+                    .eq("status", ChatMessageIdem.STATUS_PENDING)
+                    .set("status", ChatMessageIdem.STATUS_INTERRUPTED)
+                    .set("assistant_message_id", null)
+                    .set("updated_at", LocalDateTime.now()));
+            return updated > 0;
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /**
+     * sendBeacon 预写占位行在流式预检失败时的补偿删除。
+     *
+     * <p>仅删除 {@code PENDING + user_message_id IS NULL} 的占位行；真实在途轮次
+     * 或已完成轮次均不触碰，避免错误请求永久污染幂等表。</p>
+     */
+    public boolean discardPlaceholder(String sessionId, String clientMessageId) {
+        if (clientMessageId == null || clientMessageId.isBlank()
+                || sessionId == null || sessionId.isBlank() || !idemProps.isEnabled()) {
             return false;
         }
-        if (ChatMessageIdem.STATUS_PENDING.equals(row.getStatus())) {
-            row.setStatus(ChatMessageIdem.STATUS_INTERRUPTED);
-            row.setAssistantMessageId(null);
-            row.setUpdatedAt(LocalDateTime.now());
-            idemMapper.updateById(row);
-            return true;
-        }
-        return false;
+        return idemMapper.delete(Wrappers.<ChatMessageIdem>lambdaQuery()
+                .eq(ChatMessageIdem::getClientMessageId, clientMessageId)
+                .eq(ChatMessageIdem::getSessionId, sessionId)
+                .eq(ChatMessageIdem::getStatus, ChatMessageIdem.STATUS_PENDING)
+                .isNull(ChatMessageIdem::getUserMessageId)) > 0;
     }
 
     /**

@@ -3,11 +3,15 @@ package com.travel.domain.pipeline.turn;
 import com.agentic.framework.stream.turn.state.TurnState;
 import com.agentic.framework.stream.turn.state.TurnStateMachine;
 import com.agentic.framework.stream.turn.state.TurnStateStore;
+import com.agentic.framework.stream.turn.state.TurnTransitionRejectedException;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.travel.common.entity.chat.ChatMessageIdem;
 import com.travel.domain.repository.ChatMessageIdemMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -48,15 +52,31 @@ public class IdemTurnStateStore implements TurnStateStore {
         if (row == null) {
             throw new IllegalStateException("idem row missing: " + clientMessageId);
         }
-        row.setStatus(to.name());
-        row.setUpdatedAt(java.time.LocalDateTime.now());
-        idemMapper.updateById(row);
+        TurnState actual = TurnStateMachine.stateOf(row.getStatus());
+        if (actual != from) {
+            throw new TurnTransitionRejectedException(
+                    "stale transition: expected " + from + ", actual " + actual);
+        }
+        ChatMessageIdem patch = new ChatMessageIdem();
+        patch.setStatus(to.name());
+        patch.setUpdatedAt(LocalDateTime.now());
+        int changed = idemMapper.update(patch, new UpdateWrapper<ChatMessageIdem>()
+                .eq("client_message_id", clientMessageId)
+                .eq("status", from.name()));
+        if (changed == 0) {
+            throw new TurnTransitionRejectedException(
+                    "state changed concurrently: " + clientMessageId
+                            + " (" + from + " -> " + to + ")");
+        }
     }
 
     @Override
     public void saveBreakpoint(String clientMessageId, Map<String, String> snapshot) {
-        // 断点快照委托既有 ChatBreakpointStore（sessionId 维度键族——attrs 携带会话 id）
-        String sessionId = snapshot == null ? null : snapshot.get("sessionId");
+        // 断点快照委托既有 ChatBreakpointStore；快照无 sessionId 时回查登记行。
+        if (snapshot == null) {
+            return;
+        }
+        String sessionId = resolveSessionId(clientMessageId, snapshot);
         if (sessionId != null) {
             breakpointStore.saveBreakpoint(sessionId, clientMessageId, new java.util.HashMap<String, Object>(snapshot));
         }
@@ -64,7 +84,34 @@ public class IdemTurnStateStore implements TurnStateStore {
 
     @Override
     public Map<String, String> loadBreakpoint(String clientMessageId) {
-        // 读取面同族委托（无会话维度时返回空映射——调用方 attrs 携带 sessionId）
-        return Map.of();
+        String sessionId = resolveSessionId(clientMessageId, null);
+        if (sessionId == null) {
+            return Map.of();
+        }
+        Map<String, Object> raw = breakpointStore.loadBreakpoint(sessionId, clientMessageId);
+        if (raw == null || raw.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> snapshot = new LinkedHashMap<>();
+        raw.forEach((key, value) -> {
+            if (key != null && value != null) {
+                snapshot.put(String.valueOf(key), String.valueOf(value));
+            }
+        });
+        return Map.copyOf(snapshot);
+    }
+
+    private String resolveSessionId(String clientMessageId, Map<String, String> snapshot) {
+        if (snapshot != null) {
+            String fromSnapshot = snapshot.get("sessionId");
+            if (fromSnapshot != null && !fromSnapshot.isBlank()) {
+                return fromSnapshot;
+            }
+        }
+        ChatMessageIdem row = idemMapper.selectById(clientMessageId);
+        if (row == null || row.getSessionId() == null || row.getSessionId().isBlank()) {
+            return null;
+        }
+        return row.getSessionId();
     }
 }

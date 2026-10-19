@@ -151,15 +151,6 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
             }
             mupdate.setEnrichSource("web_enrich");
             mupdate.setEnrichUpdatedAt(LocalDateTime.now());
-            int rows = metricMapper.update(mupdate, new LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric>()
-                    .eq(com.travel.knowledge.entity.AttractionMetric::getAttractionId, attractionId)
-                    // 空字段保护：仅当至少一个目标字段仍为 null 时允许写入
-                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getOpenHours)
-                            .or().isNull(com.travel.knowledge.entity.AttractionMetric::getTicketPrice))
-                    // 7 天防抖：未补充过，或上次补充已超 7 天
-                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getEnrichSource)
-                            .or().lt(com.travel.knowledge.entity.AttractionMetric::getEnrichUpdatedAt,
-                                    LocalDateTime.now().minusDays(DEBOUNCE_DAYS))));
             // J-2b：description 主表回写（空值保护 + FieldMergePolicy 双重防护；主表侧独立条件写）
             if (description != null && !description.isBlank()
                     && FieldMergePolicy.shouldOverwrite("description", null, description,
@@ -171,6 +162,16 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
                         .eq(Attraction::getId, attractionId)
                         .isNull(Attraction::getDescription));
             }
+            // BV-3：统一锁序 t_attraction -> t_attraction_metric（主表描述写先行）。
+            int rows = metricMapper.update(mupdate, new LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric>()
+                    .eq(com.travel.knowledge.entity.AttractionMetric::getAttractionId, attractionId)
+                    // 空字段保护：仅当至少一个目标字段仍为 null 时允许写入
+                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getOpenHours)
+                            .or().isNull(com.travel.knowledge.entity.AttractionMetric::getTicketPrice))
+                    // 7 天防抖：未补充过，或上次补充已超 7 天
+                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getEnrichSource)
+                            .or().lt(com.travel.knowledge.entity.AttractionMetric::getEnrichUpdatedAt,
+                                    LocalDateTime.now().minusDays(DEBOUNCE_DAYS))));
             if (rows == 0) {
                 log.info("[WebEnrichWriteback] 跳过（已有值或 7 天防抖命中）: id={}", attractionId);
                 return false;

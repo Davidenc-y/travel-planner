@@ -11,11 +11,13 @@ import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.SignalType;
 
@@ -124,7 +126,28 @@ public class PlanningStreamClient {
                                 ? entity.getHeaders().getContentType() : MediaType.TEXT_EVENT_STREAM)
                         .body(instrument(
                                 entity.getBody().timeout(Duration.ofMillis(responseTimeoutMs)),
-                                startMs)));
+                                startMs)))
+                .onErrorResume(WebClientResponseException.class, ex -> {
+                    ResponseEntity<Flux<DataBuffer>> mapped = downstreamError(ex);
+                    return Mono.just(ResponseEntity.status(mapped.getStatusCode())
+                            .headers(mapped.getHeaders())
+                            .body(instrument(mapped.getBody(), startMs)));
+                });
+    }
+
+    /**
+     * 下游非 2xx 原样透传：状态码、Content-Type 与响应字节不得被网关改写为 500。
+     * 安全预检 403/限流 429 等业务错误必须保留原始语义供前端展示与排障。
+     */
+    static ResponseEntity<Flux<DataBuffer>> downstreamError(WebClientResponseException ex) {
+        byte[] body = ex.getResponseBodyAsByteArray();
+        Flux<DataBuffer> flux = body.length == 0
+                ? Flux.empty()
+                : Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(body));
+        MediaType contentType = ex.getHeaders().getContentType();
+        return ResponseEntity.status(ex.getStatusCode())
+                .contentType(contentType != null ? contentType : MediaType.APPLICATION_JSON)
+                .body(flux);
     }
 
     /** 转发观测（Timer+[GatewayForward] 终态日志）——原 stream() doFinally 语义原样迁入 */

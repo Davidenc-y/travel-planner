@@ -27,20 +27,35 @@ public class RagRouteDecider {
     public record Heuristics(
             Set<String> structuredMarkers,
             Set<String> naiveFriendlyKeywords,
+            Set<String> selfRagTriggers,
+            Set<String> correctiveTriggers,
             String hybridType,
             String naiveType,
+            String selfRagType,
+            String correctiveRagType,
             boolean allowNaiveSimple) {
 
         /** gated 保真形态：simple 分支同样收敛 hybrid（S-A1/A-3 缺省） */
         public static Heuristics hybridOnly(String hybridType) {
-            return new Heuristics(Set.of(), Set.of(), hybridType, "naive", false);
+            return new Heuristics(Set.of(), Set.of(), Set.of(), Set.of(),
+                    hybridType, "naive", "self_rag", "corrective_rag", false);
         }
 
         /** 显式放行 naive simple 分支的参数化形态（历史 pre-S-A1 行为，需显式开启） */
         public static Heuristics naiveAllowed(Set<String> structuredMarkers,
                 Set<String> naiveFriendlyKeywords, String hybridType, String naiveType) {
             return new Heuristics(structuredMarkers, naiveFriendlyKeywords,
-                    hybridType, naiveType, true);
+                    Set.of(), Set.of(), hybridType, naiveType,
+                    "self_rag", "corrective_rag", true);
+        }
+
+        /** 兼容 BU-9b 旧五参测试/直构面；新四策略使用规范构造器。 */
+        public Heuristics(Set<String> structuredMarkers,
+                          Set<String> naiveFriendlyKeywords,
+                          String hybridType, String naiveType,
+                          boolean allowNaiveSimple) {
+            this(structuredMarkers, naiveFriendlyKeywords, Set.of(), Set.of(),
+                    hybridType, naiveType, "self_rag", "corrective_rag", allowNaiveSimple);
         }
     }
 
@@ -93,6 +108,12 @@ public class RagRouteDecider {
             return heuristics.hybridType();
         }
         String q = query == null ? "" : query.toLowerCase();
+        if (matchesAny(q, heuristics.selfRagTriggers())) {
+            return heuristics.selfRagType();
+        }
+        if (matchesAny(q, heuristics.correctiveTriggers())) {
+            return heuristics.correctiveRagType();
+        }
         for (String marker : heuristics.structuredMarkers()) {
             if (q.contains(marker.toLowerCase())) {
                 return heuristics.hybridType();
@@ -106,11 +127,25 @@ public class RagRouteDecider {
         }
         // simple 分支（≤2 词形命中）：gating 旗缺省 false=收敛 hybrid（S-A1/A-3 保真）；
         // allowNaiveSimple=true 才恢复 naive（历史 pre-S 行为显式可控）
-        boolean simple = hits <= 2;
+        int terms = q.trim().isEmpty() ? 0 : q.trim().split("\\s+").length;
+        boolean simple = hits >= 1 && hits <= 2 && terms <= 2;
         if (simple && heuristics.allowNaiveSimple()) {
             return heuristics.naiveType();
         }
         return heuristics.hybridType();
+    }
+
+    private static boolean matchesAny(String query, Set<String> triggers) {
+        if (triggers == null) {
+            return false;
+        }
+        for (String trigger : triggers) {
+            if (trigger != null && !trigger.isBlank()
+                    && query.contains(trigger.toLowerCase())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 便捷面：注册表路由适配（types=可用策略类型集；未收录回落 hybrid 缺省） */

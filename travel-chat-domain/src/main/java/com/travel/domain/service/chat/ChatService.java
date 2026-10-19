@@ -122,6 +122,8 @@ public interface ChatService extends ChatStreamExecutor {
      * （完整文本在 state 种子里，摘要仅供主代理路由参考）；marker 缺失则原样返回
      * （不注入，仅 state 种子兜底——段为软引导）。public static=planning 回归测试直连。
      * AD-2a：自 Impl 逐字迁移至接口（调用方 FQN 零变）。
+     * BV-2：resumeSeed 值（模型输出）经 {@link #sanitizeEmbedded} 同源消毒后入段
+     * （原 trim+截断=裸拼，控制字符可拆 key=value 行结构/伪造段边界）。
      */
     static String insertResumeSection(String composed,
                                       java.util.Map<String, String> resumeSeed) {
@@ -130,9 +132,9 @@ public interface ChatService extends ChatStreamExecutor {
         }
         StringBuilder section = new StringBuilder("\n【已完成的子任务结果（中断前复用）】\n");
         resumeSeed.forEach((key, text) -> {
-            String t = text == null ? "" : text.trim();
+            String t = sanitizeEmbedded(text, 100);
             section.append(key).append('=')
-                    .append(t.length() > 100 ? t.substring(0, 100) : t)
+                    .append(t)
                     .append('\n');
         });
         int qIdx = composed.indexOf(com.travel.common.prompt.Markers.CURRENT_QUESTION);
@@ -140,5 +142,26 @@ public interface ChatService extends ChatStreamExecutor {
             return composed;
         }
         return composed.substring(0, qIdx) + section + composed.substring(qIdx);
+    }
+
+    /**
+     * BV-2：嵌入值同源消毒（L2 旁路封堵唯一通道）——控制字符全剥离（ISO control
+     * 含换行/制表：防拆模板行结构、伪造段边界）+ 定长截断（payload 上界）。
+     * 移除性消毒（never-ADD，BT-7 同纪律）：正常值逐字符保留零改写；禁裸拼——
+     * 凡用户/模型可控文本嵌入固定格式模板前必经本函数。
+     */
+    static String sanitizeEmbedded(String raw, int maxLen) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (!Character.isISOControl(c)) {
+                sb.append(c);
+            }
+        }
+        String s = sb.toString().trim();
+        return s.length() > maxLen ? s.substring(0, maxLen) : s;
     }
 }

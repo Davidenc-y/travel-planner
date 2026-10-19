@@ -39,6 +39,12 @@ public class AgenticRagProperties {
     /** 规划扩查旋钮镜像（travel.rag.retrieval.planning-expansion-enabled 缺省 false）。 */
     private boolean planningExpansionEnabled = false;
 
+    /** BV-8：graph bean/lifecycle switch; missing=true preserves the previous component. */
+    private boolean graphEnabled = true;
+
+    /** BV-8：daily refresh cron used by SmartLifecycle (no @Scheduled host coupling). */
+    private String graphRefreshCron = "0 30 3 * * ?";
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -69,6 +75,22 @@ public class AgenticRagProperties {
 
     public void setPlanningExpansionEnabled(boolean planningExpansionEnabled) {
         this.planningExpansionEnabled = planningExpansionEnabled;
+    }
+
+    public boolean isGraphEnabled() {
+        return graphEnabled;
+    }
+
+    public void setGraphEnabled(boolean graphEnabled) {
+        this.graphEnabled = graphEnabled;
+    }
+
+    public String getGraphRefreshCron() {
+        return graphRefreshCron;
+    }
+
+    public void setGraphRefreshCron(String graphRefreshCron) {
+        this.graphRefreshCron = graphRefreshCron;
     }
 
     /** webSearch 嵌套镜像（R4/BO-2a；键 {@code agentic.rag.web-search.*}，relaxed binding 承接）。 */

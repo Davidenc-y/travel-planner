@@ -25,7 +25,10 @@ public class AttractionGraphStoreAdapter implements GraphStorePort {
     @Override
     public List<GraphNodeData> loadNodes() {
         return nodeMapper.selectAllNodes().stream()
-                .map(n -> new GraphNodeData(n.getId(), n.getName(), n.getCity(), n.getNodeType()))
+                .map(n -> new GraphNodeData(n.getId(), n.getName(),
+                        n.getCity() == null ? java.util.Map.of()
+                                : java.util.Map.of("city", n.getCity()),
+                        n.getNodeType()))
                 .toList();
     }
 

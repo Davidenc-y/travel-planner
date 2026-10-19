@@ -4,6 +4,7 @@ import com.travel.common.exception.RagRetrievalException;
 import com.travel.common.util.JsonUtils;
 import com.travel.knowledge.rag.support.QueryCacheKeys;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
+import com.travel.knowledge.rag.config.RagRouteProperties;
 import com.agentic.framework.rag.core.GatePolicy;
 import com.agentic.framework.rag.core.Retriever;
 import com.travel.knowledge.rag.model.QueryIntent;
@@ -69,10 +70,8 @@ public class RagDispatcher {
     @Value("${travel.rag.default-type:hybrid}")
     private String defaultType;
 
-    /** BU-9b-ii：auto 启发式决策器（HYBRID_ONLY 缺省=现状恒 hybrid 逐字节保真；
-     * KEYWORD_GATED/naive 放行=参数面留给配置化后续） */
-    private final com.agentic.framework.rag.route.RagRouteDecider routeDecider =
-            com.agentic.framework.rag.route.RagRouteDecider.hybridOnly();
+    /** BV-6：auto heuristic decider (business vocabulary injected; framework stays neutral). */
+    private final com.agentic.framework.rag.route.RagRouteDecider routeDecider;
 
     /** P3：auto 复杂查询首选路由（supervisor / agent / heuristic），A/B 用 */
     @Value("${travel.rag.auto-router:supervisor}")
@@ -156,6 +155,20 @@ public class RagDispatcher {
                          QueryTtlCache<RetrievedSearchDoc> queryTtlCache,
                          Map<String, Retriever> retrieversByBeanName,
                          Map<String, GatePolicy> gatePoliciesByBeanName) {
+        this(strategies, autoRagRouterAgent, ragSupervisorAgent, metrics, queryTtlCache,
+                retrieversByBeanName, gatePoliciesByBeanName, new RagRouteProperties());
+    }
+
+    /** Spring production constructor: bind the six business route keys. */
+    @Autowired
+    public RagDispatcher(Map<String, RagStrategy> strategies,
+                         AutoRagRouterAgent autoRagRouterAgent,
+                         RagSupervisorAgent ragSupervisorAgent,
+                         RagRoutingMetrics metrics,
+                         QueryTtlCache<RetrievedSearchDoc> queryTtlCache,
+                         Map<String, Retriever> retrieversByBeanName,
+                         Map<String, GatePolicy> gatePoliciesByBeanName,
+                         RagRouteProperties routeProperties) {
         this.strategies = strategies;
         this.autoRagRouterAgent = autoRagRouterAgent;
         this.ragSupervisorAgent = ragSupervisorAgent;
@@ -163,8 +176,26 @@ public class RagDispatcher {
         this.queryTtlCache = queryTtlCache;
         this.retrieversBySegment = rekeyRetrievers(retrieversByBeanName == null ? Map.of() : retrieversByBeanName);
         this.gatePoliciesByName = rekeyGatePolicies(gatePoliciesByBeanName == null ? Map.of() : gatePoliciesByBeanName);
+        this.routeDecider = toDecider(routeProperties);
         log.info("RagDispatcher 初始化, 已注册策略: {}, Retriever 段: {}, GatePolicy: {}",
                 strategies.keySet(), this.retrieversBySegment.keySet(), this.gatePoliciesByName.keySet());
+    }
+
+    private static com.agentic.framework.rag.route.RagRouteDecider toDecider(
+            RagRouteProperties p) {
+        if (p == null) {
+            return com.agentic.framework.rag.route.RagRouteDecider.hybridOnly();
+        }
+        return new com.agentic.framework.rag.route.RagRouteDecider(
+                p.getMode(),
+                new com.agentic.framework.rag.route.RagRouteDecider.Heuristics(
+                        new java.util.LinkedHashSet<>(p.getStructuredMarkers()),
+                        new java.util.LinkedHashSet<>(p.getNaiveFriendlyKeywords()),
+                        new java.util.LinkedHashSet<>(p.getSelfRagTriggers()),
+                        new java.util.LinkedHashSet<>(p.getCorrectiveTriggers()),
+                        "hybrid", "naive", "self_rag", "corrective_rag",
+                        p.isAllowNaiveSimple()),
+                null, 0);
     }
 
     /**

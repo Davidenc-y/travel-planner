@@ -538,7 +538,7 @@ package for derivation and projects keys before `@ConditionalOnProperty` evaluat
 Projection is a startup-time snapshot: dynamic config refresh (e.g. Nacos) does not rebuild
 it — refreshed keys must be `agentic.*` explicit or take effect after restart.
 
-Redis keyspace notes: `RedisKeyRegistry` entries are `{ns}`-templated and expanded at read time (18 of 23 entries; admin cache view/evict are namespace-correct); five historical bare literal keys (`ai:budget:*` / `chat:interrupt:*` / `chat:breakpoint:*` / `chat:supledger:*` / `refresh_token:*`) are intentionally not namespaced (E-99 conservative clause, disclosed).
+Redis keyspace notes: all 23 `RedisKeyRegistry` entries are `{ns}`-templated and expanded at read time, including the former bare literals `ai:budget:*` / `chat:interrupt:*` / `chat:breakpoint:*` / `chat:supledger:*` / `refresh_token:*`. Consumer prefixes resolve through the same namespace, so a non-default deployment cannot share these counters, cancellation markers, resume state, or refresh tokens with another business. Upgrading a deployment that still has the old bare keys resets its shared budget counters and invalidates existing refresh tokens (users must sign in again); no automatic key migration is performed.
 
 #### Properties inventory (agentic.* — BG series, E-71)
 

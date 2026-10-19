@@ -117,7 +117,7 @@
                 AND a.type = #{type}
             </if>
         </where>
-        ORDER BY m.rating DESC
+        ORDER BY m.rating DESC, a.id ASC
     </select>
 
     <!-- BU-3b-ii：景点详情 JOIN 视图（同 selectViewPage 单行形态；缺指标行=全 NULL 视图） -->

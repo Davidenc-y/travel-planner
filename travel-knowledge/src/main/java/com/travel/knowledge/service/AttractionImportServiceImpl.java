@@ -168,22 +168,11 @@ public class AttractionImportServiceImpl implements AttractionImportService {
     }
 
     /**
-     * BU-3b-iii：指标行 upsert（合并/导入双写的指标表侧）——既有行读-合并-写
-     * （FieldMergePolicy 语义对齐 mergeFields 同源：暂以行级整体覆盖=主表合并结果
-     * 投影，指标字段全部来自本次合并后的实体视图）；无行则插入。调用方事务包裹。
+     * BV-3：指标行原子 upsert——新行插入初值；既有行仅重置 indexed=0。
+     * 单条 SQL 同时覆盖新增/更新分支，调用方事务包裹。
      */
     private void upsertMetricRow(Long attractionId) {
-        com.travel.knowledge.entity.AttractionMetric existing = metricMapper.selectById(attractionId);
-        if (existing == null) {
-            com.travel.knowledge.entity.AttractionMetric row = new com.travel.knowledge.entity.AttractionMetric();
-            row.setAttractionId(attractionId);
-            row.setIndexed(0);
-            row.setFreeEntry(0);
-            metricMapper.insert(row);
-        } else {
-            existing.setIndexed(0);
-            metricMapper.updateById(existing);
-        }
+        metricMapper.upsertInitialMetric(attractionId);
     }
 
     /**

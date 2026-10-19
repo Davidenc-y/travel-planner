@@ -5,9 +5,13 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.agentic.framework.rag.graph.GraphKernel;
+import com.agentic.framework.rag.graph.GraphStorePort;
 
 /**
  * 框架 RAG 装配（BE-6b 壳，BF-9 实质化，BG-3 条件化；E-68/E-70）。
@@ -29,6 +33,25 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnAgenticRag
 @EnableConfigurationProperties(AgenticRagProperties.class)
 public class FrameworkRagAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(GraphStorePort.class)
+    @ConditionalOnProperty(prefix = "agentic.rag.graph", name = "enabled",
+            havingValue = "true", matchIfMissing = true)
+    public GraphKernel graphKernel(GraphStorePort storePort) {
+        return new GraphKernel(storePort);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(GraphKernel.class)
+    @ConditionalOnProperty(prefix = "agentic.rag.graph", name = "enabled",
+            havingValue = "true", matchIfMissing = true)
+    public GraphKernelLifecycle graphKernelLifecycle(GraphKernel graphKernel,
+                                                     AgenticRagProperties properties) {
+        return new GraphKernelLifecycle(graphKernel, properties.getGraphRefreshCron());
+    }
 
         /**
      * BO-audit1（2026-10-13）：嵌套 Properties Bean 化——@EnableConfigurationProperties 只注册外层

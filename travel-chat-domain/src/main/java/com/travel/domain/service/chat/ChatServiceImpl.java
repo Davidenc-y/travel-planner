@@ -935,13 +935,19 @@ public class ChatServiceImpl implements ChatService {
      * <p>要求模型在回答开头用一两句话向用户说明：锚定行程目的地与偏好目的地不一致、
      * 本轮按偏好目的地处理（受限原因与依据可见），并指引用户可通过输入框下方的
      * 冲突卡片选择「保留锚定」回到锚定行程。静态纯函数便于单测。</p>
+     *
+     * <p>BV-2（R19 定版=结构化模板占位符）：preferred（用户偏好 LLM 抽取串）与
+     * anchored（正则取自 anchorSection）均为用户可控文本——消毒（控制字符剥离
+     * +50 字截断）后嵌入固定格式模板，禁裸拼；消毒后值无法拆模板结构/伪造段边界。</p>
      */
     static String conflictAnswerGuidance(String preferred, String anchored) {
-        return "【本轮口径说明（回答要求）】检测到用户当前锚定行程的目的地为「" + anchored
-                + "」，与用户偏好目的地「" + preferred + "」不一致。本轮行程已按偏好目的地「"
-                + preferred + "」处理。请在回答的最开头先用一小段自然的话向用户说明这一点"
+        String pref = ChatService.sanitizeEmbedded(preferred, 50);
+        String anch = ChatService.sanitizeEmbedded(anchored, 50);
+        return "【本轮口径说明（回答要求）】检测到用户当前锚定行程的目的地为「" + anch
+                + "」，与用户偏好目的地「" + pref + "」不一致。本轮行程已按偏好目的地「"
+                + pref + "」处理。请在回答的最开头先用一小段自然的话向用户说明这一点"
                 + "（指出锚定行程与偏好目的地不一致、本轮按偏好目的地规划，属于系统按用户最新偏好执行的口径），"
-                + "并提示用户：若想继续按锚定行程（" + anchored + "）调整，可点击输入框下方提示条中的「保留锚定」。"
+                + "并提示用户：若想继续按锚定行程（" + anch + "）调整，可点击输入框下方提示条中的「保留锚定」。"
                 + "说明须简短（两三句内），之后再进入正题。";
     }
 

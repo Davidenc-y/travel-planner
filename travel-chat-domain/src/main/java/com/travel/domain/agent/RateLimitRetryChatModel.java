@@ -47,8 +47,8 @@ public class RateLimitRetryChatModel implements ChatModel {
         this(delegate, 2_000L, 5_000L);
     }
 
-    /** 测试构造：注入毫秒级退避（避免用例真实 sleep）。 */
-    RateLimitRetryChatModel(ChatModel delegate, long firstBackoffMillis, long secondBackoffMillis) {
+    /** 可配置构造：生产由 AgentModelResolver 从配置解析节拍；测试也使用毫秒级值。 */
+    public RateLimitRetryChatModel(ChatModel delegate, long firstBackoffMillis, long secondBackoffMillis) {
         this.delegate = delegate;
         this.firstBackoffMillis = firstBackoffMillis;
         this.secondBackoffMillis = secondBackoffMillis;

@@ -67,8 +67,10 @@ public class PromptInjectionRule implements GuardRule {
         String lower = input.toLowerCase();
         for (String kw : blockKeywords) {
             if (lower.contains(kw.toLowerCase())) {
+                // BV-2：拒绝消息通用化——命中词只进服务端日志，不回显给调用方
+                // （回显=防御词表探测面：调用方可逐词试探勾勒过滤词表）
                 log.warn("[PromptGuard] 命中高危注入关键词并拦截: userId={}, keyword={}", userId, kw);
-                return GuardResult.deny("输入包含不安全指令，已拦截（命中: " + kw + "）");
+                return GuardResult.deny("输入包含不安全指令");
             }
         }
         for (String kw : warnKeywords) {

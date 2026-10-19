@@ -70,7 +70,7 @@ public class ChatMemoryStep implements ChatPipelineStep {
 
     /** HC-4：记忆两读段专用 Executor（2 线程对应两读段；禁用公共 ForkJoinPool；守护线程）。 */
     private final ExecutorService parallelExecutor =
-            AgenticExecutors.create("chat-memory-parallel", 2, 2, Integer.MAX_VALUE, null);
+            AgenticExecutors.create("chat-memory-parallel", 2, 2, 1000, null);
 
     /** Bean 关闭时回收专用 Executor（方案修订版：生命周期随 Bean）。 */
     @PreDestroy

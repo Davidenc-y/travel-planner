@@ -124,6 +124,33 @@ travel:
   etl:
     # M21-3（SEC-02-05）：导入白名单根目录（空缺省=导入功能关闭；本地/回归环境显式配置）
     import-base-dir: ${ETL_IMPORT_BASE_DIR:}
+  # BV-6：auto RAG heuristic 路由（业务词表留 knowledge；框架只收中立集合）
+  rag:
+    route:
+      mode: keyword_gated
+      allow-naive-simple: true
+      structured-markers:
+        - 北京
+        - 上海
+        - 广州
+        - 深圳
+        - 杭州
+        - 成都
+        - 西安
+        - 厦门
+        - 南京
+        - 天津
+        - 重庆
+        - 武汉
+        - 长沙
+        - 苏州
+        - 桂林
+        - 青岛
+        - 大连
+        - 三亚
+      naive-friendly-keywords: [在哪, 怎么走, 是什么, 开门, 关门, 几点, 门票]
+      self-rag-triggers: [你好, 谢谢, 哈哈, 随便, 介绍一下你自己]
+      corrective-triggers: [详细介绍, 更准确, 不够详细, 重新搜]
 
 # ============ OpenAPI 文档（BC-2）============
 # P0-BC⑶：生产禁用开关——springdoc 默认 enabled:true，不显式关闭则 /v3/api-docs 匿名暴露
