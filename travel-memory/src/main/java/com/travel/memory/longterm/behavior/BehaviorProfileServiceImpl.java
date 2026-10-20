@@ -57,6 +57,9 @@ public class BehaviorProfileServiceImpl implements BehaviorProfileService, Memor
     /** 单用户重算单飞（防并发重复聚合） */
     private final ConcurrentHashMap<Long, Boolean> inFlight = new ConcurrentHashMap<>();
 
+    /** BW-4a①：delete+insert 对的编程式事务（E-118 修正：recompute 全内呼，@Transactional 直标=自调用旁路死注解） */
+    private final org.springframework.transaction.support.TransactionTemplate writeTx;
+
     // ===== BF-8：MemorySlot SPI（E-67 生产实现；E-33 语义原样） =====
 
     /** BF-8（E-67）：槽位名（Map 注入注册键）。 */
@@ -88,13 +91,15 @@ public class BehaviorProfileServiceImpl implements BehaviorProfileService, Memor
                                    ChatSessionMapper sessionMapper,
                                    ObjectProvider<TripFactsPort> tripFactsPort,
                                    BehaviorProfileProperties props,
-                                   ObjectProvider<ProfileSlotPort> profileSlotPort) {
+                                   ObjectProvider<ProfileSlotPort> profileSlotPort,
+                                   org.springframework.transaction.PlatformTransactionManager transactionManager) {
         this.behaviorMapper = behaviorMapper;
         this.traceMapper = traceMapper;
         this.sessionMapper = sessionMapper;
         this.tripFactsPort = tripFactsPort;
         this.props = props;
         this.profileSlotPort = profileSlotPort;
+        this.writeTx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
 
     // AC-2b：推断回写接线依赖——optional setter 注入（AC-1a/AC-1c 先例，6 参构造零变动）；
@@ -278,11 +283,16 @@ public class BehaviorProfileServiceImpl implements BehaviorProfileService, Memor
             // 门禁2评审修复2：delete+insert 取代 updateById——MyBatis-Plus 默认 NOT_NULL
             // 策略下 apply 置 null 的维度（窗口滑出后的陈旧 party/budget/dest）不会清列；
             // 单行派生表 delete+insert 无并发损失（单飞 + 单用户低频）
-            behaviorMapper.deleteById(userId);
+            // BW-4a①（E-118 修正）：delete+insert 对需原子——recompute 全内呼（外部入口仅
+            // BehaviorProfileService 接口 write/read，均类内转发），@Transactional 直标=自调用
+            // 旁路死注解，故以 TransactionTemplate 编程式事务真实生效（外层 catch 语义不变）
             UserBehaviorProfile row = new UserBehaviorProfile();
             row.setUserId(userId);
             apply(row, agg, props.getStatsWindowDays(), now);
-            behaviorMapper.insert(row);
+            writeTx.executeWithoutResult(status -> {
+                behaviorMapper.deleteById(userId);
+                behaviorMapper.insert(row);
+            });
             log.info("[BehaviorProfile] 重算完成: userId={}, trips={}, sessions={}, peak={}",
                     userId, agg.tripCount(), agg.sessionCount(), BehaviorProfileService.activeHourPeakText(agg.activeHours()));
             return row;

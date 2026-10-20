@@ -19,9 +19,10 @@ public final class ModelCircuitGuard {
     private final boolean enabled;
     private final CircuitBreaker.Registry registry;
 
-    public ModelCircuitGuard(boolean enabled, int failureThreshold, long openMs) {
+    /** BW-8⑥：windowMs 参数化（原硬编码 60_000）。 */
+    public ModelCircuitGuard(boolean enabled, int failureThreshold, long windowMs, long openMs) {
         this.enabled = enabled;
-        this.registry = new CircuitBreaker.Registry(failureThreshold, 60_000, openMs);
+        this.registry = new CircuitBreaker.Registry(failureThreshold, windowMs, openMs);
     }
 
     /**

@@ -5,6 +5,7 @@ import com.agentic.framework.trace.store.LogTraceStore;
 import com.agentic.framework.trace.core.ModelRouteTracker;
 import com.agentic.framework.trace.core.TraceGateway;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -17,7 +18,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  *
  * <p>既有装配原样保留：追踪执行体（TraceGateway/AgentTraceCollector/Mysql/LogTraceStore/
  * ModelRouteTracker/TtftChannel，@Component）经宿主扫描锚注册（PlanningApplication
- * FrameworkTraceMarker 锚，M16-4 显式化；BE-9b 零成员防静默丢失）；BL-2b 起
+ * BE-9b）；BL-2b 起
  * 框架内读取单源=AgenticTraceProperties（{@code agentic.trace.*}，镜像字段）；
  * BO-2a（E-103①②）：末位业务消费方 TraceAspect 已迁 AgenticTraceProperties，
  * legacy TraceProperties 注册撤除（BL-audit1 判例反转面——当时注册在位是因业务注入
@@ -29,6 +30,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * 总开关声明面（缺省 true=现状等价），为 BI-6 TraceStore SPI 收集点提供主闸门。</p>
  */
 @AutoConfiguration
+@Slf4j
 @ConditionalOnClass(name = "com.agentic.framework.trace.core.TraceGateway")
 @ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(AgenticTraceProperties.class) // BO-2a: legacy TraceProperties 注册撤除（业务消费方零注入双核验后，E-103② 注册点单化）
@@ -58,10 +60,12 @@ public class TraceAutoConfiguration {
         return new ModelRouteTracker();
     }
 
+    /** BW-8①：自举兜底——业务 MysqlTraceStore（store=mysql 先注册）让位；缺业务实现时降级日志存储
+     *  （store=mysql 但业务实现缺席的场景经方法体内 warn 一行披露）。声明保持类内末位。 */
     @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(name = "agentic.trace.store", havingValue = "log", matchIfMissing = false)
+    @ConditionalOnMissingBean(com.agentic.framework.trace.spi.TraceStore.class)
     public LogTraceStore logTraceStore() {
+        log.warn("[Trace] TraceStore 未由业务提供，降级 LogTraceStore 自举（BW-8①）");
         return new LogTraceStore();
     }
 

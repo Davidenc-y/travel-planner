@@ -38,7 +38,7 @@ import java.util.Map;
 // AK 二审 AR-1（2026-09-30）：脱离 extends KnowledgeSearchPort——Spring Cloud OpenFeign
 // 注册器对每个 @FeignClient BeanDefinition 默认 primary=true（SelectorWiringDiagTest 实证），
 // 双 Client 同继 port=双 primary→按 port 注入必炸；port 唯一实现改由 Selector 适配器承担。
-public interface KnowledgeClient {
+public interface KnowledgeClient extends KnowledgeServiceContract {
 
     /**
      * RAG 检索（调用 knowledge 的 /api/v1/rag/search）

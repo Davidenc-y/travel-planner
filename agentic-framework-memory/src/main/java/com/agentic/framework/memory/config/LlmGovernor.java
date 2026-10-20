@@ -19,7 +19,7 @@ import com.agentic.framework.async.core.AgenticExecutors;
  *
  * <p>把后台/辅助 LLM 调用（会话摘要、画像历史压缩、确定性偏好抽取等）纳入统一的
  * 并发许可控制：{@code travel.llm.background-max-concurrent} 限制同时进行的后台 LLM
- * 调用数，避免长对话摘要与行程压缩等并发任务叠加在 Supervisor 主链路之上冲击
+ * 调用数，避免摘要/压缩等并发任务叠加在调用方主链路之上冲击（BW-13b⑦：业务名词去漂移）
  * DashScope 配额/并发（F22 教训）。</p>
  *
  * <p>语义：后台任务（runBackground）拿不到许可则**降级跳过**（不阻断业务）；
@@ -31,7 +31,9 @@ import com.agentic.framework.async.core.AgenticExecutors;
 @Slf4j
 public class LlmGovernor {
 
-    private static final ExecutorService BACKGROUND_EXECUTOR = AgenticExecutors.createVirtual("memory-llmgovernor-background");
+    /** BW-7②：静态池→实例池（命名池形态不变；@Bean 单例宿主下行为等价，静态全局可变面收敛）。 */
+    private final ExecutorService backgroundExecutor =
+            AgenticExecutors.createVirtual("memory-llmgovernor-background");
 
     private final Semaphore semaphore;
     private final long acquireTimeoutMs;
@@ -53,7 +55,7 @@ public class LlmGovernor {
      * 许可在任务执行期间持有（含内部多次 LLM 调用，如摘要+保真校验）。
      */
     public void runBackground(String taskName, Runnable task) {
-        BACKGROUND_EXECUTOR.submit(() -> {
+        backgroundExecutor.submit(() -> {
             if (!tryAcquire(taskName)) {
                 return;
             }

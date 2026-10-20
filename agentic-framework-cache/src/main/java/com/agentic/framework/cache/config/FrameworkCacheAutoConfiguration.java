@@ -35,6 +35,17 @@ public class FrameworkCacheAutoConfiguration {
         com.agentic.framework.cache.core.TtlJitter.configure(properties.getTtlJitterPercent());
     }
 
+    /** BW-12①：键目录合并视图（框架段 ENTRIES 原序+业务贡献段按 @Order 收集序）——
+     *  AdminCacheController 单点消费；业务侧经 KeyCatalogContributor 贡献（E-110）。 */
+    @org.springframework.context.annotation.Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+    public com.agentic.framework.cache.core.RedisKeyRegistry.KeyEntry[] redisKeyCatalogView(
+            org.springframework.beans.factory.ObjectProvider<com.agentic.framework.cache.core.KeyCatalogContributor> contributors) {
+        java.util.List<com.agentic.framework.cache.core.RedisKeyRegistry.KeyEntry> contributed = new java.util.ArrayList<>();
+        contributors.orderedStream().forEach(c -> contributed.addAll(c.keyEntries()));
+        return com.agentic.framework.cache.core.RedisKeyRegistry.mergedEntries(contributed);
+    }
+
     /**
      * 健康探针嵌套装配：仅当 actuator 在类路径时注册（消费方无 actuator 不受累），
      * ping 探针只在 Redis ping 路径取数，不做键计数（方案 BG-1 修订）。

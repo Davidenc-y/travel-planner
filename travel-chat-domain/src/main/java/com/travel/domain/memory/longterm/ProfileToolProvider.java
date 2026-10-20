@@ -3,6 +3,7 @@ package com.travel.domain.memory.longterm;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.tools.ToolContextHelper;
 import com.travel.common.util.JsonUtils;
+import com.travel.domain.guard.ToolOutputSanitizer;
 import com.travel.memory.longterm.ProfilePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +37,12 @@ public class ProfileToolProvider {
     /** RunnableConfig.metadata 中的 userId key（聊天链 ChatService / 行程链 ItineraryService 写入） */
     public static final String USER_ID_METADATA_KEY = "userId";
 
+    /** BW-1⑤：画像字段值长度上限（超长 log.warn 截断——安全关闭方向，E-115） */
+    static final int MAX_PROFILE_VALUE_LENGTH = 500;
+
     private final ProfilePort profilePort;
+    /** BW-1/E-116：工具出口过滤单源（get 返回消毒 + save 写入值级校验共用） */
+    private final ToolOutputSanitizer toolOutputSanitizer;
 
     /**
      * 注册两个画像工具：
@@ -83,7 +89,8 @@ public class ProfileToolProvider {
         view.put("historyTrips", profile.getHistoryTrips());
         view.put("totalTrips", profile.getTotalTrips());
         log.info("[ProfileTool] get_user_profile: userId={}, totalTrips={}", userId, profile.getTotalTrips());
-        return JsonUtils.toJson(view);
+        // BW-1/E-116：画像 JSON 返回（进模型上下文）前过工具出口过滤单源（与 compose-exit 同正则集）
+        return toolOutputSanitizer.sanitize(JsonUtils.toJson(view));
     }
 
     private String saveProfile(SaveUserProfileRequest req, ToolContext ctx) {
@@ -92,15 +99,43 @@ public class ProfileToolProvider {
             log.warn("[ProfileTool] save_user_profile 失败：无法从上下文解析 userId");
             return "{\"error\":\"userId 缺失，无法保存用户画像\"}";
         }
+        // BW-1⑤（v1.3 修正）：写入走类型化五字段 record（LLM 控值不控键）——值级校验=纵深防御：
+        // 五字段值过同一正则集 + 长度 ≤500（违规 log.warn 截断/丢弃，安全关闭方向 E-115/E-116）
         profilePort.update(userId,
-                req.preferredDestinations() != null ? JsonUtils.toJson(req.preferredDestinations()) : null,
-                req.preferredInterests() != null ? JsonUtils.toJson(req.preferredInterests()) : null,
-                req.budgetRange(),
-                req.travelStyle(),
-                req.consumeLevel());
+                req.preferredDestinations() != null ? JsonUtils.toJson(guardValues(req.preferredDestinations())) : null,
+                req.preferredInterests() != null ? JsonUtils.toJson(guardValues(req.preferredInterests())) : null,
+                guardValue(req.budgetRange()),
+                guardValue(req.travelStyle()),
+                guardValue(req.consumeLevel()));
         log.info("[ProfileTool] save_user_profile: userId={}, budgetRange={}, travelStyle={}",
                 userId, req.budgetRange(), req.travelStyle());
         return "{\"success\":true}";
+    }
+
+    /**
+     * BW-1⑤：单值防御——先过工具出口过滤单源（正则集移除面），再强制长度 ≤500
+     * （超长 log.warn 截断；安全关闭方向，E-115/E-116）。null 原样。
+     * 包私有=单测直调用（E-4 先例：不走 ReflectionTestUtils）。
+     */
+    String guardValue(String value) {
+        if (value == null) {
+            return null;
+        }
+        String sanitized = toolOutputSanitizer.sanitize(value);
+        if (sanitized.length() > MAX_PROFILE_VALUE_LENGTH) {
+            log.warn("[ProfileTool] save_user_profile 值超长截断: length={} cap={}",
+                    sanitized.length(), MAX_PROFILE_VALUE_LENGTH);
+            return sanitized.substring(0, MAX_PROFILE_VALUE_LENGTH);
+        }
+        return sanitized;
+    }
+
+    /** BW-1⑤：列表值逐元素防御（null 列表原样；元素 null 保留）。 */
+    List<String> guardValues(List<String> values) {
+        if (values == null) {
+            return null;
+        }
+        return values.stream().map(this::guardValue).toList();
     }
 
     /**

@@ -145,6 +145,7 @@ public class CrawlServiceImpl implements CrawlService {
             m.put("imported", st[0]);
             m.put("updated", st[1]);
             m.put("skipped", st[2]);
+            m.put("failed", st[3]);
             m.put("importedFiles", done);
             return m;
         } finally {
@@ -162,6 +163,7 @@ public class CrawlServiceImpl implements CrawlService {
         int imported = 0;
         int updated = 0;
         int skipped = 0;
+        int failed = 0;
         List<String> done = new ArrayList<>();
         boolean quotaExhausted = false;
         int maxRequests = Math.max(1, props.getMaxRequestsPerRound());
@@ -199,6 +201,7 @@ public class CrawlServiceImpl implements CrawlService {
                 imported += st[0];
                 updated += st[1];
                 skipped += st[2];
+                failed += st[3];
             }
             if (quotaExhausted) {
                 break;
@@ -214,6 +217,7 @@ public class CrawlServiceImpl implements CrawlService {
         imported += st[0];
         updated += st[1];
         skipped += st[2];
+        failed += st[3];
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("cities", cities);
@@ -223,6 +227,7 @@ public class CrawlServiceImpl implements CrawlService {
         m.put("descriptionTotal", descTotal);
         m.put("descriptionFillRate", descRate);
         m.put("imported", imported);
+        m.put("failed", failed);
         m.put("updated", updated);
         m.put("skipped", skipped);
         m.put("quotaUsed", quotaGuard.used());
@@ -233,29 +238,39 @@ public class CrawlServiceImpl implements CrawlService {
     }
 
     /** 发布导入联动：drain → 发布（upsert）→ 成功 ack（local=0→1 / redis=XACK）；失败保 0 下轮重试 */
-    private int[] publishPending(List<String> done) {
+    int[] publishPending(List<String> done) {
         int imported = 0;
         int updated = 0;
         int skipped = 0;
-        try {
-            for (CrawlQueue.CrawlBatch batch : queue.drain(100)) {
+        int failed = 0;
+        // BW-4c②④：单文件 try-catch+continue（单文件失败不中断剩余批，失败文件计数告警）；
+        // imported 改真实插入数（原 batch.items().size() 把更新/跳过全算成"导入"）
+        for (CrawlQueue.CrawlBatch batch : queue.drain(100)) {
+            try {
                 PipelinePublisher.PipelineResult result = pipelinePublisher.publish(Path.of(batch.ref()));
                 if (result.ok()) {
                     queue.ack(batch.ref());
-                    imported += batch.items().size();
+                    imported += result.inserted();
                     updated += result.updated();
                     skipped += result.skipped();
+                    failed += result.failed();
                     done.add(Path.of(batch.ref()).getFileName().toString());
+                } else {
+                    failed += batch.items().size();
+                    log.warn("[Crawl] 文件导入失败（保留待重试）: ref={}, items={}",
+                            batch.ref(), batch.items().size());
                 }
+            } catch (Exception e) {
+                failed += batch.items().size();
+                log.warn("[Crawl] 单文件导入联动异常（continue 剩余批）: ref={}, err={}",
+                        batch.ref(), e.getMessage());
             }
-        } catch (Exception e) {
-            log.warn("[Crawl] 导入联动失败: {}", e.getMessage());
         }
-        if (imported > 0 || updated > 0 || skipped > 0) {
-            log.info("[Crawl] 页面导入完成: imported={}, updated={}, skipped={}",
-                    imported, updated, skipped);
+        if (imported > 0 || updated > 0 || skipped > 0 || failed > 0) {
+            log.info("[Crawl] 页面导入完成: imported={}, updated={}, skipped={}, failed={}",
+                    imported, updated, skipped, failed);
         }
-        return new int[]{imported, updated, skipped};
+        return new int[]{imported, updated, skipped, failed};
     }
 
     /** 多源抓取：优先 amap-text（adcode 优先），空结果依次回退其余启用源 */

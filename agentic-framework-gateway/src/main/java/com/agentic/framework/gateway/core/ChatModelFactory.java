@@ -8,6 +8,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
+import com.agentic.framework.gateway.config.AgenticGatewayModelProperties;
 import org.springframework.core.env.Environment;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.http.client.reactive.JdkClientHttpConnector;
@@ -28,11 +29,11 @@ import java.util.concurrent.ConcurrentMap;
 @Slf4j
 public class ChatModelFactory {
 
-    private final ModelProperties properties;
+    private final AgenticGatewayModelProperties.Registry properties;
     private final Environment environment;
     private final ConcurrentMap<String, ChatModel> cache = new ConcurrentHashMap<>();
 
-    public ChatModelFactory(ModelProperties properties, Environment environment) {
+    public ChatModelFactory(AgenticGatewayModelProperties.Registry properties, Environment environment) {
         this.properties = properties;
         this.environment = environment;
     }
@@ -47,7 +48,7 @@ public class ChatModelFactory {
 
     private ChatModel create(ModelDescriptor d) {
         int timeout = d.timeoutSeconds() != null
-                ? d.timeoutSeconds() : properties.defaultTimeoutSeconds();
+                ? d.timeoutSeconds() : properties.getDefaultTimeoutSeconds();
         return switch (d.provider()) {
             case DASHSCOPE_NATIVE -> createDashScope(d, timeout);
             case OPENAI_COMPATIBLE -> createOpenAiCompatible(d, timeout);
@@ -138,9 +139,13 @@ public class ChatModelFactory {
     }
 
     private static RestClient.Builder restClientBuilder(int timeoutSeconds) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout((int) Duration.ofSeconds(timeoutSeconds).toMillis());
-        factory.setReadTimeout((int) Duration.ofSeconds(timeoutSeconds).toMillis());
+        // BW-8④：Simple→JdkClient（java.net.http 通道）；连接/读超时保持现值
+        java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(timeoutSeconds))
+                .build();
+        org.springframework.http.client.JdkClientHttpRequestFactory factory =
+                new org.springframework.http.client.JdkClientHttpRequestFactory(client);
+        factory.setReadTimeout(Duration.ofSeconds(timeoutSeconds));
         return RestClient.builder().requestFactory(factory);
     }
 

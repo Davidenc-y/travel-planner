@@ -51,13 +51,15 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     private final SessionKnowledgeWriter sessionKnowledgeWriter;
     private final SessionContextChunker sessionContextChunker;
     private final com.travel.common.trace.SpanCollector spanCollector;
+    /** BW-4b：节点产物台账（optional；缺失=降级重跑门控退回旧行为） */
+    private volatile com.travel.domain.memory.SupervisorResultLedger resultLedger;
 
     /**
      * R7（BO-2a）：业务侧开关归业务载体（禁入框架镜像，红线㊱）——本类对 legacy
      * ChatStreamProperties 的唯一用途即此开关（M6-18），迁后零 Properties 注入；
      * 双读缺省 false=原缺省，生产现值由 application-chat.yml（true）经 travel 兜底段承接。
      */
-    @Value("${agentic.chat.planning-graph-stream:${travel.chat.stream.planning-graph-stream-enabled:false}}")
+    @Value("${agentic.chat.planning-graph-stream:false}")
     private boolean planningGraphStreamEnabled = false;
 
     @Value("${travel.chat.supervisor.conflict-observe.enabled:true}")
@@ -94,6 +96,20 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     @Autowired(required = false)
     void setRagQualityCounters(RagQualityCounters ragQualityCounters) {
         this.ragQualityCounters = ragQualityCounters;
+    }
+
+    /** BW-4b：节点产物台账（optional setter 注入，ragQualityCounters 同款；缺失=门控退回旧行为） */
+    @Autowired(required = false)
+    void setSupervisorResultLedger(com.travel.domain.memory.SupervisorResultLedger ledger) {
+        this.resultLedger = ledger;
+    }
+
+    /** BW-4b：降级阻塞重跑模式（auto/always/never，默认 auto=决策点④）。包私有 setter=单测直赋（E-4） */
+    @Value("${travel.chat.supervisor.degrade-rerun:auto}")
+    String degradeRerun = "auto";
+
+    void setDegradeRerunForTest(String mode) {
+        this.degradeRerun = mode;
     }
 
     @Autowired(required = false)
@@ -243,6 +259,25 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
                 ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
                 ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
+                // BW-4b（决策点④核准）：降级阻塞重跑护栏——always=旧行为；never=永不阻塞重跑；
+                // auto（默认）=查台账：零节点产物→允许重跑（旧行为），存在部分产物→优雅失败轮
+                //（BusinessException 50000 稳定文案经 routeStream 编码异常通道透传=error 帧，
+                // token 用量经拦截器照常落库）。javadoc 披露：失败路径成功率语义自本键起变更
+                //（部分产物轮不再计入"阻塞重跑成功"样本）。
+                if (!"always".equals(degradeRerun)) {
+                    if (!"auto".equals(degradeRerun)) {
+                        log.warn("[ChatRouting][degrade-rerun] mode=never，图流失败不阻塞重跑，本轮优雅失败");
+                        throw degradeRerunFailure();
+                    }
+                    java.util.Map<String, String> produced = queryLedgerProducts(sessionId, ctx);
+                    if (produced == null) {
+                        log.warn("[ChatRouting][degrade-rerun] 台账不可用或键缺失，退回允许阻塞重跑（旧行为）");
+                    } else if (!produced.isEmpty()) {
+                        log.warn("[ChatRouting][degrade-rerun] 图流失败且已有部分节点产物 keys={}，本轮优雅失败（不再阻塞重跑全图）",
+                                produced.keySet());
+                        throw degradeRerunFailure();
+                    }
+                }
                 log.warn("[ChatRouting][graph-stream] 图流失败，降级阻塞: {}",
                         e.getMessage());
             }
@@ -313,5 +348,24 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     private void observeConflictIfEnabled(String composed, String routePlanJson) {
         com.travel.domain.agent.StreamRouteSupport.observeConflictIfEnabled(conflictObserveEnabled,
                 itineraryConflictPort, composed, routePlanJson);
+    }
+
+    /** BW-4b：优雅失败轮异常——50000 稳定文案（BusinessException=AgenticCodedException，BR-1 通道）。 */
+    private com.travel.common.exception.BusinessException degradeRerunFailure() {
+        return new com.travel.common.exception.BusinessException(
+                com.travel.common.exception.ErrorCode.SYSTEM_ERROR.code(), "系统异常，请稍后重试");
+    }
+
+    /** BW-4b：台账产物查询（null/键缺失/异常=null=门控退回旧行为，fail-open 同台账既有语义）。 */
+    private java.util.Map<String, String> queryLedgerProducts(String sessionId, RouteContext ctx) {
+        if (resultLedger == null || ctx.clientMessageId() == null) {
+            return null;
+        }
+        try {
+            return resultLedger.loadAll(sessionId, ctx.clientMessageId());
+        } catch (Exception le) {
+            log.debug("[ChatRouting][degrade-rerun] 台账查询失败（退回旧行为）: {}", le.getMessage());
+            return null;
+        }
     }
 }

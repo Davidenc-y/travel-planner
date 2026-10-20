@@ -39,7 +39,7 @@ import java.util.Map;
         configuration = KnowledgeClientConfig.class,
         fallbackFactory = KnowledgeDiscoveryClientFallbackFactory.class)
 // AK 二审 AR-1：脱离 port 同 KnowledgeClient（双 primary 根因）；适配器见 KnowledgeClientSelector。
-public interface KnowledgeDiscoveryClient {
+public interface KnowledgeDiscoveryClient extends KnowledgeServiceContract {
 
     /** RAG 检索（knowledge /api/v1/rag/search；契约与 KnowledgeClient 逐字一致）。 */
     @GetMapping("/api/v1/rag/search")

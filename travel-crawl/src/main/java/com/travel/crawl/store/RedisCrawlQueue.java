@@ -3,10 +3,15 @@ package com.travel.crawl.store;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.crawl.model.AttractionRaw;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.domain.Range;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
+import org.springframework.data.redis.connection.stream.PendingMessage;
+import org.springframework.data.redis.connection.stream.PendingMessages;
 import org.springframework.data.redis.connection.stream.ReadOffset;
+import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.connection.stream.StreamReadOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -35,6 +40,14 @@ public class RedisCrawlQueue implements CrawlQueue {
     private final ObjectMapper mapper;
     private final String consumerId = "crawl-" + UUID.randomUUID().toString().substring(0, 8);
 
+    /** BW-4a③：回收认领最小空闲时长 ms（默认 60000；<=0 关闭回收）。包私有 setter=单测直赋（E-4） */
+    @Value("${travel.crawl.queue.claim-min-idle-ms:60000}")
+    long claimMinIdleMs = 0;
+
+    void setClaimMinIdleMs(long claimMinIdleMs) {
+        this.claimMinIdleMs = claimMinIdleMs;
+    }
+
     public RedisCrawlQueue(ObjectMapper mapper, StringRedisTemplate redis) {
         this.mapper = mapper;
         this.redis = redis;
@@ -60,7 +73,7 @@ public class RedisCrawlQueue implements CrawlQueue {
     @Override
     public List<CrawlBatch> drain(int maxBatches) {
         ensureGroup();
-        List<CrawlBatch> batches = new ArrayList<>();
+        List<CrawlBatch> batches = new ArrayList<>(reclaimIdle());
         try {
             List<MapRecord<String, Object, Object>> records = redis.opsForStream().read(
                     Consumer.from(GROUP, consumerId),
@@ -97,11 +110,60 @@ public class RedisCrawlQueue implements CrawlQueue {
     @Override
     public int pendingCount() {
         try {
-            Long n = redis.opsForStream().size(STREAM);
-            return n == null ? 0 : n.intValue();
+            // BW-4a③：改 XPENDING summary total（原 XLEN 含未投递新消息，非"待处理"语义）
+            return (int) redis.opsForStream().pending(STREAM, GROUP).getTotalPendingMessages();
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    /**
+     * BW-4a③：回收=XPENDING(range≤10)+XCLAIM 空闲消息（minIdle=travel.crawl.queue.claim-min-idle-ms，
+     * 默认 60000、<=0 关闭）。认领记录并入本轮 drain 返回（消费者 PEL 归属本实例，经既有
+     * ack 通道确认）；崩溃残留=下轮重认领，导入按 attractionId 幂等 upsert 兜底重复。
+     */
+    private List<CrawlBatch> reclaimIdle() {
+        if (claimMinIdleMs <= 0) {
+            return List.of();
+        }
+        List<CrawlBatch> out = new ArrayList<>();
+        try {
+            PendingMessages pending = redis.opsForStream().pending(
+                    STREAM, GROUP, Range.closed("0", "+"), 10);
+            if (pending == null || pending.isEmpty()) {
+                return out;
+            }
+            List<RecordId> ids = new ArrayList<>();
+            for (PendingMessage pm : pending) {
+                if (pm.getElapsedTimeSinceLastDelivery().toMillis() >= claimMinIdleMs) {
+                    ids.add(pm.getId());
+                }
+            }
+            if (ids.isEmpty()) {
+                return out;
+            }
+            List<MapRecord<String, Object, Object>> claimed = redis.opsForStream().claim(
+                    STREAM, GROUP, consumerId, java.time.Duration.ofMillis(claimMinIdleMs),
+                    ids.toArray(RecordId[]::new));
+            if (claimed == null) {
+                return out;
+            }
+            for (MapRecord<String, Object, Object> record : claimed) {
+                Object payload = record.getValue().get(FIELD);
+                if (payload == null) {
+                    ack(record.getId().getValue());
+                    continue;
+                }
+                List<AttractionRaw> items = mapper.readValue(
+                        String.valueOf(payload),
+                        mapper.getTypeFactory().constructCollectionType(List.class, AttractionRaw.class));
+                out.add(new CrawlBatch(record.getId().getValue(), items == null ? List.of() : items));
+            }
+            log.info("[CrawlQueue] 回收认领: {} 条空闲消息并入本轮 drain", out.size());
+        } catch (Exception e) {
+            log.warn("[CrawlQueue] 回收失败（不影响本轮 drain）: {}", e.getMessage());
+        }
+        return out;
     }
 
     private void ensureGroup() {

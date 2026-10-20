@@ -20,9 +20,17 @@ public final class ExecutorRegistry {
 
     private static final Map<String, ExecutorService> POOLS = new ConcurrentHashMap<>();
 
-    /** BD-audit1（P0-⑤）：公开注册入口——调度型/虚拟线程型等非标准池同样纳管（快照按类型分档）。 */
+    /** BD-audit1（P0-⑤）：公开注册入口——调度型/虚拟线程型等非标准池同样纳管（快照按类型分档）。
+     *  BW-5①：注册幂等（putIfAbsent 保留先到——重名覆盖会令旧池引用脱管成孤儿）。 */
     public static void register(String name, ExecutorService pool) {
-        POOLS.put(name, pool);
+        POOLS.putIfAbsent(name, pool);
+    }
+
+    /** BW-5①：注销（生命周期收口配套；null 容忍）。 */
+    public static void unregister(String name) {
+        if (name != null) {
+            POOLS.remove(name);
+        }
     }
 
     /**
@@ -48,9 +56,21 @@ public final class ExecutorRegistry {
         return out;
     }
 
-    /** 优雅停机（由 ExecutorRegistryLifecycle 实例 @PreDestroy 调用；shutdown 幂等可重入）。 */
+    /** 优雅停机（由 ExecutorRegistryLifecycle 实例 @PreDestroy 调用；shutdown 幂等可重入）。
+     *  BW-5①：shutdown 后每池 awaitTermination(5s)，超时 shutdownNow（原仅 shutdown 不等待=
+     *  停机期排队任务静默丢弃）。 */
     public static void shutdownAll() {
         POOLS.values().forEach(ExecutorService::shutdown);
+        POOLS.values().forEach(p -> {
+            try {
+                if (!p.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    p.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                p.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        });
     }
 
     private ExecutorRegistry() {

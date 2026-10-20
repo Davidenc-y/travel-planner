@@ -36,19 +36,7 @@ public class RedisSetnxLockPort implements LockPort {
     public <T> T trySupply(String key, long waitSec, long leaseSec, boolean proceedOnFailure, Supplier<T> action) {
         String k = prefix + key;
         String token = UUID.randomUUID().toString();
-        long leaseMs = leaseSec > 0 ? leaseSec * 1000 : 30_000;
-        long deadline = System.currentTimeMillis() + waitSec * 1000;
-        Boolean locked = redis.opsForValue().setIfAbsent(k, token, Duration.ofMillis(leaseMs));
-        while (!Boolean.TRUE.equals(locked) && System.currentTimeMillis() < deadline) {
-            try {
-                Thread.sleep(200);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-            locked = redis.opsForValue().setIfAbsent(k, token, Duration.ofMillis(leaseMs));
-        }
-        if (!Boolean.TRUE.equals(locked)) {
+        if (!acquire(k, token, waitSec, leaseSec)) {
             if (proceedOnFailure) {
                 return action.get();
             }
@@ -58,11 +46,7 @@ public class RedisSetnxLockPort implements LockPort {
         try {
             return action.get();
         } finally {
-            // Lua 语义简化：token 相等才删（防超时后误删他人锁）
-            String v = redis.opsForValue().get(k);
-            if (token.equals(v)) {
-                redis.delete(k);
-            }
+            unlockIfOwner(k, token);
         }
     }
 
@@ -76,6 +60,24 @@ public class RedisSetnxLockPort implements LockPort {
     public <T> T trySupplyOrSkip(String key, long waitSec, long leaseSec, Supplier<T> action) {
         String k = prefix + key;
         String token = UUID.randomUUID().toString();
+        if (!acquire(k, token, waitSec, leaseSec)) {
+            return null;
+        }
+        try {
+            return action.get();
+        } finally {
+            unlockIfOwner(k, token);
+        }
+    }
+
+    /** BW-6①：解锁单 Lua——GET→比对→DELETE 原子化（原三步非原子窗口内可误删他人新锁；错值不删）。 */
+    private static final org.springframework.data.redis.core.script.DefaultRedisScript<Long> UNLOCK_SCRIPT =
+            new org.springframework.data.redis.core.script.DefaultRedisScript<>(
+                    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) "
+                            + "else return 0 end", Long.class);
+
+    /** BW-6①：acquire 循环抽取（原 trySupply/trySupplyOrSkip 两段复制合一，语义逐字等价）。 */
+    private boolean acquire(String k, String token, long waitSec, long leaseSec) {
         long leaseMs = leaseSec > 0 ? leaseSec * 1000 : 30_000;
         long deadline = System.currentTimeMillis() + waitSec * 1000;
         Boolean locked = redis.opsForValue().setIfAbsent(k, token, Duration.ofMillis(leaseMs));
@@ -88,16 +90,12 @@ public class RedisSetnxLockPort implements LockPort {
             }
             locked = redis.opsForValue().setIfAbsent(k, token, Duration.ofMillis(leaseMs));
         }
-        if (!Boolean.TRUE.equals(locked)) {
-            return null;
-        }
-        try {
-            return action.get();
-        } finally {
-            String v = redis.opsForValue().get(k);
-            if (token.equals(v)) {
-                redis.delete(k);
-            }
-        }
+        return Boolean.TRUE.equals(locked);
+    }
+
+    /** BW-6①：token 属主才删（Lua 原子；错值=锁已被他人持有/已过期，不删）。 */
+    private void unlockIfOwner(String k, String token) {
+        redis.execute(UNLOCK_SCRIPT, java.util.List.of(k), token);
     }
 }
+

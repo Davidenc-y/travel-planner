@@ -45,19 +45,7 @@ public class RedisResultCache {
 
     /** 读取缓存——命中返回反序列化值（含空标记→null），miss 或异常返回 null（调用方自行直查）。 */
     public <T> T get(String key, Class<T> type) {
-        try {
-            String json = redis.opsForValue().get(keyPrefix + key);
-            if (json == null) {
-                return null;
-            }
-            if (EMPTY_MARKER.equals(json)) {
-                return null;
-            }
-            return MAPPER.readValue(json, type);
-        } catch (Exception e) {
-            log.debug("[RedisResultCache] get 降级直查: key={}, err={}", keyPrefix + key, e.getMessage());
-            return null;
-        }
+        return getRaw(key, type).valueOrElse(null);
     }
 
     /** 写入缓存——TTL 经 TtlJitter 随机化；null 值存空标记（P0-BB⑶）。 */
@@ -77,9 +65,10 @@ public class RedisResultCache {
 
     /** 组合读：缓存命中直接返回，miss→supplier 直查→写缓存→返回值。 */
     public <T> T computeIfAbsent(String key, Class<T> type, Duration ttl, Supplier<T> supplier) {
-        T cached = get(key, type);
-        if (cached != null || isCachedEmpty(key)) {
-            return cached;
+        // BW-5⑤：单读收敛（原 get+isCachedEmpty 两次 GET；v1.7 实证每次 miss 必双读）
+        RawEntry<T> entry = getRaw(key, type);
+        if (entry.hit()) {
+            return entry.valueOrElse(null);
         }
         T value = supplier.get();
         put(key, value, ttl);
@@ -88,10 +77,47 @@ public class RedisResultCache {
 
     /** 检查是否命中空标记（防穿透第二次查询跳过 DB）。 */
     public boolean isCachedEmpty(String key) {
+        return getRaw(key, Object.class).emptyMarker();
+    }
+
+    /** BW-5⑤：单次读三态（缺键/空标记/值）——get/isCachedEmpty/computeIfAbsent 共用读点。 */
+    private <T> RawEntry<T> getRaw(String key, Class<T> type) {
         try {
-            return EMPTY_MARKER.equals(redis.opsForValue().get(keyPrefix + key));
+            String json = redis.opsForValue().get(keyPrefix + key);
+            if (json == null) {
+                return RawEntry.miss();
+            }
+            if (EMPTY_MARKER.equals(json)) {
+                return RawEntry.empty();
+            }
+            return RawEntry.value(MAPPER.readValue(json, type));
         } catch (Exception e) {
-            return false;
+            log.debug("[RedisResultCache] get 降级直查: key={}, err={}", keyPrefix + key, e.getMessage());
+            return RawEntry.miss();
+        }
+    }
+
+    /** BW-5⑤：读结果三态载体（hit=值或空标记命中；emptyMarker=空标记；value=反序列化值）。 */
+    private record RawEntry<T>(boolean present, boolean emptyMarker, T value) {
+
+        static <T> RawEntry<T> miss() {
+            return new RawEntry<>(false, false, null);
+        }
+
+        static <T> RawEntry<T> empty() {
+            return new RawEntry<>(true, true, null);
+        }
+
+        static <T> RawEntry<T> value(T v) {
+            return new RawEntry<>(true, false, v);
+        }
+
+        boolean hit() {
+            return present;
+        }
+
+        T valueOrElse(T fallback) {
+            return present && !emptyMarker ? value : fallback;
         }
     }
 

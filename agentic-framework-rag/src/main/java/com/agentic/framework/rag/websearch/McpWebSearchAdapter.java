@@ -50,7 +50,8 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 @ConditionalOnProperty(prefix = "agentic.rag.web-search", name = "enabled", havingValue = "true")
 public class McpWebSearchAdapter implements WebSearchPort {
 
-    private static final ExecutorService SEARCH_EXECUTOR =
+    /** BW-7②：静态池→实例池（命名池形态不变；@Component 单例下行为等价，静态全局可变面收敛）。 */
+    private final ExecutorService searchExecutor =
             AgenticExecutors.createVirtual("rag-mcpwebsearch-search");
 
     /** BO-2a（E-103①）：注入迁 AgenticRagProperties.WebSearch 嵌套镜像（R4）。 */
@@ -70,7 +71,8 @@ public class McpWebSearchAdapter implements WebSearchPort {
 
     @Autowired
     public McpWebSearchAdapter(AgenticRagProperties.WebSearch properties, org.springframework.core.env.Environment environment) {
-        this(properties, props -> buildClient(props, clientInfoOf(environment)), clientInfoOf(environment));
+        this(properties, props -> buildClient(props, clientInfoOf(environment, properties.getHostSuffix())),
+                clientInfoOf(environment, properties.getHostSuffix()));
     }
 
     /** M8-9c 测试直构（真实构建链路；clientInfo 不参与断言） */
@@ -82,15 +84,18 @@ public class McpWebSearchAdapter implements WebSearchPort {
     McpWebSearchAdapter(AgenticRagProperties.WebSearch properties, McpClientFactory clientFactory, String clientInfo) {
         this.properties = properties;
         this.rateLimiter = new RateLimiter(Math.max(1, properties.getRateLimitPerMinute()));
-        this.circuitBreaker = new CircuitBreaker(3, 60_000, 30_000);
+        // BW-8⑥：熔断三参经配置（默认=原硬编码现值）
+        this.circuitBreaker = new CircuitBreaker(properties.getCircuitFailureThreshold(),
+                properties.getCircuitWindowMs(), properties.getCircuitOpenMs());
         this.clientFactory = clientFactory;
         this.clientInfo = clientInfo;
         connectAsync();
     }
 
-    /** BM-1a：clientInfo 缺省经 ns 拼接（宿主 ns 下与迁移前旧字面量逐字节等价） */
-    private static String clientInfoOf(org.springframework.core.env.Environment environment) {
-        return com.agentic.framework.core.AgenticNamespace.resolve(environment) + "-knowledge";
+    /** BM-1a：clientInfo 缺省经 ns 拼接（BW-10⑫：后缀参数化，默认=原硬编码 -knowledge） */
+    private static String clientInfoOf(org.springframework.core.env.Environment environment,
+                                       String hostSuffix) {
+        return com.agentic.framework.core.AgenticNamespace.resolve(environment) + hostSuffix;
     }
 
     /** MCP 同步客户端构建：Windows 必须 cmd /c 包装 npx；超时按冷启动放宽 */
@@ -142,7 +147,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
                         log.debug("[WebSearch] 关闭失败客户端失败: {}", closeErr.getMessage());
                     }
                 }
-                log.warn("[WebSearch] MCP 连接失败，自动降级为无搜索工具: {}", e.getMessage());
+                log.warn("[WebSearch] MCP 连接失败，自动降级为无搜索工具（BW-5⑦ 补全栈）", e);
             }
         });
     }
@@ -180,7 +185,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
         try {
             return circuitBreaker.call("web_search", () -> {
                 CompletableFuture<String> future = LlmCallRunner.supplyWithTimeout(
-                        "rag-mcpwebsearch-invoke", SEARCH_EXECUTOR,
+                        "rag-mcpwebsearch-invoke", searchExecutor,
                         Math.max(100, properties.getTimeoutMs()), TimeUnit.MILLISECONDS,
                         () -> invokeTool(client, toolName, query));
                 String raw = future.join();

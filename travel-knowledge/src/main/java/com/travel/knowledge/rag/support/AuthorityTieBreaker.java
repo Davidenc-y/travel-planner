@@ -1,7 +1,5 @@
 package com.travel.knowledge.rag.support;
 
-import com.travel.knowledge.rag.support.SourceRegistryTieBreakProperties;
-
 import com.travel.knowledge.rag.support.SourceAuthorityRegistry;
 import com.travel.knowledge.rag.model.SearchResult;
 import org.springframework.stereotype.Component;
@@ -18,15 +16,14 @@ import java.util.List;
 public class AuthorityTieBreaker {
 
     private final SourceAuthorityRegistry registry;
-    private final SourceRegistryTieBreakProperties properties;
 
-    public AuthorityTieBreaker(SourceAuthorityRegistry registry, SourceRegistryTieBreakProperties properties) {
+    /** BW-10⑤：单参构造（tie-break 两字段并入 registry，原双参数形态删） */
+    public AuthorityTieBreaker(SourceAuthorityRegistry registry) {
         this.registry = registry;
-        this.properties = properties;
     }
 
     public List<SearchResult> apply(List<SearchResult> ranked) {
-        if (!properties.isTieBreakEnabled() || ranked == null || ranked.size() < 2) {
+        if (!registry.isTieBreakEnabled() || ranked == null || ranked.size() < 2) {
             return ranked;
         }
         List<SearchResult> sorted = new ArrayList<>(ranked);
@@ -48,7 +45,7 @@ public class AuthorityTieBreaker {
     private boolean tieBreaksAhead(SearchResult ahead, SearchResult behind) {
         double max = Math.max(Math.abs(ahead.getScore()), Math.abs(behind.getScore()));
         double gap = Math.abs(ahead.getScore() - behind.getScore());
-        if (max <= 0 || gap / max >= properties.getTieBreakEpsilon()) {
+        if (max <= 0 || gap / max >= registry.getTieBreakEpsilon()) {
             return false;
         }
         return authorityOf(behind) > authorityOf(ahead);

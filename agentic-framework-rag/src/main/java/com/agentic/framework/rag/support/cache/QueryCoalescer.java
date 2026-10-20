@@ -1,8 +1,7 @@
 package com.agentic.framework.rag.support.cache;
 
-import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BW-10⑨：@Value 已迁 AgenticRagProperties（键不变，默认=原现值；BG-5 过渡期双读披露随迁作废）。
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -48,9 +47,20 @@ public class QueryCoalescer<T extends com.agentic.framework.rag.core.RetrievedDo
             new ConcurrentHashMap<>();
 
     private final boolean enabled;
+    /** BW-5②：joiner 等待上限（0=回退无界 join 旧行为）；超时→复用 P0⑳ 降级（joiner 自行直搜）。 */
+    private final long joinTimeoutMs;
 
+    /** BW-10⑨：Spring 装配入口（@Value 迁 AgenticRagProperties；键不变）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public QueryCoalescer(com.agentic.framework.rag.config.AgenticRagProperties properties) {
+        this(properties.getQueryCoalesce().isEnabled(), properties.getCoalesceJoinTimeoutMs());
+    }
+
+    /** 测试/直构保留面（零 @Value）。 */
     public QueryCoalescer(
-            @Value("${agentic.rag.query-coalesce.enabled:false}") boolean enabled) {
+            boolean enabled,
+            long joinTimeoutMs) {
+        this.joinTimeoutMs = joinTimeoutMs;
         this.enabled = enabled;
     }
 
@@ -69,9 +79,20 @@ public class QueryCoalescer<T extends com.agentic.framework.rag.core.RetrievedDo
         CompletableFuture<List<T>> leader = new CompletableFuture<>();
         CompletableFuture<List<T>> existing = inFlight.putIfAbsent(key, leader);
         if (existing != null) {
-            // joiner：同 key 在飞——共享 leader 结果；leader 失败→降级直搜（P0⑳）
+            // joiner：同 key 在飞——共享 leader 结果；leader 失败/超时→降级直搜（P0⑳；
+            // BW-5② 超时仅新增降级入口零新语义）
             try {
+                if (joinTimeoutMs > 0) {
+                    return existing.get(joinTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+                }
                 return existing.join();
+            } catch (java.util.concurrent.ExecutionException
+                    | java.util.concurrent.TimeoutException e) {
+                return computation.get();
+            } catch (InterruptedException e) {
+                // BW-5②：等待被中断→恢复中断位后降级直搜（不吞中断语义）
+                Thread.currentThread().interrupt();
+                return computation.get();
             } catch (CompletionException e) {
                 return computation.get();
             }

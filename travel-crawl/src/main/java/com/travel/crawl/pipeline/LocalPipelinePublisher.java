@@ -52,21 +52,23 @@ public class LocalPipelinePublisher implements PipelinePublisher {
             int inserted = json.path("data").asInt(0);
             int updated = 0;
             int skipped = 0;
+            int failed = 0;
             String statsHeader = resp.headers().firstValue("X-Import-Stats").orElse(null);
             if (statsHeader != null && !statsHeader.isBlank()) {
                 JsonNode stats = mapper.readTree(statsHeader);
                 inserted = stats.path("inserted").asInt(inserted);
                 updated = stats.path("updated").asInt(0);
                 skipped = stats.path("skipped").asInt(0);
+                failed = stats.path("failed").asInt(0); // BW-4c②：缺键=旧响应向后兼容（getOrDefault 语义）
             }
-            log.info("[Pipeline] 导入结果: file={}, http={}, code={}, inserted={}, updated={}, skipped={}",
+            log.info("[Pipeline] 导入结果: file={}, http={}, code={}, inserted={}, updated={}, skipped={}, failed={}",
                     file.getFileName(), resp.statusCode(), json.path("code").asInt(),
-                    inserted, updated, skipped);
-            return new PipelineResult(ok, inserted, updated, skipped);
+                    inserted, updated, skipped, failed);
+            return new PipelineResult(ok, inserted, updated, skipped, failed);
         } catch (Exception e) {
             log.warn("[Pipeline] 导入失败（文件保留 0 前缀待重试）: file={}, error={}",
                     file.getFileName(), e.getMessage());
-            return new PipelineResult(false, 0, 0, 0);
+            return new PipelineResult(false, 0, 0, 0, 0);
         }
     }
 }

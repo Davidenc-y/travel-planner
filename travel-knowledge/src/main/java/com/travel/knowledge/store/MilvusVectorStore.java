@@ -4,6 +4,7 @@ import io.milvus.client.MilvusServiceClient;
 import io.milvus.grpc.SearchResults;
 import io.milvus.param.MetricType;
 import io.milvus.param.R;
+import io.milvus.param.dml.DeleteParam;
 import io.milvus.param.dml.InsertParam;
 import io.milvus.param.dml.UpsertParam;
 import io.milvus.param.dml.SearchParam;
@@ -63,7 +64,17 @@ public class MilvusVectorStore {
                     .withCollectionName(collection).withFields(fields).build();
             client.upsert(upsertParam);
         } catch (Exception e) {
-            log.warn("[MilvusStore] upsert 失败，回退 insert: {}", e.getMessage());
+            // BW-4a②：回退改 delete(ids)+insert——纯 insert 在行已存在时产生同 id 重复行
+            // （upsert 失败的常见态=实体已在），先删后插保持单行不变式
+            log.warn("[MilvusStore] upsert 失败，回退 delete+insert: {}", e.getMessage());
+            try {
+                client.delete(DeleteParam.newBuilder()
+                        .withCollectionName(collection)
+                        .withExpr("id in [\"" + docId + "\"]")
+                        .build());
+            } catch (Exception de) {
+                log.warn("[MilvusStore] 回退 delete 失败（继续尝试 insert）: {}", de.getMessage());
+            }
             client.insert(insertParam);
         }
     }

@@ -1,7 +1,6 @@
 package com.travel.knowledge.strategy;
 
 import com.agentic.framework.rag.core.RetrievedDoc;
-import com.agentic.framework.rag.core.Retriever;
 import com.agentic.framework.rag.model.RagResult;
 import com.agentic.framework.rag.strategy.AbstractRagStrategy;
 import com.travel.knowledge.rag.model.QueryIntent;
@@ -30,13 +29,13 @@ import java.util.Map;
  * Naive RAG 策略。
  *
  * <p>BU-9b-ii-b（四实现骨架迁移第一件=模式证明）：继承框架
- * {@link AbstractRagStrategy}（六钩子桥接业务组件），同时保留业务
+ * 框架 com.agentic.framework.rag.strategy.AbstractRagStrategy（六钩子桥接业务组件），同时保留业务
  * {@link RagStrategy} 意图面与 {@link Retriever} SPI 面——双面并存：</p>
  * <ul>
  *   <li>意图面 {@code retrieve(QueryIntent, topK)}：RagDispatcher 既有调用面——
  *       桥接上下文（currentIntent）装载后进框架模板管线；</li>
- *   <li>SPI 面 {@code retrieve(core.RagQuery, topK)}：BF-6/E-67 既有段检索
- *       （core.RagQuery=SPI 文本载体，与本类继承的 model.RagQuery 策略面为
+ *   <li>SPI 面 {@code retrieve(model.RagQuery, topK)}：BF-6/E-67 既有段检索
+ *       （BW-9a①：core.RagQuery 已删，SPI/策略面统一 model.RagQuery——
  *       两个既有面——同简名邻包披露）。</li>
  * </ul>
  *
@@ -53,7 +52,7 @@ import java.util.Map;
 @Component("naiveRag")
 @SuppressWarnings("deprecation")
 public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
-        implements RagStrategy, Retriever {
+        implements RagStrategy {
 
     private static final String INDEX_NAME = "attraction_index";
 
@@ -191,27 +190,4 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
         return "naive";
     }
 
-    /** BF-6（E-67）：Retriever SPI 段名——naive=单路 BM25/ES 文本检索。 */
-    @Override
-    public String segment() {
-        return "bm25";
-    }
-
-    /**
-     * BF-6（E-67）：Retriever SPI 入口——委托既有 doRetrieve（BM25/ES），
-     * 文本查询构造最小 QueryIntent（无 city/type 过滤语义）；失败返回空列表（SPI 契约禁抛业务异常）。
-     */
-    @Override
-    public List<RetrievedDoc> retrieve(com.agentic.framework.rag.core.RagQuery query, int topK) {
-        try {
-            // SPI 面：core.RagQuery（文本载体）→ 策略面 model.RagQuery（attrs 空=无结构化意图）
-            return doRetrieve(new com.agentic.framework.rag.model.RagQuery(
-                    query.text(), java.util.Map.of()), topK).stream()
-                    .map(r -> (RetrievedDoc) new RetrievedSearchDoc(r))
-                    .toList();
-        } catch (Exception e) {
-            log.warn("[NaiveRagStrategy] bm25 段检索失败返回空: {}", e.getMessage());
-            return List.of();
-        }
-    }
 }

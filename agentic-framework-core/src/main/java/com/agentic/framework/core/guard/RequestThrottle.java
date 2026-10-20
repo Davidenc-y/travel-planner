@@ -34,7 +34,9 @@ public class RequestThrottle {
             try {
                 Thread.sleep(wait);
             } catch (InterruptedException e) {
+                // BW-6④：恢复中断位+显式抛出（原吞中断后继续=调用方不知限速等待被打断）
                 Thread.currentThread().interrupt();
+                throw new IllegalStateException("限速等待被中断", e);
             }
         }
         lastRequestAt = System.currentTimeMillis();

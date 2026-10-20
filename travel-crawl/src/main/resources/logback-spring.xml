@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BW-11① 类路径单源适配：travel-common 的 logback-spring.xml 含 %tid 转换词（依赖
+     apm-toolkit-logback-1.x），而 crawl 类路径无 apm-toolkit（BT-6 隔离不引入）——
+     本文件为 crawl 本地 Boot 缺省形态（pattern 与 Spring Boot 缺省逐段一致，无 %tid）。 -->
+<configuration>
+  <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}  %5p ${PID:- } --- [%t] %-40.40logger{39} : %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}</pattern>
+    </encoder>
+  </appender>
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

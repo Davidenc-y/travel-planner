@@ -20,6 +20,8 @@ import java.util.Map;
 public class GraphKernel {
 
     private final GraphStorePort storePort;
+    /** BW-10⑪：city attr 键名（默认 city=原硬编码；AgenticRagProperties.cityAttrKey 单源） */
+    private final String cityAttrKey;
 
     /** BV-1（C-3.3）：四字段不可变快照——单 volatile 引用整体替换，消除逐字段替换的混合读窗口 */
     private record Snapshot(SimpleWeightedGraph<Long, DefaultWeightedEdge> graph,
@@ -34,7 +36,19 @@ public class GraphKernel {
     private volatile Snapshot current = EMPTY_SNAPSHOT;
 
     public GraphKernel(GraphStorePort storePort) {
+        this(storePort, "city");
+    }
+
+    /** BW-10⑪：Spring 装配入口（city 键参数化）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public GraphKernel(GraphStorePort storePort,
+                       com.agentic.framework.rag.config.AgenticRagProperties properties) {
+        this(storePort, properties.getCityAttrKey());
+    }
+
+    public GraphKernel(GraphStorePort storePort, String cityAttrKey) {
         this.storePort = storePort;
+        this.cityAttrKey = cityAttrKey;
     }
 
     private static SimpleWeightedGraph<Long, DefaultWeightedEdge> emptyGraph() {
@@ -47,7 +61,7 @@ public class GraphKernel {
             Snapshot s = current;
             log.info("[GraphKernel] 启动加载完成: nodes={}, edges={}", s.nodeCount(), s.graph().edgeSet().size());
         } catch (Exception e) {
-            log.warn("[GraphKernel] 启动加载失败，空图 fail-open: {}", e.getMessage());
+            log.warn("[GraphKernel] 启动加载失败，空图 fail-open（BW-5⑦ 补全栈）", e);
         }
     }
 
@@ -66,7 +80,7 @@ public class GraphKernel {
             }
             log.info("[GraphKernel] 日级全量重建完成: nodes={}", current.nodeCount());
         } catch (Exception e) {
-            log.warn("[GraphKernel] 日级刷新失败保持现快照: {}", e.getMessage());
+            log.warn("[GraphKernel] 日级刷新失败保持现快照（BW-5⑦ 补全栈）", e);
         }
     }
 
@@ -112,7 +126,7 @@ public class GraphKernel {
                     g.getEdgeWeight(e),
                     s.edgeTypeIndex().getOrDefault(id + ":" + other, "UNKNOWN"),
                     n != null ? n.name() : null,
-                    n != null ? n.attrs().get("city") : null,
+                    n != null ? n.attrs().get(cityAttrKey) : null,
                     n != null ? n.nodeType() : null));
         }
         return out;

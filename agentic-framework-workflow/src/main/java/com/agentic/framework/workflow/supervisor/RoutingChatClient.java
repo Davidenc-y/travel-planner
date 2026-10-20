@@ -30,68 +30,50 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class RoutingChatClient {
 
-    /**
-     * M20-2：子 Agent 流水线规范序（存在数据依赖：后段消费前段输出）。
-     * 多元素并行数组串行化时按此序保留"最靠前"的一个，而非 LLM 列举序。
-     *
-     * <p>BT-audit1（E-110 终清）：框架缺省改为<b>空序</b>（中性默认——框架默认值零业务
-     * 语义）；业务子代理名由宿主业务侧显式供给（自持回退常量，经 2 参 wrap 注入）。空序语义=所有名称排名 -1，串行化守卫保留
-     * LLM 列举首位（M20-2 并行合并缺陷防护不降级，仅无业务排序）。</p>
-     */
-    private static final List<String> CANONICAL_ORDER = List.of();
-
+    /** BW-7①：规范序/串行化开关改实例状态（原 static volatile override+static AtomicBoolean 全局可变；
+     *  grep 实证静态成员零外部引用、业务调用点单点 TravelSupervisorAgent:206——实例化收口）。 */
+    private final java.util.List<String> canonicalOrder;
     /** M20-2：串行化守卫开关（默认开；关闭恢复 M7-8 仅归一化行为）。 */
-    private static final AtomicBoolean SERIALIZE_DISPATCH = new AtomicBoolean(true);
-    /** BK-3b：规范序运行期覆盖（agentic.workflow.subagents.* 注入点；null=缺省 CANONICAL_ORDER）。 */
-    private static volatile java.util.List<String> CANONICAL_ORDER_OVERRIDE;
+    private volatile boolean serializeDispatch = true;
 
-    /** BT-audit1：规范序测试注入点（生产路径经 2 参 wrap 注入；null=恢复空缺省）。 */
-    static void canonicalOrderForTest(java.util.List<String> order) {
-        CANONICAL_ORDER_OVERRIDE = order == null ? null : java.util.List.copyOf(order);
+    /** 缺省构造（空序=框架中性默认，E-110 终清形态）。 */
+    public RoutingChatClient() {
+        this(java.util.List.of());
     }
 
-    private static java.util.List<String> effectiveOrder() {
-        java.util.List<String> o = CANONICAL_ORDER_OVERRIDE;
-        return o != null ? o : CANONICAL_ORDER;
+    /** BK-3b：子代理规范序注入（宿主业务侧自持回退常量或 agentic.workflow.subagents.* 配置值）。 */
+    public RoutingChatClient(java.util.List<String> canonicalOrder) {
+        this.canonicalOrder = java.util.List.copyOf(canonicalOrder);
     }
 
-    private RoutingChatClient() {
+    private java.util.List<String> effectiveOrder() {
+        return canonicalOrder;
     }
 
     /** M20-2：运行期开关（测试与回滚用；默认 true）。 */
-    public static void setSerializeDispatch(boolean enabled) {
-        SERIALIZE_DISPATCH.set(enabled);
+    public void setSerializeDispatch(boolean enabled) {
+        this.serializeDispatch = enabled;
     }
 
     /**
      * 用规范化客户端包装主模型 ChatClient（仅用于 Supervisor 主代理路由决策）。
      */
-    public static ChatClient wrap(ChatModel chatModel) {
-        // BK-audit2（2026-10-11）：BK-3b1 曾把本方法改为委托 2 参重载，而 2 参又回调
-        // 本方法——互递归任何调用即 StackOverflowError（travelSupervisorAgent init
-        // 实弹拦截；单测未覆盖本工具方法故 1533 全绿漏网）。修复=恢复 3a74655 构造体，
-        // 2 参重载仅设 override 后委托本终端方法。
+    public ChatClient wrap(ChatModel chatModel) {
         ChatClient raw = ChatClient.builder(chatModel).build();
         return wrapClient(raw);
     }
 
-    /** BK-3b：子代理规范序可配置重载（agentic.workflow.subagents.*；缺省=CANONICAL_ORDER 现值；随既有 SERIALIZE_DISPATCH 静态开关形态）。 */
-    public static ChatClient wrap(ChatModel chatModel, java.util.List<String> canonicalOrder) {
-        CANONICAL_ORDER_OVERRIDE = java.util.List.copyOf(canonicalOrder);
-        return wrap(chatModel);
-    }
-
-    private static ChatClient wrapClient(ChatClient raw) {
+    private ChatClient wrapClient(ChatClient raw) {
         return (ChatClient) proxy(raw, ChatClient.class);
     }
 
-    private static Object proxy(Object target, Class<?> iface) {
+    private Object proxy(Object target, Class<?> iface) {
         InvocationHandler handler = (proxy, method, args) -> invoke(target, method, args);
         return Proxy.newProxyInstance(
                 iface.getClassLoader(), new Class<?>[]{iface}, handler);
     }
 
-    private static Object invoke(Object target, Method method, Object[] args) throws Throwable {
+    private Object invoke(Object target, Method method, Object[] args) throws Throwable {
         if (args == null) {
             args = new Object[0];
         }
@@ -123,7 +105,7 @@ public final class RoutingChatClient {
      * 归一化单个 ChatResponse：把“散文 + 末尾 JSON 数组”替换为仅数组文本。
      * 无数组或本就是数组时原样返回（保留原对象引用，零开销）。
      */
-    public static ChatResponse normalize(ChatResponse response) {
+    public ChatResponse normalize(ChatResponse response) {
         if (response == null || response.getResults() == null || response.getResults().isEmpty()) {
             return response;
         }
@@ -188,8 +170,8 @@ public final class RoutingChatClient {
      *
      * <p>纯 FINISH / 空数组 / 单元素 / 不可解析数组原样透传。</p>
      */
-    static String serializeDispatchArray(String arrayJson) {
-        if (!SERIALIZE_DISPATCH.get()) {
+    String serializeDispatchArray(String arrayJson) {
+        if (!serializeDispatch) {
             return arrayJson;
         }
         List<?> items;

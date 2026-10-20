@@ -21,6 +21,13 @@ import java.util.Map;
 @Mapper
 public interface AttractionMapper extends BaseMapper<Attraction> {
 
+    /** BW-4c①：批量存在性预载——poi_id 幂等键集 IN（逐条 selectOne 的批量化，纯查询零表结构变化） */
+    List<com.travel.common.entity.attraction.Attraction> selectByPoiIds(@Param("poiIds") List<String> poiIds);
+
+    /** BW-4c①：批量存在性预载——(name, city) 行构造器 IN 对（MySQL 行构造器语义）。 */
+    List<com.travel.common.entity.attraction.Attraction> selectByNameCityPairs(
+            @Param("pairs") List<String[]> pairs);
+
     /**
      * 查询未索引的景点（indexed=0）
      */

@@ -50,8 +50,15 @@ public class WebConfig implements WebMvcConfigurer {
                 .maxAge(3600);
     }
 
+    /** BW-10⑭：本机 origin 附加开关（默认 true=原恒加行为） */
+    @org.springframework.beans.factory.annotation.Value("${travel.cors.local-origins-enabled:true}")
+    private boolean localOriginsEnabled;
+
     private String[] mergeOrigins() {
         String[] exact = allowedOrigins.split(",");
+        if (!localOriginsEnabled) {
+            return exact;
+        }
         String[] all = new String[exact.length + 2];
         System.arraycopy(exact, 0, all, 0, exact.length);
         all[exact.length] = "http://localhost:*";

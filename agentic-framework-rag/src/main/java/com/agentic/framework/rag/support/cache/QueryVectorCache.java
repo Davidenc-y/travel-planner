@@ -2,9 +2,8 @@ package com.agentic.framework.rag.support.cache;
 
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 
-import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BW-10⑨：@Value 已迁 AgenticRagProperties（键不变，默认=原现值；BG-5 过渡期双读披露随迁作废）。
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -20,13 +19,11 @@ import java.util.Map;
 @Component
 public class QueryVectorCache {
 
-    /** AO-1a：容量键（默认 256=缓存默认开=纯读优化，方案 §2.1 差异性声明；0=关 E-33；包内可见=单测直设面） */
-    @Value("${agentic.rag.embedding.cache-size:256}")
+    /** AO-1a：容量（BW-10⑨：@Value 迁 AgenticRagProperties.Embedding 构造装配；默认=现值；0=关 E-33；包内可见=单测直设面） */
     int cacheSize = 256;
 
-    /** AO-1a：TTL 键（默认 86400000=24h，模型换代防混用；包内可见=单测直设面） */
-    @Value("${agentic.rag.embedding.cache-ttl-ms:86400000}")
-    long cacheTtlMs = 86400000L;
+    /** AO-1a：TTL（默认 86400000=24h，模型换代防混用；包内可见=单测直设面） */
+    long cacheTtlMs = 86_400_000L;
 
     private final RagRoutingMetrics metrics;
 
@@ -44,6 +41,15 @@ public class QueryVectorCache {
         }
     }
 
+    /** BW-10⑨：Spring 装配入口（构造装配）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public QueryVectorCache(RagRoutingMetrics metrics, com.agentic.framework.rag.config.AgenticRagProperties properties) {
+        this(metrics);
+        this.cacheSize = properties.getEmbedding().getCacheSize();
+        this.cacheTtlMs = properties.getEmbedding().getCacheTtlMs();
+    }
+
+    /** 测试/直构保留面（默认 256/24h）。 */
     public QueryVectorCache(RagRoutingMetrics metrics) {
         this.metrics = metrics;
         this.cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {

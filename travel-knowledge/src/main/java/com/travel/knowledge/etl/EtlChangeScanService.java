@@ -40,7 +40,7 @@ public class EtlChangeScanService {
     static final String LOCK_ETL_SCAN = "job:etl-scan";
 
     @Scheduled(fixedDelayString =
-            "${agentic.etl.scan-interval-ms:${travel.etl.change-scan.interval-ms:86400000}}")
+            "${agentic.etl.scan-interval-ms:86400000}")
     @AgenticLock(name = LOCK_ETL_SCAN, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void scheduledScan() {
         if (!properties.isScanEnabled()) return;

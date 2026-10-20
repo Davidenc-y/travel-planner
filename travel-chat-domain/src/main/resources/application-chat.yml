@@ -111,11 +111,10 @@ travel:
         enabled: true            # J-1 开启：情节→语义蒸馏
   # M4-2/P0-2：planning 侧检索注入 topK（默认值等于 F63/F83 硬编码，行为不变）
   rag:
-    session-context:
-      top-k: 8
+    session-context-top-k: 8
+    attraction-candidates-top-k: 5
     attraction-candidates:
-      top-k: 5
-      low-confidence-policy: filter   # filter=滤除低置信并拒答；keep=回退旧行为（全量注入）
+      low-confidence-policy: filter   # filter=滤除低置信并拒答；keep=回退旧行为（全量注入；键路径保持原嵌套=禁改既有键值）
     # M4-5a：在线相关性 Judge（默认关；fail-open：异常/超时/解析失败一律放行）
     judge:
       enabled: false

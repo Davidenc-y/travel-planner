@@ -1,9 +1,8 @@
 package com.agentic.framework.rag.websearch;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BW-10⑨：@Value 已迁 AgenticRagProperties（键不变，默认=原现值；BG-5 过渡期双读披露随迁作废）。
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +19,7 @@ import java.time.YearMonth;
  * <ul>
  *   <li><b>exhausted</b>（≥1000）：完全停止搜索，返回 empty 静默降级</li>
  *   <li><b>degraded_a</b>（≥800）：暂停 description 批量补全，保留 openHours/ticketPrice</li>
- *   <li><b>degraded_c</b>（≥500）：只处理高价值景点（阈值语义定义在业务消费侧，框架面不持业务评分规则）</li>
+ *   <li><b>degraded_c</b>（≥500）：降级处理（阈值语义定义在业务消费侧，框架面不持业务评分规则；BW-13b⑦ 文案中性化）</li>
  *   <li><b>normal</b>（&lt;500）：正常运行</li>
  * </ul>
  *
@@ -50,13 +49,26 @@ public class TavilyQuotaManager {
      * 阈值 WARN 保留，硬停依赖 Tavily API 自身 429/432）。与 LLMBudgetGuard（LLM token
      * 预算面）完全独立，fail-open 语义各自独立无交互。</p>
      */
+    /** BW-10⑨：Spring 装配入口（@Value 迁 AgenticRagProperties；键不变）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public TavilyQuotaManager(StringRedisTemplate redis, org.springframework.core.env.Environment environment,
+                              com.agentic.framework.rag.config.AgenticRagProperties properties) {
+        // BW-audit1：environment 透传（前缀空白时 ns 派生——原 null 直传=boot-only NPE）
+        this(redis, environment, properties.getTavily().getCreditsKeyPrefix(),
+                properties.getWebSearch().getMonthlyCreditLimit(),
+                properties.getWebSearch().getMonthlyWarnThreshold(),
+                properties.getWebSearch().getMonthlyDegradeThreshold(),
+                properties.getWebSearch().getQuotaMode());
+    }
+
+    /** 测试/直构保留面（显式全参；environment 供 keyPrefix 空缺时 ns 派生）。 */
     public TavilyQuotaManager(StringRedisTemplate redis,
                               org.springframework.core.env.Environment environment,
-                              @Value("${agentic.rag.tavily.credits-key-prefix:}") String keyPrefix,
-                              @Value("${agentic.rag.web-search.monthly-credit-limit:1000}") int monthlyCreditLimit,
-                              @Value("${agentic.rag.web-search.monthly-warn-threshold:800}") int monthlyWarnThreshold,
-                              @Value("${agentic.rag.web-search.monthly-degrade-threshold:500}") int monthlyDegradeThreshold,
-                              @Value("${agentic.rag.web-search.quota-mode:strict}") String quotaMode) {
+                              String keyPrefix,
+                              int monthlyCreditLimit,
+                              int monthlyWarnThreshold,
+                              int monthlyDegradeThreshold,
+                              String quotaMode) {
         this.redis = redis;
         this.keyPrefix = keyPrefix == null || keyPrefix.isBlank()
                 ? com.agentic.framework.core.AgenticNamespace.resolve(environment) + ":tavily:credits:"
@@ -87,7 +99,7 @@ public class TavilyQuotaManager {
             int usedCount = used == null ? 0 : Integer.parseInt(used);
             return usedCount < monthlyCreditLimit;
         } catch (Exception e) {
-            log.warn("[TavilyQuota] canSearch Redis 不可达，fail-open 放行: {}", e.getMessage());
+            log.warn("[TavilyQuota] canSearch Redis 不可达，fail-open 放行（BW-5⑦ 补全栈）", e);
             return true;
         }
     }
@@ -113,7 +125,7 @@ public class TavilyQuotaManager {
                     current, monthlyCreditLimit);
         } catch (Exception e) {
             // Redis 不可达：记账失败不阻断降级链（canSearch 的 fail-open 已保证后续口径）
-            log.warn("[TavilyQuota] markExternallyExhausted 记账失败（Redis 不可达，降级链继续）: {}", e.getMessage());
+            log.warn("[TavilyQuota] markExternallyExhausted 记账失败（Redis 不可达，降级链继续）（BW-5⑦ 补全栈）", e);
         }
     }
 
@@ -138,7 +150,7 @@ public class TavilyQuotaManager {
 
     private void checkThresholds(int used) {
         if (used == monthlyDegradeThreshold) {
-            log.warn("[TavilyQuota] 月度降级线: 已用 {}/{} credits, 降级策略C生效: 只处理高价值景点",
+            log.warn("[TavilyQuota] 月度降级线: 已用 {}/{} credits, 降级策略C生效（策略语义见业务消费侧）",
                     used, monthlyCreditLimit);
         }
         if (used == monthlyWarnThreshold) {

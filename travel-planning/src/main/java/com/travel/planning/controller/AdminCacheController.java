@@ -34,6 +34,8 @@ public class AdminCacheController {
     private final StringRedisTemplate redisTemplate;
     private final AdminAccessService adminAccessService;
     private final Environment environment;
+    /** BW-12④：键目录合并视图（框架段+业务贡献段；FrameworkCacheAutoConfiguration 装配） */
+    private final RedisKeyRegistry.KeyEntry[] catalogView;
 
     private String expanded(RedisKeyRegistry.KeyEntry e) {
         return RedisKeyRegistry.expand(e.pattern(), RedisKeyRegistry.resolveNamespace(environment));
@@ -46,7 +48,8 @@ public class AdminCacheController {
             throw new BusinessException(40302, "无权访问缓存管理");
         }
         List<Map<String, Object>> entries = new ArrayList<>();
-        RedisKeyRegistry.KeyEntry[] registry = RedisKeyRegistry.ENTRIES;
+        // BW-12④：单点切合并视图（框架段+业务贡献段；原直引 ENTRIES 删除）
+        RedisKeyRegistry.KeyEntry[] registry = catalogView;
         for (int i = 0; i < registry.length; i++) {
             RedisKeyRegistry.KeyEntry e = registry[i];
             Map<String, Object> row = new LinkedHashMap<>();
@@ -84,10 +87,10 @@ public class AdminCacheController {
         if (!adminAccessService.isAdmin(userId)) {
             throw new BusinessException(40302, "无权访问缓存管理");
         }
-        if (index < 0 || index >= RedisKeyRegistry.ENTRIES.length) {
+        if (index < 0 || index >= catalogView.length) {
             throw new BusinessException(40001, "无效索引: " + index);
         }
-        RedisKeyRegistry.KeyEntry e = RedisKeyRegistry.ENTRIES[index];
+        RedisKeyRegistry.KeyEntry e = catalogView[index];
         String pattern = expanded(e);
         long deleted = 0;
         try (Cursor<String> cursor = redisTemplate.scan(

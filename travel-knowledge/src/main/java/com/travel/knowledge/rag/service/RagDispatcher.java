@@ -6,7 +6,6 @@ import com.travel.knowledge.rag.support.QueryCacheKeys;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
 import com.travel.knowledge.rag.config.RagRouteProperties;
 import com.agentic.framework.rag.core.GatePolicy;
-import com.agentic.framework.rag.core.Retriever;
 import com.travel.knowledge.rag.model.QueryIntent;
 import com.travel.knowledge.rag.model.RetrievedSearchDoc;
 import com.travel.knowledge.rag.model.SearchResult;
@@ -63,7 +62,6 @@ public class RagDispatcher {
     private final RagRoutingMetrics metrics;
     private final QueryTtlCache<RetrievedSearchDoc> queryTtlCache;
     /** BG-6（E-72 两步法）：Spring 原生 Map 注入（key=beanName）后按 SPI name()（=segment()）re-key 的业务索引——按段编排的收集点位 */
-    private final Map<String, Retriever> retrieversBySegment;
     /** BG-6（E-72 两步法）：Spring 原生 Map 注入（key=beanName）后按 GatePolicy.name() re-key 的业务索引——禁直接用 beanName 做业务键 */
     private final Map<String, GatePolicy> gatePoliciesByName;
 
@@ -153,10 +151,9 @@ public class RagDispatcher {
                          RagSupervisorAgent ragSupervisorAgent,
                          RagRoutingMetrics metrics,
                          QueryTtlCache<RetrievedSearchDoc> queryTtlCache,
-                         Map<String, Retriever> retrieversByBeanName,
                          Map<String, GatePolicy> gatePoliciesByBeanName) {
         this(strategies, autoRagRouterAgent, ragSupervisorAgent, metrics, queryTtlCache,
-                retrieversByBeanName, gatePoliciesByBeanName, new RagRouteProperties());
+                gatePoliciesByBeanName, new RagRouteProperties());
     }
 
     /** Spring production constructor: bind the six business route keys. */
@@ -166,7 +163,6 @@ public class RagDispatcher {
                          RagSupervisorAgent ragSupervisorAgent,
                          RagRoutingMetrics metrics,
                          QueryTtlCache<RetrievedSearchDoc> queryTtlCache,
-                         Map<String, Retriever> retrieversByBeanName,
                          Map<String, GatePolicy> gatePoliciesByBeanName,
                          RagRouteProperties routeProperties) {
         this.strategies = strategies;
@@ -174,11 +170,10 @@ public class RagDispatcher {
         this.ragSupervisorAgent = ragSupervisorAgent;
         this.metrics = metrics;
         this.queryTtlCache = queryTtlCache;
-        this.retrieversBySegment = rekeyRetrievers(retrieversByBeanName == null ? Map.of() : retrieversByBeanName);
         this.gatePoliciesByName = rekeyGatePolicies(gatePoliciesByBeanName == null ? Map.of() : gatePoliciesByBeanName);
         this.routeDecider = toDecider(routeProperties);
-        log.info("RagDispatcher 初始化, 已注册策略: {}, Retriever 段: {}, GatePolicy: {}",
-                strategies.keySet(), this.retrieversBySegment.keySet(), this.gatePoliciesByName.keySet());
+        log.info("RagDispatcher 初始化, 已注册策略: {}, GatePolicy: {}",
+                strategies.keySet(), this.gatePoliciesByName.keySet());
     }
 
     private static com.agentic.framework.rag.route.RagRouteDecider toDecider(
@@ -196,22 +191,6 @@ public class RagDispatcher {
                         "hybrid", "naive", "self_rag", "corrective_rag",
                         p.isAllowNaiveSimple()),
                 null, 0);
-    }
-
-    /**
-     * BG-6（E-72 两步法）re-key 第一步已由 Spring 完成（Map 注入 key=beanName）；
-     * 第二步=按 SPI name()（Retriever 缺省同 segment()）重建业务索引。
-     * 构造器注入等价实现：@PostConstruct 在直构（单测 new）路径不触发，re-key 收口于构造器，
-     * 语义等价（注入 Map → 显式按 SPI 标识重建），审计披露 2026-10-09 r9。
-     */
-    private static Map<String, Retriever> rekeyRetrievers(Map<String, Retriever> byBeanName) {
-        Map<String, Retriever> bySegment = new LinkedHashMap<>();
-        byBeanName.forEach((beanName, r) -> {
-            if (bySegment.putIfAbsent(r.name(), r) != null) {
-                log.warn("Retriever 段 '{}' (bean={}) 重复注册，保留先到实现", r.name(), beanName);
-            }
-        });
-        return bySegment;
     }
 
     /** BG-6（E-72 两步法）：GatePolicy 按 name()（缺省=类简名）re-key——beanName 不再做业务键。 */

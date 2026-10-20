@@ -21,7 +21,7 @@ import com.agentic.framework.stream.service.cancellation.TurnGate;
 import com.agentic.framework.gateway.core.ModelRegistry;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;
-import com.agentic.framework.workflow.cancellation.TurnState;
+import com.agentic.framework.workflow.cancellation.CancellationState;
 import com.agentic.framework.workflow.cancellation.TurnStateMachine;
 import com.agentic.framework.stream.service.executor.ChatProgressListener;
 import com.agentic.framework.stream.service.cancellation.TurnCancellation;
@@ -64,6 +64,21 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class ChatServiceImpl implements ChatService {
+
+    /** BW-13：业务载荷三 record（自框架 ChatStreamResult 迁入，形状逐字——业务语义归业务侧） */
+    public record PreferenceSync(String destination, Integer days, String budget,
+                                 String party, java.util.List<String> interests,
+                                 String startDate) {
+    }
+
+    /** M25（E4 收尾）：偏好目的地 vs 锚定目的地冲突结构化信号（供前端提示条）。 */
+    public record PreferenceConflict(String preferredDestination, String anchoredDestination,
+                                     String source) {
+    }
+
+    /** M23（P-D）：done.suggestion 载荷（null=done.data 不追加该键，旧契约字节不变）。 */
+    public record AnchorSuggestion(String type, Long itineraryId, String title) {
+    }
 
     // F67/B3-1：会话/消息持久化收口到 SessionStorePort，业务不再直连 Mapper
     private final SessionStorePort sessionStorePort;
@@ -129,6 +144,35 @@ public class ChatServiceImpl implements ChatService {
     private final ChatPreferenceLogSupport chatPreferenceLogSupport = new ChatPreferenceLogSupport();
     /** R4.2：锚定策略（自动锚定判定+锚定持久化薄封装迁出至 ChatAnchorPolicy；行内初始化保持既有直构签名不变）。 */
     private final ChatAnchorPolicy chatAnchorPolicy = new ChatAnchorPolicy();
+    /** T-5c：三路决策结果（decision=seeded|full-rerun|stale-skipped；seed 仅 seeded 非空）。 */
+    record ResumeDecision(String decision, java.util.Map<String, String> seed) {
+    }
+
+        /** BW-15：委托桥（conflictAnswerGuidance 已迁协调器——测试锚 ChatServiceImpl.conflictAnswerGuidance 保形）。 */
+    static String conflictAnswerGuidance(String preferred, String anchored) {
+        return StreamOrchestrationCoordinator.conflictAnswerGuidance(preferred, anchored);
+    }
+
+/**
+     * T-5c：三路决策纯函数——断点不在=stale-skipped（非重试轮，不注入）；
+     * 断点在+台账空=full-rerun（冻结上下文整图重跑=现状行为）；断点在+台账非空=seeded。
+     * 包级 static=单测直连（BW-15：协调器同包回引本面——测试锚 ChatServiceImpl.decideResume 保形）。
+     */
+    static ResumeDecision decideResume(boolean breakpointPresent,
+                                       java.util.Map<String, String> loaded) {
+        if (!breakpointPresent) {
+            return new ResumeDecision("stale-skipped", null);
+        }
+        if (loaded == null || loaded.isEmpty()) {
+            return new ResumeDecision("full-rerun", null);
+        }
+        return new ResumeDecision("seeded", loaded);
+    }
+
+    /** BW-15：编排协调器（runStreamInternal 编排骨架+取消/断点外查循环+恢复收尾流）——
+     *  字段注入=构造面零扰动（13 处测试直构保护；本类 setter 注入先例 setInferredStylePort）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    private StreamOrchestrationCoordinator streamOrchestrationCoordinator;
     /** Z-4a：轮次生命周期（中断/清除断点/状态/最近可恢复轮次迁出至 TurnLifecycleService；末位字段=委托构造参数追加在尾部，既有构造调用点位置零移）。 */
     private final TurnLifecycleService turnLifecycleService;
     /** Z-4b：会话查询/生命周期（建会话/历史/关会话迁出至 ChatSessionQueryService；继续尾部追加）。 */
@@ -243,39 +287,12 @@ public class ChatServiceImpl implements ChatService {
                 .sessionTitle(result.sessionTitle())
                 // T-2：JSON 路径 itineraryId 透传（规划/REFINE 回写成功轮非空；replay 分支不填=null 保持）
                 .itineraryId(result.itineraryId())
-                // AW-3：JSON 路径 preferenceSync 透传（与 SSE done 帧同构；replay 分支不填=null 保持）
-                .preferenceSync(toSyncMap(result.preferenceSync()))
+                // AW-3：JSON 路径 preferenceSync 透传（BW-13：与 SSE done 帧同源=doneExtras 内 Map）
+                .preferenceSync(result.doneExtras() == null ? null
+                        : (java.util.Map<String, Object>) result.doneExtras().get("preferenceSync"))
                 .build();
     }
 
-    /** AW-3：PreferenceSync record → 与 SSE done 帧（ChatStreamServiceImpl done 组装）逐字段
-     * 同构的 Map（非空才放；null 入参返回 null）。抽私有方法供 JSON 路径复用，SSE 侧不动。 */
-    private static java.util.Map<String, Object> toSyncMap(
-            ChatStreamExecutor.ChatStreamResult.PreferenceSync ps) {
-        if (ps == null) {
-            return null;
-        }
-        java.util.Map<String, Object> sync = new java.util.LinkedHashMap<>();
-        if (ps.destination() != null) {
-            sync.put("destination", ps.destination());
-        }
-        if (ps.days() != null) {
-            sync.put("days", ps.days());
-        }
-        if (ps.budget() != null) {
-            sync.put("budget", ps.budget());
-        }
-        if (ps.party() != null) {
-            sync.put("party", ps.party());
-        }
-        if (ps.startDate() != null) {
-            sync.put("startDate", ps.startDate());
-        }
-        if (ps.interests() != null && !ps.interests().isEmpty()) {
-            sync.put("interests", ps.interests());
-        }
-        return sync.isEmpty() ? null : sync;
-    }
 
     /**
      * M6：流式发送的准备阶段（步骤 1~2 + 标题联动），与 JSON 路径共用。
@@ -433,7 +450,8 @@ public class ChatServiceImpl implements ChatService {
                 prepared.sessionId(), prepared.clientMessageId(), prepared.model());
         return ModelRoutingContext.runWith(prepared.model(), () -> {
             try {
-                ChatStreamExecutor.ChatStreamResult result = runStreamInternal(prepared, listener);
+                ensureCoordinator();
+                ChatStreamExecutor.ChatStreamResult result = streamOrchestrationCoordinator.runStreamInternal(prepared, listener);
                 // AB-5c-2：模型×时段使用采集（成功轮；异常轮无 tokens 不计）——守卫同 5c-1，fail-open
                 collectModelUsage(prepared, result);
                 return result;
@@ -457,8 +475,21 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
+    /** BW-15：编排协调器惰性自举（直构测试路径零 Spring 装配也可用；Spring 装配后由容器覆盖字段）。 */
+    private void ensureCoordinator() {
+        if (streamOrchestrationCoordinator == null) {
+            streamOrchestrationCoordinator = new StreamOrchestrationCoordinator(
+                    chatPersistenceStep, breakpointStore, memoryFacade, chatRoutingStep,
+                    chatAnchorPolicy, itineraryBriefPort, cancellationRegistry, stateMachine,
+                    chatKnowledgeStep, chatIntentStep, chatMemoryStep, detourIsolationProperties,
+                    detourWordMatcher, preferenceSectionRenderer, chatPreferenceStep,
+                    chatBudgetStep, attentionFocusResolver,
+                    supervisorResultLedger);
+        }
+    }
+
     /** MI-4：取消链状态接线断言（非法迁移抛 IllegalStateException → 上报；可选注入，缺省跳过）。 */
-    private void assertTurnTransition(TurnState from, TurnState to) {
+    private void assertTurnTransition(CancellationState from, CancellationState to) {
         if (stateMachine != null) {
             stateMachine.assertTransition(from, to);
         }
@@ -478,478 +509,6 @@ public class ChatServiceImpl implements ChatService {
         modelRouteTracker.record(TraceContext.current().requestId, routed);
     }
 
-    /** T-5c：三路决策结果（decision=seeded|full-rerun|stale-skipped；seed 仅 seeded 非空）。 */
-    record ResumeDecision(String decision, java.util.Map<String, String> seed) {
-    }
-
-    /**
-     * T-5c：三路决策纯函数——断点不在=stale-skipped（非重试轮，不注入）；
-     * 断点在+台账空=full-rerun（冻结上下文整图重跑=现状行为）；断点在+台账非空=seeded。
-     * 包级 static=单测直连。
-     */
-    static ResumeDecision decideResume(boolean breakpointPresent,
-                                       java.util.Map<String, String> loaded) {
-        if (!breakpointPresent) {
-            return new ResumeDecision("stale-skipped", null);
-        }
-        if (loaded == null || loaded.isEmpty()) {
-            return new ResumeDecision("full-rerun", null);
-        }
-        return new ResumeDecision("seeded", loaded);
-    }
-
-    private ChatStreamExecutor.ChatStreamResult runStreamInternal(
-            ChatStreamExecutor.ChatStreamPrepared prepared, ChatProgressListener listener) {
-        // M23（E1）：消息内锚定快照（per-turn truth；切换/勾选随消息生效）
-        java.util.List<Long> anchorIds = prepared.anchorIds() == null
-                ? java.util.List.of() : prepared.anchorIds();
-        // M25（E4 收尾）：偏好冲突信号（gate 块内赋值；方法级声明供 Result 组装）
-        com.agentic.framework.stream.service.executor.ChatStreamExecutor.ChatStreamResult.PreferenceConflict preferenceConflict = null;
-        String sessionId = prepared.sessionId();
-        String message = prepared.message();
-        Long userId = prepared.userId();
-        String clientMessageId = prepared.clientMessageId();
-        ChatProgressListener l = listener == null ? ChatProgressListener.NOOP : listener;
-        // M6-40：在途轮次登记取消令牌（finally 移除）
-        TurnCancellation cancellation = cancellationRegistry.register(clientMessageId);
-        if (cancellation == null) {
-            cancellation = TurnCancellation.NOOP;
-        }
-        // MI-4：取消链状态接线——注册=RUNNING（本轮起点，无前驱状态不设断言）
-        TurnState turnState = TurnState.RUNNING;
-        // M6-44：Redis 中断标记作为跨实例权威兜底——Pub/Sub 广播丢失/订阅未建立时，
-        // 图流节点边界与拦截器仍能读到标记并停止（external check 由 isCancelled 组合）
-        cancellation.attachExternalCancelCheck(
-                () -> breakpointStore.isInterrupted(clientMessageId));
-        try {
-            // M6-36：重试先清除旧中断标记，避免恢复时被残留标记再次取消
-            breakpointStore.clearInterrupt(clientMessageId);
-
-            ChatIntent intent;
-            String profileContext;
-            String historySection;
-            String composed;
-            int inputTokens;
-            String candidates;
-            List<Map<String, Object>> sessionHits;
-
-            // M6-36：断点恢复——跳过步骤 3~7，直达路由（复用已组装上下文）
-            Map<String, Object> breakpoint = breakpointStore.loadBreakpoint(sessionId, clientMessageId);
-            if (!breakpoint.isEmpty()) {
-                l.onThinking("resume", "正在从断点恢复…");
-                intent = ChatIntent.valueOf(String.valueOf(breakpoint.get("intent")));
-                composed = (String) breakpoint.get("composed");
-                sessionHits = castSessionHits(breakpoint.get("sessionHits"));
-                profileContext = (String) breakpoint.get("profileContext");
-                historySection = (String) breakpoint.get("historySection");
-                inputTokens = breakpoint.get("inputTokens") == null
-                        ? 0 : ((Number) breakpoint.get("inputTokens")).intValue();
-                candidates = (String) breakpoint.get("candidates");
-            } else {
-                l.onThinking("preference", "正在分析您的偏好…");
-                // M24（E3）：DETOUR 闸门（默认关）——detour 轮跳过偏好落库/会话切片，
-                // 主线记忆不被偶然偏移污染（闸门 1/2；观察日志见 [ChatFocus]）
-                boolean detourSkip = detourIsolationProperties.isEnabled()
-                        && detourWordMatcher.isLikelyDetour(message);
-                if (detourSkip) {
-                    log.info("[ChatFocus] DETOUR 隔离生效: sessionId={}, profileSkip={}, sliceSkip={}",
-                            sessionId, detourIsolationProperties.isProfileSkip(),
-                            detourIsolationProperties.isSliceSkip());
-                }
-                // M27（S5/E3 观测支撑）：隔离生效标记进 trace（callPath 编码；开关关时不记录）
-                if (detourSkip) {
-                    com.agentic.framework.trace.core.TraceContext.Holder traceHolder =
-                            com.agentic.framework.trace.core.TraceContext.current();
-                    if (traceHolder != null) {
-                        traceHolder.detourSkipped = true;
-                    }
-                }
-                // M3-12：步骤 3 偏好（确定性偏好保存；语义同 F71）
-                if (!(detourSkip && detourIsolationProperties.isProfileSkip())) {
-                    chatPreferenceStep.saveIfPreference(userId, message);
-                }
-                l.onThinking("knowledge", "正在整理会话知识…");
-                // M3-13：步骤 4 知识（切片+异步写入；语义同 Phase C/F78 C1）
-                if (!(detourSkip && detourIsolationProperties.isSliceSkip())) {
-                    chatKnowledgeStep.writeUserMessageAsync(sessionId, message);
-                }
-                l.onThinking("intent", "正在理解您的意图…");
-                // M3-14：步骤 5 意图（分类+追溯填充；语义同 F85/F89）
-                intent = chatIntentStep.classify(sessionId, userId, message);
-
-                l.onThinking("memory", "正在回顾会话记忆…");
-                // M3-15：步骤 6 记忆（画像+历史/摘要组装；语义同 F50/F55/F57/F60）
-                ChatMemoryStep.MemoryContext memory = chatMemoryStep.assemble(userId, sessionId);
-                profileContext = memory.profileContext();
-                historySection = memory.historySection();
-                boolean summaryUsed = memory.summaryUsed();
-                boolean summaryTriggered = memory.summaryTriggered();
-                int turns = memory.turns();
-                int totalHistoryTokens = memory.totalHistoryTokens();
-                l.onThinking("budget", "正在组装上下文…");
-                // M3-16：步骤 7 预算（检索注入+组装+四档预算兜底；语义同 F63/F66/F78/F83/F85）
-                // M23b（E3，P-F 第一阶段）：焦点判定（观测模式——仅结构化日志，三闸门隔离待观测期达标）
-                var focus = attentionFocusResolver.resolve(intent, message);
-                log.info("[ChatFocus] sessionId={}, intent={}, focus={}, anchorCount={}",
-                        sessionId, intent, focus, anchorIds.size());
-                // M27（S5/E3 观测支撑）：焦点判定进 trace（callPath 编码，供达标检查脚本/看板量化）
-                com.agentic.framework.trace.core.TraceContext.Holder traceHolder =
-                        com.agentic.framework.trace.core.TraceContext.current();
-                if (traceHolder != null) {
-                    traceHolder.focusKind = focus.name();
-                }
-                // M23（E1）：锚定段渲染（空集→空段不注入）；切片过滤在 BudgetStep 内按 anchorIds 执行
-                // M28-13：消息携带锚定（含新会话首条消息的预选草稿）→ 持久化为服务端锚定
-                // （用户显式选择=持续意图；幂等——与现值一致时无额外写放大）
-                if (!anchorIds.isEmpty()) {
-                    chatAnchorPolicy.persistAnchors(memoryFacade, userId, sessionId, anchorIds);
-                }
-                String anchorSection = memoryFacade.renderAnchorSection(userId, anchorIds);
-                // M23b（E4）：偏好段渲染（含与锚定目的地的冲突提示行）+ 检索 query 偏好拼接
-                com.travel.common.dto.PreferenceTagsDTO preferences =
-                        ChatTurnRequest.preferencesFromMap(prepared.preferences());
-                // M28-14：偏好标签到达性观测（一条 INFO 即可判定前端是否携带——
-                // 2026-09-08 19:49/19:52 实测"无偏好段"取证曾需反复排查）
-                log.info("[ChatPreference] 本轮偏好标签: {}", chatPreferenceLogSupport.preferenceSummary(preferences));
-                String preferenceSection = preferenceSectionRenderer.render(
-                        preferences,
-                        anchorBriefsDestination(anchorSection));
-                // M25（E4 收尾）："记住为长期偏好"——用户显式勾选才落画像（合并语义）
-                if (preferences != null && Boolean.TRUE.equals(preferences.getRemember())) {
-                    chatPreferenceStep.saveStructuredTags(userId, preferences);
-                }
-                // M25（E4 收尾）：目的地冲突确定性信号（渲染器已附提示行；此处结构化供前端卡片）
-                preferenceConflict = preferenceConflictOf(preferences, anchorSection);
-                boolean anchorBasedConflict = preferenceConflict != null;
-                // M28-4：无锚定时的回退比对——偏好目的地 vs 会话最新行程目的地
-                // （用户手动改城市后的可见性；仅卡片信号，不注入口径 guidance——
-                //  无锚定场景本轮实际沿用会话行程，"按偏好处理"口径不成立）
-                if (preferenceConflict == null && preferences != null
-                        && preferences.getDestination() != null
-                        && !preferences.getDestination().isBlank()) {
-                    preferenceConflict = conflictAgainstSessionItinerary(
-                            userId, sessionId, preferences.getDestination());
-                }
-                ChatBudgetStep.BudgetContext budget = chatBudgetStep.compose(sessionId, userId, intent,
-                        message, profileContext, historySection, anchorSection, anchorIds,
-                        preferenceSection, preferenceSectionRenderer.querySuffix(preferences));
-                composed = budget.composed();
-                inputTokens = budget.inputTokens();
-                profileContext = budget.profileContext();
-                historySection = budget.historySection();
-                candidates = budget.candidates();
-                sessionHits = budget.sessionHits();
-
-                // M28-2：偏好-锚定冲突的"回答可见性"——冲突且本轮是规划/改规划时，
-                // 注入确定性口径说明指令，要求回答开头向用户解释锚定与偏好不一致及处理依据
-                // （操作受限原因/修复依据可见；CHAT/FUNCTIONAL 直答轮不注入，避免答非所问）
-                if (anchorBasedConflict
-                        && (intent == ChatIntent.PLANNING || intent == ChatIntent.REFINE)) {
-                    composed = composed + "\n" + conflictAnswerGuidance(
-                            preferenceConflict.preferredDestination(),
-                            preferenceConflict.anchoredDestination());
-                }
-
-                log.info("聊天输入组装完成: 总长度={}, 含画像={}, 含历史={}, 含摘要={}, 摘要触发={}, 历史轮数={}, 全量历史token={}, 注入token={}, 含知识库候选={}",
-                        composed.length(), !profileContext.isBlank(), !historySection.isBlank(),
-                        summaryUsed, summaryTriggered, turns, totalHistoryTokens, inputTokens,
-                        !"[]".equals(candidates));
-
-                // M6-36：进入路由前保存断点快照（中断后可从此处恢复）
-                Map<String, Object> snapshot = new LinkedHashMap<>();
-                snapshot.put("intent", intent.name());
-                snapshot.put("composed", composed);
-                snapshot.put("sessionHits", sessionHits);
-                snapshot.put("profileContext", profileContext);
-                snapshot.put("historySection", historySection);
-                snapshot.put("inputTokens", inputTokens);
-                snapshot.put("candidates", candidates);
-                breakpointStore.saveBreakpoint(sessionId, clientMessageId, snapshot);
-            }
-
-            // M6-36/40：路由前检查中断（Redis 标记 + 本地取消令牌）
-            if (breakpointStore.isInterrupted(clientMessageId) || cancellation.isCancelled()) {
-                // MI-4：取消链状态接线——收到广播=CANCEL_REQUESTED
-                assertTurnTransition(turnState, TurnState.CANCEL_REQUESTED);
-                turnState = TurnState.CANCEL_REQUESTED;
-                throw new TurnInterruptedException("轮次已中断");
-            }
-
-            l.onThinking("routing", "正在生成回答…");
-            // T-5c：恢复注入三路决策（台账仅流式路径捕获，种子仅流式路径消费——
-            // NOOP 阻塞路径按设计 full-rerun，见 SupervisorGraphExecutor 降级注明）
-            java.util.Map<String, String> resumeSeed = null;
-            if (resumeLedgerEnabled && supervisorResultLedger != null
-                    && l != ChatProgressListener.NOOP) {
-                ResumeDecision decision = decideResume(
-                        !breakpointStore.loadBreakpoint(sessionId, clientMessageId).isEmpty(),
-                        supervisorResultLedger.loadAll(sessionId, clientMessageId));
-                if ("seeded".equals(decision.decision())) {
-                    resumeSeed = decision.seed();
-                    log.info("[ResumeLedger] decision=seeded keys={} sessionId={}",
-                            resumeSeed.keySet(), sessionId);
-                } else if ("full-rerun".equals(decision.decision())) {
-                    log.info("[ResumeLedger] decision=full-rerun reason=断点在台账空（整图重跑=现状行为）: sessionId={}",
-                            sessionId);
-                } else {
-                    log.debug("[ResumeLedger] decision=stale-skipped reason=断点不在（非重试轮）: sessionId={}",
-                            sessionId);
-                }
-            }
-            if (resumeSeed != null) {
-                composed = ChatService.insertResumeSection(composed, resumeSeed);
-            }
-            // M3-17/M6：步骤 8 路由（意图分派 recall/direct/supervisor；语义同 F85/F64/F27）
-            // M6：JSON 路径（NOOP listener）保持阻塞式 route() 行为逐字等价；
-            // 流式路径走 routeStream()——直答/回顾真 token 流，规划分块流。
-            ChatRoutingStep.StreamRouteResult routed;
-            if (l == ChatProgressListener.NOOP) {
-                ChatRoutingStep.RouteResult blocking =
-                        chatRoutingStep.route(intent, composed, userId, sessionId,
-                                sessionHits, cancellation);
-                // T-2：5 参构造透传 writtenItineraryId（原 4 参兼容构造丢弃该 id——
-                // JSON 路径 auto-anchor/preferenceSync/itineraryId 填充此前恒 null）
-                routed = new ChatRoutingStep.StreamRouteResult(blocking.response(),
-                        blocking.aiTokens(), blocking.fallback(), false,
-                        blocking.writtenItineraryId());
-            } else {
-                routed = resumeSeed == null
-                        ? chatRoutingStep.routeStream(intent, composed, userId, sessionId,
-                                sessionHits, cancellation, l::onToken, l::onThinking)
-                        : chatRoutingStep.routeStream(intent, composed, userId, sessionId,
-                                sessionHits, cancellation, l::onToken, l::onThinking, resumeSeed);
-            }
-            String response = routed.response();
-            long aiTokens = routed.aiTokens();
-
-            // M6-36/40：路由后、落库前再次检查中断（在途 LLM 已消耗，但不再落库）
-            if (breakpointStore.isInterrupted(clientMessageId) || cancellation.isCancelled()) {
-                // MI-4：取消链状态接线——收到广播=CANCEL_REQUESTED
-                assertTurnTransition(turnState, TurnState.CANCEL_REQUESTED);
-                turnState = TurnState.CANCEL_REQUESTED;
-                throw new TurnInterruptedException("轮次已中断");
-            }
-
-            // M3-18：步骤 9 落库（AI 响应保存；语义同 F27）
-            Long assistantMessageId = chatPersistenceStep.appendAssistantMessage(sessionId, response, aiTokens);
-
-            // M4-3：按路由成败登记幂等终态（兜底文案→FAILED，真实回答→COMPLETED）
-            if (routed.fallback()) {
-                chatPersistenceStep.failTurn(clientMessageId);
-            } else {
-                chatPersistenceStep.completeTurn(clientMessageId, assistantMessageId);
-            }
-
-            // M6：真 token 流已在路由阶段逐增量输出，避免重复发送完整回答；
-            // 规划/兜底路径在此统一 onResponse，由传输层分块。
-            if (!routed.streamed()) {
-                l.onResponse(response);
-            }
-
-            // M25（E4 收尾）：conflict 于 gate 块内计算（见 preferenceConflictOf 赋值）
-            // M23（P-D）→M28-4：会话首个生成行程"自动锚定"（用户心智模型：初始规划即本会话基准；
-            // 原"询问卡"在该场景冗余——已默认锚定，后续轮 getAnchors 非空不再触发。
-            // 询问卡载荷/前端卡片保留为兼容死代码，不再发送）
-            Long routedItineraryId = routed == null ? null : routed.writtenItineraryId();
-            com.agentic.framework.stream.service.executor.ChatStreamExecutor.ChatStreamResult.AnchorSuggestion suggestion = null;
-            if (routedItineraryId != null
-                    && chatAnchorPolicy.shouldAutoAnchor(anchorIds) // M28-13：用户已显式携带锚定（含新会话预选）时不被新行程覆盖
-                    && memoryFacade.getAnchors(prepared.sessionId()).isEmpty()
-                    && isSessionFirstItinerary(routedItineraryId,
-                            itineraryBriefPort.findSessionItineraryIds(prepared.sessionId()))) {
-                chatAnchorPolicy.persistAnchors(memoryFacade, userId, prepared.sessionId(),
-                        java.util.List.of(routedItineraryId));
-                log.info("[SessionAnchor] 会话首个行程已自动锚定: sessionId={}, itineraryId={}",
-                        prepared.sessionId(), routedItineraryId);
-            }
-            // M26-F3：本轮有效约束回写——回写成功后从行程约束列构建（含 F1 更新后的 budget/days；
-            // M28-3：含 start_date——聊天建行程/改签时从 routePlan 首日提取）
-            // M28-12：含 interests（行程 interests 列）；filter 补 party/interests——
-            // 此前仅有 party 时整个 sync 被过滤为 null（同行人单独回写场景标签不同步）
-            com.agentic.framework.stream.service.executor.ChatStreamExecutor.ChatStreamResult.PreferenceSync preferenceSync = null;
-            if (routedItineraryId != null) {
-                preferenceSync = itineraryBriefPort.briefOf(userId, routedItineraryId)
-                        .map(b -> new com.agentic.framework.stream.service.executor.ChatStreamExecutor.ChatStreamResult.PreferenceSync(
-                                b.destination(), b.days(), b.budget(), b.party(),
-                                b.interests() == null || b.interests().isEmpty()
-                                        ? null : b.interests(),
-                                b.startDate()))
-                        .filter(ps -> ps.destination() != null || ps.days() != null
-                                || ps.budget() != null || ps.startDate() != null
-                                || ps.party() != null
-                                || (ps.interests() != null && !ps.interests().isEmpty()))
-                        .orElse(null);
-            }
-            // M28-15：done 回写载荷取证（与"本轮偏好标签"日志成对——两行即可定位
-            // 断点在"前端未发"还是"回写未生成"还是"前端未消费"）
-            log.info("[ChatPreference] 回写载荷: {}", preferenceSync);
-            // MI-4：取消链终局接线——正常完成=COMPLETED
-            assertTurnTransition(turnState, TurnState.COMPLETED);
-            turnState = TurnState.COMPLETED;
-            // T-2：JSON 响应 itineraryId 填充（非规划/replay 轮为 null，T-2b 消费）
-            return new ChatStreamExecutor.ChatStreamResult(
-                    response, aiTokens, routed.fallback(),
-                    assistantMessageId, prepared.sessionTitle(),
-                    suggestion, preferenceConflict, preferenceSync,
-                    routedItineraryId);
-        } catch (TurnInterruptedException e) {
-            // M6-36/46：中断终止——不落库 assistant 回答。
-            // 幂等状态：PENDING→INTERRUPTED（用户停止可恢复；覆盖 SSE abort 与
-            // interruptTurn 的竞态——谁先到都收敛为 INTERRUPTED，刷新后可重试）；
-            // 已是 FAILED（新消息终止在途 markSessionInterrupted 先行）保持不变，
-            // 保证"重试按钮永久消失"语义。
-            // MI-4：取消链终局接线——中断=CANCELLED（RUNNING 先经 CANCEL_REQUESTED，
-            // 用户停止语义两步均合法；非法迁移抛 IllegalStateException → 上报）
-            if (turnState == TurnState.RUNNING) {
-                assertTurnTransition(turnState, TurnState.CANCEL_REQUESTED);
-                turnState = TurnState.CANCEL_REQUESTED;
-            }
-            assertTurnTransition(turnState, TurnState.CANCELLED);
-            turnState = TurnState.CANCELLED;
-            chatPersistenceStep.markTurnInterrupted(sessionId, clientMessageId);
-            log.warn("[ChatInterrupt] 轮次已中断，跳过落库: key={}", clientMessageId);
-            throw e;
-        } catch (Exception e) {
-            // M7-8：轮次取消（前端停止/断连）会中断 boundedElastic 工作线程，Lettuce
-            // Redis 命令随即抛 RedisCommandInterruptedException。这是“预期取消”而非
-            // 业务失败：恢复中断标记并按 TurnInterruptedException 处理（置 INTERRUPTED、
-            // 不落库、WARN），避免被误判 FAILED 或产生误导性 ERROR。
-            if (isInterruptedCause(e)) {
-                Thread.currentThread().interrupt();
-                // 注意：本 catch 内抛出的异常不会再被上方 catch(TurnInterruptedException)
-                // 捕获，因此在这里直接完成中断登记与日志
-                // MI-4：取消链终局接线——中断=CANCELLED（RUNNING 先经 CANCEL_REQUESTED，
-                // 用户停止语义两步均合法；非法迁移抛 IllegalStateException → 上报）
-                if (turnState == TurnState.RUNNING) {
-                    assertTurnTransition(turnState, TurnState.CANCEL_REQUESTED);
-                    turnState = TurnState.CANCEL_REQUESTED;
-                }
-                assertTurnTransition(turnState, TurnState.CANCELLED);
-                turnState = TurnState.CANCELLED;
-                chatPersistenceStep.markTurnInterrupted(sessionId, clientMessageId);
-                // M10-2d：预期取消的重复 WARN 收敛为 DEBUG（功能不受影响；
-                // 同键取消/重试语义由 TurnInterruptedException + INTERRUPTED 状态负责）
-                log.debug("[ChatInterrupt] Redis 命令被线程中断，按轮次取消处理: sessionId={}, key={}",
-                        sessionId, clientMessageId);
-                throw new TurnInterruptedException("Redis 命令被中断（轮次取消）");
-            }
-            // BU-1（E-111 三分）：模型限流（HTTP 429 状态级）→40301——消息=
-            // ErrorCode.RATE_LIMITED 原样（不加模型名前缀，模型名进日志）；先于
-            // 额度判定：429 错误体含 quota 字样（DashScope Throttling.RateQuota）
-            // 禁入额度类绊线（BT 批实弹根因：限流误判额度杀 95% 完成轮）。
-            if (ModelQuotaExceptionSupport.isRateLimited(e)) {
-                log.warn("[ChatStream] 模型限流(429→40301): sessionId={}, key={}, model={}",
-                        sessionId, clientMessageId, prepared.model());
-                chatPersistenceStep.failTurn(clientMessageId);
-                throw new BusinessException(ErrorCode.RATE_LIMITED.code(),
-                        ErrorCode.RATE_LIMITED.message(), e);
-            }
-            // M8-9h/M8-9i/M8-9m：模型额度不足（如 DashScope 403 Free quota
-            // exhausted）——统一转为明确业务码 40303，SSE/JSON 前端可展示“模型额度
-            // 不足”提示而非原始 403；覆盖三种形态：原始 403（cause 链）、
-            // ChatRoutingStep 包装的 40303、QuotaShortCircuitInterceptor 短路抛出的
-            // 无 cause 40303。BU-1 后语义恢复准确（三分后 40303=真额度不足）。
-            if (isQuotaFailure(e)) {
-                log.warn("[ChatStream] 模型额度不足: sessionId={}, key={}", sessionId, clientMessageId);
-                chatPersistenceStep.failTurn(clientMessageId);
-                throw new BusinessException(ErrorCode.MODEL_QUOTA_EXCEEDED.code(),
-                        buildModelQuotaMessage(prepared.model()), e);
-            }
-            // M4-3（复核观察项 2）：步骤 3~9 意外异常时幂等记录置 FAILED——
-            // 否则 PENDING 悬挂，同键重试永远 40904（failTurn 对空键/开关关为 no-op）
-            // M7-8：必须打 ERROR——ChatStreamService 会把该异常转成 SSE error 事件
-            // 且不打日志，若此处静默则“组装完成但无路由/落库”的故障无法排查
-            log.error("[ChatStream] 执行异常: sessionId={}, key={}", sessionId, clientMessageId, e);
-            chatPersistenceStep.failTurn(clientMessageId);
-            throw e;
-        } finally {
-            cancellationRegistry.remove(clientMessageId);
-        }
-    }
-
-    /** M25（E4 收尾）：偏好目的地 vs 锚定目的地冲突（确定性；无冲突/无偏好 → null）。 */
-    private com.agentic.framework.stream.service.executor.ChatStreamExecutor.ChatStreamResult.PreferenceConflict preferenceConflictOf(
-            com.travel.common.dto.PreferenceTagsDTO preferences, String anchorSection) {
-        if (preferences == null || preferences.getDestination() == null || preferences.getDestination().isBlank()) {
-            return null;
-        }
-        String anchored = anchorBriefsDestination(anchorSection);
-        if (anchored == null || anchored.equals(preferences.getDestination())) {
-            return null;
-        }
-        return new com.agentic.framework.stream.service.executor.ChatStreamExecutor.ChatStreamResult.PreferenceConflict(
-                preferences.getDestination(), anchored, "anchor");
-    }
-
-    /**
-     * M28-4：无锚定会话的回退冲突比对——偏好目的地 vs 会话最新行程目的地。
-     * 降级语义：任一失败返回 null（可见性信号不阻断主链路）。source=itinerary。
-     */
-    private com.agentic.framework.stream.service.executor.ChatStreamExecutor.ChatStreamResult.PreferenceConflict
-    conflictAgainstSessionItinerary(Long userId, String sessionId, String preferred) {
-        try {
-            java.util.List<Long> ids = itineraryBriefPort.findSessionItineraryIds(sessionId);
-            if (ids.isEmpty()) {
-                return null;
-            }
-            return itineraryBriefPort.briefOf(userId, ids.get(0))
-                    .map(b -> b.destination())
-                    .filter(d -> d != null && !d.isBlank() && !d.equals(preferred))
-                    .map(d -> new com.agentic.framework.stream.service.executor.ChatStreamExecutor
-                            .ChatStreamResult.PreferenceConflict(preferred, d, "itinerary"))
-                    .orElse(null);
-        } catch (Exception e) {
-            log.debug("[ChatService] 会话行程目的地回退比对降级: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    /** M23b（E4）：从【锚定行程】段提取首个锚定目的地（单锚定首发；无则 null）。 */
-    private String anchorBriefsDestination(String anchorSection) {
-        if (anchorSection == null) {
-            return null;
-        }
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("目的地:([^\s]+)").matcher(anchorSection);
-        return m.find() ? m.group(1) : null;
-    }
-
-    /**
-     * M28-5：会话"首个行程"判定（自动锚定资格）。
-     *
-     * <p>M28-4 首版要求 findSessionItineraryIds 为空——但结果装配在路由回写之后执行，
-     * 本轮新建的行程已挂到会话上（列表恒非空），条件永假（M23 询问卡同病从未真正触发）。
-     * 修正语义：会话无任何行程，或唯一行程恰为本轮新建/改写的那个。</p>
-     */
-    static boolean isSessionFirstItinerary(Long routedItineraryId, java.util.List<Long> sessionItineraries) {
-        if (routedItineraryId == null) {
-            return false;
-        }
-        return sessionItineraries == null || sessionItineraries.isEmpty()
-                || (sessionItineraries.size() == 1 && sessionItineraries.contains(routedItineraryId));
-    }
-
-    /**
-     * M28-2：偏好-锚定冲突的回答口径说明指令（确定性文本，追加在 composed 末尾）。
-     *
-     * <p>要求模型在回答开头用一两句话向用户说明：锚定行程目的地与偏好目的地不一致、
-     * 本轮按偏好目的地处理（受限原因与依据可见），并指引用户可通过输入框下方的
-     * 冲突卡片选择「保留锚定」回到锚定行程。静态纯函数便于单测。</p>
-     *
-     * <p>BV-2（R19 定版=结构化模板占位符）：preferred（用户偏好 LLM 抽取串）与
-     * anchored（正则取自 anchorSection）均为用户可控文本——消毒（控制字符剥离
-     * +50 字截断）后嵌入固定格式模板，禁裸拼；消毒后值无法拆模板结构/伪造段边界。</p>
-     */
-    static String conflictAnswerGuidance(String preferred, String anchored) {
-        String pref = ChatService.sanitizeEmbedded(preferred, 50);
-        String anch = ChatService.sanitizeEmbedded(anchored, 50);
-        return "【本轮口径说明（回答要求）】检测到用户当前锚定行程的目的地为「" + anch
-                + "」，与用户偏好目的地「" + pref + "」不一致。本轮行程已按偏好目的地「"
-                + pref + "」处理。请在回答的最开头先用一小段自然的话向用户说明这一点"
-                + "（指出锚定行程与偏好目的地不一致、本轮按偏好目的地规划，属于系统按用户最新偏好执行的口径），"
-                + "并提示用户：若想继续按锚定行程（" + anch + "）调整，可点击输入框下方提示条中的「保留锚定」。"
-                + "说明须简短（两三句内），之后再进入正题。";
-    }
 
     /** 异常链中是否存在 InterruptedException（含 Lettuce RedisCommandInterruptedException）。 */
     private static boolean isInterruptedCause(Throwable e) {
@@ -992,7 +551,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> castSessionHits(Object value) {
+    static List<Map<String, Object>> castSessionHits(Object value) {
         if (!(value instanceof List<?> list)) {
             return List.of();
         }

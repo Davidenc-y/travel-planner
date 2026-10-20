@@ -51,32 +51,26 @@ public final class RedisKeyRegistry {
         return AgenticNamespace.resolve(env);
     }
 
-    /** 全仓键前缀注册表（BB 时点快照，新增缓存须追加；owner=键域语义 BU-4 定版——
-     * 条目顺序=BL-3a 金样锁序（RedisKeyRegistryKeyEquivalenceTest 索引断言），禁重排） */
+    /** 框架自构键段（BW-12③：业务键志已外移 KeyCatalogContributor；框架段仅留自构两条）。
+     *  条目顺序=框架段金样锁序（等价测试 pin），禁重排 */
     public static final KeyEntry[] ENTRIES = {
-        // ==== 键域标注（顺序锁=金样序；owner=chat/itinerary/map/auth/rag/etl/llm/system） ====
-        new KeyEntry(NS_PLACEHOLDER + ":cache:stats:*",        "chat",      "看板 stats 聚合结果缓存",      TtlType.SHORT, Eviction.TTL_ONLY),
-        new KeyEntry(NS_PLACEHOLDER + ":cache:turnlatency:*",  "chat",      "看板轮次耗时缓存",            TtlType.SHORT, Eviction.TTL_ONLY),
-        new KeyEntry(NS_PLACEHOLDER + ":cache:latencyspans:*", "chat",      "看板延迟分段缓存",            TtlType.SHORT, Eviction.TTL_ONLY),
-        new KeyEntry(NS_PLACEHOLDER + ":cache:usage:*",        "chat",      "个人中心用量统计缓存",        TtlType.MEDIUM, Eviction.TTL_ONLY),
-        new KeyEntry(NS_PLACEHOLDER + ":attr:cities",           "rag",       "城市列表缓存",               TtlType.DAY,   Eviction.WRITE_EVICT),
-        new KeyEntry(NS_PLACEHOLDER + ":attr:coords:*",         "rag",       "城市坐标集缓存",             TtlType.DAY,   Eviction.WRITE_EVICT),
-        new KeyEntry(NS_PLACEHOLDER + ":chat:sessions:*",       "chat",      "会话列表缓存",               TtlType.SHORT, Eviction.WRITE_EVICT),
-        new KeyEntry(NS_PLACEHOLDER + ":itn:detail:*",         "itinerary", "行程详情缓存",               TtlType.MEDIUM, Eviction.WRITE_EVICT),
-        new KeyEntry(NS_PLACEHOLDER + ":map:route:v1:*",        "map",       "高德路线缓存",               TtlType.DAY,   Eviction.TTL_ONLY),
-        new KeyEntry(NS_PLACEHOLDER + ":map:geocode:v1:*",      "map",       "地理编码缓存",               TtlType.DAY,   Eviction.TTL_ONLY),
-        new KeyEntry(NS_PLACEHOLDER + ":map:quota:*",           "map",       "高德地图日/月配额",          TtlType.DAY,   Eviction.NATURE_EXPIRE),
+        // ==== 框架自构键段（BW-12③：业务自构 21 条已外移 KeyCatalogContributor→BusinessRedisKeyCatalog；
+        // 顺序=框架段金样序 pin（原 12/13 索引），禁重排；owner=llm/rag 键域语义） ====
         new KeyEntry(NS_PLACEHOLDER + ":tavily:credits:*",      "rag",       "Tavily 月度信用计数",        TtlType.WEEK,  Eviction.NATURE_EXPIRE),
         new KeyEntry(NS_PLACEHOLDER + ":ai:budget:*",  "llm",       "LLM token 预算计数",         TtlType.DAY,   Eviction.NATURE_EXPIRE),
-        new KeyEntry(NS_PLACEHOLDER + ":rag:metrics:*",         "rag",       "RAG 质量日计数",            TtlType.DAY,   Eviction.NATURE_EXPIRE),
-        new KeyEntry(NS_PLACEHOLDER + ":chat:interrupt:*", "chat", "聊天中断标记",              TtlType.SHORT, Eviction.NATURE_EXPIRE),
-        new KeyEntry(NS_PLACEHOLDER + ":chat:breakpoint:*", "chat", "聊天断点快照",              TtlType.MEDIUM,Eviction.NATURE_EXPIRE),
-        new KeyEntry(NS_PLACEHOLDER + ":brief:*",               "chat",      "简报快照",                  TtlType.SHORT, Eviction.NATURE_EXPIRE),
-        new KeyEntry(NS_PLACEHOLDER + ":chat:supledger:*", "chat", "supervisor 结果台账",        TtlType.MEDIUM,Eviction.NATURE_EXPIRE),
-        new KeyEntry(NS_PLACEHOLDER + ":refresh_token:*", "auth", "刷新令牌",                    TtlType.WEEK,  Eviction.WRITE_EVICT),
-        new KeyEntry(NS_PLACEHOLDER + ":jwt:blacklist:*",       "auth",      "JWT 吊销黑名单",             TtlType.DAY,   Eviction.NATURE_EXPIRE),
-        new KeyEntry(NS_PLACEHOLDER + ":gray:overrides",        "system",    "灰度开关覆盖层",             TtlType.NONE,  Eviction.MANUAL),
-        new KeyEntry(NS_PLACEHOLDER + ":etl:changes",           "etl",       "ETL 变更事件 Stream",        TtlType.NONE,  Eviction.MANUAL),
-        new KeyEntry(NS_PLACEHOLDER + ":chat:writeback",        "chat",      "writeback 事件 Stream",      TtlType.NONE,  Eviction.MANUAL),
     };
+
+    /** BW-12①：合并视图——框架段（ENTRIES 原序）+贡献段（KeyCatalogContributor 按 @Order 收集序）。
+     *  跨进程断言面：planning 上下文 mergedEntries 全集 == 原金样 23 条 set。 */
+    public static KeyEntry[] mergedEntries(java.util.List<KeyEntry> contributed) {
+        if (contributed == null || contributed.isEmpty()) {
+            return ENTRIES;
+        }
+        KeyEntry[] out = new KeyEntry[ENTRIES.length + contributed.size()];
+        System.arraycopy(ENTRIES, 0, out, 0, ENTRIES.length);
+        for (int i = 0; i < contributed.size(); i++) {
+            out[ENTRIES.length + i] = contributed.get(i);
+        }
+        return out;
+    }
 }

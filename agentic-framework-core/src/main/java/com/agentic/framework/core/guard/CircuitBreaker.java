@@ -13,8 +13,8 @@ import java.util.function.Supplier;
 /**
  * 轻量三态熔断器（F91 自宿主业务侧下沉入框架，F110-B）。
  *
- * <p>CLOSED（正常）→ 窗口内失败率超阈值 → OPEN（熔断 openTimeoutMs）→ HALF_OPEN
- * （放行一个探测请求）→ 成功回 CLOSED / 失败回 OPEN。线程安全、无外部依赖，
+ * <p>CLOSED（正常）→ 计数窗口（windowMs）内失败计数达 failureThreshold → OPEN（熔断 openTimeoutMs）→ HALF_OPEN
+ * （放行一个探测请求）→ 成功回 CLOSED / 失败回 OPEN。BW-6⑤ javadoc 定版：阈值按失败计数（非失败率），计数随窗口滚动重置（windowStart 超 windowMs 后归零重计）——与 onFailure 实现一致。线程安全、无外部依赖，
  * 供 planning/knowledge/crawl 复用；接口可替换为 resilience4j 实现。</p>
  */
 @Slf4j

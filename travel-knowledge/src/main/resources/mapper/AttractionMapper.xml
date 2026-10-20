@@ -141,4 +141,22 @@
         LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
         WHERE a.id = #{id}
     </select>
+
+    <!-- BW-4c①：批量存在性预载（poi_id IN） -->
+    <select id="selectByPoiIds" resultType="com.travel.common.entity.attraction.Attraction">
+        SELECT * FROM t_attraction
+        WHERE poi_id IN
+        <foreach collection="poiIds" item="poi" open="(" separator="," close=")">
+            #{poi}
+        </foreach>
+    </select>
+
+    <!-- BW-4c①：批量存在性预载（(name, city) 行构造器 IN 对；NULL 值对已在服务层过滤） -->
+    <select id="selectByNameCityPairs" resultType="com.travel.common.entity.attraction.Attraction">
+        SELECT * FROM t_attraction
+        WHERE (name, city) IN
+        <foreach collection="pairs" item="p" open="(" separator="," close=")">
+            (#{p[0]}, #{p[1]})
+        </foreach>
+    </select>
 </mapper>

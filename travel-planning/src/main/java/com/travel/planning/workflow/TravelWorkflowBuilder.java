@@ -78,6 +78,8 @@ public class TravelWorkflowBuilder {
     private final ItineraryConflictValidator conflictValidator;
     /** M8-3：冲突校验配置（enabled=false 回到现图） */
     private final ItineraryConflictCheckProperties conflictProperties;
+    /** BW-1/E-116：工具出口过滤单源（候选写 state 前逐字段消毒，chat-domain guard 跨 jar 复用） */
+    private final com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer;
 
     /**
      * M3-9 → M4-8：预编译缓存从单例升级为<b>前缀子图缓存</b>。
@@ -95,7 +97,8 @@ public class TravelWorkflowBuilder {
             KnowledgeRetrievalService knowledgeRetrievalService,
             ItineraryTaskSnapshotPort snapshotPort,
             ItineraryConflictValidator conflictValidator,
-            ItineraryConflictCheckProperties conflictProperties) {
+            ItineraryConflictCheckProperties conflictProperties,
+            com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer) {
         this.prefAgent = prefAgent;
         this.attrAgent = attrAgent;
         this.routeAgent = routeAgent;
@@ -104,6 +107,7 @@ public class TravelWorkflowBuilder {
         this.snapshotPort = snapshotPort;
         this.conflictValidator = conflictValidator;
         this.conflictProperties = conflictProperties;
+        this.toolOutputSanitizer = toolOutputSanitizer;
     }
 
     /** 正常全图（M3-9 语义不变） */
@@ -405,10 +409,44 @@ public class TravelWorkflowBuilder {
                 result.put("messages", new UserMessage(Markers.ATTRACTION_CANDIDATES + "\n" + candidates));
                 // M8-3：结构化候选同步写 state（供 conflict_check 按名匹配开放时间/时长）；
                 // 剥离 M8-2 数据来源说明段，只存 JSON 数组（state 内保持纯结构化）
+                // BW-1/E-116：写 state 前对 name/description 逐字段消毒（与 compose-exit 同正则集）
                 String candidatesJson = GroundingChecker.extractJsonArray(candidates);
-                result.put("candidates", candidatesJson != null ? candidatesJson : candidates);
+                result.put("candidates",
+                        sanitizeCandidates(candidatesJson != null ? candidatesJson : candidates));
             }
             return result;
+        }
+    }
+
+    /**
+     * BW-1/E-116：候选写 state 前消毒——JSON 数组形态对 name/description 逐字段过滤
+     * （key 序与其余字段值保持原样）；解析失败/非数组回退整串消毒（同为移除面，
+     * 方向安全关闭 E-115）。包私有=单测直调用（E-4 先例）。
+     */
+    String sanitizeCandidates(String candidatesJson) {
+        if (candidatesJson == null || candidatesJson.isBlank()) {
+            return candidatesJson;
+        }
+        try {
+            JsonNode root = JsonUtils.getMapper().readTree(candidatesJson);
+            if (!root.isArray()) {
+                return toolOutputSanitizer.sanitize(candidatesJson);
+            }
+            for (JsonNode item : root) {
+                if (!(item instanceof com.fasterxml.jackson.databind.node.ObjectNode obj)) {
+                    continue;
+                }
+                for (String field : new String[]{"name", "description"}) {
+                    JsonNode v = obj.get(field);
+                    if (v != null && v.isTextual()) {
+                        obj.put(field, toolOutputSanitizer.sanitize(v.asText()));
+                    }
+                }
+            }
+            return JsonUtils.getMapper().writeValueAsString(root);
+        } catch (Exception e) {
+            log.debug("[TravelWorkflowBuilder] 候选逐字段消毒回退整串消毒: {}", e.getMessage());
+            return toolOutputSanitizer.sanitize(candidatesJson);
         }
     }
 

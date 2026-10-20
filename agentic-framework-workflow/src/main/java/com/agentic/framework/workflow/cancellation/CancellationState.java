@@ -7,7 +7,7 @@ package com.agentic.framework.workflow.cancellation;
  * 广播已收；{@link #RESUMED}↔ItineraryResumeCoordinator 续跑。此前这些状态语义散落在
  * 注释与日志中，本枚举为中断/重试语义提供可引用的显式模型，为《02》阶段 C 事件化铺路。</p>
  */
-public enum TurnState {
+public enum CancellationState {
     /** 流执行中。 */
     RUNNING,
     /** stop 广播已收，等待取消落地。 */

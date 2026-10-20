@@ -1,9 +1,8 @@
 package com.agentic.framework.rag.support.cache;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BW-10⑨：@Value 已迁 AgenticRagProperties（键不变，默认=原现值；BG-5 过渡期双读披露随迁作废）。
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -44,9 +43,17 @@ public class QueryTtlCache<T extends com.agentic.framework.rag.core.RetrievedDoc
 
     private final long ttlMs;
 
+    /** BW-10⑨：Spring 装配入口（@Value 迁 AgenticRagProperties.QueryCache；键不变）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public QueryTtlCache(com.agentic.framework.rag.config.AgenticRagProperties properties) {
+        // BW-audit1：嵌套组非 bean（boot-only 装配断裂）——对齐 QueryCoalescer/QueryVectorCache 兄弟形态注外层取组
+        this(properties.getQueryCache().isEnabled(), properties.getQueryCache().getTtlMs());
+    }
+
+    /** 测试/直构保留面（零 @Value）。 */
     public QueryTtlCache(
-            @Value("${agentic.rag.query-cache.enabled:true}") boolean enabled,
-            @Value("${agentic.rag.query-cache.ttl-ms:60000}") long ttlMs) {
+            boolean enabled,
+            long ttlMs) {
         this.enabled = enabled;
         this.ttlMs = ttlMs;
     }

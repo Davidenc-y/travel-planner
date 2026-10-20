@@ -39,8 +39,9 @@ public class FrameworkRagAutoConfiguration {
     @ConditionalOnBean(GraphStorePort.class)
     @ConditionalOnProperty(prefix = "agentic.rag.graph", name = "enabled",
             havingValue = "true", matchIfMissing = true)
-    public GraphKernel graphKernel(GraphStorePort storePort) {
-        return new GraphKernel(storePort);
+    public GraphKernel graphKernel(GraphStorePort storePort,
+                                   com.agentic.framework.rag.config.AgenticRagProperties properties) {
+        return new GraphKernel(storePort, properties);
     }
 
     @Bean

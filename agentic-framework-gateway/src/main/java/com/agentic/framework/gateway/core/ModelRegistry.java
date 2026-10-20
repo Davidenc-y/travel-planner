@@ -1,5 +1,7 @@
 package com.agentic.framework.gateway.core;
 
+import com.agentic.framework.gateway.config.AgenticGatewayModelProperties;
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
 
@@ -25,9 +27,9 @@ public class ModelRegistry {
     private final Map<String, ModelDescriptor> byKey;
     private final Map<String, List<ModelDescriptor>> byRole;
 
-    public ModelRegistry(ModelProperties properties, Environment environment) {
+    public ModelRegistry(AgenticGatewayModelProperties.Registry properties, Environment environment) {
         Map<String, ModelDescriptor> raw = new LinkedHashMap<>();
-        for (ModelDescriptor d : properties.models()) {
+        for (ModelDescriptor d : properties.getModels()) {
             ModelDescriptor prev = raw.putIfAbsent(d.key(), d);
             if (prev != null) {
                 throw new IllegalArgumentException("模型注册表 key 重复: " + d.key());
@@ -59,7 +61,7 @@ public class ModelRegistry {
 
         log.info("[ModelRegistry] 模型注册表加载: enabled={}, models={}, selectable={}, "
                         + "main默认={}, light默认={}",
-                properties.enabled(), byKey.size(),
+                properties.isEnabled(), byKey.size(),
                 listEnabledSelectable().stream().map(ModelDescriptor::key).toList(),
                 safeDefault("main"), safeDefault("light"));
     }
@@ -134,10 +136,11 @@ public class ModelRegistry {
         return List.copyOf(out);
     }
 
-    /** MM-6：角色绑定实际解析结果（main/light 默认模型 key；无可用默认为 null）。 */
+    /** MM-6：角色绑定实际解析结果（main/mid/light 默认模型 key；无可用默认为 null）。BW-8③：mid 纳入。 */
     public Map<String, String> roleBindings() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("main", safeDefault("main"));
+        m.put("mid", safeDefault("mid"));
         m.put("light", safeDefault("light"));
         return Collections.unmodifiableMap(m);
     }

@@ -11,8 +11,8 @@ import org.springframework.validation.annotation.Validated;
  * <p>面向新部署：外部项目引入依赖后以 {@code agentic.cache.*} 键获得类型安全+IDE 提示。
  * 既有部署 {@code travel.*} 旧键经 BG-5 兼容层（@Value 嵌套默认值双读）继续生效，零破坏（§六）。</p>
  *
- * <p>过渡期披露（§六 修订 P1）：本批 TtlJitter 操作常量维持 20% 硬编码不变（缺省值与之相等，
- * 行为零变化）；{@code ttlJitterPercent} 为声明面，消费接线随后续批统一，同一决策点不混用两种机制。</p>
+ * <p>BW-10⑦（RED-13 漂移修正）：{@code ttlJitterPercent} 消费接线已在 TtlJitter 落地
+ * （TtlJitter.java 读取本属性参与抖动计算）——原"声明面未接线"披露作废。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT

@@ -24,8 +24,8 @@ public interface AttractionImportService {
     /** 单条导入（upsert 语义）。 */
     boolean importOne(Attraction attraction);
 
-    /** F104 2.9：导入统计（新增/更新/跳过），供流水线与测试接口观测 */
-    record ImportStats(int inserted, int updated, int skipped) {
+    /** F104 2.9：导入统计（新增/更新/跳过+条目失败，BW-4c②），供流水线与测试接口观测 */
+    record ImportStats(int inserted, int updated, int skipped, int failed) {
     }
 
     /** F119：导入结果 = 统计 + 受影响行（入库事务提交后由调用方并行 ETL） */

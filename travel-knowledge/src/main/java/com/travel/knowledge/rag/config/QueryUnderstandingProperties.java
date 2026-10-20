@@ -38,10 +38,9 @@ public class QueryUnderstandingProperties {
     @Min(0)
     private int llmTimeoutMs = 0;
 
-    /** 城市清单（启发式兜底与过滤使用） */
-    private List<String> cities = new ArrayList<>(List.of(
-            "北京", "上海", "广州", "深圳", "杭州", "成都", "西安", "厦门", "南京",
-            "天津", "重庆", "武汉", "长沙", "苏州", "桂林", "青岛", "大连", "三亚"));
+    /** 城市清单（启发式兜底与过滤使用）——BW-10④：默认引用 common 单源（原 18 城字面量内联已删） */
+    private List<String> cities = new ArrayList<>(
+            com.travel.common.text.CityNames.CITIES);
 
     /** 类型 → 触发关键词（启发式兜底） */
     private Map<String, List<String>> typeKeywords = new LinkedHashMap<>();

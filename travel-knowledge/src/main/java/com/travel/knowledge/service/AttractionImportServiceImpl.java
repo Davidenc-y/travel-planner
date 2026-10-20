@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 景点数据导入服务
@@ -87,11 +88,17 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         int success = 0;
         int updated = 0;
         int skip = 0;
+        int failed = 0;
+        List<String> failureNotes = new ArrayList<>();
         List<Attraction> affected = new ArrayList<>();
+        // BW-4c①：存在性查询每批一次+内存匹配（原逐条两次 selectOne）
+        Map<String, Attraction> existingByPoi = new java.util.LinkedHashMap<>();
+        Map<String, Attraction> existingByNameCity = new java.util.LinkedHashMap<>();
+        prefetchExisting(attractions, existingByPoi, existingByNameCity);
         for (Attraction a : attractions) {
             try {
-                // 检查是否已存在（按名称+城市去重）
-                Attraction existing = findExisting(a);
+                // 检查是否已存在（按名称+城市去重；内存匹配）
+                Attraction existing = matchExisting(a, existingByPoi, existingByNameCity);
                 if (existing != null) {
                     if (!"upsert".equalsIgnoreCase(mode)) {
                         skip++;
@@ -123,17 +130,69 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                 affected.add(a);
                 success++;
             } catch (Exception e) {
+                failed++;
+                // BW-4c②：条目级失败聚合（id/身份键+原因），入日志与 failed 计数
+                failureNotes.add((a.getPoiId() != null ? "poi:" + a.getPoiId() : a.getName() + "/" + a.getCity())
+                        + "=" + e.getMessage());
                 log.error("导入失败: name={}, city={}, error={}",
                         a.getName(), a.getCity(), e.getMessage());
             }
         }
 
-        log.info("导入完成(mode={}): 总计={}, 新增={}, 更新={}, 跳过={}",
-                mode, attractions.size(), success, updated, skip);
-        return new ImportResult(new ImportStats(success, updated, skip), affected);
+        log.info("导入完成(mode={}): 总计={}, 新增={}, 更新={}, 跳过={}, 失败={}",
+                mode, attractions.size(), success, updated, skip, failed);
+        if (!failureNotes.isEmpty()) {
+            log.warn("[Import] 条目失败清单: {}", failureNotes);
+        }
+        return new ImportResult(new ImportStats(success, updated, skip, failed), affected);
     }
 
-    /** 存在性查询：优先 poi_id（F110-B 幂等键），其次 name+city */
+    /** BW-4c①：批量预载存在性行（poiId 集与 name+city 对各一次 IN 查询，替代逐条 selectOne）。 */
+    private void prefetchExisting(List<Attraction> attractions,
+                                  Map<String, Attraction> byPoi,
+                                  Map<String, Attraction> byNameCity) {
+        List<String> poiIds = attractions.stream()
+                .map(Attraction::getPoiId)
+                .filter(p -> p != null && !p.isBlank())
+                .distinct()
+                .toList();
+        if (!poiIds.isEmpty()) {
+            for (Attraction row : attractionMapper.selectByPoiIds(poiIds)) {
+                byPoi.put(row.getPoiId(), row);
+            }
+        }
+        record NameCity(String name, String city) {
+        }
+        List<NameCity> pairs = attractions.stream()
+                .map(a -> new NameCity(a.getName(), a.getCity()))
+                .filter(nc -> nc.name() != null && nc.city() != null)
+                .distinct()
+                .toList();
+        if (!pairs.isEmpty()) {
+            for (Attraction row : attractionMapper.selectByNameCityPairs(
+                    pairs.stream().map(nc -> new String[]{nc.name(), nc.city()}).toList())) {
+                byNameCity.put(row.getName() + " " + row.getCity(), row);
+            }
+        }
+    }
+
+    /** BW-4c①：内存匹配（优先 poi_id 幂等键，其次 name+city），语义与原 findExisting 逐条查询一致。 */
+    private Attraction matchExisting(Attraction a,
+                                     Map<String, Attraction> byPoi,
+                                     Map<String, Attraction> byNameCity) {
+        if (a.getPoiId() != null && !a.getPoiId().isBlank()) {
+            Attraction hit = byPoi.get(a.getPoiId());
+            if (hit != null) {
+                return hit;
+            }
+        }
+        if (a.getName() == null || a.getCity() == null) {
+            return null;
+        }
+        return byNameCity.get(a.getName() + " " + a.getCity());
+    }
+
+    /** 存在性查询：优先 poi_id（F110-B 幂等键），其次 name+city（importOne 单条路径保留） */
     private Attraction findExisting(Attraction a) {
         if (a.getPoiId() != null && !a.getPoiId().isBlank()) {
             Attraction byPoi = attractionMapper.selectOne(

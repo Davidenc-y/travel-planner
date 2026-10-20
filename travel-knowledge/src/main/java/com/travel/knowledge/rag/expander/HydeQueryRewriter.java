@@ -38,11 +38,11 @@ public class HydeQueryRewriter {
 
     private final ChatModel lightModel;
 
-    @Value("${agentic.rag.rag.query.hyde.enabled:${travel.rag.rag.query.hyde.enabled:false}}")
+    @Value("${agentic.rag.rag.query.hyde.enabled:false}")
     private boolean enabled;
 
     /** AO-1c：hyde LRU 缓存容量键（默认 256=缓存默认开=纯读优化（同 key 复用首次成功输出，GO-1b 三级链中间级）；0=关 E-33；包内可见=单测直设面） */
-    @Value("${agentic.rag.rag.query.hyde.cache-size:${travel.rag.rag.query.hyde.cache-size:256}}")
+    @Value("${agentic.rag.rag.query.hyde.cache-size:256}")
     int cacheSize = 256;
 
     /** AO-1c：hyde LRU 缓存（access-order，QU/QueryVectorCache 同款先例；key=raw query） */

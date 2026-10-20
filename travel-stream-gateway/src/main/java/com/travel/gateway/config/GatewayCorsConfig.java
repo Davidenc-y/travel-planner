@@ -19,11 +19,17 @@ import java.util.List;
 @Configuration
 public class GatewayCorsConfig {
 
+    /** BW-10⑭：本机 origin 附加开关（默认 true=原恒含行为） */
+    @org.springframework.beans.factory.annotation.Value("${travel.cors.local-origins-enabled:true}")
+    private boolean localOriginsEnabled;
+
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public CorsWebFilter gatewayCorsWebFilter() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        if (localOriginsEnabled) {
+            config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        }
         config.addAllowedMethod("*");
         config.addAllowedHeader("*");
         config.setAllowCredentials(true);

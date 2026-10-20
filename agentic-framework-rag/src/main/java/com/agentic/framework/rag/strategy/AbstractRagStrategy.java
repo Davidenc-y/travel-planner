@@ -29,7 +29,7 @@ public abstract class AbstractRagStrategy<T extends RagResult> implements RagStr
         List<R> apply(List<R> results);
     }
 
-    private ResultGate<T> gate;
+    private volatile ResultGate<T> gate; // BW-5⑥：跨线程 retrieve 读/setGate 写的可见性
 
     /** Optional gate, invoked after candidate selection and before rank boosting. */
     public final void setGate(ResultGate<T> gate) {

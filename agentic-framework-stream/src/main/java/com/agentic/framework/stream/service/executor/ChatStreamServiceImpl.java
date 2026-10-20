@@ -143,48 +143,10 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
                 if (result.sessionTitle() != null) {
                     done.put("sessionTitle", result.sessionTitle());
                 }
-
-                // M25（E4 收尾）：目的地冲突信号（null 不追加=旧契约字节不变）
-                if (result.preferenceConflict() != null) {
-                    done.put("preferenceConflict", Map.of(
-                            "preferredDestination", result.preferenceConflict().preferredDestination(),
-                            "anchoredDestination", result.preferenceConflict().anchoredDestination(),
-                            "source", result.preferenceConflict().source() == null
-                                    ? "anchor" : result.preferenceConflict().source()));
-                }
-                // M26-F3：本轮有效约束回写（null 不追加；前端同步偏好标签）
-                if (result.preferenceSync() != null) {
-                    java.util.Map<String, Object> sync = new LinkedHashMap<>();
-                    if (result.preferenceSync().destination() != null) {
-                        sync.put("destination", result.preferenceSync().destination());
-                    }
-                    if (result.preferenceSync().days() != null) {
-                        sync.put("days", result.preferenceSync().days());
-                    }
-                    if (result.preferenceSync().budget() != null) {
-                        sync.put("budget", result.preferenceSync().budget());
-                    }
-                    if (result.preferenceSync().party() != null) {
-                        sync.put("party", result.preferenceSync().party());
-                    }
-                    // M28-3：出发日期（yyyy-MM-dd；routePlan 首日提取，前端同步"出发日期"标签）
-                    if (result.preferenceSync().startDate() != null) {
-                        sync.put("startDate", result.preferenceSync().startDate());
-                    }
-                    if (result.preferenceSync().interests() != null
-                            && !result.preferenceSync().interests().isEmpty()) {
-                        sync.put("interests", result.preferenceSync().interests());
-                    }
-                    if (!sync.isEmpty()) {
-                        done.put("preferenceSync", sync);
-                    }
-                }
-                // M23（P-D）：锚定询问载荷（null 不追加=旧契约字节不变；parity 兼容）
-                if (result.suggestion() != null) {
-                    done.put("suggestion", Map.of(
-                            "type", result.suggestion().type(),
-                            "itineraryId", result.suggestion().itineraryId(),
-                            "title", result.suggestion().title() == null ? "" : result.suggestion().title()));
+                // BW-13：doneExtras 按迭代序 verbatim 插入（业务键在 replayed 之前——
+                // M25/M26/M28 条件组装逻辑已迁业务侧 ChatServiceImpl）
+                if (result.doneExtras() != null) {
+                    done.putAll(result.doneExtras());
                 }
                 done.put("replayed", false);
                 sink.next(StreamEvent.done(meta, done,
@@ -201,8 +163,10 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
                     // 标记分支同口径——SSE 内部路径不经全局处理器，须独立收敛
                     sink.next(StreamEvent.error(meta, 40906, "轮次已中断"));
                 } else {
-                    sink.next(StreamEvent.error(meta, 50000,
-                            e.getMessage() == null ? "流式处理失败" : e.getMessage()));
+                    // BW-13：非编码异常=稳定通用文案（详情降 log——原 e.getMessage() 直送
+                    // 可能泄露内部信息且文案不稳定）
+                    log.warn("[ChatStream] 流式处理失败: {}", e.getMessage(), e);
+                    sink.next(StreamEvent.error(meta, 50000, "流式处理失败，请稍后重试"));
                 }
                 sink.complete();
             }

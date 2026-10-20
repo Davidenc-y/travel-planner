@@ -14,7 +14,7 @@ import java.util.Map;
  *
  * <p>三更新点中的 Import（upsert/insert 路径与 importOne）与 Enrich（回写成功处）在数据落库旁
  * 调用 {@link #writeEvent}；writeEvent 经 Mapper 加入调用方事务（同事务写 outbox），落库成功后
- * 同步 XADD {@link #STREAM_KEY} 通知消费端（DG-3c 消费组重索引）。</p>
+ * 同步 XADD {@link #streamKey()} 通知消费端（DG-3c 消费组重索引）。</p>
  *
  * <p>语义（方案 §五 DG-3 2026-09-13 修订版）：outbox 行为兜底一致性通道的<b>权威记录</b>；
  * XADD 失败仅 WARN 不回滚不阻断（DG-4 --repair 与 PD-1 断言兜底）。第三点"人工补录"无应用层
@@ -28,20 +28,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class EtlOutboxService {
 
-    /** 变更事件 Stream key（消费组见 EtlChangeEventConsumer） 
-
-     * @deprecated BL-3c 起 stream 键经 ns 派生（streamKey()，ns=travel 时逐字节同值）；
-     *             保留=改造前字面量等价锚。
-     */
-    @Deprecated
-    public static final String STREAM_KEY = "travel:etl:changes";
-
     private final EtlOutboxMapper outboxMapper;
     private final StringRedisTemplate redisTemplate;
     private final org.springframework.core.env.Environment environment;
 
-    /** BL-3c（R3）：ns 派生 stream 键（ns=travel 等价锚值）。 */
-    private String streamKey() {
+    /** BL-3c（R3）：ns 派生 stream 键（ns=travel 等价锚值）；BW-3 起唯一键源（消费端委托本方法，E-114）。 */
+    public String streamKey() {
         return com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":etl:changes";
     }
 

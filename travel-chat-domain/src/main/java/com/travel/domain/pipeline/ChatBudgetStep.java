@@ -67,6 +67,8 @@ public class ChatBudgetStep implements ChatPipelineStep {
     private final RagJudge ragJudge;
     private final RagJudgeProperties ragJudgeProperties;
     private final MemoryFacade memoryFacade;
+    /** BW-1：注入正则集唯一提供者（词汇源/缓存/ROLE_TOKENS 迁 guard.InjectionPatternProvider） */
+    private final com.travel.domain.guard.InjectionPatternProvider injectionPatternProvider;
 
     /** MR-C3：语义召回注入 top-K（{@code travel.memory.recall-semantic-top-k}，默认 0=关闭，E-33） */
     @Value("${travel.memory.recall-semantic-top-k:0}")
@@ -82,66 +84,25 @@ public class ChatBudgetStep implements ChatPipelineStep {
     // 用户输入门同源，block+warn 全量）；角色伪装 4 token 代码级固化（与 BT-7a 同表）。
     // ㊿⁺ never ADD：消毒只移除危险内容（危险短语删匹配段、控制字符丢弃），禁围栏/禁分隔符/
     // 禁改 composed 格式；整体收缩超 10% 记 warn（预算 token 取消毒前值=只会高估，安全方向）。
+    // BW-1：词汇源/缓存/消毒本体迁 guard.InjectionPatternProvider+common.PromptSanitizers 单源，
+    // 本类保留包私有薄委托（签名不变=既有测试锚零断裂），行为逐字节不变（金样对拍）。
 
-    /** BT-7b：注入词表原始串（yml 单源，逗号分隔；空缺省=词表消毒静默跳过，L3 门兜底） */
-    @Value("${travel.guard.prompt-injection.block-keywords:}")
-    private String blockKeywordsRaw;
-
-    @Value("${travel.guard.prompt-injection.warn-keywords:}")
-    private String warnKeywordsRaw;
-
-    /** 角色伪装 token（BT-7a 同表；大小写不敏感整段移除。包私有=可见性放宽机械披露，同包测试并表执法用） */
+    /** 角色伪装 token（BT-7a 同表；BW-1 起为 InjectionPatternProvider.ROLE_TOKENS 的包私有别名，测试锚保形） */
     static final List<String> ROLE_TOKENS =
-            List.of("system:", "assistant:", "user:", "developer:");
+            com.travel.domain.guard.InjectionPatternProvider.ROLE_TOKENS;
 
-    private volatile List<Pattern> patternCache;
-
-    /** 词表编译（包私有=单测执法；Pattern.quote 字面量编译防元字符注入） */
+    /** 词表编译（包私有=单测执法；薄委托 PromptSanitizers 单源） */
     static List<Pattern> buildPatterns(List<String> keywords) {
-        return keywords.stream()
-                .map(k -> Pattern.compile(Pattern.quote(k), Pattern.CASE_INSENSITIVE))
-                .toList();
+        return com.travel.common.util.PromptSanitizers.buildPatterns(keywords);
     }
 
     private List<Pattern> injectionPatterns() {
-        List<Pattern> cached = patternCache;
-        if (cached != null) {
-            return cached;
-        }
-        List<String> kws = new ArrayList<>();
-        for (String src : new String[]{blockKeywordsRaw, warnKeywordsRaw}) {
-            if (src != null && !src.isBlank()) {
-                for (String kw : src.split(",")) {
-                    if (!kw.isBlank()) {
-                        kws.add(kw.trim());
-                    }
-                }
-            }
-        }
-        kws.addAll(ROLE_TOKENS);
-        cached = buildPatterns(kws);
-        patternCache = cached;
-        return cached;
+        return injectionPatternProvider.injectionPatterns();
     }
 
-    /** 消毒本体（包私有=单测执法）：控制字符丢弃（保留 tab/LF/CR）+危险短语大小写不敏感整段移除。
-     *  纯移除实现——输出长度恒 <= 输入（never ADD 结构性保证）。 */
+    /** 消毒本体（包私有=单测执法；薄委托 PromptSanitizers.sanitize，算法逐行搬迁零改写）。 */
     static String sanitizeComposed(String composed, List<Pattern> patterns) {
-        if (composed == null || composed.isEmpty()) {
-            return composed;
-        }
-        StringBuilder sb = new StringBuilder(composed.length());
-        for (int i = 0; i < composed.length(); i++) {
-            char c = composed.charAt(i);
-            if (c == '\t' || c == '\n' || c == '\r' || (c >= 0x20 && c != 0x7F)) {
-                sb.append(c);
-            }
-        }
-        String out = sb.toString();
-        for (Pattern pattern : patterns) {
-            out = pattern.matcher(out).replaceAll("");
-        }
-        return out;
+        return com.travel.common.util.PromptSanitizers.sanitize(composed, patterns);
     }
 
     /**

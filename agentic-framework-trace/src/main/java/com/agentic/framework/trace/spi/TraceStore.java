@@ -13,4 +13,11 @@ public interface TraceStore {
 
     /** 保存一条追溯记录（实现方保证不抛异常，失败降级日志） */
     void save(TraceSpan span);
+
+    /** BW-5③：批量保存（默认逐条委托 save；MySQL 实现覆写为单批 INSERT——停机丢批面收敛）。 */
+    default void saveBatch(java.util.List<TraceSpan> spans) {
+        for (TraceSpan span : spans) {
+            save(span);
+        }
+    }
 }

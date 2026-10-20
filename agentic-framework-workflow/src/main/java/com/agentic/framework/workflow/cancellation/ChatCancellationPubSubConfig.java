@@ -38,7 +38,7 @@ public class ChatCancellationPubSubConfig {
             TurnCancellationSubscriber subscriber,
             ChatCancellationPubSubProperties props,
             ObjectProvider<CancellationListenerObserver> cancellationObserverProvider,
-            Environment environment) throws Exception {
+            Environment environment) {
         RedisMessageListenerContainer container =
                 buildContainer(connectionFactory, subscriber, props.getChannel());
         ChatCancellationListenerLifecycle lifecycle = new ChatCancellationListenerLifecycle(container);
@@ -64,6 +64,18 @@ public class ChatCancellationPubSubConfig {
      * 因此在创建后显式初始化一次。
      */
     RedisMessageListenerContainer buildContainer(
+            RedisConnectionFactory connectionFactory,
+            TurnCancellationSubscriber subscriber,
+            String channel) {
+        try {
+            return buildContainerInternal(connectionFactory, subscriber, channel);
+        } catch (Exception e) {
+            // BW-7③：@Bean 去 throws（受检异常转非受检——装配失败快速暴露语义不变）
+            throw new IllegalStateException("cancellation 容器初始化失败", e);
+        }
+    }
+
+    RedisMessageListenerContainer buildContainerInternal(
             RedisConnectionFactory connectionFactory,
             TurnCancellationSubscriber subscriber,
             String channel) throws Exception {

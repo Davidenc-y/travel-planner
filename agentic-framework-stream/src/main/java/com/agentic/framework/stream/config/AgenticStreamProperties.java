@@ -33,6 +33,28 @@ public class AgenticStreamProperties {
     @Min(1)
     private int chunkMaxChars = 16;
 
+    /** BW-10⑩：ping 帧业务域（默认 chat=原硬编码） */
+    private String pingDomain = "chat";
+
+    /** BW-10⑩：SSE 重连提示（默认 3000=原硬编码） */
+    private long reconnectTimeMs = 3000L;
+
+    public String getPingDomain() {
+        return pingDomain;
+    }
+
+    public void setPingDomain(String pingDomain) {
+        this.pingDomain = pingDomain;
+    }
+
+    public long getReconnectTimeMs() {
+        return reconnectTimeMs;
+    }
+
+    public void setReconnectTimeMs(long reconnectTimeMs) {
+        this.reconnectTimeMs = reconnectTimeMs;
+    }
+
     /** P-BJ1（BJ-5）：取消登记表 TTL 清扫声明面（键 agentic.stream.cancellation.*）。 */
     private final Cancellation cancellation = new Cancellation();
 

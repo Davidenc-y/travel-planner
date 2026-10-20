@@ -97,6 +97,122 @@ public class AgenticRagProperties {
     @Valid
     private final WebSearch webSearch = new WebSearch();
 
+    /** BW-10⑨：QU 文本缓存（键 agentic.rag.query-cache.*，默认=原 @Value 现值） */
+    private final QueryCache queryCache = new QueryCache();
+
+    /** BW-10⑨：协衡开关（键 agentic.rag.query-coalesce.enabled） */
+    private final QueryCoalesce queryCoalesce = new QueryCoalesce();
+
+    /** BW-10⑨：协衡 join 超时（键 agentic.rag.coalesce-join-timeout-ms，顶层=原键路径保持） */
+    private long coalesceJoinTimeoutMs = 4000;
+
+    /** BW-10⑪：city attr 键名（键 agentic.rag.city-attr-key，默认=原硬编码） */
+    private String cityAttrKey = "city";
+
+    /** BW-10⑨：向量缓存（键 agentic.rag.embedding.*） */
+    private final Embedding embedding = new Embedding();
+
+    /** BW-10⑨：tavily 前缀（键 agentic.rag.tavily.credits-key-prefix；空=ns 派生回退） */
+    private final Tavily tavily = new Tavily();
+
+    public QueryCache getQueryCache() {
+        return queryCache;
+    }
+
+    public QueryCoalesce getQueryCoalesce() {
+        return queryCoalesce;
+    }
+
+    public long getCoalesceJoinTimeoutMs() {
+        return coalesceJoinTimeoutMs;
+    }
+
+    public void setCoalesceJoinTimeoutMs(long coalesceJoinTimeoutMs) {
+        this.coalesceJoinTimeoutMs = coalesceJoinTimeoutMs;
+    }
+
+    public String getCityAttrKey() {
+        return cityAttrKey;
+    }
+
+    public void setCityAttrKey(String cityAttrKey) {
+        this.cityAttrKey = cityAttrKey;
+    }
+
+    public Embedding getEmbedding() {
+        return embedding;
+    }
+
+    public Tavily getTavily() {
+        return tavily;
+    }
+
+    public static class QueryCache {
+        private boolean enabled = true;
+        private long ttlMs = 60_000L;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public long getTtlMs() {
+            return ttlMs;
+        }
+
+        public void setTtlMs(long ttlMs) {
+            this.ttlMs = ttlMs;
+        }
+    }
+
+    public static class QueryCoalesce {
+        private boolean enabled = false;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+    }
+
+    public static class Embedding {
+        private int cacheSize = 256;
+        private long cacheTtlMs = 86_400_000L;
+
+        public int getCacheSize() {
+            return cacheSize;
+        }
+
+        public void setCacheSize(int cacheSize) {
+            this.cacheSize = cacheSize;
+        }
+
+        public long getCacheTtlMs() {
+            return cacheTtlMs;
+        }
+
+        public void setCacheTtlMs(long cacheTtlMs) {
+            this.cacheTtlMs = cacheTtlMs;
+        }
+    }
+
+    public static class Tavily {
+        private String creditsKeyPrefix = "";
+
+        public String getCreditsKeyPrefix() {
+            return creditsKeyPrefix;
+        }
+
+        public void setCreditsKeyPrefix(String creditsKeyPrefix) {
+            this.creditsKeyPrefix = creditsKeyPrefix;
+        }
+    }
+
     public WebSearch getWebSearch() {
         return webSearch;
     }
@@ -122,6 +238,49 @@ public class AgenticRagProperties {
         /** 日配额（超限熔断至次日；本地内存计数） */
         private int dailyQuota = 100;
 
+        /** BW-10⑫：clientInfo 宿主后缀（默认=原硬编码 -knowledge） */
+        private String hostSuffix = "-knowledge";
+
+        public String getHostSuffix() {
+            return hostSuffix;
+        }
+
+        public void setHostSuffix(String hostSuffix) {
+            this.hostSuffix = hostSuffix;
+        }
+
+        /** BW-8⑥：MCP 熔断三参（默认=原硬编码 3/60000/30000） */
+        @Min(1)
+        private int circuitFailureThreshold = 3;
+        @Min(1)
+        private long circuitWindowMs = 60_000L;
+        @Min(1)
+        private long circuitOpenMs = 30_000L;
+
+        public int getCircuitFailureThreshold() {
+            return circuitFailureThreshold;
+        }
+
+        public void setCircuitFailureThreshold(int circuitFailureThreshold) {
+            this.circuitFailureThreshold = circuitFailureThreshold;
+        }
+
+        public long getCircuitWindowMs() {
+            return circuitWindowMs;
+        }
+
+        public void setCircuitWindowMs(long circuitWindowMs) {
+            this.circuitWindowMs = circuitWindowMs;
+        }
+
+        public long getCircuitOpenMs() {
+            return circuitOpenMs;
+        }
+
+        public void setCircuitOpenMs(long circuitOpenMs) {
+            this.circuitOpenMs = circuitOpenMs;
+        }
+
         /** 触发补全的字段（openHours/ticketPrice） */
         private java.util.List<String> enrichFields = new java.util.ArrayList<>(java.util.List.of("openHours", "ticketPrice"));
 
@@ -136,6 +295,17 @@ public class AgenticRagProperties {
 
         /** J-2e：月度降级阈值（50%；达到后只处理高价值景点） */
         private int monthlyDegradeThreshold = 500;
+
+        /** BW-10⑨：额度模式（strict=硬停/advisory=仅告警；非 advisory 值一律落 strict=安全默认） */
+        private String quotaMode = "strict";
+
+        public String getQuotaMode() {
+            return quotaMode;
+        }
+
+        public void setQuotaMode(String quotaMode) {
+            this.quotaMode = quotaMode;
+        }
 
         /** M9-2：补全模式（sync=现状同步补全；async=本轮回 null + 后台回写） */
         private String fillMode = "sync";

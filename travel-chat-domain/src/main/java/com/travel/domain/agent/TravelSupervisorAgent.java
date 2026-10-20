@@ -203,8 +203,8 @@ public class TravelSupervisorAgent {
                     // M7-8：主代理路由输出经 RoutingChatClient 归一化——模型偶发在
                     // 路由数组前输出散文时，框架 MainAgentNodeAction 整段解析会失败并
                     // 回退 FINISH，导致子 Agent 流程被跳过；出口层提取末尾数组可根治
-                    .chatClient(RoutingChatClient.wrap(chatModel,
-                            subagentOrder.isEmpty() ? TRAVEL_SUBAGENT_FALLBACK_ORDER : subagentOrder))
+                    .chatClient(new RoutingChatClient(subagentOrder.isEmpty()
+                            ? TRAVEL_SUBAGENT_FALLBACK_ORDER : subagentOrder).wrap(chatModel))
                     .description("旅游行程规划总协调器,负责路由决策")
                     .systemPrompt(promptTemplates.supervisorSystem())
                     .instruction("用户的请求是: {input}")

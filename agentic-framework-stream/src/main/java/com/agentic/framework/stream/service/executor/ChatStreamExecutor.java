@@ -58,52 +58,11 @@ public interface ChatStreamExecutor {
         }
     }
 
-    /** 流式执行结果 */
+    /** 流式执行结果（BW-13：业务载荷外移——doneExtras 由业务侧组装，框架 verbatim 渲染）。
+     *  itineraryId 仅 JSON 路径消费（T-2），不入 done 帧（SSE 金样字节不含该键）。 */
     record ChatStreamResult(String response, long aiTokens, boolean fallback,
                             Long assistantMessageId, String sessionTitle,
-                            AnchorSuggestion suggestion,
-                            PreferenceConflict preferenceConflict,
-                            PreferenceSync preferenceSync,
+                            java.util.Map<String, Object> doneExtras,
                             Long itineraryId) {
-
-        /** M23 前的五参兼容构造（suggestion/conflict/sync=null），既有调用点零改动。 */
-        public ChatStreamResult(String response, long aiTokens, boolean fallback,
-                                Long assistantMessageId, String sessionTitle) {
-            this(response, aiTokens, fallback, assistantMessageId, sessionTitle, null, null, null, null);
-        }
-
-        /** M23 的六参兼容构造（conflict/sync=null）。 */
-        public ChatStreamResult(String response, long aiTokens, boolean fallback,
-                                Long assistantMessageId, String sessionTitle,
-                                AnchorSuggestion suggestion) {
-            this(response, aiTokens, fallback, assistantMessageId, sessionTitle, suggestion, null, null, null);
-        }
-
-        /** M25 的七参兼容构造（sync=null）。 */
-        public ChatStreamResult(String response, long aiTokens, boolean fallback,
-                                Long assistantMessageId, String sessionTitle,
-                                AnchorSuggestion suggestion,
-                                PreferenceConflict preferenceConflict) {
-            this(response, aiTokens, fallback, assistantMessageId, sessionTitle,
-                    suggestion, preferenceConflict, null, null);
-        }
-
-        /**
-         * M26-F3：本轮规划/精修后的有效约束回写（结构化；来源=回写行程的约束列，
-         * 前端据此同步偏好标签）。null=本轮无规划资产变化，不触发同步。
-         */
-        public record PreferenceSync(String destination, Integer days, String budget,
-                                    String party, java.util.List<String> interests,
-                                    String startDate) {
-        }
-
-        /** M25（E4 收尾）：偏好目的地 vs 锚定目的地冲突结构化信号（供前端提示条）。 */
-        public record PreferenceConflict(String preferredDestination, String anchoredDestination,
-                                        String source) {
-        }
-
-        /** M23（P-D）：done.suggestion 载荷（null=done.data 不追加该键，旧契约字节不变）。 */
-        public record AnchorSuggestion(String type, Long itineraryId, String title) {
-        }
     }
 }

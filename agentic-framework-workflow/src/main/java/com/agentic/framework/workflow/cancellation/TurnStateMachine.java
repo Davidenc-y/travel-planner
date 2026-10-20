@@ -9,32 +9,32 @@ import java.util.Set;
 /**
  * R8.1：轮次状态机（无状态 {@code @Component}，与 cancellation 包现有组件风格一致；纯新增，暂不接线）。
  *
- * <p>状态对应关系：{@link TurnState#RUNNING}↔流执行中；{@link TurnState#CANCEL_REQUESTED}↔stop
- * 广播已收；{@link TurnState#RESUMED}↔ItineraryResumeCoordinator 续跑。合法迁移矩阵见
+ * <p>状态对应关系：{@link CancellationState#RUNNING}↔流执行中；{@link CancellationState#CANCEL_REQUESTED}↔stop
+ * 广播已收；{@link CancellationState#RESUMED}↔ItineraryResumeCoordinator 续跑。合法迁移矩阵见
  * {@link #ALLOWED}，不接线不改 TurnCancellationRegistry / Redis 广播 / ResumeCoordinator
  * 任何现有代码。</p>
  */
 @Component
 public class TurnStateMachine {
 
-    private static final Map<TurnState, Set<TurnState>> ALLOWED = Map.of(
-            TurnState.RUNNING, EnumSet.of(TurnState.CANCEL_REQUESTED, TurnState.COMPLETED, TurnState.RESUMED),
-            TurnState.CANCEL_REQUESTED, EnumSet.of(TurnState.CANCELLED, TurnState.COMPLETED),
-            TurnState.CANCELLED, EnumSet.of(TurnState.RESUMED),
-            TurnState.COMPLETED, EnumSet.noneOf(TurnState.class),
-            TurnState.RESUMED, EnumSet.of(TurnState.CANCEL_REQUESTED, TurnState.COMPLETED));
+    private static final Map<CancellationState, Set<CancellationState>> ALLOWED = Map.of(
+            CancellationState.RUNNING, EnumSet.of(CancellationState.CANCEL_REQUESTED, CancellationState.COMPLETED, CancellationState.RESUMED),
+            CancellationState.CANCEL_REQUESTED, EnumSet.of(CancellationState.CANCELLED, CancellationState.COMPLETED),
+            CancellationState.CANCELLED, EnumSet.of(CancellationState.RESUMED),
+            CancellationState.COMPLETED, EnumSet.noneOf(CancellationState.class),
+            CancellationState.RESUMED, EnumSet.of(CancellationState.CANCEL_REQUESTED, CancellationState.COMPLETED));
 
     /**
      * 判断 from -> to 是否为合法迁移。
      */
-    public boolean canTransition(TurnState from, TurnState to) {
-        return ALLOWED.getOrDefault(from, EnumSet.noneOf(TurnState.class)).contains(to);
+    public boolean canTransition(CancellationState from, CancellationState to) {
+        return ALLOWED.getOrDefault(from, EnumSet.noneOf(CancellationState.class)).contains(to);
     }
 
     /**
      * 断言 from -> to 为合法迁移，非法则抛 {@link IllegalStateException}。
      */
-    public void assertTransition(TurnState from, TurnState to) {
+    public void assertTransition(CancellationState from, CancellationState to) {
         if (!canTransition(from, to)) {
             throw new IllegalStateException("非法轮次状态迁移: " + from + " -> " + to);
         }

@@ -43,6 +43,18 @@ public class LegacyModelFallbackConfig {
     @Value("${agentic.ai.models.light:qwen-turbo}")
     private String lightModel;
 
+    /** BW-8⑤：回退链五参数化（默认=原硬编码现值；键显式赋值即回退） */
+    @Value("${agentic.ai.fallback.main-temperature:0.7}")
+    private double mainTemperature;
+    @Value("${agentic.ai.fallback.main-max-tokens:4000}")
+    private int mainMaxTokens;
+    @Value("${agentic.ai.fallback.light-temperature:0.5}")
+    private double lightTemperature;
+    @Value("${agentic.ai.fallback.light-max-tokens:2000}")
+    private int lightMaxTokens;
+    @Value("${agentic.ai.fallback.top-p:0.9}")
+    private double topP;
+
     /** 单次 LLM 调用超时（秒），沿用旧 F24 硬性退出边界。 */
     @Value("${agentic.ai.timeout.seconds:120}")
     private long llmTimeoutSeconds;
@@ -50,12 +62,12 @@ public class LegacyModelFallbackConfig {
     @Bean
     @Primary
     public ChatModel chatModel() {
-        return buildModel(mainModel, 0.7, 4000);
+        return buildModel(mainModel, mainTemperature, mainMaxTokens);
     }
 
     @Bean("lightModel")
     public ChatModel lightModel() {
-        return buildModel(lightModel, 0.5, 2000);
+        return buildModel(lightModel, lightTemperature, lightMaxTokens);
     }
 
     private ChatModel buildModel(String modelName, double temperature, int maxToken) {
@@ -72,7 +84,7 @@ public class LegacyModelFallbackConfig {
                         .model(modelName)
                         .temperature(temperature)
                         .maxToken(maxToken)
-                        .topP(0.9)
+                        .topP(topP)
                         .build())
                 .build();
     }

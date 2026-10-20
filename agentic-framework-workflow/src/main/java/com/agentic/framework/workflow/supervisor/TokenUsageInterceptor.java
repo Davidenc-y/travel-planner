@@ -78,6 +78,10 @@ public class TokenUsageInterceptor extends ModelInterceptor {
     private final ConcurrentMap<String, Long> totals = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Long> promptTotals = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Long> completionTotals = new ConcurrentHashMap<>();
+    /** BW-5④：begin 时间戳（孤儿惰性清扫依据，QuotaTripwire 同款 5min TTL/1024 阈值）。 */
+    private final ConcurrentMap<String, Long> beginAt = new ConcurrentHashMap<>();
+
+    private static final long ORPHAN_TTL_MILLIS = 5 * 60 * 1000L;
     private final TurnCancellationRegistry cancellationRegistry;
 
     /** S-C2c：预算超限 trip 既有 QuotaShortCircuit wire（optional 注入，null=门关闭） */
@@ -100,10 +104,30 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         totals.put(requestId, 0L);
         promptTotals.put(requestId, 0L);
         completionTotals.put(requestId, 0L);
+        beginAt.put(requestId, System.currentTimeMillis());
+        evictOrphansIfLarge();
+    }
+
+    /** BW-5④：惰性清扫孤儿（begin 后未 endAndGet 的残留，>5min 且条目多时扫描）。 */
+    private void evictOrphansIfLarge() {
+        if (beginAt.size() <= 1024) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        beginAt.entrySet().removeIf(e -> {
+            if (now - e.getValue() >= ORPHAN_TTL_MILLIS) {
+                totals.remove(e.getKey());
+                promptTotals.remove(e.getKey());
+                completionTotals.remove(e.getKey());
+                return true;
+            }
+            return false;
+        });
     }
 
     /** 结束请求并返回累计的 totalTokens；重复调用返回 0。 */
     public long endAndGet(String requestId) {
+        beginAt.remove(requestId);
         Long value = totals.remove(requestId);
         promptTotals.remove(requestId);
         completionTotals.remove(requestId);

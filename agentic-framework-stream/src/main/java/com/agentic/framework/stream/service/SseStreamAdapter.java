@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public class SseStreamAdapter {
 
     private final StreamPayloadMapper payloadMapper;
+    /** BW-10⑩：ping 域/重连提示参数化（默认=原硬编码；@RequiredArgsConstructor 生成注入） */
+    private final com.agentic.framework.stream.config.AgenticStreamProperties properties;
 
     public SseEmitter toEmitter(Flux<StreamEvent> events, long timeoutMs, long keepaliveMs) {
         return toEmitter(events, timeoutMs, keepaliveMs, null);
@@ -39,7 +41,8 @@ public class SseStreamAdapter {
         // M6：share() 保证保活流与业务流共享同一次上游订阅，避免流水线重复执行
         Flux<StreamEvent> shared = events.share();
         Flux<StreamEvent> heartbeats = Flux.interval(Duration.ofMillis(Math.max(1, keepaliveMs)))
-                .map(i -> StreamEvent.ping(new StreamMeta("", "", "", "chat", null, false)))
+                .map(i -> StreamEvent.ping(new StreamMeta("", "", "",
+                        properties.getPingDomain(), null, false)))
                 .takeUntilOther(shared.then().onErrorComplete());
         AtomicBoolean completed = new AtomicBoolean(false);
         // M7-8：响应一旦不可用（客户端断开），后续任何 complete/completeWithError
@@ -65,7 +68,7 @@ public class SseStreamAdapter {
                                 // M6-53：客户端断开导致发送失败——正常结束推送，
                                 // 不触发 error 处理链（否则容器 async error 会尝试
                                 // 把 R 写入 text/event-stream 响应产生噪音）；
-                                // 底层业务（行程生成）已与订阅取消解耦，继续完成
+                                // 底层业务流已与订阅取消解耦，继续完成
                                 // M7-8 修正：此时不能再 complete()——Spring 的
                                 // DefaultSseEmitterHandler.complete() 会把 flush 的
                                 // IOException 转成 DeferredResult error 并主动触发
@@ -109,7 +112,7 @@ public class SseStreamAdapter {
         try {
             SseEmitter.SseEventBuilder builder = SseEmitter.event()
                     .name(event.type().name().toLowerCase())
-                    .reconnectTime(3000L)
+                    .reconnectTime(properties.getReconnectTimeMs())
                     .data(payloadMapper.toJson(event));
             if (event.eventId() != null) {
                 builder.id(event.eventId());

@@ -194,6 +194,16 @@ public final class LLMBudgetGuard {
         }
     }
 
+    /** BW-6②：预算记账单 Lua——INCRBY+首次 PEXPIRE 原子化（原 INCRBY 与 expire 两步非原子，
+     *  崩溃窗口内产生无 TTL 键=日/时桶永不过期累积）。 */
+    private static final org.springframework.data.redis.core.script.DefaultRedisScript<Long> BUDGET_SCRIPT =
+            new org.springframework.data.redis.core.script.DefaultRedisScript<>(
+                    "local d = redis.call('INCRBY', KEYS[1], ARGV[1]) "
+                            + "if d == tonumber(ARGV[1]) then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end "
+                            + "local h = redis.call('INCRBY', KEYS[2], ARGV[3]) "
+                            + "if h == tonumber(ARGV[3]) then redis.call('PEXPIRE', KEYS[2], ARGV[4]) end "
+                            + "return 1", Long.class);
+
     /** AR-3：INCRBY 两键（首次设 TTL：日 26h/时 2h=滚动窗自清理）；false=Redis 不可用/异常（已降级进程内）。 */
     private boolean redisRecord(long add) {
         StringRedisTemplate redis = redisTemplate();
@@ -202,15 +212,10 @@ public final class LLMBudgetGuard {
         }
         try {
             String dk = dayKeyPrefix + LocalDate.now().format(DAY_FMT);
-            Long dNew = redis.opsForValue().increment(dk, add);
-            if (dNew != null && dNew == add) {
-                redis.expire(dk, DAY_KEY_TTL);
-            }
             String hk = hourKeyPrefix + LocalDateTime.now().format(HOUR_FMT);
-            Long hNew = redis.opsForValue().increment(hk, add);
-            if (hNew != null && hNew == add) {
-                redis.expire(hk, HOUR_KEY_TTL);
-            }
+            redis.execute(BUDGET_SCRIPT, java.util.List.of(dk, hk),
+                    String.valueOf(add), String.valueOf(DAY_KEY_TTL.toMillis()),
+                    String.valueOf(add), String.valueOf(HOUR_KEY_TTL.toMillis()));
             return true;
         } catch (Exception e) {
             log.warn("[LLMBudget] Redis 记账异常降级进程内: {}", e.getMessage());

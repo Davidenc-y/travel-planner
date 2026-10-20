@@ -47,7 +47,7 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                               @org.springframework.beans.factory.annotation.Value(
                                       "${travel.chat.supervisor.dispatch-dedup.enabled:false}") boolean dispatchDedupEnabled,
                               @org.springframework.beans.factory.annotation.Value(
-                                      "${agentic.chat.planning-graph-stream:${travel.chat.stream.planning-graph-stream-enabled:false}}") boolean planningGraphStreamEnabled) {
+                                      "${agentic.chat.planning-graph-stream:false}") boolean planningGraphStreamEnabled) {
         this.chatStreamProps = chatStreamProps;
         this.guardProperties = guardProperties;
         this.versionPort = versionPort;

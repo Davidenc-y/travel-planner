@@ -48,7 +48,7 @@ public class LlmQueryExpander implements QueryExpander {
 
     private final ChatModel lightModel;
 
-    @Value("${agentic.rag.rag.query.llm-expand.variants:${travel.rag.rag.query.llm-expand.variants:3}}")
+    @Value("${agentic.rag.rag.query.llm-expand.variants:3}")
     private int variants;
 
     public LlmQueryExpander(@Qualifier("lightModel") ChatModel lightModel) {

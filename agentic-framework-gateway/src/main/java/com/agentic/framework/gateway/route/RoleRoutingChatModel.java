@@ -36,7 +36,7 @@ public final class RoleRoutingChatModel implements ChatModel {
     private final RoleRoutingStrategy routing;
 
     public RoleRoutingChatModel(String role, ModelRegistry registry, ChatModelFactory factory) {
-        this(role, registry, factory, new ModelCircuitGuard(false, 5, 60_000), null);
+        this(role, registry, factory, new ModelCircuitGuard(false, 5, 60_000, 60_000), null);
     }
 
     public RoleRoutingChatModel(String role, ModelRegistry registry, ChatModelFactory factory,
@@ -56,7 +56,7 @@ public final class RoleRoutingChatModel implements ChatModel {
         this.routing = routing;
         this.factory = factory;
         this.circuitGuard = circuitGuard == null
-                ? new ModelCircuitGuard(false, 5, 60_000) : circuitGuard;
+                ? new ModelCircuitGuard(false, 5, 60_000, 60_000) : circuitGuard;
         this.budgetGuard = budgetGuard;
     }
 

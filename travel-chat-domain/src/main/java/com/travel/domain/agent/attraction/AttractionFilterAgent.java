@@ -39,6 +39,8 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
     private final KnowledgeSearchPort knowledgeClient;
     private final ProfileToolProvider profileToolProvider;
     private final PromptTemplates promptTemplates;
+    /** BW-1/E-116：工具出口过滤单源（检索结果 JSON 进模型上下文前消毒） */
+    private final com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer;
 
     /** T-1：目的地前缀开关（false=完全跳过前缀逻辑，行为等价现状——一键回退）。包级可见=单测直赋（E-4：不走 ReflectionTestUtils） */
     @Value("${travel.chat.attraction-search.destination-prefix-enabled:true}")
@@ -50,7 +52,8 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
                                  QuotaShortCircuitInterceptor quotaShortCircuitInterceptor,
                                  KnowledgeSearchPort knowledgeClient,
                                  ProfileToolProvider profileToolProvider,
-                                 PromptTemplates promptTemplates) {
+                                 PromptTemplates promptTemplates,
+                                 com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer) {
         this.modelResolver = modelResolver;
         this.tokenUsageInterceptor = tokenUsageInterceptor;
         this.modelRouteInterceptor = modelRouteInterceptor;
@@ -58,6 +61,7 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
         this.knowledgeClient = knowledgeClient;
         this.profileToolProvider = profileToolProvider;
         this.promptTemplates = promptTemplates;
+        this.toolOutputSanitizer = toolOutputSanitizer;
     }
 
     @Override
@@ -147,7 +151,8 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
             }
             log.info("[AttractionFilterAgent] attraction_search 调用成功: query={}, destination={}, topK={}, 结果 {} 条",
                     query, destination, req.topK(), resp.getData().size());
-            return JsonUtils.toJson(resp.getData());
+            // BW-1/E-116：工具结果 JSON 组装（进模型上下文）前过过滤单源
+            return toolOutputSanitizer.sanitize(JsonUtils.toJson(resp.getData()));
         } catch (Exception e) {
             log.warn("[AttractionFilterAgent] 知识库检索失败，降级空结果: {}", e.getMessage());
             return "[]";

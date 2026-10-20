@@ -224,9 +224,13 @@ public class ChatController {
     /** BC-1：SSE 错误帧——流式端点业务异常以 text/event-stream error 事件返回（P0-BC⑴ 格式冻结），
      * 替代 ResponseEntity<R> JSON body（Accept:text/event-stream 单值下内容协商 406 掩盖业务码的根因修复）。
      * 前端 sse.ts 消费 error 事件后挂 err.response.data 模拟既有 httpErrorCode 契约。 */
-    private static ResponseEntity<String> sseError(int code, String message) {
-        String body = "event: error\ndata: {\"code\":" + code + ",\"message\":\""
-                + message.replace("\"", "'") + "\"}\n\n";
+    static ResponseEntity<String> sseError(int code, String message) {
+        // BW-4c③：JsonUtils 序列化取代手拼+引号替换（反斜杠/换行/控制字符转义完备；
+        // 键序 code→message 冻结，前端 sse.ts 契约不变）。包私有=单测直调用（E-4）。
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("code", code);
+        payload.put("message", message);
+        String body = "event: error\ndata: " + com.travel.common.util.JsonUtils.toJson(payload) + "\n\n";
         return ResponseEntity.ok()
                 .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
                 .body(body);

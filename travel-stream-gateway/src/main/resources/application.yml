@@ -1,6 +1,5 @@
-# BS-3 配置规范：application.yml=Spring 标准发现入口（正文=gateway.yml 逐字节副本）。
-# 旧 gateway.yml 保留双发现兼容（显式 --spring.config.name=gateway 启动路径原样可用）。
-# 两文件需同步维护（本批起新键写本文件）；漂移核查=diff application.yml gateway.yml（仅本 4 行注释差）。
+# BW-11②：gateway.yml 已删除（--spring.config.name=gateway 启动路径全仓零使用者实证）——
+# 本文件为流式网关唯一配置正本。
 
 # V-3：独立流式网关配置（travel-stream-gateway，端口 8083；Y-4b 生产切换：S 层已删，Nacos 为准）
 # 纯传输层：仅 JWT 验证 + SSE 转发 + 限流；业务全在 planning 进程（8081）。
@@ -53,10 +52,6 @@ spring:
             data-id: travel-sentinel-system-stream-gateway.json
             rule-type: system
 travel:
-  # Y-2b：旧限流拦截器退役开关（显式登记现状值=true；网关为 reactive 无 MVC 拦截器，
-  # 本键为三服务统一口径的惰性登记，当前零消费者=零行为）
-  rate-limit:
-    enabled: true
   gateway:
     # planning 基座地址（V-3c PlanningStreamClient WebClient SSE 消费目标）
     planning-base-url: ${PLANNING_BASE_URL:http://localhost:8081}

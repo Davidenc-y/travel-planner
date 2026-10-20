@@ -131,7 +131,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
             // M6-42：路由入口检查（取消后不发起任何 LLM 调用）
             cancel.throwIfCancelled();
             out = handler.answer(new RouteContext(intent, composed, userId, sessionId,
-                    sessionHits, cancellation, null, null, null));
+                    sessionHits, cancellation, null, null, null, null));
         } catch (TurnInterruptedException e) {
             // M6-42：中断终止必须向上传递（failTurn + 不落库），不得转为兜底文案
             throw e;
@@ -180,7 +180,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
                                          Consumer<String> tokenSink,
                                          BiConsumer<String, String> thinkingSink) {
         return routeStream(intent, composed, userId, sessionId, sessionHits, cancellation,
-                tokenSink, thinkingSink, null);
+                tokenSink, thinkingSink, null, null);
     }
 
     /**
@@ -193,7 +193,8 @@ public class ChatRoutingStep implements ChatPipelineStep {
                                          TurnCancellation cancellation,
                                          Consumer<String> tokenSink,
                                          BiConsumer<String, String> thinkingSink,
-                                         java.util.Map<String, String> resumeSeed) {
+                                         java.util.Map<String, String> resumeSeed,
+                                         String clientMessageId) {
         // T-1a：入口设锚定目的地上下文（supervisor 执行器同线程读取→metadata 跨线程传递），finally 清理
         return DestinationContext.runWith(currentDestination(userId, sessionId), () -> {
         Consumer<String> sink = tokenSink == null ? t -> { } : tokenSink;
@@ -203,7 +204,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
         IntentRouteHandler handler = handlerOf(intent);
         try {
             out = handler.answerStream(new RouteContext(intent, composed, userId, sessionId,
-                    sessionHits, cancellation, sink, think, resumeSeed));
+                    sessionHits, cancellation, sink, think, resumeSeed, clientMessageId));
         } catch (java.util.concurrent.CancellationException e) {
             Thread.currentThread().interrupt();
             throw new TurnInterruptedException("轮次已中断");
@@ -216,6 +217,11 @@ public class ChatRoutingStep implements ChatPipelineStep {
             ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
             ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
             ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
+            // BW-4b：编码异常=error 帧通道（code/message 原样透传，禁吞成兜底文案；
+            // 现网 handler 链内无业务 coded 抛点，实际新增触达=degrade-rerun 门控独占）
+            if (e instanceof com.travel.common.exception.BusinessException be) {
+                throw be;
+            }
             // T-3b：同 route() 的实测类型取证（SSE 兜底路径对齐）
             String diagMsg = String.valueOf(e.getMessage());
             log.warn("[ChatRouting][quota-diag] 兜底前实测异常: class={}, chain={}, msg80={}",

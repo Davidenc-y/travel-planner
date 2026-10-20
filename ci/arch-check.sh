@@ -51,7 +51,9 @@ PYEOF
 echo "E-106 gate: framework pom travel-* coordinates = 0 (BR-2 FAIL-gate)"
 
 # ④ E-67 SPI 活化度（闸门 B 起硬门：每 SPI ≥1 生产 implements；WorkflowNode 在册+活化）
-for spi in Retriever GatePolicy EtlChannel MemorySlot; do
+#   BW-12 修订（2026-10-20，执行段 E-118 留档）：Retriever SPI 已随 BW-9a 死角色终清删除
+#   （RagDispatcher.retrieversBySegment 零检索调用实证+Naive/Hybrid 面删除），门清单同步去 Retriever。
+for spi in GatePolicy EtlChannel MemorySlot; do
   n=$(grep -rlE "implements [^;{]*\b$spi\b" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | wc -l || true)
   echo "E-67 gate: SPI $spi implements=$n"
   [ "$n" -ge 1 ] || { echo "E-67 SPI activation violation: $spi has 0 production implements"; FAIL=1; }

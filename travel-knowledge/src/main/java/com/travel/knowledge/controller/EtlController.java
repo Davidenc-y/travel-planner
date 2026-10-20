@@ -185,7 +185,8 @@ public class EtlController {
             response.setHeader("X-Import-Stats",
                     "{\"inserted\":" + result.stats().inserted()
                             + ",\"updated\":" + result.stats().updated()
-                            + ",\"skipped\":" + result.stats().skipped() + "}");
+                            + ",\"skipped\":" + result.stats().skipped()
+                            + ",\"failed\":" + result.stats().failed() + "}");
             return R.ok(result.stats().inserted());
         } catch (Exception e) {
             // M21-3（SEC-05-06）：错误响应不再回显原始路径（防路径探测 oracle），详情仅入服务端日志

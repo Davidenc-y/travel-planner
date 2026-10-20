@@ -14,9 +14,7 @@ import com.agentic.framework.rag.support.cache.QueryTtlCache;
 import com.agentic.framework.rag.support.cache.QueryVectorCache;
 import com.agentic.framework.rag.support.query.RRFusion;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
-import com.agentic.framework.rag.core.RagQuery;
 import com.agentic.framework.rag.core.RetrievedDoc;
-import com.agentic.framework.rag.core.Retriever;
 import com.agentic.framework.rag.model.RagResult;
 import com.travel.knowledge.rag.model.QueryIntent;
 import com.travel.knowledge.rag.support.AuthorityTieBreaker;
@@ -64,7 +62,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 @Component("hybridRag")
 @SuppressWarnings("deprecation")
 public class HybridRagStrategy extends com.agentic.framework.rag.strategy.AbstractRagStrategy<SearchResult>
-        implements RagStrategy, Retriever {
+        implements RagStrategy {
 
     private static final String ES_INDEX = "attraction_index";
     private static final String MILVUS_COLLECTION = "attraction_vectors";
@@ -731,25 +729,4 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         return "hybrid";
     }
 
-    /** BF-6（E-67）：Retriever SPI 段名——hybrid=BM25（ES）+KNN（Milvus）+RRF 融合通道。 */
-    @Override
-    public String segment() {
-        return "hybrid";
-    }
-
-    /**
-     * BF-6（E-67）：Retriever SPI 入口——委托既有 doRetrieve 全管线（含 rerank/gate），
-     * 文本查询构造最小 QueryIntent（无过滤语义）；失败返回空列表（SPI 契约禁抛业务异常）。
-     */
-    @Override
-    public List<RetrievedDoc> retrieve(RagQuery query, int topK) {
-        try {
-            return doRetrieve(new QueryIntent(null, null, List.of(), false, query.text()), topK).stream()
-                    .map(r -> (com.agentic.framework.rag.core.RetrievedDoc) new RetrievedSearchDoc(r))
-                    .toList();
-        } catch (Exception e) {
-            log.warn("[HybridRagStrategy] hybrid 段检索失败返回空: {}", e.getMessage());
-            return List.of();
-        }
-    }
 }

@@ -44,6 +44,12 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
             <optional>true</optional>
         </dependency>
+
+        <!-- BW-8②：@Validated/@Min 实效（BT-5 先例：starter-validation 缺失时注解装饰性） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
         <!-- DashScope 核心 SDK（非 starter，避免自动配置；版本由父 pom 管理） -->
         <dependency>
             <groupId>com.alibaba.cloud.ai</groupId>

@@ -16,7 +16,7 @@
             "name": "agentic.lock.setnx.enabled",
             "type": "java.lang.Boolean",
             "description": "SETNX 锁通道开关（BL-2a 条件键迁移；yml 旧键桥接续命）",
-            "defaultValue": "true"
+            "defaultValue": "false"
         },
         {
             "name": "agentic.lock.redisson.enabled",

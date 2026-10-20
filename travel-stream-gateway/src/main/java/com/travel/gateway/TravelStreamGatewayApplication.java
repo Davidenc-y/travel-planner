@@ -25,8 +25,7 @@ public class TravelStreamGatewayApplication {
 
     public static void main(String[] args) {
         // BS-3 配置规范：application.yml 标准发现（本地覆写=application-local.yml，
-        // 已落 .gitignore **/application-local.yml 全局规则）；旧 gateway.yml 保留双发现
-        // 兼容——显式 --spring.config.name=gateway 启动路径原样可用
+        // 已落 .gitignore **/application-local.yml 全局规则）；BW-11②：gateway.yml 已删除。
         SpringApplication.run(TravelStreamGatewayApplication.class, args);
     }
 }

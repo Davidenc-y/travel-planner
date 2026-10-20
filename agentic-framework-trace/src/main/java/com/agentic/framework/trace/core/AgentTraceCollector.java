@@ -118,10 +118,16 @@ public class AgentTraceCollector {
         if (queue == null || queue.isEmpty()) {
             return;
         }
-        List<TraceSpan> batch = new ArrayList<>();
-        queue.drainTo(batch, Math.max(1, properties.getBatchSize()));
-        for (TraceSpan s : batch) {
-            traceStore.save(s);
+        // BW-5③：批量落库 + drain 循环至空或 3 轮（原单批 flush 在停机面丢积压批）
+        int rounds = 0;
+        while (rounds < 3) {
+            List<TraceSpan> batch = new ArrayList<>();
+            queue.drainTo(batch, Math.max(1, properties.getBatchSize()));
+            if (batch.isEmpty()) {
+                return;
+            }
+            traceStore.saveBatch(batch);
+            rounds++;
         }
     }
 

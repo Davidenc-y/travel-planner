@@ -6,7 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import com.agentic.framework.gateway.core.ChatModelFactory;
-import com.agentic.framework.gateway.core.ModelProperties;
 import com.agentic.framework.gateway.core.ModelProviderType;
 import com.agentic.framework.gateway.core.ModelRegistry;
 import com.agentic.framework.gateway.route.RoleRoutingChatModel;
@@ -56,19 +55,19 @@ public class AiGatewayAutoConfiguration {
     /** M7：模型网关实质装配（agentic.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled", havingValue = "true")
-    @EnableConfigurationProperties({ModelProperties.class, AgenticGatewayModelProperties.class})
+    @EnableConfigurationProperties({AgenticGatewayModelProperties.class})
     static class ModelGatewayAssembly {
 
         @Bean
         @ConditionalOnMissingBean
-        public ModelRegistry modelRegistry(ModelProperties properties, Environment environment) {
-            return new ModelRegistry(properties, environment);
+        public ModelRegistry modelRegistry(AgenticGatewayModelProperties properties, Environment environment) {
+            return new ModelRegistry(properties.getModelRegistry(), environment);
         }
 
         @Bean
         @ConditionalOnMissingBean
-        public ChatModelFactory chatModelFactory(ModelProperties properties, Environment environment) {
-            return new ChatModelFactory(properties, environment);
+        public ChatModelFactory chatModelFactory(AgenticGatewayModelProperties properties, Environment environment) {
+            return new ChatModelFactory(properties.getModelRegistry(), environment);
         }
 
         /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）。 */
@@ -77,7 +76,7 @@ public class AiGatewayAutoConfiguration {
         public ModelCircuitGuard modelCircuitGuard(AgenticGatewayModelProperties properties) {
             var circuit = properties.getModelCircuit();
             return new ModelCircuitGuard(circuit.isEnabled(),
-                    circuit.getFailureThreshold(), circuit.getOpenMs());
+                    circuit.getFailureThreshold(), circuit.getWindowMs(), circuit.getOpenMs());
         }
 
         /** E-55：LLM token 预算硬闸（默认 true=用户授权的保护性行为变更）；AI-3a 可选 Redis 共享层。 */
