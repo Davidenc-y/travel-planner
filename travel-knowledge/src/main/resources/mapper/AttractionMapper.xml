@@ -159,4 +159,19 @@
             (#{p[0]}, #{p[1]})
         </foreach>
     </select>
+    <!-- BX-2a：景点名联想（手动编辑地点选择；指标列经 t_attraction_metric JOIN，形态对齐
+         selectAllViews——R3-1 实锚：rating/ticketPrice/freeEntry/openHours/openHoursNorm/
+         recommendedDuration 全在指标表）。ORDER BY m.rating DESC：LEFT JOIN 无指标行
+         NULL 排后=自然合理；limit 经 mapper 参数绑定防注入。 -->
+    <select id="suggestByCityAndName" resultType="com.travel.knowledge.dto.AttractionSuggestDTO">
+        SELECT a.id, a.name, a.city, a.type, a.lat, a.lng,
+               m.open_hours_norm AS openHoursNorm, m.open_hours AS openHours,
+               m.ticket_price AS ticketPrice, m.free_entry AS freeEntry,
+               m.rating AS rating, m.recommended_duration AS recommendedDuration
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        WHERE a.city = #{city} AND a.name LIKE CONCAT('%', #{q}, '%')
+        ORDER BY m.rating DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

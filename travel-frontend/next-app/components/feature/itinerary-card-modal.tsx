@@ -8,6 +8,10 @@ import { encodeItineraryId } from '@/lib/url-guard';
 import { titleNeedsSave } from '@/lib/schemas';
 import { ExportIcsButton } from '@/components/feature/ExportIcsButton';
 import { itineraryApi, getErrorMessage } from '@/lib/api';
+import { EditableItinerarySection } from '@/components/feature/editable-itinerary-section';
+import { syncPreferenceToSession } from '@/lib/itinerary-pref-sync';
+import { describeEditSaveError } from '@/lib/itinerary-edit-save';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { invalidateSwr } from '@/lib/use-api-query';
 import type { ItineraryResponse } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -88,6 +92,37 @@ export function ItineraryCardModal({ itineraryId, onClose, originRect }: Props) 
       setLoading(false);
     }
   }, [itineraryId]);
+
+  // BX-3d：手动编辑保存流（与详情页同分型；setData 本地更新+列表失效+会话偏好同步）
+  const editConfirm = useConfirm();
+  const [editConfirmedOverlap, setEditConfirmedOverlap] = useState(false);
+  const handleEditSaved = async (r: import('@/types').ItineraryContentEditResult) => {
+    if (!data) return;
+    if (!r.updated) {
+      toast.warning('内容未变化，未创建新版本');
+      return;
+    }
+    invalidateSwr('itinerary:');
+    void syncPreferenceToSession(data.id);
+    toast.success(`已保存新版本 v${r.version}`);
+    await load(); // 弹窗本地 setData 直接更新
+  };
+  const handleEditError = async (err: unknown) => {
+    const info = describeEditSaveError(err);
+    if (info.kind === 'overlap') {
+      const ok = await editConfirm({
+        title: '存在同日时间重叠',
+        description: '确认保留重叠安排将原样保存（后端已放行 confirmedOverlap）。',
+        confirmText: '确认重叠并保存',
+      });
+      if (ok) {
+        setEditConfirmedOverlap(true);
+        toast.info('已确认保留重叠，请再次点击「保存」生效');
+      }
+      return;
+    }
+    toast.error(info.message);
+  };
 
   useEffect(() => {
     if (itineraryId != null) {
@@ -209,6 +244,20 @@ export function ItineraryCardModal({ itineraryId, onClose, originRect }: Props) 
               <div className="mb-5">
                 <h3 className="font-semibold mb-2">路线地图</h3>
                 <ItineraryMap dayPlans={data.dayPlans} itineraryId={data.id} />
+              </div>
+            )}
+
+            {/* BX-3d：手动编辑区（弹窗内与详情页同分型保存流） */}
+            {data.dayPlans && (
+              <div className="mb-5">
+                <EditableItinerarySection
+                  itineraryId={data.id}
+                  destination={data.destination}
+                  dayPlans={data.dayPlans}
+                  confirmedOverlap={editConfirmedOverlap}
+                  onSaved={handleEditSaved}
+                  onError={handleEditError}
+                />
               </div>
             )}
 

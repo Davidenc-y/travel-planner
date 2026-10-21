@@ -94,6 +94,9 @@ spring:
     # S0 扫描拦截顺带修复（D-04-002）：受控配置不携带默认口令；本地在 application-local.yml 覆盖
     password: ${MYSQL_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    # BX-1e（F-5）：启动期强制建池——不可达 30s 内快速失败（配合 travel.datasource.startup-probe 探针）
+    hikari:
+      initialization-fail-timeout: 30000
 
   # ============ Redis ============
   data:
@@ -140,6 +143,10 @@ feign:
 
 # ============ 应用专属配置（进程独有） ============
 travel:
+  # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
+  datasource:
+    startup-probe:
+      enabled: true
   # M25（E5）：分享 token 有效期（天，1~30 clamp）
   share:
     token-ttl-days: ${SHARE_TOKEN_TTL_DAYS:7}

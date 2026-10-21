@@ -43,6 +43,11 @@ public final class StreamErrorMapper {
             Map.entry(40903, 409),
             Map.entry(40904, 409),
             Map.entry(40905, 409),
+            // BX-2b（R2-6）：手动编辑四码（等价测试驱动补齐——409 HTTP 语义同族）
+            Map.entry(40909, 409),
+            Map.entry(40910, 409),
+            Map.entry(40911, 409),
+            Map.entry(40912, 409),
             Map.entry(50000, 500),
             Map.entry(50001, 500),
             Map.entry(50002, 500),

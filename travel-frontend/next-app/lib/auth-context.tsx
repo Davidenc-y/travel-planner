@@ -31,6 +31,8 @@ interface AuthContextType {
   isAdmin: boolean;
   token: string | null;
   isAuthenticated: boolean;
+  /** BX-1f（F-6）：token 恢复进行中标记——恢复完成前页面守卫不得判定（整页直达首帧误判回落修复） */
+  authLoading: boolean;
   /** PE-02（F-23）：挂载标记——Provider 不再拦截渲染，消费方用它渲染中性占位 */
   mounted: boolean;
   login: (token: string, refreshToken: string, userId: number, username: string) => void;
@@ -47,6 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  // BX-1f（F-6）：初始 true=恢复未完成；恢复 effect 末尾（含无 token/过期分支）置 false
+  const [authLoading, setAuthLoading] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
@@ -79,6 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthCookie(savedToken);
       }
     }
+    // BX-1f（F-6）：恢复流程收尾（含无 token 与过期清理分支）——此后页面守卫方可判定
+    setAuthLoading(false);
   }, []);
 
   // FE-S2：跨标签登出广播——其他标签页移除 refreshToken 时，复用既有登出清理函数收敛本标签
@@ -153,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin,
       token,
       isAuthenticated: !!token,
+      authLoading,
       mounted,
       login,
       refreshUser,

@@ -72,6 +72,9 @@ spring:
     # S0 扫描拦截顺带修复（D-04-002）：受控配置不携带默认口令；本地在 application-local.yml 覆盖
     password: ${MYSQL_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    # BX-1e（F-5）：启动期强制建池——不可达 30s 内快速失败（配合 travel.datasource.startup-probe 探针）
+    hikari:
+      initialization-fail-timeout: 30000
 
   # ============ Redis ============
   # DG-3c：恢复 spring.data.redis.*（EtlOutbox/ChangeEventConsumer Redis Stream
@@ -97,12 +100,20 @@ milvus:
 
 # ============ 应用专属配置 ============
 travel:
+  # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
+  datasource:
+    startup-probe:
+      enabled: true
   # M21-3（SEC-02-04）：服务间共享密钥（空缺省=fail-closed；本地在 application-local.yml 覆盖）
   internal:
     token: ${TRAVEL_INTERNAL_TOKEN:}
   # M7 Batch 4：模型注册表（单一事实源；chatModel/lightModel 由 gateway 提供）
   ai:
-    # MM-7：Embedding 模型键配置化（默认值与原硬编码常量逐字节一致；未配置=零行为变化）
+    # MM-7/BX-4c：Embedding 模型键配置化——默认换装 qwen3.7-text-embedding；
+    # audit(BX-3)：qwen3.7-text-embedding 换装代码/注册表项均已就位，但账号免费层耗尽
+    # （403 AllocationQuota.FreeTierOnly，2026-10-21 全量重嵌入 2740/2740 失败实证）——默认值回 v2
+    # 保线上检索；配额恢复后：本默认值改回 qwen3.7-text-embedding + 重启 + POST /etl/all 即完成换装。
+    # AI_EMBEDDING_MODEL 环境变量可覆盖（闸门 B 冒烟带旧值 text-embedding-v2 走旧向量自洽）
     embedding:
       model: ${AI_EMBEDDING_MODEL:text-embedding-v2}
   # F104 P1：MinIO 业务对象存储（docker-compose travel-minio，9000/9001）

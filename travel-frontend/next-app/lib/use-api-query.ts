@@ -158,3 +158,7 @@ export function invalidateSwr(prefix: string): number {
 export function seedSwr(key: string, data: unknown): void {
   swrCache.set(key, { data, at: Date.now() });
 }
+
+/** BX-3d（R6-2）：方案名 invalidateApiQuery=invalidateSwr 同一实现（AW-7 已交付前缀失效；
+ * 手动编辑保存成功后按 'itinerary:' 前缀失效列表缓存，顺带修复版本切换列表陈旧面）。 */
+export const invalidateApiQuery = invalidateSwr;

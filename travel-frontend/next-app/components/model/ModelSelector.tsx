@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { PagedSingleSelect } from '@/components/ui/paged-options';
 import { modelApi } from '@/lib/api';
 import { useApiQuery } from '@/lib/use-api-query';
@@ -30,6 +30,13 @@ export function ModelSelector({ value, onChange, dropUp = false, compact = false
     [],
     { cacheKey: 'chat:models', staleMs: 600_000 }
   );
+  // BX-4b（R1-6）：存量偏好对账——localStorage 旧模型名（qwen3.7-max/qwen-turbo/
+  // qwen3.7-plus）不在当前注册表 → 回智能默认（一处修，聊天/规划共用；否则旧值每发必 40005）
+  useEffect(() => {
+    if (!value || !models || models.length === 0) return;
+    if (!models.some((m) => m.key === value)) onChange('');
+  }, [models, value, onChange]);
+
   const options = useMemo(
     () => [
       SMART_OPTION,

@@ -29,7 +29,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  * M4-6：DashScope 精排 Reranker（type=dashscope 时生效，默认不生效）。
  *
  * <p>POST {@code /api/v1/services/rerank/text-rerank/text-rerank}（Bearer
- * {@code spring.ai.dashscope.api-key}，model=gte-rerank-v2，return_documents=false），
+ * {@code spring.ai.dashscope.api-key}，model=qwen3.7-text-rerank（BX-4d 换装，端点/参数同官方 rerank 域），return_documents=false），
  * 读响应 {@code output.results[].index} 映射回原候选列表。设计要点：</p>
  * <ul>
  *   <li>M8-9d：<b>只重排、不截断</b>（top_n=候选池大小），最终 topK 由模板出口统一截断；</li>
@@ -56,14 +56,14 @@ public class DashScopeReranker implements Reranker {
 
     private final RerankProperties properties;
     private final RagRoutingMetrics metrics;
-    /** M7 Batch 4：模型名配置化（travel.rag.rerank.model，默认不变 gte-rerank-v2） */
+    /** M7 Batch 4/BX-4d：模型名配置化（travel.rag.rerank.model，默认换装 qwen3.7-text-rerank） */
     private final String model;
     private final String apiKey;
     private final RestClient restClient;
 
     public DashScopeReranker(RerankProperties properties,
                              RagRoutingMetrics metrics,
-                             @Value("${travel.rag.rerank.model:gte-rerank-v2}") String model,
+                             @Value("${travel.rag.rerank.model:qwen3.7-text-rerank}") String model,
                              @Value("${spring.ai.dashscope.api-key:}") String apiKey) {
         this.properties = properties;
         this.metrics = metrics;

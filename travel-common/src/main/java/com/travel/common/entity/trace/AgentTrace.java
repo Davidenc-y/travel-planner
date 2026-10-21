@@ -36,7 +36,7 @@ public class AgentTrace implements Serializable {
     /** 调用接口，如 POST /api/v1/chat/sessions/{id}/messages */
     private String endpoint;
 
-    /** 主模型名（qwen3.7-max 等） */
+    /** 主模型名（qwen3.8-max 等） */
     private String modelName;
 
     /** 调用路径 JSON：["supervisor","preference_analysis",...] */

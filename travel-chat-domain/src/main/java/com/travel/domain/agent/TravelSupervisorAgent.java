@@ -1,5 +1,7 @@
 package com.travel.domain.agent;
 
+import com.travel.domain.service.support.NodeOutputDegradeFilter;
+
 import com.travel.domain.memory.SupervisorResultLedger;
 import com.travel.domain.config.AgentModelResolver;
 
@@ -149,7 +151,8 @@ public class TravelSupervisorAgent {
                                   boolean resumeLedgerEnabled,
                                   Map<String, WorkflowNode> workflowNodesByBeanName,
                                   com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties,
-                                  com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
+                                  com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
+                                  NodeOutputDegradeFilter degradeFilter) {
         this.traceSupport = traceSupport;
         this.chatModel = agentModelResolver.decorated("supervisor");
         this.workflowProperties = workflowProperties;
@@ -174,11 +177,11 @@ public class TravelSupervisorAgent {
                 new DirectAnswerExecutor(chatModel, promptTemplates, circuitBreakerRegistry, traceSupport);
         this.graphExecutor = new SupervisorGraphExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
-                directAnswerExecutor, quotaTripwire, planningHeuristics, traceSupport);
+                directAnswerExecutor, quotaTripwire, planningHeuristics, traceSupport, degradeFilter);
         this.streamExecutor = new SupervisorStreamExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
                 directAnswerExecutor, quotaTripwire, planningHeuristics,
-                supervisorResultLedger, resumeLedgerEnabled, spanCollector, traceSupport);
+                supervisorResultLedger, resumeLedgerEnabled, spanCollector, traceSupport, degradeFilter);
         // AR-1（W 审计修复）：执行器经 new 构造非 Spring Bean，@Autowired setter 不会触发——
         // 在此显式接线共享 Bean：①SpanCollector（W-1a 错误 span 必须落 AgentTraceCollector
         // 会 drain 的同一实例，否则流式路径错误详情丢失+私有实例慢泄漏）②ChatBudgetPresets

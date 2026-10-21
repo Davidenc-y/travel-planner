@@ -1,5 +1,7 @@
 package com.travel.planning.controller;
 
+import com.travel.planning.dto.ItineraryContentEditRequest;
+import com.travel.planning.dto.ItineraryContentEditResponse;
 import com.travel.common.dto.ItineraryGenerateRequestDTO;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.result.PageResult;
@@ -48,6 +50,8 @@ public class ItineraryController {
     private final ItineraryMapRouteService itineraryMapRouteService;
     private final com.travel.planning.service.export.ItineraryIcsService itineraryIcsService;
     private final com.travel.planning.service.itinerary.ItineraryRenameService itineraryRenameService;
+    /** BX-2d：手动编辑保存（校验+建版+缓存直失+条件发布收敛在编辑服务） */
+    private final com.travel.planning.service.itinerary.ItineraryManualEditService itineraryManualEditService;
     /** M28-13：偏好元数据（party/interests）显式持久化 */
     private final com.travel.planning.service.itinerary.ItineraryPreferenceConstraintsService itineraryPreferenceConstraintsService;
     /** HC-3：详情读缓存失效挂钩（可选注入；缺省/停用时为 null，直接跳过） */
@@ -156,6 +160,16 @@ public class ItineraryController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
         return R.ok(itineraryService.listByUserId(AuthUtils.resolveUserId(), page, size));
+    }
+
+    /**
+     * BX-2d：行程手动编辑保存（E-122 不变式：建版必经 updateCompleted，收敛在编辑服务）。
+     * 归属校验对齐删除写法（resolveUserId 传服务，服务内 40401/40302）。
+     */
+    @org.springframework.web.bind.annotation.PutMapping("/{id}/content")
+    public R<ItineraryContentEditResponse> editContent(@PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody ItineraryContentEditRequest request) {
+        return R.ok(itineraryManualEditService.apply(id, AuthUtils.resolveUserId(), request));
     }
 
     /**

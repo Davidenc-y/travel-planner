@@ -40,22 +40,45 @@ public final class SupervisorResponseSupport {
      * 仍为空则返回友好提示。</p>
      */
     public static String buildFinalResponse(OverAllState state) {
+        return buildFinalResponse(state, null);
+    }
+
+    /**
+     * BX-1c（F-2）：带段落过滤的组装过载——sectionFilter 逐段应用（四子代理段
+     * cleaned 与 lastMeaningfulMessage fallback 双分支均过滤），null=恒等
+     * （既有测试锚零破坏）。语义=BU-2 空结构降级：模型异常文本（E-120 vendor
+     * 吞噬形态 "Exception: ..."）替换为降级占位符，原始异常文本零入库零复入历史。
+     */
+    public static String buildFinalResponse(OverAllState state,
+                                            java.util.function.UnaryOperator<String> sectionFilter) {
         List<String> parts = new ArrayList<>();
         // M3-2/P2-10：排版按 state key 分派（不依赖中文标题）
-        addSection(parts, "preference", "偏好分析", toText(state.value("preference")));
-        addSection(parts, "attractions", "推荐景点", toText(state.value("attractions")));
-        addSection(parts, "routePlan", "每日行程", toText(state.value("routePlan")));
-        addSection(parts, "budgetEstimate", "预算估算", toText(state.value("budgetEstimate")));
+        addSection(parts, "preference", "偏好分析", toText(state.value("preference")), sectionFilter);
+        addSection(parts, "attractions", "推荐景点", toText(state.value("attractions")), sectionFilter);
+        addSection(parts, "routePlan", "每日行程", toText(state.value("routePlan")), sectionFilter);
+        addSection(parts, "budgetEstimate", "预算估算", toText(state.value("budgetEstimate")), sectionFilter);
         if (!parts.isEmpty()) {
             return String.join("\n\n", parts);
         }
         String fallback = lastMeaningfulMessage(state);
+        if (sectionFilter != null) {
+            String filtered = sectionFilter.apply(fallback);
+            fallback = filtered == null ? "" : filtered;
+        }
         return fallback.isBlank() ? "抱歉，未能生成行程规划，请稍后重试。" : fallback;
     }
 
-    private static void addSection(List<String> parts, String key, String title, String text) {
+    private static void addSection(List<String> parts, String key, String title, String text,
+                                   java.util.function.UnaryOperator<String> sectionFilter) {
         if (text != null && !text.isBlank()) {
             String cleaned = AgentOutputUtils.stripCodeFence(text);
+            if (sectionFilter != null) {
+                String filtered = sectionFilter.apply(cleaned);
+                cleaned = filtered == null ? "" : filtered;
+            }
+            if (cleaned.isBlank()) {
+                return;
+            }
             String formatted = SupervisorResponseFormatter.format(key, cleaned);
             parts.add("【" + title + "】\n" + (formatted != null ? formatted : cleaned));
         }

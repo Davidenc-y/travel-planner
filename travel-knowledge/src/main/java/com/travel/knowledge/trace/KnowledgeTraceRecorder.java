@@ -40,7 +40,7 @@ public class KnowledgeTraceRecorder {
     @Value("${travel.trace.enabled:true}")
     private boolean traceEnabled;
 
-    @Value("${travel.rag.trace.model:qwen3.7-max}")
+    @Value("${travel.rag.trace.model:qwen3.8-max}")
     private String modelName;
 
     /**

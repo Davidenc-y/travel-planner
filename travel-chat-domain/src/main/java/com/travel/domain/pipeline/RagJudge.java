@@ -20,7 +20,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  *
  * <p>设计要点：</p>
  * <ul>
- *   <li>用 {@code lightModel}（qwen-turbo）<b>单次调用</b>合并判定两段注入内容
+ *   <li>用 {@code lightModel}（qwen-flash）<b>单次调用</b>合并判定两段注入内容
  *       （【会话知识参考】与【知识库候选景点】）与当前消息的相关性，避免两次 LLM 往返；</li>
  *   <li><b>fail-open</b>：任何异常 / 超时 / JSON 解析失败一律返回"两段均相关"（放行），
  *       保证 Judge 只做减法（剔除噪声）不做加法（丢上下文）；</li>

@@ -20,6 +20,8 @@ import com.travel.planning.service.itinerary.ItineraryCoordinateDecorator;
 import com.travel.common.dto.ItineraryGenerateRequestDTO;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.entity.itinerary.Itinerary;
+import com.travel.common.entity.itinerary.ItineraryVersion;
+import com.travel.planning.repository.ItineraryVersionMapper;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ItineraryGenerationException;
@@ -80,6 +82,8 @@ public class ItineraryServiceImpl implements ItineraryService {
     private final ItineraryGraphExecutor graphExecutor;
     private final ItineraryGenerationOrchestrator generationOrchestrator;
     private final ItineraryCoordinateDecorator coordinateDecorator;
+    /** BX-1h（G-2）：删除行程时级联清理版本快照（BaseMapper.delete(Wrapper)） */
+    private final ItineraryVersionMapper itineraryVersionMapper;
 
     /**
      * 生成行程（编排已下沉 {@link ItineraryGenerationOrchestrator}）。
@@ -190,7 +194,12 @@ public class ItineraryServiceImpl implements ItineraryService {
             throw new BusinessException(40302, "无权访问该行程");
         }
         itineraryMapper.deleteById(id);
-        log.info("行程删除: id={}, userId={}", id, userId);
+        // BX-1h（G-2）：级联删除版本快照——孤儿快照（行程已删、t_itinerary_version 仍引用
+        // 已删 id）会污染版本历史查询面
+        int removed = itineraryVersionMapper.delete(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ItineraryVersion>()
+                        .eq(ItineraryVersion::getItineraryId, id));
+        log.info("行程删除: id={}, userId={}, versionSnapshotsRemoved={}", id, userId, removed);
     }
 
     /**

@@ -12,4 +12,8 @@ export const attractionApi = {
     knowledgeApi.get<R<import('@/types').Attraction>>(`/api/v1/attractions/${id}`),
   search: (query: string, ragType = 'hybrid', topK = 10) =>
     knowledgeApi.post<R<import('@/types').SearchResult[]>>('/api/v1/attractions/search', { query, ragType, topK }),
+  /** BX-2a/3a：景点名联想（手动编辑地点选择；limit 后端收敛 1~20） */
+  suggest: (params: { city: string; q: string; limit?: number }) =>
+    knowledgeApi.get<R<import('@/types').AttractionSuggest[]>>('/api/v1/attractions/suggest',
+      { params: { city: params.city, q: params.q, limit: params.limit ?? 8 } }),
 };

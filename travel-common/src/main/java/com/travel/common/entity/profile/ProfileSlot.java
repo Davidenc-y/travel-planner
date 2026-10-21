@@ -35,7 +35,7 @@ public class ProfileSlot implements Serializable {
     /** 该时段高频景点标签聚合 JSON，格式 [{"tag":"文化","cnt":12},...] */
     private String preferredTags;
 
-    /** 该时段常用模型聚合 JSON，格式 [{"model":"qwen3.7-max","cnt":8},...] */
+    /** 该时段常用模型聚合 JSON，格式 [{"model":"qwen3.8-max","cnt":8},...] */
     private String preferredModels;
 
     /** 最后更新时间（DB ON UPDATE CURRENT_TIMESTAMP 维护） */

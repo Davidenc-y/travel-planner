@@ -51,7 +51,7 @@ import { SessionListSidebar } from '@/components/chat/panels/session-list-sideba
  */
 function ChatContent() {
   const router = useRouter();
-  const { userId, isAuthenticated } = useAuth();
+  const { userId, isAuthenticated, authLoading } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   // M5-1：草稿按会话隔离（未选中会话时使用 '__new__'）
@@ -194,12 +194,15 @@ function ChatContent() {
   const currentSession = sessionList.sessions.find((s) => s.sessionId === currentSessionId);
 
   useEffect(() => {
+    // BX-1f（F-6）：token 恢复完成前不判定——整页直达 /chat 首帧 isAuthenticated 尚为
+    // 初始 false，旧逻辑此帧即回落首页（守卫竞态）
+    if (authLoading) return;
     if (!isAuthenticated) {
       router.replace('/');
       return;
     }
     if (userId) sessionList.loadSessions();
-  }, [userId, isAuthenticated]);
+  }, [userId, isAuthenticated, authLoading]);
 
   useEffect(() => {
     // M6-59：离开新建会话后其乐观消息保护失效（late 响应由 currentSessionRef 归属校验兜底）
@@ -555,6 +558,16 @@ function ChatContent() {
       void anchor.load(sid!);
       invalidateSwr('itinerary:'); // AW-9：本轮可能产出新行程/更新约束——跨页行程缓存失效
       if (streamed.handled) return; // M10-1b：40303 已在 hook 内完成提示与气泡
+      // BX-1d（F-3）：取消轮空气泡守卫——停止后流以空文本收尾（graceful abort 形态）
+      // 不得追加空气泡，复用既有"执行已中断+重试"中断态（值形状同 handleStop）。
+      // stopRequestedRef 在此只读不清除，由既有 finally 统一复位。
+      if (!streamed.text && stopRequestedRef.current) {
+        setInterruptedMap((prev) => ({
+          ...prev,
+          [sid!]: { clientMessageId, text },
+        }));
+        return;
+      }
       const stages = chatStream.getThinkingLines(sid!);
       const aiMsg: ChatMessage = {
         sessionId: sid!,

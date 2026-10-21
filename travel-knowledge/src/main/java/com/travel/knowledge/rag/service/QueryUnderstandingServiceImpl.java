@@ -79,7 +79,7 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
         }
     }
 
-    // M7 Batch 4：高频短输出 → light 角色（注册表默认 qwen-turbo；RAG 评测硬门禁守护质量）
+    // M7 Batch 4：高频短输出 → light 角色（注册表默认 qwen-flash；RAG 评测硬门禁守护质量）
     public QueryUnderstandingServiceImpl(@Qualifier("lightModel") ChatModel chatModel,
                                      QueryUnderstandingProperties properties) {
         this.chatModel = chatModel;

@@ -25,7 +25,7 @@ public class UserModelUsage implements Serializable {
     /** 用户 ID（复合主键之一） */
     private Long userId;
 
-    /** 模型标识（模型注册表 key，如 qwen3.7-max） */
+    /** 模型标识（模型注册表 key，如 qwen3.8-max） */
     private String modelKey;
 
     /** 时段编号（-1=不限时段汇总行） */

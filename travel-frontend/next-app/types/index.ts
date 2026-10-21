@@ -305,3 +305,59 @@ export interface AnchorBrief {
   version?: number | null;
   attractionNames?: string[] | null;
 }
+
+/** BX-2a：景点联想项（GET /api/v1/attractions/suggest；指标列来源 t_attraction_metric JOIN）。 */
+export interface AttractionSuggest {
+  id: number;
+  name: string;
+  city: string;
+  type?: string | null;
+  openHoursNorm?: string | null;
+  openHours?: string | null;
+  ticketPrice?: number | null;
+  freeEntry?: boolean | null;
+  rating?: number | null;
+  recommendedDuration?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+/** BX-3a：行程手动编辑载荷（PUT /{id}/content；与后端 ItineraryContentEditRequest 同构）。 */
+export interface ItineraryContentEditPayload {
+  content: {
+    routePlan: {
+      days: Array<{
+        day?: number | null;
+        date?: string | null;
+        summary?: string | null;
+        /** 空天=空数组合法（后端 40001 守卫 days 1~30）。 */
+        attractions: Array<{
+          name: string;
+          timeSlot?: string | null;
+          cost?: number | null;
+          notes?: string | null;
+        }>;
+        transportMode?: string | null;
+        hotelSuggestion?: string | null;
+      }>;
+    };
+    budgetEstimate: {
+      ticketCost?: number | null;
+      mealCost?: number | null;
+      transportCost?: number | null;
+      hotelCost?: number | null;
+      otherCost?: number | null;
+      currency?: string | null;
+      notes?: string | null;
+    };
+  };
+  /** 同日重叠二次确认（后端 40910 未确认拒绝）。 */
+  confirmedOverlap: boolean;
+}
+
+/** BX-3a：手动编辑保存结果（updated=false=no-op 零建版，version=原版本）。 */
+export interface ItineraryContentEditResult {
+  updated: boolean;
+  version: number;
+  versionDiff: string | null;
+}

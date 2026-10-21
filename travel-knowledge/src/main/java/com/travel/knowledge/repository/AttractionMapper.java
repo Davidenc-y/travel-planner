@@ -80,4 +80,11 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
      * 行结构 {city, c}，由 EtlController 转置为 Map&lt;String,Integer&gt;。
      */
     List<Map<String, Object>> cityCounts();
+
+    /**
+     * BX-2a：景点名联想（手动编辑地点选择）——t_attraction LEFT JOIN t_attraction_metric
+     * （指标列在分表，形态对齐 selectAllViews）；ORDER BY m.rating DESC（无指标行 NULL 排后）。
+     */
+    List<com.travel.knowledge.dto.AttractionSuggestDTO> suggestByCityAndName(
+            @Param("city") String city, @Param("q") String q, @Param("limit") int limit);
 }

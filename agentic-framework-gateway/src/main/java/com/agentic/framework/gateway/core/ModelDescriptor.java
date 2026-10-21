@@ -9,7 +9,8 @@ import java.util.List;
  * endpointMode（DashScope native/compatible）、baseUrl（OPENAI_COMPATIBLE 必填）、
  * apiKeyEnv（只存环境变量名，D7）、temperature/maxTokens/topP（null=不传）、
  * timeoutSeconds（per-model 超时，null=全局默认）、roles（main/light/embedding/rerank）、
- * selectable（是否对前端可选）、enabled（配额/下线开关）。</p>
+ * selectable（是否对前端可选）、enabled（配额/下线开关）、enableThinking（BX-4a：qwen3.8
+ * 系服务端默认开思考——null=不发送参数=旧行为，false=显式关闭）。</p>
  */
 public record ModelDescriptor(
         String key,
@@ -24,7 +25,9 @@ public record ModelDescriptor(
         Integer timeoutSeconds,
         List<String> roles,
         boolean selectable,
-        boolean enabled) {
+        boolean enabled,
+        Boolean enableThinking,
+        Boolean multiModel) {
 
     public ModelDescriptor {
         roles = roles == null ? List.of() : List.copyOf(roles);
@@ -32,6 +35,7 @@ public record ModelDescriptor(
 
     public ModelDescriptor withEnabled(boolean enabled) {
         return new ModelDescriptor(key, provider, displayName, endpointMode, baseUrl,
-                apiKeyEnv, temperature, maxTokens, topP, timeoutSeconds, roles, selectable, enabled);
+                apiKeyEnv, temperature, maxTokens, topP, timeoutSeconds, roles, selectable, enabled,
+                enableThinking, multiModel);
     }
 }

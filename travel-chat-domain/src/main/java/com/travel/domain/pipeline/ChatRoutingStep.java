@@ -10,8 +10,11 @@ import com.travel.memory.pipeline.ChatPipelineStep;
 
 import com.travel.domain.agent.DestinationContext;
 import com.travel.common.config.ChatIntent;
+import com.travel.common.prompt.Markers;
+import com.travel.common.text.CityNames;
 import com.travel.common.trace.SpanCollector;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 
 import com.agentic.framework.stream.service.cancellation.TurnCancellation;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
@@ -48,6 +51,10 @@ public class ChatRoutingStep implements ChatPipelineStep {
     private com.travel.memory.facade.MemoryFacade memoryFacade;
 
     private com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort;
+
+    /** BX-1b（F-4）：检索本轮城市优先开关（默认 true；false=恒锚定=旧行为一键回退）。 */
+    @Value("${travel.chat.attraction-search.turn-city-priority-enabled:true}")
+    private boolean turnCityPriorityEnabled = true;
 
     @Autowired(required = false)
     void setMemoryFacade(com.travel.memory.facade.MemoryFacade memoryFacade) {
@@ -122,7 +129,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
                              List<Map<String, Object>> sessionHits,
                              TurnCancellation cancellation) {
         // T-1a：入口设锚定目的地上下文（supervisor 执行器同线程读取→metadata 跨线程传递），finally 清理
-        return DestinationContext.runWith(currentDestination(userId, sessionId), () -> {
+        return DestinationContext.runWith(currentDestination(userId, sessionId, intent, composed), () -> {
         TurnCancellation cancel = cancellation == null ? TurnCancellation.NOOP : cancellation;
         long routeStart = System.currentTimeMillis();
         RouteResult out;
@@ -196,7 +203,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
                                          java.util.Map<String, String> resumeSeed,
                                          String clientMessageId) {
         // T-1a：入口设锚定目的地上下文（supervisor 执行器同线程读取→metadata 跨线程传递），finally 清理
-        return DestinationContext.runWith(currentDestination(userId, sessionId), () -> {
+        return DestinationContext.runWith(currentDestination(userId, sessionId, intent, composed), () -> {
         Consumer<String> sink = tokenSink == null ? t -> { } : tokenSink;
         BiConsumer<String, String> think = thinkingSink == null ? (s, m) -> { } : thinkingSink;
         long routeStart = System.currentTimeMillis();
@@ -279,5 +286,59 @@ public class ChatRoutingStep implements ChatPipelineStep {
                     sessionId, e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * BX-1b（F-4）：检索本轮城市优先——PLANNING 轮意图感知改写目的地上下文（路由层
+     * ThreadLocal 源头，AttractionFilterAgent 零改动）：
+     * ① 本轮显式输入含 18 城清单城 → 用本轮城（同城/跨城皆然，本轮意图优先于锚定）；
+     * ② 无清单城且锚定城不在本轮输入 → null 不前缀（清单外城如兰州=诚实空检索，
+     * 禁锚定前缀串扰）；其余（REFINE/开关关/锚定城在本轮输入）=锚定现状不变。
+     * T-1a 契约原样保留：锚定读取失败/无锚定按 null（新逻辑纯字符串运算不抛）。
+     */
+    private String currentDestination(Long userId, String sessionId, ChatIntent intent, String composed) {
+        String dest = currentDestination(userId, sessionId);
+        if (!turnCityPriorityEnabled || intent != ChatIntent.PLANNING) {
+            return dest;
+        }
+        String turnInput = turnExplicitInput(composed);
+        String turnCity = CityNames.CITIES.stream()
+                .filter(c -> turnInput != null && turnInput.contains(c)).findFirst().orElse(null);
+        if (turnCity != null) {
+            return turnCity;
+        }
+        if (dest != null && (turnInput == null || !turnInput.contains(dest))) {
+            return null;
+        }
+        return dest;
+    }
+
+    /**
+     * BX-1b：本轮显式输入提取（M28-11 同契约的 chat-domain 本地形态——【本轮偏好约束】段
+     * +【当前问题】尾段（右边界【当前日期】），无标记回退全文；禁反向依赖 planning 的
+     * ExplicitInputParser）。必须取本轮段而非组装全文：历史对话段常含锚定城名，直接
+     * contains 会把上一轮城市误判为本轮已知城（画像污染同款教训）。
+     */
+    private static String turnExplicitInput(String composed) {
+        if (composed == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        int prefIdx = composed.indexOf(Markers.PREFERENCE_TAGS);
+        if (prefIdx >= 0) {
+            int end = composed.indexOf("\n【", prefIdx);
+            sb.append(composed, prefIdx, end < 0 ? composed.length() : end).append('\n');
+        }
+        int qIdx = composed.lastIndexOf(Markers.CURRENT_QUESTION);
+        if (qIdx >= 0) {
+            String tail = composed.substring(qIdx + Markers.CURRENT_QUESTION.length());
+            int dateIdx = tail.indexOf(Markers.CURRENT_DATE);
+            if (dateIdx >= 0) {
+                tail = tail.substring(0, dateIdx);
+            }
+            sb.append(tail.trim());
+        }
+        String extracted = sb.toString().trim();
+        return extracted.isEmpty() ? composed : extracted;
     }
 }

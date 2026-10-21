@@ -72,10 +72,27 @@ public class ChatModelFactory {
         if (d.topP() != null) {
             options.topP(d.topP());
         }
-        return DashScopeChatModel.builder()
+        // BX-4a：enable-thinking 显式接线（qwen3.8 系服务端默认开思考；null=不发送=旧行为）
+        if (d.enableThinking() != null) {
+            options.enableThinking(d.enableThinking());
+        }
+        // audit(BX-2)：multi-model 显式接线——qwen3.8 系仅由 multimodal-generation 端点服务，
+        // SDK multiModel 标志缺省 false 走 text-generation 端点即 400 "url error"（实弹探针实证）；
+        // null=不发送=旧行为
+        if (d.multiModel() != null) {
+            options.multiModel(d.multiModel());
+        }
+        DashScopeChatOptions defaults = options.build();
+        ChatModel raw = DashScopeChatModel.builder()
                 .dashScopeApi(api)
-                .defaultOptions(options.build())
+                .defaultOptions(defaults)
                 .build();
+        // audit(BX-2 续)：multiModel/enableThinking 声明模型包缺省回填装饰器
+        // （SDK createRequest 对 runtime options 整体接管，default 两字段会被丢弃）
+        if (d.multiModel() != null || d.enableThinking() != null) {
+            return new OptionsBackfillChatModel(raw, defaults);
+        }
+        return raw;
     }
 
     private ChatModel createOpenAiCompatible(ModelDescriptor d, int timeoutSeconds) {

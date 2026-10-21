@@ -39,6 +39,10 @@ export const itineraryApi = {
     planningApi.get<R<import('@/types').PageResult<import('@/types').ItineraryResponse>>>('/api/v1/itineraries', { params: { page, size } }),
   delete: (id: number) =>
     planningApi.delete<R<void>>(`/api/v1/itineraries/${id}`),
+  /** BX-2d/3a：行程手动编辑保存（校验+建版+缓存直失收敛在后端编辑服务） */
+  editContent: (id: number, payload: import('@/types').ItineraryContentEditPayload) =>
+    planningApi.put<R<import('@/types').ItineraryContentEditResult>>(
+      `/api/v1/itineraries/${id}/content`, payload),
   /** M28-6：标题重命名（同值前端已拦截；后端幂等兜底） */
   renameItinerary: (id: number, title: string) =>
     planningApi.patch<R<string>>(`/api/v1/itineraries/${id}/title`, { title }),

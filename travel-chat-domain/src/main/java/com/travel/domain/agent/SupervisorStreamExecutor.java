@@ -13,6 +13,7 @@ import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.travel.domain.service.support.NodeOutputDegradeFilter;
 import com.travel.domain.agent.DestinationContext;
 import com.travel.domain.memory.SupervisorResultLedger;
 import com.travel.domain.memory.longterm.ProfileToolProvider;
@@ -58,6 +59,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
     private final QuotaTripwire quotaTripwire;
     // M18-1：启发式判定（实例化注入）
     private final PlanningHeuristics planningHeuristics;
+    /** BX-1c（F-2）：节点输出降级过滤（TravelSupervisorAgent 构造期传入，E-120 异常文本替换） */
+    private final NodeOutputDegradeFilter degradeFilter;
     /** T-5a：子代理结果台账（T-5b 捕获/清理；构造注入——本类非 Spring 托管） */
     private final SupervisorResultLedger resultLedger;
     /** T-5b：台账开关（false=零捕获零清理，行为等价现状） */
@@ -72,7 +75,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                             SupervisorResultLedger resultLedger,
                             boolean resumeLedgerEnabled,
                             SpanCollector spanCollector,
-                            com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
+                            com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
+                            NodeOutputDegradeFilter degradeFilter) {
         super(tokenUsageInterceptor, traceSupport); // Z-4d 2/2：预算七件上移基类；BM-3 追溯贯穿
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
@@ -82,6 +86,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
         this.resultLedger = resultLedger;
         this.resumeLedgerEnabled = resumeLedgerEnabled;
         this.spanCollector = spanCollector; // Z-4e：W-AR-1 显式接线经构造参数保持
+        this.degradeFilter = degradeFilter;
     }
 
     /** S-C1：动作指纹器（C-0；四维振荡裁决第一维数据源，缺省自给实例） */
@@ -227,7 +232,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             if (finalState == null) {
                 throw new IllegalStateException("图流未返回最终状态");
             }
-            String result = SupervisorResponseSupport.buildFinalResponse(finalState);
+            String result = SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
             // M6-22：先 peek 再 endAndGet，补齐图流路径的追溯 token 写入（与阻塞路径对齐）；
             // NodeOutput.tokenUsage 仅作拦截器失效时的兜底（M6-21 证明其口径不可信）。
             long[] streamUsage = tokenUsageInterceptor.peek(requestId);
@@ -297,7 +302,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                     OverAllState retried = retryState.get();
                     if (retried != null && SupervisorResponseSupport.hasSectionOutput(retried)) {
                         finalState = retried;
-                        result = SupervisorResponseSupport.buildFinalResponse(retried);
+                        result = SupervisorResponseSupport.buildFinalResponse(retried, degradeFilter::filter);
                         long[] retryUsage = tokenUsageInterceptor.peek(retryRequestId);
                         long retryInterceptor = tokenUsageInterceptor.endAndGet(retryRequestId);
                         turnTokenSpend.merge(scopeKey, retryInterceptor, Long::sum); // W-2b：重试轮已耗累计入台账

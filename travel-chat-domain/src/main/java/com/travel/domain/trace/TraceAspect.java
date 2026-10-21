@@ -35,7 +35,7 @@ public class TraceAspect {
     private final MemoryFacade memoryFacade;
 
     /** M3-1：模型名从配置读取（travel.ai.models.main），不再硬编码 */
-    @Value("${travel.ai.models.main:qwen3.7-max}")
+    @Value("${travel.ai.models.main:qwen3.8-max}")
     private String modelName;
 
     // M7-8：ItineraryService 位于 travel-planning 模块，travel-chat-domain 不依赖它，

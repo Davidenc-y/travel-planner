@@ -9,6 +9,7 @@ import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
 import com.agentic.framework.core.guard.CircuitBreaker;
+import com.travel.domain.service.support.NodeOutputDegradeFilter;
 import com.travel.domain.agent.DestinationContext;
 import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
@@ -52,6 +53,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     private final QuotaTripwire quotaTripwire;
     // M18-1：启发式判定（实例化注入）
     private final PlanningHeuristics planningHeuristics;
+    /** BX-1c（F-2）：节点输出降级过滤（TravelSupervisorAgent 构造期传入，E-120 异常文本替换） */
+    private final NodeOutputDegradeFilter degradeFilter;
 
     SupervisorGraphExecutor(TokenUsageInterceptor tokenUsageInterceptor,
                             CircuitBreaker.Registry circuitBreakerRegistry,
@@ -59,13 +62,15 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             DirectAnswerExecutor directAnswerExecutor,
                             QuotaTripwire quotaTripwire,
                             PlanningHeuristics planningHeuristics,
-                            com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport) {
+                            com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
+                            NodeOutputDegradeFilter degradeFilter) {
         super(tokenUsageInterceptor, traceSupport); // Z-4d 2/2：预算七件上移基类；BM-3 追溯贯穿
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
         this.directAnswerExecutor = directAnswerExecutor;
         this.quotaTripwire = quotaTripwire;
         this.planningHeuristics = planningHeuristics;
+        this.degradeFilter = degradeFilter;
     }
 
     /**
@@ -141,7 +146,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // （保守上界非真实首 token，口径见 recordBlockingTtft javadoc）；置于取消
             // 检查之后，取消轮不落 TTFT
             recordBlockingTtft(traceSupport, start, requestId);
-            String result = SupervisorResponseSupport.buildFinalResponse(finalState);
+            String result = SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
             long[] mainUsage = tokenUsageInterceptor.peek(requestId);
             long totalTokens = tokenUsageInterceptor.endAndGet(requestId);
             turnTokenSpend.merge(scopeKey, totalTokens, Long::sum); // W-2b：轮已耗累计入台账
@@ -185,7 +190,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     cancel.throwIfCancelled();
                     if (retried.isPresent() && SupervisorResponseSupport.hasSectionOutput(retried.get())) {
                         finalState = retried.get();
-                        result = SupervisorResponseSupport.buildFinalResponse(finalState);
+                        result = SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
                         long[] retryUsage = tokenUsageInterceptor.peek(retryRequestId);
                         long retryTokens = tokenUsageInterceptor.endAndGet(retryRequestId);
                         totalTokens += retryTokens;

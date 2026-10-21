@@ -30,12 +30,15 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/attractions")
 @RequiredArgsConstructor
+@org.springframework.validation.annotation.Validated
 public class AttractionController {
 
     private final AttractionService attractionService;
     private final RagStreamingPipeline ragStreamingPipeline;
     private final SseStreamAdapter sseStreamAdapter;
     private final RagStreamProperties ragStreamProps;
+    /** BX-2a：联想端点直注 mapper（EtlController:34 同款先例；白名单未含 Service 层） */
+    private final com.travel.knowledge.repository.AttractionMapper attractionMapper;
 
     /**
      * 分页查询景点
@@ -55,6 +58,19 @@ public class AttractionController {
     @GetMapping("/cities")
     public R<List<String>> listCities() {
         return R.ok(attractionService.listCities());
+    }
+
+    /**
+     * BX-2a：景点名联想（手动编辑地点选择）。city/q 必填；limit 默认 8、超 20 截断。
+     * 鉴权面=既有 /attractions 拦截器组（与 /search 同面，匿名问题属 BX+1 安全批）。
+     */
+    @GetMapping("/suggest")
+    public R<List<com.travel.knowledge.dto.AttractionSuggestDTO>> suggest(
+            @RequestParam String city,
+            @RequestParam @jakarta.validation.constraints.NotBlank String q,
+            @RequestParam(defaultValue = "8") int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 20));
+        return R.ok(attractionMapper.suggestByCityAndName(city, q.trim(), safeLimit));
     }
 
     /**

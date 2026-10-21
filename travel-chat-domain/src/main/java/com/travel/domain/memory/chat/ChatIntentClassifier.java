@@ -41,7 +41,7 @@ public class ChatIntentClassifier {
     /** 意图 LRU 缓存（access-order，容量由配置 cacheSize 控制） */
     private final Map<String, ChatIntent> cache;
 
-    // M7-6：意图分类为高频短输出 → light 角色（注册表默认 qwen-turbo），避免旗舰模型成本浪费
+    // M7-6：意图分类为高频短输出 → light 角色（注册表默认 qwen-flash），避免旗舰模型成本浪费
     /** S-B6a：Span 采集挂点（Z-4e：构造注入统一——SpanCollector 为 @Component bean，注入语义与 optional setter 等价） */
     private final SpanCollector spanCollector;
 

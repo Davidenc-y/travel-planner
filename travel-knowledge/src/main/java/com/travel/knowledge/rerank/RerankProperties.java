@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * M4-6：Rerank 配置（对应 yml {@code travel.rag.rerank.*}）。
  *
  * <p>默认 type=none（{@link NoopReranker} 直通），行为与现状一致，回归零风险；
- * 切换 dashscope 启用 {@link DashScopeReranker}（gte-rerank-v2）。</p>
+ * 切换 dashscope 启用 {@link DashScopeReranker}（qwen3.7-text-rerank）。</p>
  */
 @Data
 @Component

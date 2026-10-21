@@ -2,9 +2,11 @@ package com.travel.knowledge.config;
 
 import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
 import com.alibaba.cloud.ai.dashscope.embedding.DashScopeEmbeddingModel;
+import com.alibaba.cloud.ai.dashscope.embedding.DashScopeEmbeddingOptions;
 import com.agentic.framework.gateway.core.GatewayException;
 import com.agentic.framework.gateway.core.ModelDescriptor;
 import com.agentic.framework.gateway.core.ModelRegistry;
+import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -29,8 +31,9 @@ import org.springframework.core.env.Environment;
 @Configuration
 public class EmbeddingConfig {
 
-    /** MM-7：原 EMBEDDING_MODEL_KEY 常量改配置化（默认值逐字节一致）。 */
-    @Value("${travel.ai.embedding.model:text-embedding-v2}")
+    /** MM-7/BX-4c：模型键配置化——默认值换装 qwen3.7-text-embedding（闸门 B 冒烟经
+     * AI_EMBEDDING_MODEL 环境变量覆盖回旧值；Nacos 注册表由附录 B 人工录入承接）。 */
+    @Value("${travel.ai.embedding.model:qwen3.7-text-embedding}")
     private String embeddingModelKey;
 
     private final ModelRegistry modelRegistry;
@@ -53,8 +56,13 @@ public class EmbeddingConfig {
             throw new GatewayException("Embedding 模型键不一致: " + descriptor.key());
         }
         DashScopeApi api = DashScopeApi.builder().apiKey(resolveKey(descriptor)).build();
-        // SDK 默认模型即 text-embedding-v2，与注册表键一致；不强制 options，避免 MetadataMode 行为漂移
-        return new DashScopeEmbeddingModel(api);
+        // BX-4c：模型/维度显式选项化（旧形态依赖 SDK 默认模型=v2；换型后必须显式传递）。
+        // dimensions=1536 与 Milvus 集合一致，勿改（改=全量重嵌入+集合重建）。
+        DashScopeEmbeddingOptions opts = DashScopeEmbeddingOptions.builder()
+                .model(embeddingModelKey)
+                .dimensions(1536)
+                .build();
+        return new DashScopeEmbeddingModel(api, MetadataMode.EMBED, opts);
     }
 
     private String resolveKey(ModelDescriptor descriptor) {

@@ -51,7 +51,17 @@ public enum ErrorCode {
     /** ChatService 会话关闭冲突（40902 码位与 SESSION_CLOSED 复用，文案逐字保留） */
     SESSION_STATE_CONFLICT(40902, 409, "会话状态冲突，请稍后重试"),
     /** ChatService 会话归属拒绝（40302 码位与 MODEL_UNAVAILABLE 复用，文案逐字保留） */
-    SESSION_ACCESS_DENIED(40302, 403, "无权访问该会话");
+    SESSION_ACCESS_DENIED(40302, 403, "无权访问该会话"),
+
+    // ==================== BX-2b（R2-6）：行程手动编辑四码 ====================
+    /** BX-2b：地点未在目的地城市解析到（未命中集合随消息返回） */
+    ITINERARY_ATTR_UNRESOLVED(40909, 409, "行程中的地点无法在目的地城市解析"),
+    /** BX-2b：同日行程时间重叠（confirmedOverlap=true 放行） */
+    ITINERARY_TIME_OVERLAP(40910, 409, "同日行程时间重叠，请调整或确认保留"),
+    /** BX-2b：行程时间超出景点开放时间（norm 优先单区间判定） */
+    ITINERARY_TIME_OUT_OF_HOURS(40911, 409, "行程时间超出景点开放时间"),
+    /** BX-2b：行程当前状态不支持手动编辑（仅 GENERATED/CONFIRMED 可编辑） */
+    ITINERARY_NOT_EDITABLE(40912, 409, "行程当前状态不支持手动编辑");
 
     private final int code;
     private final int httpStatus;

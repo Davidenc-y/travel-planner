@@ -23,9 +23,12 @@ travel:
       enabled: true
       default-timeout-seconds: 120
       models:
-        - key: qwen3.7-max
+        - key: qwen3.8-max
+          multi-model: true
           provider: dashscope-native
-          display-name: "Qwen3.7 Max · 深度推理"
+          # BX-4b：enable-thinking false（qwen3.8 系服务端默认开思考，须显式关闭）
+          enable-thinking: false
+          display-name: "Qwen3.8 Max · 旗舰"
           api-key-env: DASHSCOPE_API_KEY
           temperature: 0.7
           max-tokens: 8000
@@ -33,20 +36,21 @@ travel:
           roles: [main]
           selectable: true
           enabled: true
-        - key: qwen-turbo
+        - key: qwen-flash
           provider: dashscope-native
-          display-name: "Qwen Turbo · 轻量高速"
+          enable-thinking: false
+          display-name: "Qwen Flash · 轻量"
           api-key-env: DASHSCOPE_API_KEY
           temperature: 0.5
           max-tokens: 2000
           roles: [light]
           selectable: true
           enabled: true
-        - key: qwen3.7-plus
-          provider: openai-compatible
-          # M8-9g 修复：不能带结尾 /v1（Spring AI OpenAiApi 会自动追加 /v1/chat/completions）
-          base-url: https://dashscope.aliyuncs.com/compatible-mode
-          display-name: "Qwen3.7 Plus · 均衡"
+        - key: qwen3.8-flash
+          multi-model: true
+          provider: dashscope-native
+          enable-thinking: false
+          display-name: "Qwen3.8 Flash · 均衡"
           api-key-env: DASHSCOPE_API_KEY
           roles: [mid]
           selectable: true
@@ -134,6 +138,10 @@ travel:
       attraction_filter: main
       route_arrangement: main
       budget_estimation: light
+    # BX-1g（G-1）：Supervisor 规划图流式捕获开关。键自 travel.chat.stream.planning-graph-stream-enabled
+    # 迁出——旧键被 NamespaceBridge 规则 agentic.chat.stream.*→agentic.stream.* 挪域=断链孤儿（运行时恒 false）。
+    # false=行为保持（现运行时形态）；true=启用 SupervisorStreamExecutor 流式捕获路径，须专页实弹后开启。
+    planning-graph-stream: false
     # M4-3/P0-3：消息级幂等（带 clientMessageId 的请求走幂等门禁；不带键走原路径）
     idempotency:
       enabled: true
@@ -149,7 +157,6 @@ travel:
       timeout-ms: 330000
       keepalive-ms: 15000
       chunk-max-chars: 16
-      planning-graph-stream-enabled: true
     # F85 第二步：对话入口意图分类（PLANNING/REFINE/RECALL/PROFILE/CHAT/FUNCTIONAL）
     intent:
       enabled: true          # false → 全部走原 supervisor 流程（回滚开关）
@@ -193,6 +200,14 @@ travel:
     # false=一键回退旧行为——不加前缀，行为等价现状）
     attraction-search:
       destination-prefix-enabled: true
+      # BX-1b（F-4）：检索本轮城市优先（PLANNING 轮清单城覆盖锚定/清单外城不前缀；
+      # false=恒锚定=旧行为）
+      turn-city-priority-enabled: true
+    # BX-1c（F-2）：子代理节点输出模型异常文本降级过滤（E-120 vendor 吞噬形态
+    # "Exception: ..." 替换为降级占位符，原始异常文本零入库）；false=恒等直通旧行为
+    degrade:
+      exception-output-filter:
+        enabled: true
     supervisor:
       # M9-4：聊天规划路径冲突观测（只写 trace，不阻断；false=行为等价现状）
       conflict-observe:

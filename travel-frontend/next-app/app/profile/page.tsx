@@ -32,7 +32,7 @@ const UsageStats = dynamic(
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 function ProfileContent() {
-  const { username, userId, isAuthenticated, logout, avatar, refreshUser } = useAuth();
+  const { username, userId, isAuthenticated, logout, avatar, refreshUser, authLoading } = useAuth();
   const router = useRouter();
   const [tripCount, setTripCount] = useState<number | null>(null);
   const [email, setEmail] = useState<string | null>(null);
@@ -109,11 +109,13 @@ function ProfileContent() {
   };
 
   // B3（04 §4.7）：登录守卫移入 useEffect（渲染期副作用反模式在 PE-02 后会于预渲染期报错）
+  // BX-1f（F-6）：token 恢复完成前不判定——整页直达 /profile 首帧误判回落（R2-3 同款竞态）
   useEffect(() => {
+    if (authLoading) return;
     if (!isAuthenticated) {
       router.replace('/');
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, authLoading, router]);
 
   return (
     <div className="max-w-3xl mx-auto">

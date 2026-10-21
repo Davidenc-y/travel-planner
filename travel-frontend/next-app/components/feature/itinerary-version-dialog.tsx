@@ -5,8 +5,7 @@ import { toast } from 'sonner';
 import { Dialog } from '@/components/ui/dialog';
 import { itineraryApi, getErrorMessage } from '@/lib/api';
 import { guarded } from '@/lib/submit-guard';
-import { mergePreferenceSync } from '@/lib/schemas';
-import { PREFS_STORAGE_KEY } from '@/hooks/useSessionPreference';
+import { syncPreferenceToSession as syncPreferenceToSessionShared } from '@/lib/itinerary-pref-sync';
 
 /**
  * M13-2h/M15-5：行程历史版本对话框（卡片弹窗与完整详情页共用能力）。
@@ -67,31 +66,10 @@ export function ItineraryVersionDialog({
   };
 
   /**
-   * M28-6：版本切换后把行程最新约束（destination/days/budget/startDate）合并进
-   * 来源会话的偏好标签（localStorage travel.chat.prefs）。失败静默（不阻断切换）。
+   * M28-6：版本切换后把行程最新约束合并进来源会话的偏好标签——BX-3d（R3-5）
+   * 提取为 lib/itinerary-pref-sync 共享函数（版本弹窗与手动编辑保存两处调用）。
    */
-  const syncPreferenceToSession = async (iid: number) => {
-    try {
-      const res = await itineraryApi.getById(iid);
-      const d = res.data.data;
-      if (!d?.sessionId) return;
-      const firstDate = d.dayPlans?.[0]?.date ?? d.startDate;
-      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-      const all: Record<string, unknown> = raw ? JSON.parse(raw) : {};
-      all[d.sessionId] = mergePreferenceSync(
-        (all[d.sessionId] ?? {}) as Parameters<typeof mergePreferenceSync>[0],
-        {
-          destination: d.destination,
-          days: d.days,
-          budget: d.budget != null ? String(d.budget) : undefined,
-          startDate: firstDate,
-        },
-      );
-      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(all));
-    } catch {
-      // 偏好同步失败不影响版本切换结果
-    }
-  };
+  const syncPreferenceToSession = (iid: number) => syncPreferenceToSessionShared(iid);
 
   return (
     <Dialog open={open} onClose={onClose} className="max-w-xl p-4" ariaLabel="历史版本">

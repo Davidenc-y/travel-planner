@@ -157,6 +157,19 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
                     log.warn("[ItineraryWriteback] 会话行程归属不符，跳过回写: sessionId={}", sessionId);
                     return Optional.empty();
                 }
+                // BX-1a（F-1）：锚定跨城守卫——本轮显式目的地与锚定城不同→新建行程（锚定
+                // 不动，禁 refine 覆写锚定城；2026-10-20 E2E 实证西安锚定被"兰州1日游"
+                // refine 串城）。基于 M28-11 纯净化 explicitInput（防画像污染误判）；
+                // 本轮解析不出目的地（null/空）=现状 refine 语义不变。
+                String anchorDest = existing.getDestination();
+                String turnDest = explicitInputParser.parseDestination(explicitInput);
+                if (anchorDest != null && turnDest != null && !turnDest.isBlank()
+                        && !turnDest.equals(anchorDest)) {
+                    Optional<Long> created = createFromChat(userId, sessionId, explicitInput,
+                            routePlanJson, budgetJson, clientRequestId);
+                    created.ifPresent(id -> triggerBehaviorRecompute(userId));
+                    return created;
+                }
                 Optional<Long> refined = refine(existing, sessionId, explicitInput, routePlanJson, budgetJson);
                 refined.ifPresent(id -> triggerBehaviorRecompute(userId));
                 return refined;
