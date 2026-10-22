@@ -1,0 +1,154 @@
+package com.agentic.framework.workflow.supervisor;
+
+import com.alibaba.cloud.ai.graph.OverAllState;
+import com.alibaba.cloud.ai.graph.RunnableConfig;
+import com.alibaba.cloud.ai.graph.agent.Agent;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiFunction;
+
+/**
+ * BZ-1（vendor 缺陷业务层绕行）：无依赖子 Agent 并行预执行原语（框架中立）。
+ *
+ * <p>背景（BY 批审计实弹锚定）：vendor ConditionalParallelNode 的并行分支合并存在
+ * 双面缺陷——outputKey 值经 KeyStrategy 注册可达父态，但子 Agent 追加的 messages
+ * 在分支谱系合并时丢失（M20-2 家族），supervisor 主代理消息视图盲视已完成输出，
+ * 盲重派循环直至递归上限。本原语将"并行"从 vendor 图内 ConditionalParallelNode
+ * 移到图外：宿主在 invoke 图之前并行直调各无依赖子 Agent（{@link Agent#invoke(
+ * String, RunnableConfig)} 公开面），把各 outputKey 值与末条 AssistantMessage 收集
+ * 为父态 delta；注入后主代理在图内首路由即可见全部并行产物，剩余节点走 vendor
+ * 串行路径（久经验证）。</p>
+ *
+ * <p>中立性：仅依赖 vendor Agent/OverAllState/RunnableConfig 与 spring-ai Message
+ * 抽象，零业务名词零业务键；单元（name/outputKey/agent）由宿主注入。失败语义：
+ * 单单元异常仅记入 failures 不注入该单元（图内该节点正常串行执行，DedupSubAgentHook
+ * 因 outputKey 缺席不短路）——自然降级，无整批失败。</p>
+ */
+@Slf4j
+public final class ParallelPreExecutor {
+
+    private ParallelPreExecutor() {
+    }
+
+    /** 预执行单元：name（观测用）/ outputKey（父态注入键）/ agent（直调目标）。 */
+    public record Unit(String name, String outputKey, Agent agent) {
+        public Unit {
+            java.util.Objects.requireNonNull(name, "name");
+            java.util.Objects.requireNonNull(outputKey, "outputKey");
+            java.util.Objects.requireNonNull(agent, "agent");
+        }
+    }
+
+    /** 预执行产物：values（outputKey→值）/ messages（各单元末条 AssistantMessage，注入时经 APPEND 策略入谱系）/ failures（name→错误摘要）。 */
+    public record Outcome(Map<String, Object> values, List<AssistantMessage> messages,
+                          Map<String, String> failures) {
+        static final Outcome EMPTY = new Outcome(Map.of(), List.of(), Map.of());
+    }
+
+    /** 直调面（测试可替换缝；生产=agent.invoke）。 */
+    @FunctionalInterface
+    public interface Invoker extends BiFunction<Unit, RunnableConfig, Optional<OverAllState>> {
+    }
+
+    /** 生产入口：每单元独立虚拟线程并行直调；config 基于宿主 config 拷贝（metadata 继承：目的地/模型路由等）+ 唯一 threadId。 */
+    public static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig) {
+        return run(units, input, parentConfig,
+                (unit, cfg) -> invokeSafely(unit, input, cfg));
+    }
+
+    /** 全参入口（测试缝）：并行编排 + 产物提取 + 失败隔离。 */
+    static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig, Invoker invoker) {
+        if (units == null || units.isEmpty() || input == null || input.isBlank()) {
+            return Outcome.EMPTY;
+        }
+        List<CompletableFuture<Map<String, Object>>> futures = units.stream()
+                .map(unit -> CompletableFuture.supplyAsync(
+                        () -> executeUnit(unit, parentConfig, invoker),
+                        ExecutorsHolder.EXECUTOR))
+                .toList();
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+
+        Map<String, Object> values = new LinkedHashMap<>();
+        List<AssistantMessage> messages = new ArrayList<>();
+        Map<String, String> failures = new HashMap<>();
+        for (int i = 0; i < units.size(); i++) {
+            Map<String, Object> result = futures.get(i).join();
+            Unit unit = units.get(i);
+            if (result.containsKey("__error__")) {
+                failures.put(unit.name(), String.valueOf(result.get("__error__")));
+                continue;
+            }
+            Object value = result.get("value");
+            if (value != null) {
+                values.put(unit.outputKey(), value);
+            }
+            AssistantMessage message = (AssistantMessage) result.get("message");
+            if (message != null) {
+                messages.add(message);
+            }
+        }
+        log.info("[ParallelPreExec] units={} produced={} messages={} failures={}",
+                units.size(), values.keySet(), messages.size(), failures.keySet());
+        return new Outcome(values, List.copyOf(messages), Map.copyOf(failures));
+    }
+
+    private static Map<String, Object> executeUnit(Unit unit, RunnableConfig parentConfig, Invoker invoker) {
+        Map<String, Object> out = new HashMap<>();
+        try {
+            RunnableConfig cfg = RunnableConfig.builder(parentConfig)
+                    .threadId("ppx_" + unit.name() + "_" + UUID.randomUUID())
+                    .build();
+            Optional<OverAllState> stateOpt = invoker.apply(unit, cfg);
+            if (stateOpt.isEmpty()) {
+                out.put("__error__", "empty state");
+                return out;
+            }
+            OverAllState state = stateOpt.get();
+            out.put("value", state.value(unit.outputKey()).orElse(null));
+            out.put("message", lastAssistantMessage(state));
+        } catch (Exception e) {
+            log.warn("[ParallelPreExec] unit={} failed (degrade to in-graph serial): {}",
+                    unit.name(), e.getMessage());
+            out.put("__error__", e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        return out;
+    }
+
+    private static Optional<OverAllState> invokeSafely(Unit unit, String input, RunnableConfig cfg) {
+        try {
+            return unit.agent().invoke(input, cfg);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 子图终态末条 AssistantMessage（=该单元输出正文，注入父态 messages 谱系）。 */
+    static AssistantMessage lastAssistantMessage(OverAllState state) {
+        Object raw = state.value("messages").orElse(null);
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return null;
+        }
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (list.get(i) instanceof AssistantMessage am && am.getText() != null && !am.getText().isBlank()) {
+                return am;
+            }
+        }
+        return null;
+    }
+
+    /** 虚拟线程执行器（E-87：经 AgenticExecutors.createVirtual 统一注册纳管；生命周期跟随进程）。 */
+    private static final class ExecutorsHolder {
+        static final java.util.concurrent.ExecutorService EXECUTOR =
+                com.agentic.framework.async.core.AgenticExecutors.createVirtual("parallel-preexec");
+    }
+}

@@ -89,6 +89,11 @@ public abstract class AbstractReactSubAgent {
         return agent;
     }
 
+    /** BZ-1：outputKey 公共访问面（并行预执行单元构建；原 protected 仅子类可见）。 */
+    public String declaredOutputKey() {
+        return outputKey();
+    }
+
     protected abstract ChatModel model();
 
     protected abstract String name();

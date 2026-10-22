@@ -223,10 +223,14 @@ travel:
       # T-5：中断重试子代理结果台账（默认关=E-33 纯净；审计相灰度开启验收后转 true）
       resume-ledger:
         enabled: true   # T-5 审计灰度（PT 终态后开启，八项验收⑤⑦⑧达标终态）
-      # BY-2a2（E-124）：supervisor 并行派发闸门（默认 false=守卫全压缩=串行逐字节；
-      # true=白名单对 [preference_analysis,attraction_filter] 放行——开启仅审计段实弹对账）
+      # BY-2a2/BZ-1：supervisor 并行闸门。true=无依赖对 [preference_analysis,
+      # attraction_filter] 图外并行预执行（ParallelPreExecutor 注入 outputKey+末条
+      # AssistantMessage——vendor ConditionalParallelNode messages 谱系合并缺陷的
+      # 业务层绕行），图内剩余节点走 vendor 串行路径；false=串行逐字节（回退键）。
+      # 2026-10-22 实弹对账通过后开闸：44s 四段全产出/tokens 与串行持平/preference
+      # 零盲重派循环/零 url_error/DB 与 trace 对账一致。
       parallel-dispatch:
-        enabled: false
+        enabled: true
   # F90：Agent 调用前安全防护（Prompt 注入 / 熔断 / 限流）
   # M16-3：注入词表本文件为唯一源（PromptInjectionRule 已删除代码默认词表，
   # guard 开启时词表缺失将启动失败——拒绝以空词表静默放行）

@@ -60,6 +60,12 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** BY-2a3（E-124）：并行派发闸门（travel.chat.supervisor.parallel-dispatch.enabled，默认 false）。 */
     private final boolean parallelDispatchEnabled;
 
+    /** BZ-1：并行预执行单元（闸门开时由 TravelSupervisorAgent 注入；空=纯图内并行回退）。 */
+    private volatile List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> parallelPreExecutionUnits = List.of();
+
+    /** BZ-1：确定性尾链单元（route→budget 顺序直调；闸门开且预执行产出一键以上时接管图内路由）。 */
+    private volatile List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> sequentialTailUnits = List.of();
+
     SupervisorGraphExecutor(TokenUsageInterceptor tokenUsageInterceptor,
                             CircuitBreaker.Registry circuitBreakerRegistry,
                             PromptTemplates promptTemplates,
@@ -363,6 +369,52 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      */
     private Optional<OverAllState> invokeParallel(
             SupervisorAgent supervisor, String userInput, RunnableConfig config) throws Exception {
+        // BZ-1 终版：vendor supervisor 图的消息路由对预填充产物不可靠（M20-2 三形态实弹：
+        // 图内并行=状态损坏；消息注入后主代理 LLM 或盲重派或早 FINISH——LLM 判断非确定）。
+        // 确定性接管：预执行对（并行）→ 缺员串行补跑 → 尾链 route→budget 顺序直调 →
+        // 四键全量终态交回（后续响应组装/落库/trace/兜底链零改动）。
+        List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> pair =
+                parallelPreExecutionUnits;
+        if (pair.isEmpty()) {
+            return invokeVendorGraph(supervisor, userInput, config);
+        }
+        com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome pre =
+                com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(pair, userInput, config);
+        java.util.Map<String, Object> outputs = new java.util.LinkedHashMap<>(pre.values());
+        StringBuilder sections = new StringBuilder(userInput);
+        // 缺员补跑（单单元串行）：预执行单侧失败时该节点回到串行直调（零整批失败）
+        for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : pair) {
+            if (outputs.containsKey(unit.outputKey())) {
+                continue;
+            }
+            com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome single =
+                    com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
+                            List.of(unit), userInput, config);
+            outputs.putAll(single.values());
+        }
+        if (outputs.isEmpty()) {
+            return invokeVendorGraph(supervisor, userInput, config);
+        }
+        sections.append(buildContextSections(outputs, pair));
+        // 尾链顺序直调（每步以上游产物增强上下文；单步失败=该键缺席，下游继续）
+        for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
+            com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
+                    com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
+                            List.of(unit), sections.toString(), config);
+            if (!step.values().isEmpty()) {
+                outputs.putAll(step.values());
+                sections.append(buildContextSections(step.values(), List.of(unit)));
+            }
+        }
+        OverAllState state = buildParallelInitialState(userInput);
+        state.updateState(outputs);
+        log.info("[ParallelPipeline] deterministic four-node complete: keys={}", outputs.keySet());
+        return Optional.of(state);
+    }
+
+    /** BZ-1：vendor 整图直调（预执行不可行时的完全回退=BY-2a3 原路径）。 */
+    private Optional<OverAllState> invokeVendorGraph(
+            SupervisorAgent supervisor, String userInput, RunnableConfig config) throws Exception {
         OverAllState state = buildParallelInitialState(userInput);
         RunnableConfig.Builder builder = config == null
                 ? RunnableConfig.builder()
@@ -371,20 +423,62 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         return supervisor.getAndCompileGraph().invoke(state, builder.build());
     }
 
+    /** BZ-1：上游产物→下游输入增强段（节标题与 SupervisorResponseSupport 四段一致）。 */
+    private static String buildContextSections(
+            java.util.Map<String, Object> outputs,
+            List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
+        StringBuilder sb = new StringBuilder();
+        for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : units) {
+            Object value = outputs.get(unit.outputKey());
+            if (value instanceof String text && !text.isBlank()) {
+                sb.append("\\n\\n【").append(sectionTitle(unit.outputKey())).append("】\\n")
+                        .append(text);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String sectionTitle(String outputKey) {
+        return switch (outputKey) {
+            case "preference" -> "偏好分析";
+            case "attractions" -> "推荐景点";
+            case "routePlan" -> "每日行程";
+            case "budgetEstimate" -> "预算估算";
+            default -> outputKey;
+        };
+    }
+
     /**
      * BY-2a3：并行 initialState 五键合并策略注册（messages=APPEND；
      * preference/attractions/routePlan/budgetEstimate=REPLACE——键面=四节点 outputKey()
      * 契约实测名）。包内可见=注册断言单测直验面（keyStrategies() 访问器）。
      */
     OverAllState buildParallelInitialState(String userInput) {
-        OverAllState state = new OverAllState().input(Map.of(
-                "messages", List.of(new org.springframework.ai.chat.messages.UserMessage(userInput)),
-                "input", userInput));
+        // BZ-1 根因修正：vendor OverAllState.input() 不写 data 面（javap 实证：仅策略键
+        // 过滤回路），初始 messages 须经 updateState 落 data——否则主代理消息视图缺用户
+        // 问题（仅注入的两条 AssistantMessage），路由行为失稳（实弹二轮 preference 16 次
+        // 盲重派即此态）。策略先注册后更新：messages APPEND 自始生效。
+        OverAllState state = new OverAllState();
         state.registerKeyAndStrategy("messages", com.alibaba.cloud.ai.graph.KeyStrategy.APPEND)
              .registerKeyAndStrategy("preference", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE)
              .registerKeyAndStrategy("attractions", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE)
              .registerKeyAndStrategy("routePlan", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE)
              .registerKeyAndStrategy("budgetEstimate", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE);
+        state.updateState(Map.of(
+                "messages", List.of(new org.springframework.ai.chat.messages.UserMessage(userInput)),
+                "input", userInput));
         return state;
     }
+    /** BZ-1：并行预执行单元注入（构造后 setter，形态沿 setBudgetPresets 父类先例；本类包内可见）。 */
+    void setParallelPreExecutionUnits(
+            List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
+        this.parallelPreExecutionUnits = List.copyOf(units);
+    }
+
+    /** BZ-1：尾链单元注入（route_arrangement → budget_estimation 顺序）。 */
+    void setSequentialTailUnits(
+            List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
+        this.sequentialTailUnits = List.copyOf(units);
+    }
+
 }

@@ -198,6 +198,39 @@ public class TravelSupervisorAgent {
         // Z-4e：SpanCollector 接线迁至 StreamExecutor 构造参数（同实例语义保持）；
         // ChatBudgetPresets 仍经 setter（W-AR-1 原样）。
         this.graphExecutor.setBudgetPresets(chatBudgetPresets);
+        // BZ-1：闸门开时注入并行预执行对（preference∥attraction——双轨 prompt 已解耦，
+        // 候选经 Phase A 预注入，两单元无数据依赖；单测/实弹经 executor 注入面）
+        if (parallelDispatchEnabled) {
+            // BZ-1：name 为观测字面量（与 RoutingChatClient 白名单对同名），outputKey/agent 取实体；
+            // 测试桩（mock 子类 outputKey() 默认 null）经 Objects 判空自然跳过注入=零桩适配成本
+            java.util.List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units =
+                    new java.util.ArrayList<>(2);
+            if (prefAgent.declaredOutputKey() != null) {
+                units.add(new com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit(
+                        "preference_analysis", prefAgent.declaredOutputKey(), prefAgent.getAgent()));
+            }
+            if (attrAgent.declaredOutputKey() != null) {
+                units.add(new com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit(
+                        "attraction_filter", attrAgent.declaredOutputKey(), attrAgent.getAgent()));
+            }
+            if (!units.isEmpty()) {
+                this.graphExecutor.setParallelPreExecutionUnits(units);
+                // BZ-1 终版：确定性尾链（route→budget 顺序直调，上下文逐级增强）
+                java.util.List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> tail =
+                        new java.util.ArrayList<>(2);
+                if (routeAgent.declaredOutputKey() != null) {
+                    tail.add(new com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit(
+                            "route_arrangement", routeAgent.declaredOutputKey(), routeAgent.getAgent()));
+                }
+                if (budgetAgent.declaredOutputKey() != null) {
+                    tail.add(new com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit(
+                            "budget_estimation", budgetAgent.declaredOutputKey(), budgetAgent.getAgent()));
+                }
+                if (!tail.isEmpty()) {
+                    this.graphExecutor.setSequentialTailUnits(tail);
+                }
+            }
+        }
         this.streamExecutor.setBudgetPresets(chatBudgetPresets);
         this.quotaShortCircuitInterceptor = quotaShortCircuitInterceptor;
     }
@@ -213,7 +246,11 @@ public class TravelSupervisorAgent {
                 ? TRAVEL_SUBAGENT_FALLBACK_ORDER : subagentOrder);
         client.setParallelDispatchWhitelist(java.util.Set.of(
                 java.util.Set.of("preference_analysis", "attraction_filter")));
-        client.setParallelDispatchGate(parallelDispatchEnabled);
+        // BZ-1 终版：图内白名单放行恒关——vendor ConditionalParallelNode messages 谱系
+        // 合并缺陷（M20-2 实弹三复发：放行即状态损坏→盲重派→墙钟超时兜底）不可在
+        // 业务层修复；真正的并行=executor 图外 ParallelPreExecutor 预执行（本闸门键
+        // 仅控预执行分支）。白名单注入保留：vendor 修复后一行翻回即启用图内通道。
+        client.setParallelDispatchGate(false);
         return client;
     }
 

@@ -8,11 +8,9 @@
 ## 路由决策输出格式
 当需要做出路由决策时,你的回复必须且只能是一行 JSON 数组,禁止输出任何解释、正文、JSON 对象或代码块:
 - 每次只派发一个当前最需要的子Agent: ["preference_analysis"]
-- 唯一例外: 仅允许 preference_analysis 与 attraction_filter 成对并行派发:
-  ["preference_analysis","attraction_filter"]（两项互不依赖时可在同轮派发，
-  系统层守卫已对该白名单对放行）
-- 除上述白名单对外，严禁一次派发多个子Agent（并行派发会导致各子Agent 输出
+- 严禁一次派发多个子Agent（并行派发会导致各子Agent 输出
   无法正确合并，行程规划结果全部丢失）
+- 已有产出的子Agent 不会重复执行（系统层去重短路），按剩余待办直接路由下一节点
 - 任务全部完成时输出: [] 或 ["FINISH"]
 
 正常流程为顺序执行 preference_analysis → attraction_filter → route_arrangement → budget_estimation。
