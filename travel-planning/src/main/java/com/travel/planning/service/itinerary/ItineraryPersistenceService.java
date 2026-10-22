@@ -86,6 +86,35 @@ public class ItineraryPersistenceService {
         return rows;
     }
 
+    /**
+     * BY-3a⑦（R2-3）：并发守护重载——expectedVersion 非空时条件更新
+     * （{@code eq version}），影响行=0 即他人已先保存（乐观冲突，调用方转 40913）；
+     * null=无条件=既有调用方零扰动（E-122 同服务合规，非旁路）。
+     */
+    @Transactional
+    public int updateCompleted(Long id, String status, String content, String mindmapData,
+                               java.math.BigDecimal estimatedCost,
+                               Integer days, java.math.BigDecimal budget, String startDate,
+                               Integer expectedVersion) {
+        Itinerary patch = new Itinerary();
+        patch.setStatus(status);
+        patch.setContent(content);
+        patch.setMindmapData(mindmapData);
+        patch.setEstimatedCost(estimatedCost);
+        com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Itinerary> wrapper =
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Itinerary>()
+                        .eq(Itinerary::getId, id);
+        if (expectedVersion != null) {
+            wrapper.eq(Itinerary::getVersion, expectedVersion);
+        }
+        int rows = itineraryMapper.update(patch, wrapper);
+        if (rows > 0 && versionService != null) {
+            versionService.recordFinalized(id, content, mindmapData, estimatedCost,
+                    days, budget, startDate);
+        }
+        return rows;
+    }
+
     /** M4-8：状态推进（GENERATING→FAILED 等单字段迁移） */
     @Transactional
     public int updateStatus(Long id, String status) {

@@ -38,6 +38,11 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  *
  * <p>可靠性：墙钟超时 30s + recursionLimit=12 + mainAgent 空 SaverConfig（F26 模式）；
  * 任何失败返回 null，由 RagDispatcher 依次回退单步 Agent / 启发式路由。</p>
+ *
+ * <p>BY-1c 定性（现状 javadoc 化，非行为变更）：auto 复杂查询首选路由默认 supervisor
+ * （{@code travel.rag.auto-router:supervisor}，本类即生产可达路径）；agent 模式
+ * （AutoRagRouterAgent）旁置=设计态（仅 {@code travel.rag.auto-router:agent} 可达，
+ * R34 披露维持）。</p>
  */
 @Slf4j
 @Component

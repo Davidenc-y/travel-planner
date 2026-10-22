@@ -48,6 +48,9 @@ public final class StreamErrorMapper {
             Map.entry(40910, 409),
             Map.entry(40911, 409),
             Map.entry(40912, 409),
+            // BY-3a（R1-5）：40913 VERSION_CONFLICT 登记——R1-5 仅列 ErrorCode 侧，
+            // BO-3 逐码等价守卫在闸门 A 拦截缺位，本条目为该登记的机械对应面（409 同族）
+            Map.entry(40913, 409),
             Map.entry(50000, 500),
             Map.entry(50001, 500),
             Map.entry(50002, 500),

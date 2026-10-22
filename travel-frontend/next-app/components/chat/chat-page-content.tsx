@@ -568,6 +568,15 @@ function ChatContent() {
         }));
         return;
       }
+      // BY-4a（停止竞态收尾）：停止已置位但流实际带文本收尾（abort 晚于 done 帧的竞态）
+      // → 正常气泡照建，残留中断标记一并清除（无双态：中断标记与正常气泡并存即 UI 矛盾）
+      if (stopRequestedRef.current && streamed.text) {
+        setInterruptedMap((prev) => {
+          if (!(sid! in prev)) return prev; // 无标记=引用保持零渲染扰动
+          const { [sid!]: _cleared, ...rest } = prev;
+          return rest;
+        });
+      }
       const stages = chatStream.getThinkingLines(sid!);
       const aiMsg: ChatMessage = {
         sessionId: sid!,

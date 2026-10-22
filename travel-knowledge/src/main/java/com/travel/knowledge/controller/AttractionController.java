@@ -66,11 +66,14 @@ public class AttractionController {
      */
     @GetMapping("/suggest")
     public R<List<com.travel.knowledge.dto.AttractionSuggestDTO>> suggest(
-            @RequestParam String city,
+            @RequestParam @jakarta.validation.constraints.NotBlank String city,
             @RequestParam @jakarta.validation.constraints.NotBlank String q,
             @RequestParam(defaultValue = "8") int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 20));
-        return R.ok(attractionMapper.suggestByCityAndName(city, q.trim(), safeLimit));
+        // BY-3a⑨（R6-1/A9）：LIKE 通配符转义（\ % _ 前置替换；MySQL LIKE 默认 ESCAPE '\'），
+        // 防 "%"/"_" 通配全城匹配面
+        String escaped = q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return R.ok(attractionMapper.suggestByCityAndName(city, escaped, safeLimit));
     }
 
     /**

@@ -22,8 +22,13 @@ export function AttractionSuggestInput(props: {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const seqRef = useRef(0);
+  const suppressRef = useRef(false); // BY-3b④（B4）：pick 后抑制下一次 effect（防回查已选项+下拉复开）
 
   useEffect(() => {
+    if (suppressRef.current) {
+      suppressRef.current = false;
+      return;
+    }
     const q = props.value.trim();
     if (!q || !props.city) {
       setSuggestions([]);
@@ -50,6 +55,7 @@ export function AttractionSuggestInput(props: {
 
   const pick = (s: AttractionSuggest) => {
     setOpen(false);
+    suppressRef.current = true; // BY-3b④（B4）：本轮 onChange 引发的 effect 跳过联想回查
     props.onChange(s.name);
     props.onPick(s);
   };
@@ -76,7 +82,10 @@ export function AttractionSuggestInput(props: {
       )}
       {open && suggestions.length > 0 && (
         <ul
-          className="absolute z-10 w-full bg-white border rounded shadow max-h-56 overflow-y-auto"
+          // BY-3c③：absolute→行内展开（低风险形态）——弹窗 overflow 裁切/窄屏边界溢出
+          // 两缺陷面一次消除（随文档流推下，无遮盖无裁切；position-fixed+翻转需测量面，
+          // A-6b 语义适配选静态流形态）
+          className="mt-1 w-full bg-white border rounded shadow max-h-56 overflow-y-auto"
           data-testid="suggest-dropdown"
         >
           {suggestions.map((s) => (

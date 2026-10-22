@@ -135,6 +135,7 @@ function ItineraryDetailContent() {
     }
     invalidateSwr('itinerary:'); // R6-2：列表缓存按前缀失效（顺带修复版本切换陈旧面）
     void syncPreferenceToSession(data.id); // R3-5：锚定会话偏好 chip 同步
+    setEditConfirmedOverlap(false); // BY-3b②（B1）：保存成功复位重叠确认（下次重叠重新确认）
     toast.success(`已保存新版本 v${r.version}`);
     await loadData(); // 本地 setData 直接更新（map/markmap 随 props 引用变化自动重渲染）
   };
@@ -296,6 +297,7 @@ function ItineraryDetailContent() {
             itineraryId={data.id}
             destination={data.destination}
             dayPlans={data.dayPlans}
+            initialBudget={(data as unknown as { budgetBreakdown?: Partial<import('@/components/feature/editable-itinerary-section').BudgetDraft> }).budgetBreakdown} // BY-3b①（J-5 上半，实测名适配：详情线字段=budgetBreakdown，ItineraryDtoAssembler 从 content.budgetEstimate 解析）
             confirmedOverlap={editConfirmedOverlap}
             onSaved={handleEditSaved}
             onError={handleEditError}

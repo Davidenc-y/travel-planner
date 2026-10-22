@@ -9,7 +9,8 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BY-1a 键链修复（E-123）：原 BG-5"双读"披露失效注销——travel.* fallback 已随 BW-10 删除，且消费键自 BG 起
+// 误写双 rag 前缀恒死信；本单元勘误为单 rag 投影键，HydeKeyChainTest 端到端护航。
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -48,7 +49,7 @@ public class LlmQueryExpander implements QueryExpander {
 
     private final ChatModel lightModel;
 
-    @Value("${agentic.rag.rag.query.llm-expand.variants:3}")
+    @Value("${agentic.rag.query.llm-expand.variants:3}")
     private int variants;
 
     public LlmQueryExpander(@Qualifier("lightModel") ChatModel lightModel) {

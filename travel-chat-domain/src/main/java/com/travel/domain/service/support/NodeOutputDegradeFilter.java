@@ -23,6 +23,11 @@ public class NodeOutputDegradeFilter {
 
     private static final String DEGRADED_PLACEHOLDER = "(模型暂时不可用，本节内容已降级省略)";
 
+    /** BY-4f：行首异常行正则——类名前缀形态（GatewayException:/HttpServerErrorException:/Error:
+     * 及 FQCN 简名/包名形态）与原裸 "Exception: " 同式；[ \t]* 容忍行首缩进。 */
+    private static final java.util.regex.Pattern EXCEPTION_LINE =
+            java.util.regex.Pattern.compile("(?m)^[ \\t]*(?:[\\w.$]*(?:Exception|Error)):[ \\t\\r\\n]");
+
     @Value("${travel.chat.degrade.exception-output-filter.enabled:true}")
     private boolean enabled;
 
@@ -34,18 +39,14 @@ public class NodeOutputDegradeFilter {
         if (!enabled || section == null || section.isBlank()) {
             return section;
         }
-        if (startsWithException(section) || containsExceptionLine(section)) {
+        // BY-4f：误伤豁免——代码块围栏起始=合法内容（示例代码行首恰为 Exception:/Error: 的
+        // 教学文本），整段跳过替换；"编译指令上下文标记"白名单无具体词表规格，留待后续批
+        if (section.startsWith("```")) {
+            return section;
+        }
+        if (EXCEPTION_LINE.matcher(section).find()) {
             return DEGRADED_PLACEHOLDER;
         }
         return section;
-    }
-
-    private boolean startsWithException(String s) {
-        return s.startsWith("Exception: ");
-    }
-
-    private boolean containsExceptionLine(String s) {
-        int idx = s.indexOf("Exception: ");
-        return idx >= 0 && (idx == 0 || s.charAt(idx - 1) == '\n' || s.charAt(idx - 1) == '\r');
     }
 }

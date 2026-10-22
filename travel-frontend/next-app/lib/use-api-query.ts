@@ -137,6 +137,20 @@ export function useApiQuery<T>(
     };
   }, [enabled, cacheKey, staleMs]);
 
+  // BY-3b⑦（B7）：失效广播监听——invalidateSwr 删缓存后广播，挂载实例按前缀命中
+  // 即 refetch（跨挂载缓存删除对已挂载实例原本不可见=页面列表陈旧面）
+  useEffect(() => {
+    if (!enabled || !cacheKey || typeof window === 'undefined') return undefined;
+    const onInvalidate = (e: Event) => {
+      const prefix = (e as CustomEvent).detail?.prefix;
+      if (typeof prefix === 'string' && cacheKey.startsWith(prefix)) {
+        setTick((t) => t + 1);
+      }
+    };
+    window.addEventListener('swr-invalidated', onInvalidate);
+    return () => window.removeEventListener('swr-invalidated', onInvalidate);
+  }, [enabled, cacheKey]);
+
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 
   return { data, loading, error, refetch, freshAt };
@@ -150,6 +164,10 @@ export function invalidateSwr(prefix: string): number {
       swrCache.delete(key);
       removed += 1;
     }
+  }
+  // BY-3b⑦（B7）：失效广播（挂载实例监听后 refetch；removed=0 不扰听者）
+  if (removed > 0 && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('swr-invalidated', { detail: { prefix } }));
   }
   return removed;
 }

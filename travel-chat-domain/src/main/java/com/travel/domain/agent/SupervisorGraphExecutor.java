@@ -24,6 +24,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -55,6 +57,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     private final PlanningHeuristics planningHeuristics;
     /** BX-1c（F-2）：节点输出降级过滤（TravelSupervisorAgent 构造期传入，E-120 异常文本替换） */
     private final NodeOutputDegradeFilter degradeFilter;
+    /** BY-2a3（E-124）：并行派发闸门（travel.chat.supervisor.parallel-dispatch.enabled，默认 false）。 */
+    private final boolean parallelDispatchEnabled;
 
     SupervisorGraphExecutor(TokenUsageInterceptor tokenUsageInterceptor,
                             CircuitBreaker.Registry circuitBreakerRegistry,
@@ -63,7 +67,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             QuotaTripwire quotaTripwire,
                             PlanningHeuristics planningHeuristics,
                             com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
-                            NodeOutputDegradeFilter degradeFilter) {
+                            NodeOutputDegradeFilter degradeFilter,
+                            boolean parallelDispatchEnabled) {
         super(tokenUsageInterceptor, traceSupport); // Z-4d 2/2：预算七件上移基类；BM-3 追溯贯穿
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
@@ -71,6 +76,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         this.quotaTripwire = quotaTripwire;
         this.planningHeuristics = planningHeuristics;
         this.degradeFilter = degradeFilter;
+        // BY-2a3（E-124）：并行闸门（false=原串行路径逐字节；true 仅审计段实弹对账后开启）
+        this.parallelDispatchEnabled = parallelDispatchEnabled;
     }
 
     /**
@@ -332,12 +339,52 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * 无法直接在 CompletableFuture.supplyAsync 的 lambda 中抛出，统一转为
      * RuntimeException，由 executePlanning 的 ExecutionException 分支解包处理。
      */
-    private static Optional<OverAllState> invokeSupervisorSafely(
+    private Optional<OverAllState> invokeSupervisorSafely(
             SupervisorAgent supervisor, String userInput, RunnableConfig config) {
         try {
+            // BY-2a3（E-124）：并行闸门分支——gate false=原路径逐字节（R4-5：仅阻塞执行器接线，
+            // 流式执行器 SupervisorStreamExecutor 在 G-1 键 false=死路径不接线，流式启用属未来批边界）
+            if (parallelDispatchEnabled) {
+                return invokeParallel(supervisor, userInput, config);
+            }
             return supervisor.invoke(userInput, config);
         } catch (Exception e) {
             throw new RuntimeException("Supervisor 执行失败", e);
         }
+    }
+
+    /**
+     * BY-2a3（A-2/R2-1/R5-1）：并行轮接线——复刻 Agent.invoke(String,config) 内部三步：
+     * ①buildMessageInput 等价（messages=[UserMessage]+input=原文）；②getAndCompileGraph
+     * （public synchronized，复用自持编译图=checkpoint 保真）；③buildNonStreamConfig 复刻
+     * （_stream_=false + _AGENT_=name——applyExecutorConfig 为 protected 不可直调，宿主
+     * ReactAgent 未设 executor=该方法空操作，语义等价披露）。与串行路径唯一差异=
+     * initialState 携带五键合并策略（R5-2：snapShot 拷贝 keyStrategies 传播至并行分支）。
+     */
+    private Optional<OverAllState> invokeParallel(
+            SupervisorAgent supervisor, String userInput, RunnableConfig config) throws Exception {
+        OverAllState state = buildParallelInitialState(userInput);
+        RunnableConfig.Builder builder = config == null
+                ? RunnableConfig.builder()
+                : RunnableConfig.builder(config);
+        builder.addMetadata("_stream_", false).addMetadata("_AGENT_", supervisor.name());
+        return supervisor.getAndCompileGraph().invoke(state, builder.build());
+    }
+
+    /**
+     * BY-2a3：并行 initialState 五键合并策略注册（messages=APPEND；
+     * preference/attractions/routePlan/budgetEstimate=REPLACE——键面=四节点 outputKey()
+     * 契约实测名）。包内可见=注册断言单测直验面（keyStrategies() 访问器）。
+     */
+    OverAllState buildParallelInitialState(String userInput) {
+        OverAllState state = new OverAllState().input(Map.of(
+                "messages", List.of(new org.springframework.ai.chat.messages.UserMessage(userInput)),
+                "input", userInput));
+        state.registerKeyAndStrategy("messages", com.alibaba.cloud.ai.graph.KeyStrategy.APPEND)
+             .registerKeyAndStrategy("preference", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE)
+             .registerKeyAndStrategy("attractions", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE)
+             .registerKeyAndStrategy("routePlan", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE)
+             .registerKeyAndStrategy("budgetEstimate", com.alibaba.cloud.ai.graph.KeyStrategy.REPLACE);
+        return state;
     }
 }

@@ -1,5 +1,6 @@
 package com.travel.planning.config;
 
+import com.travel.planning.util.AdminAccessInterceptor;
 import com.travel.planning.util.JwtAuthInterceptor;
 import com.travel.common.web.guard.RateLimitInterceptor;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,8 @@ public class WebConfig implements WebMvcConfigurer {
     private final JwtAuthInterceptor jwtAuthInterceptor;
     // F90：请求限流（按 userId+接口，消费 travel.rate-limit.per-minute）
     private final RateLimitInterceptor rateLimitInterceptor;
+    // BY-4e：admin 面纵深第二层（/api/v1/admin/**，JwtAuth 后置；控制器逐方法校验保留）
+    private final AdminAccessInterceptor adminAccessInterceptor;
 
     /**
      * F87/F92：前端跨域白名单（travel-frontend Next.js）。
@@ -91,5 +94,9 @@ public class WebConfig implements WebMvcConfigurer {
                         // AA-2（T4）：sendBeacon 无法携带 Authorization——幂等预写匿名面
                         // （body 内 accessToken 由 ChatTurnPrewriteService 自校验，同 TokenAuthService 链）
                         "/api/v1/chat/turns/prewrite");
+        // BY-4e：admin 面纵深第二层——注册序=执行序（JwtAuth 先注入身份，本拦截器后置
+        // 校验 AdminAccessService.isAdmin，40302 拒绝；控制器逐方法校验保留=双校验幂等）
+        registry.addInterceptor(adminAccessInterceptor)
+                .addPathPatterns("/api/v1/admin/**");
     }
 }

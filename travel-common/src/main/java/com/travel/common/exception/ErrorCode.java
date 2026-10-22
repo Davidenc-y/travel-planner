@@ -61,7 +61,9 @@ public enum ErrorCode {
     /** BX-2b：行程时间超出景点开放时间（norm 优先单区间判定） */
     ITINERARY_TIME_OUT_OF_HOURS(40911, 409, "行程时间超出景点开放时间"),
     /** BX-2b：行程当前状态不支持手动编辑（仅 GENERATED/CONFIRMED 可编辑） */
-    ITINERARY_NOT_EDITABLE(40912, 409, "行程当前状态不支持手动编辑");
+    ITINERARY_NOT_EDITABLE(40912, 409, "行程当前状态不支持手动编辑"),
+    /** BY-3a⑦：并发编辑冲突（期望版本条件更新未命中=他人已先保存，前端提示刷新重试） */
+    ITINERARY_VERSION_CONFLICT(40913, 409, "行程已被并发修改，请刷新后重试");
 
     private final int code;
     private final int httpStatus;

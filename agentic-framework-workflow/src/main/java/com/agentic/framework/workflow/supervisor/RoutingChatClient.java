@@ -13,6 +13,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -36,6 +37,11 @@ public final class RoutingChatClient {
     /** M20-2：串行化守卫开关（默认开；关闭恢复 M7-8 仅归一化行为）。 */
     private volatile boolean serializeDispatch = true;
 
+    /** BY-2a1（E-124）：并行白名单+闸门（默认空集/false=守卫全压缩=现行为逐字节）。
+     * 框架零业务名零 travel.* 键（E-110/100）——成员对由宿主业务侧经 setter 注入。 */
+    private volatile Set<Set<String>> parallelDispatchWhitelist = Set.of();
+    private volatile boolean parallelDispatchGate = false;
+
     /** 缺省构造（空序=框架中性默认，E-110 终清形态）。 */
     public RoutingChatClient() {
         this(java.util.List.of());
@@ -53,6 +59,16 @@ public final class RoutingChatClient {
     /** M20-2：运行期开关（测试与回滚用；默认 true）。 */
     public void setSerializeDispatch(boolean enabled) {
         this.serializeDispatch = enabled;
+    }
+
+    /** BY-2a1：并行白名单注入（去重后恰为白名单成员的多元素数组放行；null=清空）。 */
+    public void setParallelDispatchWhitelist(Set<Set<String>> whitelist) {
+        this.parallelDispatchWhitelist = whitelist == null ? Set.of() : Set.copyOf(whitelist);
+    }
+
+    /** BY-2a1：并行闸门（默认 false=守卫全压缩=现行为；开启须过审计段实弹对账，E-124）。 */
+    public void setParallelDispatchGate(boolean enabled) {
+        this.parallelDispatchGate = enabled;
     }
 
     /**
@@ -194,6 +210,13 @@ public final class RoutingChatClient {
         }
         if (agents.size() <= 1) {
             return arrayJson; // 空数组/单元素/FINISH-only：无需串行化
+        }
+        // BY-2a1（E-124）：并行闸门开启且去重数组恰为白名单成员 → 整体放行（原样透传）；
+        // 闸门关（默认）/白名单空/不命中 → 原串行化路径逐字节不变
+        if (parallelDispatchGate && parallelDispatchWhitelist.contains(Set.copyOf(agents))) {
+            System.getLogger(RoutingChatClient.class.getName()).log(System.Logger.Level.INFO,
+                    "[RoutingGuard] 并行白名单放行: {0}", arrayJson);
+            return arrayJson;
         }
         String keep = agents.get(0);
         final String q = String.valueOf('"');  // 日志中的字面双引号

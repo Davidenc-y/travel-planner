@@ -110,6 +110,9 @@ public class TravelSupervisorAgent {
 
     private SupervisorAgent supervisor;
 
+    /** BY-2a2（E-124）：并行派发闸门（travel.chat.supervisor.parallel-dispatch.enabled，默认 false）。 */
+    private final boolean parallelDispatchEnabled;
+
     /**
      * 整体执行超时（秒）：硬性退出边界，防止路由循环/LLM 卡死时请求无限悬挂
      * （F26，镜像 ItineraryService 的 F24 超时+取消模式）。
@@ -152,8 +155,13 @@ public class TravelSupervisorAgent {
                                   Map<String, WorkflowNode> workflowNodesByBeanName,
                                   com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties,
                                   com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
-                                  NodeOutputDegradeFilter degradeFilter) {
+                                  NodeOutputDegradeFilter degradeFilter,
+                                  @org.springframework.beans.factory.annotation.Value(
+                                          "${travel.chat.supervisor.parallel-dispatch.enabled:false}")
+                                  boolean parallelDispatchEnabled) {
         this.traceSupport = traceSupport;
+        // BY-2a2（E-124）：并行闸门读键（默认 false=守卫全压缩=现行为；true 仅审计段实弹对账后开启）
+        this.parallelDispatchEnabled = parallelDispatchEnabled;
         this.chatModel = agentModelResolver.decorated("supervisor");
         this.workflowProperties = workflowProperties;
         this.prefAgent = prefAgent;
@@ -177,7 +185,8 @@ public class TravelSupervisorAgent {
                 new DirectAnswerExecutor(chatModel, promptTemplates, circuitBreakerRegistry, traceSupport);
         this.graphExecutor = new SupervisorGraphExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
-                directAnswerExecutor, quotaTripwire, planningHeuristics, traceSupport, degradeFilter);
+                directAnswerExecutor, quotaTripwire, planningHeuristics, traceSupport, degradeFilter,
+                parallelDispatchEnabled);
         this.streamExecutor = new SupervisorStreamExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
                 directAnswerExecutor, quotaTripwire, planningHeuristics,
@@ -193,6 +202,21 @@ public class TravelSupervisorAgent {
         this.quotaShortCircuitInterceptor = quotaShortCircuitInterceptor;
     }
 
+    /**
+     * BY-2a2（E-124/R2-2）：RoutingChatClient 构造+并行扩展接线——
+     * 白名单对=preference_analysis+attraction_filter（业务语义归业务侧，框架零业务名）；
+     * 闸门=travel.chat.supervisor.parallel-dispatch.enabled（默认 false=现行为逐字节）。
+     * public=注入单测直验面（可见性放宽机械披露：跨包子包测试）。
+     */
+    public RoutingChatClient newRoutingChatClient(java.util.List<String> subagentOrder) {
+        RoutingChatClient client = new RoutingChatClient(subagentOrder.isEmpty()
+                ? TRAVEL_SUBAGENT_FALLBACK_ORDER : subagentOrder);
+        client.setParallelDispatchWhitelist(java.util.Set.of(
+                java.util.Set.of("preference_analysis", "attraction_filter")));
+        client.setParallelDispatchGate(parallelDispatchEnabled);
+        return client;
+    }
+
     @PostConstruct
     public void init() throws Exception {
         try {
@@ -206,8 +230,7 @@ public class TravelSupervisorAgent {
                     // M7-8：主代理路由输出经 RoutingChatClient 归一化——模型偶发在
                     // 路由数组前输出散文时，框架 MainAgentNodeAction 整段解析会失败并
                     // 回退 FINISH，导致子 Agent 流程被跳过；出口层提取末尾数组可根治
-                    .chatClient(new RoutingChatClient(subagentOrder.isEmpty()
-                            ? TRAVEL_SUBAGENT_FALLBACK_ORDER : subagentOrder).wrap(chatModel))
+                    .chatClient(newRoutingChatClient(subagentOrder).wrap(chatModel))
                     .description("旅游行程规划总协调器,负责路由决策")
                     .systemPrompt(promptTemplates.supervisorSystem())
                     .instruction("用户的请求是: {input}")

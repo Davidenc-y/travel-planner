@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { itineraryApi } from '@/lib/api/itinerary';
 import type { DayPlan, ItineraryContentEditPayload, ItineraryContentEditResult } from '@/types';
 import {
   EditAttractionRow,
   hydrateAttractionRows,
+  normalizeTimeSlot,
   type EditRow,
 } from '@/components/feature/edit-attraction-row';
 
@@ -28,7 +29,7 @@ type DraftDay = {
   rows: DraftRow[];
 };
 
-type BudgetDraft = {
+export type BudgetDraft = {
   ticketCost: number | null;
   mealCost: number | null;
   transportCost: number | null;
@@ -39,7 +40,8 @@ type BudgetDraft = {
 };
 
 function toDraftRow(v: { name: string; timeSlot?: string; cost?: number; notes?: string }): DraftRow {
-  return { name: v.name, timeSlot: v.timeSlot ?? null, cost: v.cost ?? null, notes: v.notes ?? null };
+  // BY-3b⑤（B5）：进编辑态 timeSlot 规范化补零（下拉选择器可回显）
+  return { name: v.name, timeSlot: normalizeTimeSlot(v.timeSlot), cost: v.cost ?? null, notes: v.notes ?? null };
 }
 
 function nextDate(prev?: string): string {
@@ -68,6 +70,8 @@ export function EditableItinerarySection(props: {
   });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const editSessionRef = useRef(0); // BY-3b③（B2）：进编辑态快照 token（过期水合回包不落 state）
+  const baselineRef = useRef<string>(''); // BY-3b⑥（B6）：编辑态脏判定基线
 
   const total = useMemo(
     () =>
@@ -76,6 +80,17 @@ export function EditableItinerarySection(props: {
       (budgetDraft.otherCost ?? 0),
     [budgetDraft],
   );
+
+  // BY-3b⑥（B6）：编辑态 beforeunload 拦截（防误关丢失未保存草稿）
+  useEffect(() => {
+    if (!editing || typeof window === 'undefined') return undefined;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [editing]);
 
   const startEditing = () => {
     const drafts: DraftDay[] = props.dayPlans.map((d) => ({
@@ -86,7 +101,7 @@ export function EditableItinerarySection(props: {
       rows: (d.attractions ?? []).map(toDraftRow),
     }));
     setDraftDays(drafts);
-    setBudgetDraft({
+    const budget: BudgetDraft = {
       ticketCost: props.initialBudget?.ticketCost ?? null,
       mealCost: props.initialBudget?.mealCost ?? null,
       transportCost: props.initialBudget?.transportCost ?? null,
@@ -94,21 +109,37 @@ export function EditableItinerarySection(props: {
       otherCost: props.initialBudget?.otherCost ?? null,
       currency: props.initialBudget?.currency ?? 'CNY',
       notes: props.initialBudget?.notes ?? null,
-    });
+    };
+    setBudgetDraft(budget);
+    baselineRef.current = JSON.stringify({ drafts, budget });
     setEditing(true);
     setSaveError(null);
-    // R5-1：进入编辑态的存量行水合（异步回填 openHours/票价/unresolved 标记）
+    // R5-1：进入编辑态的存量行水合（异步回填 openHours/票价/unresolved 标记）；
+    // BY-3b③（B2）：按 name 匹配落行+快照 token（串行水合期间增删行/改名不错位，
+    // 过期会话回包直接丢弃）
+    const session = ++editSessionRef.current;
     const flat: DraftRow[] = drafts.flatMap((d) => d.rows);
-    void hydrateAttractionRows(flat, props.destination, (flatIndex, patch) => {
-      let seen = 0;
+    void hydrateAttractionRows(flat, props.destination, (name, patch) => {
+      if (editSessionRef.current !== session) return;
       setDraftDays((prev) => prev.map((day) => ({
         ...day,
-        rows: day.rows.map((row) => (seen++ === flatIndex ? { ...row, ...patch } : row)),
+        rows: day.rows.map((row) =>
+          ((row.name ?? '').trim() !== '' && (row.name ?? '').trim() === name
+            ? { ...row, ...patch }
+            : row)),
       })));
     });
   };
 
   const cancel = () => {
+    // BY-3b⑥（B6）：有未保存改动时取消二次确认
+    const dirty = JSON.stringify({
+      drafts: draftDays,
+      budget: budgetDraft,
+    }) !== baselineRef.current;
+    if (dirty && typeof window !== 'undefined' && !window.confirm('有未保存的修改，确定放弃并退出编辑？')) {
+      return;
+    }
     setEditing(false);
     setDraftDays([]);
     setSaveError(null);
@@ -189,10 +220,11 @@ export function EditableItinerarySection(props: {
 
   if (!editing) {
     return (
-      <div className="relative" data-testid="itinerary-section-view">
+      <div data-testid="itinerary-section-view">
+        {/* BY-3c①：编辑按钮 absolute→行内流（窄屏与首行标题重叠缺陷面） */}
         <button
           type="button"
-          className="absolute right-0 top-0 text-sm text-blue-600 hover:underline"
+          className="mb-2 inline-block text-sm text-blue-600 hover:underline"
           data-testid="edit-enter"
           onClick={startEditing}
         >
@@ -233,7 +265,7 @@ export function EditableItinerarySection(props: {
             />
             <input
               data-testid="day-summary"
-              className="flex-1 border rounded px-1 py-1 text-sm"
+              className="min-w-0 flex-1 border rounded px-1 py-1 text-sm"
               placeholder="当日主题"
               value={d.summary}
               onChange={(e) => setDraftDays((prev) => prev.map((x, j) =>
@@ -241,7 +273,7 @@ export function EditableItinerarySection(props: {
             />
             <input
               data-testid="day-hotel"
-              className="w-36 border rounded px-1 py-1 text-sm"
+              className="min-w-[9rem] flex-1 border rounded px-1 py-1 text-sm"
               placeholder="酒店建议"
               value={d.hotelSuggestion}
               onChange={(e) => setDraftDays((prev) => prev.map((x, j) =>
@@ -249,7 +281,7 @@ export function EditableItinerarySection(props: {
             />
             <input
               data-testid="day-transport"
-              className="w-24 border rounded px-1 py-1 text-sm"
+              className="min-w-[6rem] border rounded px-1 py-1 text-sm"
               placeholder="交通"
               value={d.transportMode}
               onChange={(e) => setDraftDays((prev) => prev.map((x, j) =>
@@ -304,7 +336,7 @@ export function EditableItinerarySection(props: {
               <input
                 data-testid={`budget-${key}`}
                 type="number"
-                className="ml-1 w-24 border rounded px-1 py-1 text-sm"
+                className="ml-1 w-24 min-w-0 border rounded px-1 py-1 text-sm"
                 value={budgetDraft[key] ?? ''}
                 onChange={(e) => setBudgetDraft((prev) => ({
                   ...prev,

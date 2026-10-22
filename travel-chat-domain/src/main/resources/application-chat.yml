@@ -119,9 +119,10 @@ travel:
     attraction-candidates-top-k: 5
     attraction-candidates:
       low-confidence-policy: filter   # filter=滤除低置信并拒答；keep=回退旧行为（全量注入；键路径保持原嵌套=禁改既有键值）
-    # M4-5a：在线相关性 Judge（默认关；fail-open：异常/超时/解析失败一律放行）
+    # M4-5a：在线相关性 Judge（BY-1b 生产开闸：yml 键翻转 true；Properties 默认值不动；
+    # fail-open：异常/超时/解析失败一律放行；回滚=本键回 false）
     judge:
-      enabled: false
+      enabled: true
       timeout-ms: 3000
     # M4-5b：会话知识二次取父（默认开；取父失败降级保留原命中）
     parent-context:
@@ -222,6 +223,10 @@ travel:
       # T-5：中断重试子代理结果台账（默认关=E-33 纯净；审计相灰度开启验收后转 true）
       resume-ledger:
         enabled: true   # T-5 审计灰度（PT 终态后开启，八项验收⑤⑦⑧达标终态）
+      # BY-2a2（E-124）：supervisor 并行派发闸门（默认 false=守卫全压缩=串行逐字节；
+      # true=白名单对 [preference_analysis,attraction_filter] 放行——开启仅审计段实弹对账）
+      parallel-dispatch:
+        enabled: false
   # F90：Agent 调用前安全防护（Prompt 注入 / 熔断 / 限流）
   # M16-3：注入词表本文件为唯一源（PromptInjectionRule 已删除代码默认词表，
   # guard 开启时词表缺失将启动失败——拒绝以空词表静默放行）

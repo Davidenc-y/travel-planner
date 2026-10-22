@@ -366,10 +366,22 @@ public class RagDispatcher {
     }
 
     /**
-     * 是否值得走 LLM 路由（复杂/多意图判断，F42/P2）
+     * 是否值得走 LLM 路由（复杂/多意图判断，F42/P2）。
+     *
+     * <p>BY-1c 降本收紧：city+type 结构化且无 keywords 且 raw≤12 字=浏览型查询，
+     * 直接 heuristic 直路（默认 HYBRID_ONLY=hybrid，省 1 次 LLM 路由调用）；
+     * 回归面=五例单测（结构化短路/带 keywords 仍 LLM/寒暄 self_rag/复杂兜底 hybrid/
+     * 浏览型短路后仍 hybrid）。</p>
      */
     private boolean isComplex(QueryIntent intent) {
         if (intent == null) {
+            return false;
+        }
+        boolean structuredBrowse = StringUtils.hasText(intent.city())
+                && StringUtils.hasText(intent.type())
+                && (intent.keywords() == null || intent.keywords().isEmpty())
+                && intent.rawQuery() != null && intent.rawQuery().length() <= 12;
+        if (structuredBrowse) {
             return false;
         }
         return StringUtils.hasText(intent.city())

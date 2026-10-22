@@ -94,9 +94,11 @@ spring:
     # S0 扫描拦截顺带修复（D-04-002）：受控配置不携带默认口令；本地在 application-local.yml 覆盖
     password: ${MYSQL_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
-    # BX-1e（F-5）：启动期强制建池——不可达 30s 内快速失败（配合 travel.datasource.startup-probe 探针）
+    # BX-1e（F-5）：启动期强制建池——不可达快速失败（配合 travel.datasource.startup-probe 探针）；
+    # BY-4b：30s→5s 提速退出（坏源 boot ~50s 内结束）+connection-timeout 3s（单次建连上限）
     hikari:
-      initialization-fail-timeout: 30000
+      initialization-fail-timeout: 5000
+      connection-timeout: 3000
 
   # ============ Redis ============
   data:

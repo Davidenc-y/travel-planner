@@ -1,9 +1,15 @@
 package com.travel.planning.service.itinerary;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.entity.itinerary.Itinerary;
+import com.travel.common.entity.itinerary.ItineraryVersion;
 import com.travel.common.enums.ItineraryStatus;
+import com.travel.common.enums.SessionStatus;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.util.PromptSanitizers;
+import com.travel.domain.guard.InjectionPatternProvider;
+import com.travel.memory.sessionstore.SessionStorePort;
 import com.travel.planning.dto.ItineraryContentEditRequest;
 import com.travel.planning.dto.ItineraryContentEditResponse;
 import com.travel.common.dto.ItineraryResponseDTO;
@@ -14,6 +20,7 @@ import com.travel.planning.dto.ItineraryContentEditRequest.EditableRoutePlan;
 import com.travel.planning.repository.AttractionEditLookupMapper;
 import com.travel.planning.repository.AttractionEditLookupMapper.Row;
 import com.travel.planning.repository.ItineraryMapper;
+import com.travel.planning.repository.ItineraryVersionMapper;
 import com.travel.planning.service.ItineraryDetailCache;
 import com.travel.planning.service.export.MindmapGenerator;
 import com.travel.planning.service.itinerary.ItineraryPersistenceService;
@@ -45,6 +52,13 @@ import java.util.stream.Collectors;
  *
  * <p>BX-2b 落地校验链 {@link #validateAndNormalize}；BX-2c 落地 apply() 保存流
  * （no-op 规范化比较/updateCompleted 建版/直失缓存/条件发布）。</p>
+ *
+ * <p>BY-3a 加固九项（2026-10-22）：①状态保持（CONFIRMED 编辑不降级）②预算全 null 服务端
+ * 兜底回读 ③date 严格格式+timeSlot start&lt;end 硬校验 ④主表 days/startDate 独立更新
+ * （R1-4 改道）⑤canonical 空数组与 null 同化 ⑥versionDiff 快照回读 ⑦40913 并发守护
+ * （期望版本条件更新）⑧ARCHIVED 会话发布门 ⑨suggest LIKE 转义+city 必填（落 Attractions
+ * 侧）。【A10 披露（R6-1 记档不修）】40911 多段营业时间整段放行=跨午休漏检，产品语义先
+ * 裁决。【perPerson 披露（R7-1 记档）】手动编辑 perPerson=total 为既定语义（用户定总额）。</p>
  */
 @Slf4j
 @Service
@@ -53,6 +67,8 @@ public class ItineraryManualEditService {
 
     /** 结构守卫：timeSlot 严格 HH:mm-HH:mm（前端时间选择器产出形态） */
     private static final Pattern SLOT = Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$");
+    /** BY-3a③（J-7）：date 严格 yyyy-MM-dd */
+    private static final Pattern DATE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     /** openHours 单区间（norm=HH:mm-HH:mm；raw 兼容 H:mm） */
     private static final Pattern RANGE = Pattern.compile("^(\\d{1,2}):(\\d{2})-(\\d{1,2}):(\\d{2})$");
     private static final int MAX_DAYS = 30;
@@ -64,6 +80,12 @@ public class ItineraryManualEditService {
     private final WritebackEventPublisher writebackEventPublisher;
     private final ItineraryDetailCache detailCache;
     private final ObjectMapper objectMapper;
+    /** BY-3a⑥（R1-6）：versionDiff 回读直用 BaseMapper（零新 XML） */
+    private final ItineraryVersionMapper versionMapper;
+    /** BY-3a⑧（R6-1/A8）：ARCHIVED 会话发布门（planning 既有 SessionStorePort 通道） */
+    private final SessionStorePort sessionStorePort;
+    /** BY-3d（E-116 新入口）：发布面出口消毒词表提供者（yml 单源+ROLE_TOKENS，恒非空） */
+    private final InjectionPatternProvider injectionPatternProvider;
 
     /**
      * BX-2c：保存流（E-122 不变式——content 建版必经 updateCompleted）。
@@ -82,37 +104,67 @@ public class ItineraryManualEditService {
         }
         List<EditableDay> days = validateAndNormalize(existing, request);
 
-        String newContent = buildContentJson(days, request.content().budgetEstimate());
+        // BY-3a②（J-5 下半/A-3）：预算五数值全 null=前端未传初值（历史轮）→ 回读旧 content
+        // budgetEstimate 合并（currency/notes 同），防一键清零；合并先行=no-op 比较含合并结果
+        EditableBudget budget = mergedBudget(request.content() == null ? null
+                : request.content().budgetEstimate(), existing.getContent());
+
+        String newContent = buildContentJson(days, budget);
         Integer currentVersion = existing.getVersion() == null ? 0 : existing.getVersion();
         if (isNoOpChange(existing.getContent(), newContent)) {
             return new ItineraryContentEditResponse(false, currentVersion, null);
         }
 
-        EditableBudget budget = request.content().budgetEstimate() == null
-                ? new EditableBudget(null, null, null, null, null, null, null)
-                : request.content().budgetEstimate();
         double total = sum(budget.ticketCost()) + sum(budget.mealCost()) + sum(budget.transportCost())
                 + sum(budget.hotelCost()) + sum(budget.otherCost());
 
         String mindmapData = buildMindmap(existing, days, newContent);
         String newStartDate = days.get(0).date() != null ? days.get(0).date() : existing.getStartDate();
+        // BY-3a①（J-6）：状态保持 existing.getStatus()（CONFIRMED 编辑后不再降级 GENERATED）；
+        // BY-3a⑦（R2-3/R4-2）：期望版本条件更新（apply 内读 existing.getVersion()=期望值），
+        // 影响行=0=他人已先保存 → 40913
         int rows = persistenceService.updateCompleted(itineraryId,
-                ItineraryStatus.GENERATED.name(), newContent, mindmapData,
-                java.math.BigDecimal.valueOf(total), days.size(), existing.getBudget(), newStartDate);
+                existing.getStatus(), newContent, mindmapData,
+                java.math.BigDecimal.valueOf(total), days.size(), existing.getBudget(), newStartDate,
+                currentVersion);
         if (rows <= 0) {
-            throw new BusinessException(50001, "行程保存失败: " + itineraryId);
+            throw new BusinessException(40913, "行程已被并发修改，请刷新后重试");
         }
+        // BY-3a④（R1-4 改道）：主表 days/start_date 独立更新（updateCompleted patch 体禁改——
+        // M28-7 时序契约；budget 不动=用户约束语义；startDate 仅非空才写，防边缘置 null）。
+        // 字符串列 UpdateWrapper（R1-4 字面形态）：Lambda 形态依赖 MP 实体列缓存，单测无 MyBatis
+        // 引导即抛（MybatisPlusException），列名面以 init_mysql.sql 实锚为准
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Itinerary> mainPatch =
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Itinerary>()
+                        .eq("id", itineraryId)
+                        .set("days", days.size());
+        if (newStartDate != null) {
+            mainPatch.set("start_date", newStartDate);
+        }
+        itineraryMapper.update(null, mainPatch);
         // R6-1：详情缓存直失（页面生成行程 sessionId 空时的唯一失效面）
         if (detailCache != null) {
             detailCache.evict(itineraryId);
         }
-        // R6-1：会话联动条件化——sessionId 非空才发布（消费端切片与失效与业务类型无关）
+        // R6-1：会话联动条件化——sessionId 非空才发布（消费端切片与失效与业务类型无关）；
+        // BY-3a⑧（R6-1/A8）：ARCHIVED 会话发布门——归档会话跳过发布（详情缓存直失不受影响）；
+        // BY-3d（E-116 新入口）：发布面出口消毒（remove-only；自由文本 summary/notes 等经保存
+        // → 事件载荷进会话知识切片面——与 ChatBudgetStep 组装出口同词表单源；DB 存原文）
         if (existing.getSessionId() != null && !existing.getSessionId().isBlank()) {
-            writebackEventPublisher.publishRefineWritten(existing.getSessionId(), itineraryId, newContent);
+            if (isSessionArchived(existing.getSessionId())) {
+                log.info("[ManualEdit] 会话已归档，跳过 writeback 发布: sessionId={}",
+                        existing.getSessionId());
+            } else {
+                writebackEventPublisher.publishRefineWritten(existing.getSessionId(), itineraryId,
+                        PromptSanitizers.sanitize(newContent,
+                                injectionPatternProvider.injectionPatterns()));
+            }
         }
+        // BY-3a⑥（R1-6）：versionDiff 回读（快照表按 itineraryId+新版本号直查）
+        String versionDiff = readVersionDiff(itineraryId, currentVersion + 1);
         log.info("[ManualEdit] 行程手动编辑保存: itineraryId={}, version={} to {}, sessionId={}",
                 itineraryId, currentVersion, currentVersion + 1, existing.getSessionId());
-        return new ItineraryContentEditResponse(true, currentVersion + 1, null);
+        return new ItineraryContentEditResponse(true, currentVersion + 1, versionDiff);
     }
 
     /** 存储内容 JSON（LinkedHashMap 固定键序；no-op 比较面=days 全字段+budgetEstimate 全字段）。 */
@@ -187,9 +239,15 @@ public class ItineraryManualEditService {
         if (node.isObject()) {
             java.util.TreeMap<String, Object> m = new java.util.TreeMap<>();
             node.fields().forEachRemaining(e -> m.put(e.getKey(), canonical(e.getValue())));
+            // BY-3a⑤（J-7 尾）：null 值条目剔除——与缺键同化（JsonUtils NON_NULL 落库丢 null 键，
+            // 新序列化含 null 键；null≡缺键≡[] 同一等价类，否则幻影 no-op 差异）
+            m.values().removeIf(java.util.Objects::isNull);
             return m;
         }
         if (node.isArray()) {
+            if (node.isEmpty()) {
+                return null; // BY-3a⑤（J-7 尾）：空数组与 null 同化（前端 [] vs 库 null=语义等价，防幻影版本）
+            }
             List<Object> l = new ArrayList<>();
             node.forEach(n -> l.add(canonical(n)));
             return l;
@@ -257,14 +315,33 @@ public class ItineraryManualEditService {
         }
         for (int i = 0; i < days.size(); i++) {
             EditableDay day = days.get(i);
+            // BY-3a③（J-7）：date 严格 yyyy-MM-dd 且可解析（E-125 双端一致——后端必拦）
+            if (day.date() != null && !day.date().isBlank()) {
+                String d = day.date().trim();
+                if (!DATE.matcher(d).matches()) {
+                    throw new BusinessException(40001, "第" + (i + 1) + "天日期格式须为 yyyy-MM-dd: " + d);
+                }
+                try {
+                    LocalDate.parse(d);
+                } catch (DateTimeParseException e) {
+                    throw new BusinessException(40001, "第" + (i + 1) + "天日期无法解析: " + d);
+                }
+            }
             List<EditableAttraction> attractions = day.attractions() == null ? List.of() : day.attractions();
             for (EditableAttraction a : attractions) {
                 if (a.name() == null || a.name().isBlank()) {
                     throw new BusinessException(40001, "第" + (i + 1) + "天存在未填名称的行程行");
                 }
-                if (a.timeSlot() != null && !a.timeSlot().isBlank() && !SLOT.matcher(a.timeSlot()).matches()) {
-                    throw new BusinessException(40001,
-                            "第" + (i + 1) + "天「" + a.name() + "」时间格式须为 HH:mm-HH:mm: " + a.timeSlot());
+                if (a.timeSlot() != null && !a.timeSlot().isBlank()) {
+                    if (!SLOT.matcher(a.timeSlot()).matches()) {
+                        throw new BusinessException(40001,
+                                "第" + (i + 1) + "天「" + a.name() + "」时间格式须为 HH:mm-HH:mm: " + a.timeSlot());
+                    }
+                    // BY-3a③（J-7）：start<end 硬校验（格式已过，parseRange null⇔start>=end）
+                    if (parseRange(a.timeSlot()) == null) {
+                        throw new BusinessException(40001,
+                                "第" + (i + 1) + "天「" + a.name() + "」时间起点须早于终点: " + a.timeSlot());
+                    }
                 }
             }
         }
@@ -372,6 +449,73 @@ public class ItineraryManualEditService {
 
     private static List<EditableAttraction> safeAttractions(EditableDay day) {
         return day.attractions() == null ? List.of() : day.attractions();
+    }
+
+    /**
+     * BY-3a②（J-5 下半/A-3 骨架）：请求预算五数值全 null（前端未带初值的历史轮）→
+     * 回读旧 content budgetEstimate 填充（currency/notes 同），防一键清零；
+     * 请求任一数值非 null=显式编辑 → 原样（部分更新语义不回读）。
+     */
+    private EditableBudget mergedBudget(EditableBudget requested, String existingContent) {
+        EditableBudget safe = requested == null
+                ? new EditableBudget(null, null, null, null, null, null, null) : requested;
+        boolean allNumericNull = safe.ticketCost() == null && safe.mealCost() == null
+                && safe.transportCost() == null && safe.hotelCost() == null && safe.otherCost() == null;
+        if (!allNumericNull || existingContent == null || existingContent.isBlank()) {
+            return safe;
+        }
+        try {
+            var old = objectMapper.readTree(existingContent).get("budgetEstimate");
+            if (old == null || !old.isObject()) {
+                return safe;
+            }
+            return new EditableBudget(
+                    safe.ticketCost() != null ? safe.ticketCost() : oldDouble(old, "ticketCost"),
+                    safe.mealCost() != null ? safe.mealCost() : oldDouble(old, "mealCost"),
+                    safe.transportCost() != null ? safe.transportCost() : oldDouble(old, "transportCost"),
+                    safe.hotelCost() != null ? safe.hotelCost() : oldDouble(old, "hotelCost"),
+                    safe.otherCost() != null ? safe.otherCost() : oldDouble(old, "otherCost"),
+                    safe.currency() != null ? safe.currency() : oldText(old, "currency"),
+                    safe.notes() != null ? safe.notes() : oldText(old, "notes"));
+        } catch (Exception e) {
+            log.warn("[ManualEdit] 旧预算回读失败（按请求值处理）: {}", e.getMessage());
+            return safe;
+        }
+    }
+
+    private static Double oldDouble(com.fasterxml.jackson.databind.JsonNode node, String field) {
+        return node.has(field) && node.get(field).isNumber() ? node.get(field).asDouble() : null;
+    }
+
+    private static String oldText(com.fasterxml.jackson.databind.JsonNode node, String field) {
+        return node.has(field) && !node.get(field).isNull() ? node.get(field).asText() : null;
+    }
+
+    /** BY-3a⑥（R1-6）：快照表按 itineraryId+新版本号直查 versionDiff（BaseMapper 直用，零新 XML）；失败降级 null。
+     * 字符串列 QueryWrapper（ItineraryVersionServiceImpl.detail 同形态；Lambda 形态依赖 MP 列缓存，单测面不友好）。 */
+    private String readVersionDiff(Long itineraryId, int newVersion) {
+        try {
+            ItineraryVersion snap = versionMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ItineraryVersion>()
+                    .eq("itinerary_id", itineraryId)
+                    .eq("version", newVersion)
+                    .last("LIMIT 1"));
+            return snap == null ? null : snap.getVersionDiff();
+        } catch (Exception e) {
+            log.warn("[ManualEdit] versionDiff 回读失败（响应降级 null）: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** BY-3a⑧（R6-1/A8）：ARCHIVED 会话判定（查询失败按未归档放行=发布语义不变）。 */
+    private boolean isSessionArchived(String sessionId) {
+        try {
+            ChatSession session = sessionStorePort.findBySessionId(sessionId);
+            return session != null && SessionStatus.ARCHIVED.name().equals(session.getStatus());
+        } catch (Exception e) {
+            log.warn("[ManualEdit] 会话状态查询失败（按未归档放行）: sessionId={}, err={}",
+                    sessionId, e.getMessage());
+            return false;
+        }
     }
 
     /** "s-e"→[startMin, endMin]；非单区间（含"全天"/多段注记）/end<=start 返回 null=无约束。 */

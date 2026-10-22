@@ -153,21 +153,51 @@ public class CrawlImageUploader {
         }
     }
 
-    /** 下载并上传单张图片（包可见，便于单元测试边界方法） */
-    String uploadOne(String imageUrl) throws Exception {
-        // BU-14 顺带：URL scheme 白名单（http/https）+ 私网段拒绝（SSRF 面——
-        // 源头 URL 来自外部页面抓取，禁 file/ftp 与回环/私网目标）
-        java.net.URI uri = java.net.URI.create(imageUrl);
+    /**
+     * BY-4d（R4-3）：SSRF 目标判定（包可见=单测直验面）。返回拒绝原因；null=放行。
+     *
+     * <p>解析后终判替代字面前缀清单：InetAddress 四类判定（isSiteLocal/isLinkLocal/
+     * isLoopback/isAnyLocal）+ IPv6 ULA（fc00::/7，isSiteLocal 不覆盖）补盲——
+     * 十进制/八进制 IP 形态经 DNS 归一后识别，169.254 链路本地与 [::1]/[fdxx::] 全覆盖。
+     * TOCTOU 披露：JDK HttpClient 仅收 URI 不支持直连 InetAddress 实例，判后连接存在
+     * DNS rebinding 双解析残余窗——不引入自定义 DnsResolver，残余窗在册（R4-3 授权面）。</p>
+     */
+    static String privateTargetRejectReason(java.net.URI uri) {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         if (!scheme.equals("http") && !scheme.equals("https")) {
-            log.warn("[ImageUpload] 非 http(s) scheme 拒绝: {}", scheme);
-            return null;
+            return "非 http(s) scheme: " + scheme;
         }
         String host = uri.getHost() == null ? "" : uri.getHost();
-        if (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("0.0.0.0")
-                || host.startsWith("10.") || host.startsWith("192.168.")
-                || host.matches("172[.]([1-9][0-9]|2[0-9]|3[01])[.].*")) {
-            log.warn("[ImageUpload] 私网/回环目标拒绝: {}", host);
+        if (host.isBlank()) {
+            return "空 host";
+        }
+        if (host.equalsIgnoreCase("localhost")) {
+            return "localhost 名面拒绝";
+        }
+        java.net.InetAddress address;
+        try {
+            address = java.net.InetAddress.getAllByName(host)[0];
+        } catch (Exception e) {
+            return "主机解析失败: " + host;
+        }
+        byte[] ip = address.getAddress();
+        boolean ipv6Ula = ip != null && ip.length == 16
+                && ((ip[0] & 0xFF) == 0xFC || (ip[0] & 0xFF) == 0xFD);
+        if (address.isSiteLocalAddress() || address.isLinkLocalAddress()
+                || address.isLoopbackAddress() || address.isAnyLocalAddress() || ipv6Ula) {
+            return "私网/回环/链路本地: " + address.getHostAddress();
+        }
+        return null;
+    }
+
+    /** 下载并上传单张图片（包可见，便于单元测试边界方法） */
+    String uploadOne(String imageUrl) throws Exception {
+        // BU-14+BY-4d：URL scheme 白名单（http/https）+ SSRF 解析后终判（源头 URL 来自
+        // 外部页面抓取，禁 file/ftp 与回环/私网/链路本地/ULA 目标）
+        java.net.URI uri = java.net.URI.create(imageUrl);
+        String reject = privateTargetRejectReason(uri);
+        if (reject != null) {
+            log.warn("[ImageUpload] 私网/回环目标拒绝: {}", reject);
             return null;
         }
         String ext = guessExt(imageUrl);

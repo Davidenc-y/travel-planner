@@ -10,7 +10,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BY-1a 键链修复（E-123）：原 BG-5"双读"披露失效注销——travel.* fallback 已随 BW-10 删除，且消费键自 BG 起
+// 误写双 rag 前缀（agentic.rag.rag.*），任何源均不可投影出该形态（NamespaceBridge rewriteTarget 恰剥离双 rag 段），
+// Nacos travel.rag.query.hyde.enabled=true 沦为死信；本单元勘误为单 rag 投影键，HydeKeyChainTest 端到端护航。
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -38,11 +40,11 @@ public class HydeQueryRewriter {
 
     private final ChatModel lightModel;
 
-    @Value("${agentic.rag.rag.query.hyde.enabled:false}")
+    @Value("${agentic.rag.query.hyde.enabled:false}")
     private boolean enabled;
 
     /** AO-1c：hyde LRU 缓存容量键（默认 256=缓存默认开=纯读优化（同 key 复用首次成功输出，GO-1b 三级链中间级）；0=关 E-33；包内可见=单测直设面） */
-    @Value("${agentic.rag.rag.query.hyde.cache-size:256}")
+    @Value("${agentic.rag.query.hyde.cache-size:256}")
     int cacheSize = 256;
 
     /** AO-1c：hyde LRU 缓存（access-order，QU/QueryVectorCache 同款先例；key=raw query） */
