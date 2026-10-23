@@ -7,8 +7,8 @@ import com.travel.common.entity.itinerary.ItineraryVersion;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.enums.SessionStatus;
 import com.travel.common.exception.BusinessException;
-import com.travel.common.util.PromptSanitizers;
-import com.travel.domain.guard.InjectionPatternProvider;
+import com.agentic.framework.core.content.PromptSanitizers; // BZ-1a: migrated from travel.common.util
+import com.agentic.framework.core.content.PatternProvider; // BZ-1a: migrated, bean via GuardDomainConfig bridge
 import com.travel.memory.sessionstore.SessionStorePort;
 import com.travel.planning.dto.ItineraryContentEditRequest;
 import com.travel.planning.dto.ItineraryContentEditResponse;
@@ -85,7 +85,7 @@ public class ItineraryManualEditService {
     /** BY-3a⑧（R6-1/A8）：ARCHIVED 会话发布门（planning 既有 SessionStorePort 通道） */
     private final SessionStorePort sessionStorePort;
     /** BY-3d（E-116 新入口）：发布面出口消毒词表提供者（yml 单源+ROLE_TOKENS，恒非空） */
-    private final InjectionPatternProvider injectionPatternProvider;
+    private final PatternProvider injectionPatternProvider;
 
     /**
      * BX-2c：保存流（E-122 不变式——content 建版必经 updateCompleted）。

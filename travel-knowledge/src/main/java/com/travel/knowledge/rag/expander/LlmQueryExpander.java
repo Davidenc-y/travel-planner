@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "travel.rag.query.llm-expand.enabled", havingValue = "true")
-public class LlmQueryExpander implements QueryExpander {
+public class LlmQueryExpander implements QueryExpander, com.agentic.framework.rag.augment.QueryAugmenter {
 
     /** E-86③（BJ-1 2026-10-10）：类级 static final 单例披露——框架静态工具形态，
      * 字段形态核验为 static（R17 分派③），不注入 Boot mapper；JSON 解析仅此处局部使用。 */
@@ -76,17 +76,39 @@ public class LlmQueryExpander implements QueryExpander {
         if (raw == null || raw.isBlank()) {
             return List.of(raw == null ? "" : raw);
         }
-        try {
+        // BZ-1e（R9-3/R6-3）：变体扩展走框架骨架统一入口——超时常量补齐原缺失防护面
+        // （异常 fail-open 语义原样，日志保留于 fallback）
+        return augmentSafely(raw);
+    }
+
+    // ==================== BZ-1e：QueryAugmenter SPI 桥 ====================
+
+    @Override
+    public Mode mode() {
+        return Mode.VARIANT;
+    }
+
+    /** 多变体扩展：无 JSON/空数组→单变体（原 query），异常上抛由骨架 fail-open 承接。 */
+    @Override
+    public List<String> augment(String rawQuery) {
+        {
             int n = Math.max(1, Math.min(variants, 5));
-            String out = lightModel.call(PromptFiles.get("query_multi_expand").formatted(n, raw, n));
+            String out = lightModel.call(PromptFiles.get("query_multi_expand").formatted(n, rawQuery, n));
             Matcher m = Pattern.compile("\\{.*}", Pattern.DOTALL).matcher(out);
             if (!m.find()) {
                 // 二次审批修复补观测（2026-09-18）：原实现此路径静默——提示词曾要求纯文本行而
                 // 解析器期望 JSON，格式永不相交致门控开启也永远单变体（.st 已同步改 JSON 输出）
                 log.info("[LlmQueryExpand] no-json in model output (len={}), single variant", out == null ? -1 : out.length());
-                return List.of(raw);
+                return List.of(rawQuery);
             }
-            JsonNode root = JSON.readTree(m.group());
+            JsonNode root;
+            try {
+                root = JSON.readTree(m.group());
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                // 原 try/catch 收敛骨架后本路径就地承接（日志与单变体语义=原 catch 面逐字节）
+                log.info("[LlmQueryExpand] fail-open, single variant: {}", e.getMessage());
+                return List.of(rawQuery);
+            }
             JsonNode arr = root.get("variants");
             List<String> list = new ArrayList<>();
             if (arr != null && arr.isArray()) {
@@ -99,14 +121,25 @@ public class LlmQueryExpander implements QueryExpander {
             }
             if (!list.isEmpty()) {
                 // 二次审批补观测（2026-09-18）：授权新前缀，门控开启后可从日志确认生效
-                log.info("[LlmQueryExpand] invoked, variants={} rawLen={}", list.size(), raw.length());
+                log.info("[LlmQueryExpand] invoked, variants={} rawLen={}", list.size(), rawQuery.length());
             } else {
                 log.info("[LlmQueryExpand] empty variants array, single variant");
             }
-            return list.isEmpty() ? List.of(raw) : list;
-        } catch (Exception e) {
-            log.info("[LlmQueryExpand] fail-open, single variant: {}", e.getMessage());
-            return List.of(raw);
+            return list.isEmpty() ? List.of(rawQuery) : list;
         }
+    }
+
+    /** 超时常量（R6-3 无新键）：light 单调用秒级 P99，10s 覆盖多变体生成且远低于上游 300s 保险丝。 */
+    static final long VARIANT_TIMEOUT_MS = 10_000L;
+
+    @Override
+    public long timeoutMs() {
+        return VARIANT_TIMEOUT_MS;
+    }
+
+    @Override
+    public List<String> fallback(String rawQuery, Throwable cause) {
+        log.info("[LlmQueryExpand] fail-open, single variant: {}", cause == null ? null : cause.getMessage());
+        return List.of(rawQuery);
     }
 }

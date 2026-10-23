@@ -1,56 +1,36 @@
 package com.travel.domain.guard;
 
-import com.travel.common.util.PromptSanitizers;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * 输入防御正则集唯一提供者（BW-1）：词汇源=travel.guard.prompt-injection.block/warn-keywords
- * （yml 单源，与 PromptInjectionRule/L3 用户输入门同源）+ ROLE_TOKENS；
- * 双读缓存语义与 ChatBudgetStep 原实现一致（volatile 单写多读，竞态下重复编译无害）。
+ * BZ-1a 迁移壳：本体已直迁 com.agentic.framework.core.content.PatternProvider
+ * （纯构造器、零 Spring 注解）。本壳保留 @Component+travel.guard.* @Value 装配——词表键属
+ * 业务侧（E-126），键迁 agentic.guard.* 与 PatternProvider 改名归 BZ-1b/R4-2；
+ * deprecated 供 chat-domain 既有注入面（ChatBudgetStep 等）与本地测试树兼容。
  */
+@Deprecated
 @Component
 public class InjectionPatternProvider {
 
-    /** 角色伪装 token（BT-7a 同表；大小写不敏感整段移除。公开引用=ChatBudgetStep 包私有别名保测试锚） */
+    /** 角色伪装 token 别名（单源=框架本体；保既有公开引用面）。 */
     public static final List<String> ROLE_TOKENS =
-            List.of("system:", "assistant:", "user:", "developer:");
+            com.agentic.framework.core.content.PatternProvider.ROLE_TOKENS;
 
-    private final String blockKeywordsRaw;
-    private final String warnKeywordsRaw;
-
-    private volatile List<Pattern> patternCache;
+    private final com.agentic.framework.core.content.PatternProvider delegate;
 
     public InjectionPatternProvider(
             @Value("${travel.guard.prompt-injection.block-keywords:}") String blockKeywordsRaw,
             @Value("${travel.guard.prompt-injection.warn-keywords:}") String warnKeywordsRaw) {
-        this.blockKeywordsRaw = blockKeywordsRaw;
-        this.warnKeywordsRaw = warnKeywordsRaw;
+        this.delegate = new com.agentic.framework.core.content.PatternProvider(
+                blockKeywordsRaw, warnKeywordsRaw);
     }
 
-    /** 正则集编译（双读缓存）：block+warn 词表解析合并 ROLE_TOKENS 后统一字面量编译；空缺省=仅角色 token。 */
+    /** 正则集编译（双读缓存语义由框架本体保持）。 */
     public List<Pattern> injectionPatterns() {
-        List<Pattern> cached = patternCache;
-        if (cached != null) {
-            return cached;
-        }
-        List<String> kws = new ArrayList<>();
-        for (String src : new String[]{blockKeywordsRaw, warnKeywordsRaw}) {
-            if (src != null && !src.isBlank()) {
-                for (String kw : src.split(",")) {
-                    if (!kw.isBlank()) {
-                        kws.add(kw.trim());
-                    }
-                }
-            }
-        }
-        kws.addAll(ROLE_TOKENS);
-        cached = PromptSanitizers.buildPatterns(kws);
-        patternCache = cached;
-        return cached;
+        return delegate.injectionPatterns();
     }
 }

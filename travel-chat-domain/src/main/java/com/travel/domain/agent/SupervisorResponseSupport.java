@@ -51,14 +51,18 @@ public final class SupervisorResponseSupport {
      */
     public static String buildFinalResponse(OverAllState state,
                                             java.util.function.UnaryOperator<String> sectionFilter) {
-        List<String> parts = new ArrayList<>();
-        // M3-2/P2-10：排版按 state key 分派（不依赖中文标题）
-        addSection(parts, "preference", "偏好分析", toText(state.value("preference")), sectionFilter);
-        addSection(parts, "attractions", "推荐景点", toText(state.value("attractions")), sectionFilter);
-        addSection(parts, "routePlan", "每日行程", toText(state.value("routePlan")), sectionFilter);
-        addSection(parts, "budgetEstimate", "预算估算", toText(state.value("budgetEstimate")), sectionFilter);
-        if (!parts.isEmpty()) {
-            return String.join("\n\n", parts);
+        // BZ-1d（R2-3/R3-2）：组合委托框架 ResponseAssembler——公共静态面逐字节冻结。
+        // 段管线（strip→filter→键控 format）保留业务 supplier：键控格式化必须后于过滤
+        // （SupervisorResponseFormatter 非恒等，换序=退化轮字节漂移，E-127）——故框架
+        // filter 钩子由本消费者传 null（钩子面由 SPI 测试锚定），M3-2/P2-10 语义原样。
+        List<com.agentic.framework.core.content.ResponseAssembler.Section> sections = List.of(
+                section("preference", "偏好分析", state, sectionFilter),
+                section("attractions", "推荐景点", state, sectionFilter),
+                section("routePlan", "每日行程", state, sectionFilter),
+                section("budgetEstimate", "预算估算", state, sectionFilter));
+        String assembled = com.agentic.framework.core.content.ResponseAssembler.assemble(sections, null, null);
+        if (assembled != null) {
+            return assembled;
         }
         String fallback = lastMeaningfulMessage(state);
         if (sectionFilter != null) {
@@ -68,20 +72,26 @@ public final class SupervisorResponseSupport {
         return fallback.isBlank() ? "抱歉，未能生成行程规划，请稍后重试。" : fallback;
     }
 
-    private static void addSection(List<String> parts, String key, String title, String text,
-                                   java.util.function.UnaryOperator<String> sectionFilter) {
-        if (text != null && !text.isBlank()) {
+    /** BZ-1d：段供给——strip→filter→键控 format→空白判 null（原 addSection 管线收敛为 supplier）。 */
+    private static com.agentic.framework.core.content.ResponseAssembler.Section section(
+            String key, String title, OverAllState state,
+            java.util.function.UnaryOperator<String> sectionFilter) {
+        return new com.agentic.framework.core.content.ResponseAssembler.Section(key, title, () -> {
+            String text = toText(state.value(key));
+            if (text == null || text.isBlank()) {
+                return null;
+            }
             String cleaned = AgentOutputUtils.stripCodeFence(text);
             if (sectionFilter != null) {
                 String filtered = sectionFilter.apply(cleaned);
                 cleaned = filtered == null ? "" : filtered;
             }
             if (cleaned.isBlank()) {
-                return;
+                return null;
             }
             String formatted = SupervisorResponseFormatter.format(key, cleaned);
-            parts.add("【" + title + "】\n" + (formatted != null ? formatted : cleaned));
-        }
+            return formatted != null ? formatted : cleaned;
+        });
     }
 
     /**
@@ -159,6 +169,58 @@ public final class SupervisorResponseSupport {
             }
         }
         return null;
+    }
+
+    /**
+     * BZ-3a（R4-6 去重宿主）：routePlan 终取三消费点一处闭环——toText 直取→blank 判→
+     * salvage 抢救→WARN 日志四步合一（原 Graph/Stream 两执行器同构五行块收敛）；
+     * 抢救产物过建版质量门（days&gt;0 且 attractions 非空），退化内容 skip+WARN 返回 null
+     * （L-1 遗留：降级轮退化内容不再建版）。
+     */
+    public static String resolveRoutePlanJson(OverAllState state) {
+        if (state == null) {
+            return null;
+        }
+        String routePlanJson = toText(state.value("routePlan"));
+        if (routePlanJson != null && !routePlanJson.isBlank()) {
+            return routePlanJson;
+        }
+        String salvaged = salvageRoutePlan(state);
+        if (salvaged == null) {
+            return null;
+        }
+        if (!isWellFormedRoutePlan(salvaged)) {
+            log.warn("[Supervisor] routePlan 抢救产物未过质量门（days 空或 attractions 全空），跳过: len={}",
+                    salvaged.length());
+            return null;
+        }
+        log.warn("[Supervisor] routePlan outputKey 为空，已从 messages 抢救回退（长度={}）", salvaged.length());
+        return salvaged;
+    }
+
+    /** BZ-3a：routePlan 建版质量门——days 数组非空且至少一个 day 的 attractions 非空；
+     * 解析失败/缺结构=退化（false）。attractions 层级=day 内（SessionContextChunker 同构）。 */
+    static boolean isWellFormedRoutePlan(String routePlanJson) {
+        if (routePlanJson == null || routePlanJson.isBlank()) {
+            return false;
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode root =
+                    com.travel.common.util.JsonUtils.getMapper().readTree(routePlanJson);
+            com.fasterxml.jackson.databind.JsonNode days = root.path("days");
+            if (!days.isArray() || days.isEmpty()) {
+                return false;
+            }
+            for (com.fasterxml.jackson.databind.JsonNode day : days) {
+                com.fasterxml.jackson.databind.JsonNode attractions = day.path("attractions");
+                if (attractions.isArray() && !attractions.isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static boolean hasSectionOutput(OverAllState state) {

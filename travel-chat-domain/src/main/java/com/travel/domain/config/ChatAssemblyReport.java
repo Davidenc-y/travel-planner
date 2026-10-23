@@ -3,7 +3,7 @@ package com.travel.domain.config;
 import com.agentic.framework.workflow.support.ContextEnrichmentPort;
 import com.agentic.framework.workflow.support.ArtifactConflictPort;
 import com.agentic.framework.workflow.support.ArtifactSyncPort;
-import com.travel.domain.guard.GuardProperties;
+import com.agentic.framework.core.content.GuardProperties; // BZ-1b: migrated, bean via GuardDomainConfig
 import com.agentic.framework.stream.config.AgenticStreamProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;

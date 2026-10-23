@@ -15,8 +15,7 @@ import org.springframework.beans.factory.annotation.Value;
 // Nacos travel.rag.query.hyde.enabled=true 沦为死信；本单元勘误为单 rag 投影键，HydeKeyChainTest 端到端护航。
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -36,7 +35,7 @@ import java.util.Map;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class HydeQueryRewriter {
+public class HydeQueryRewriter implements com.agentic.framework.rag.augment.QueryAugmenter {
 
     private final ChatModel lightModel;
 
@@ -47,13 +46,9 @@ public class HydeQueryRewriter {
     @Value("${agentic.rag.query.hyde.cache-size:256}")
     int cacheSize = 256;
 
-    /** AO-1c：hyde LRU 缓存（access-order，QU/QueryVectorCache 同款先例；key=raw query） */
-    private final Map<String, String> cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-            return cacheSize > 0 && size() > cacheSize;
-        }
-    });
+    /** AO-1c/BZ-1e：hyde 文本 LRU 收敛框架 LruTextCache（access-order 同构；key=raw query，无 TTL=现状） */
+    private final com.agentic.framework.rag.support.cache.LruTextCache cache =
+            new com.agentic.framework.rag.support.cache.LruTextCache(256, 0L);
 
     /** AO-1c：hyde 缓存命中观测挂点（optional 注入=AJ-1b QU 同款，缺省 null=未绑定时跳过） */
     private RagRoutingMetrics ragMetrics;
@@ -90,22 +85,44 @@ public class HydeQueryRewriter {
                 ragMetrics.recordHydeCacheMiss();
             }
         }
-        try {
-            String hypothetical = lightModel.call(PromptFiles.get("hyde_rewrite").formatted(raw));
-            if (hypothetical == null || hypothetical.isBlank()) {
-                log.info("[HydeRewrite] blank output, fallback to raw query (len={})", raw.length());
-                return raw;
-            }
-            // 二次审批补观测（2026-09-18）：门控开启后无日志无法确认生效——授权新前缀
-            log.info("[HydeRewrite] invoked, rawLen={} rewrittenLen={}", raw.length(), hypothetical.trim().length());
-            // AO-1c：仅成功结果可缓存（P0㉑）——blank/fail-open 回退路径到不了此处
-            if (cacheSize > 0) {
-                cache.put(raw, hypothetical.trim());
-            }
-            return hypothetical.trim();
-        } catch (Exception e) {
-            log.info("[HydeRewrite] fail-open, fallback to raw query: {}", e.getMessage());
-            return raw;
+        return augmentSafely(raw).get(0);
+    }
+
+    // ==================== BZ-1e：QueryAugmenter SPI 桥（业务语义留本类，骨架供 fail-open/超时） ====================
+
+    @Override
+    public Mode mode() {
+        return Mode.HYDE;
+    }
+
+    /** HYDE 单元素增强：LLM 假设文本（blank→fallback 不缓存，仅成功入 LruTextCache）。 */
+    @Override
+    public List<String> augment(String rawQuery) {
+        String hypothetical = lightModel.call(PromptFiles.get("hyde_rewrite").formatted(rawQuery));
+        if (hypothetical == null || hypothetical.isBlank()) {
+            log.info("[HydeRewrite] blank output, fallback to raw query (len={})", rawQuery.length());
+            return List.of(rawQuery);
         }
+        // 二次审批补观测（2026-09-18）：门控开启后无日志无法确认生效——授权新前缀
+        log.info("[HydeRewrite] invoked, rawLen={} rewrittenLen={}", rawQuery.length(), hypothetical.trim().length());
+        // AO-1c：仅成功结果可缓存（P0㉑）——blank/fail-open 回退路径到不了此处
+        if (cacheSize > 0) {
+            cache.put(rawQuery, hypothetical.trim());
+        }
+        return List.of(hypothetical.trim());
+    }
+
+    /** timeoutMs=0：hyde 不启用超时骨架（现状逐字节，仅 fail-open）——量级评估随实弹另批。 */
+    @Override
+    public long timeoutMs() {
+        return 0L;
+    }
+
+    @Override
+    public List<String> fallback(String rawQuery, Throwable cause) {
+        if (cause != null) {
+            log.info("[HydeRewrite] fail-open, fallback to raw query: {}", cause.getMessage());
+        }
+        return List.of(rawQuery);
     }
 }

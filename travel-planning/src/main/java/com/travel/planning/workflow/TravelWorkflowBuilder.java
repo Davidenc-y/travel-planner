@@ -79,7 +79,7 @@ public class TravelWorkflowBuilder {
     /** M8-3：冲突校验配置（enabled=false 回到现图） */
     private final ItineraryConflictCheckProperties conflictProperties;
     /** BW-1/E-116：工具出口过滤单源（候选写 state 前逐字段消毒，chat-domain guard 跨 jar 复用） */
-    private final com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer;
+    private final com.agentic.framework.core.content.ToolOutputSanitizer toolOutputSanitizer;
 
     /**
      * M3-9 → M4-8：预编译缓存从单例升级为<b>前缀子图缓存</b>。
@@ -98,7 +98,7 @@ public class TravelWorkflowBuilder {
             ItineraryTaskSnapshotPort snapshotPort,
             ItineraryConflictValidator conflictValidator,
             ItineraryConflictCheckProperties conflictProperties,
-            com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer) {
+            com.agentic.framework.core.content.ToolOutputSanitizer toolOutputSanitizer) {
         this.prefAgent = prefAgent;
         this.attrAgent = attrAgent;
         this.routeAgent = routeAgent;

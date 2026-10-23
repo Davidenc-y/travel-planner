@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * 文本会入库复入历史）。</p>
  */
 @Component
-public class NodeOutputDegradeFilter {
+public class NodeOutputDegradeFilter implements com.agentic.framework.core.content.SectionFilter {
 
     private static final String DEGRADED_PLACEHOLDER = "(模型暂时不可用，本节内容已降级省略)";
 
@@ -39,10 +39,16 @@ public class NodeOutputDegradeFilter {
         if (!enabled || section == null || section.isBlank()) {
             return section;
         }
-        // BY-4f：误伤豁免——代码块围栏起始=合法内容（示例代码行首恰为 Exception:/Error: 的
-        // 教学文本），整段跳过替换；"编译指令上下文标记"白名单无具体词表规格，留待后续批
+        // BZ-1c（R4-7）：围栏段不再整段豁免（BY-4f 原判被围栏内栈转储穿透）——
+        // 计数围栏内 EXCEPTION_LINE 命中数 n：n>=2=真实降级面（RateLimitDegradeInterceptor
+        // 栈转储必多行）→整段降级占位；n<=1=教学示例孤立单行（BY-4f 初衷）→保留
         if (section.startsWith("```")) {
-            return section;
+            java.util.regex.Matcher m = EXCEPTION_LINE.matcher(section);
+            int hits = 0;
+            while (m.find()) {
+                hits++;
+            }
+            return hits >= 2 ? DEGRADED_PLACEHOLDER : section;
         }
         if (EXCEPTION_LINE.matcher(section).find()) {
             return DEGRADED_PLACEHOLDER;

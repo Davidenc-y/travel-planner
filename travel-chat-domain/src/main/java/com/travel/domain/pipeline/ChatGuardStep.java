@@ -2,7 +2,7 @@ package com.travel.domain.pipeline;
 
 import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.exception.BusinessException;
-import com.travel.domain.guard.GuardService;
+import com.agentic.framework.core.content.GuardService; // BZ-1b: migrated, bean via GuardDomainConfig
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

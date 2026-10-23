@@ -21,7 +21,7 @@ import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ItineraryGenerationException;
 import com.travel.common.util.JsonUtils;
-import com.travel.domain.guard.GuardService;
+import com.agentic.framework.core.content.GuardService; // BZ-1b: migrated, bean via GuardDomainConfig
 import com.travel.domain.memory.longterm.ProfileContextAssembler;
 import com.travel.memory.facade.MemoryFacade;
 import com.travel.memory.prompt.PromptTemplates;

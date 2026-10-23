@@ -117,41 +117,98 @@ public class ContextComposer {
         String composed = ci.text();
         int inputTokens = ci.tokens();
 
+        // BZ-1g（R7-1）：可变槽镜像参数（profile/history 演化序由梯级 lambda 维护）
+        final String[] ctx = {profileContext, historySection};
         if (inputTokens > memoryProps.getInputMaxTokens()) {
+            // BZ-1g（R7-1）：四级梯子组合委托框架 BudgetedComposer——各级=换输入重新组装
+            // （业务 lambda 注入）；公共签名/ComposedContext 零改动
+            long budget = memoryProps.getInputMaxTokens();
             String summaryOnly = memoryFacade.getSummary(sessionId);
             boolean hasSummary = !summaryOnly.isBlank();
-            if (hasSummary) {
-                historySection = Markers.SESSION_SUMMARY + "\n" + summaryOnly;
-                ComposedInput c1 = composeWithTokens(profileContext, historySection, consensus,
-                        sessionContext, candidates, message, anchorSection, preferenceSection);
-                composed = c1.text();
-                inputTokens = c1.tokens();
-            }
-            if (inputTokens > memoryProps.getInputMaxTokens() && hasSummary) {
-                int reserve = memoryFacade.estimateTokens(profileContext)
-                        + memoryFacade.estimateTokens(Markers.CURRENT_QUESTION + "\n" + message) + 8;
-                String cut = memoryFacade.truncateByTokens(
-                        summaryOnly, Math.max(100, memoryProps.getInputMaxTokens() - reserve));
-                historySection = Markers.SESSION_SUMMARY + "\n" + cut;
-                ComposedInput c2 = composeWithTokens(profileContext, historySection, consensus,
-                        sessionContext, candidates, message, anchorSection, preferenceSection);
-                composed = c2.text();
-                inputTokens = c2.tokens();
-                log.warn("[ContextComposer] 注入总预算超限，已压缩摘要: tokens={}", inputTokens);
-            } else if (inputTokens > memoryProps.getInputMaxTokens()) {
-                log.warn("[ContextComposer] 注入总预算超限（无摘要可压缩）: tokens={}", inputTokens);
-            }
-            if (inputTokens > memoryProps.getInputMaxTokens()) {
-                profileContext = profileContextAssembler.assemble(
-                        memoryFacade.getOrCreateProfile(userId), memoryProps.getProfileMaxTokens() / 2);
-                ComposedInput c3 = composeWithTokens(profileContext, historySection, consensus,
-                        sessionContext, candidates, message, anchorSection, preferenceSection);
-                composed = c3.text();
-                inputTokens = c3.tokens();
-                log.warn("[ContextComposer] 注入总预算超限，已收紧画像段: tokens={}", inputTokens);
-            }
+            final ComposedInput[] last = {new ComposedInput(composed, inputTokens)};
+            java.util.List<com.agentic.framework.core.content.BudgetedComposer.Level<ComposedInput>> ladder = java.util.List.of(
+                    // L0 全量
+                    new com.agentic.framework.core.content.BudgetedComposer.Level<>() {
+                        @Override
+                        public boolean applicable() {
+                            return true;
+                        }
+
+                        @Override
+                        public ComposedInput reassemble() {
+                            ComposedInput ci = composeWithTokens(ctx[0], ctx[1], consensus,
+                                    sessionContext, candidates, message, anchorSection, preferenceSection);
+                            last[0] = ci;
+                            return ci;
+                        }
+                    },
+                    // L1 压缩摘要（无摘要=不适用静默跳过）
+                    new com.agentic.framework.core.content.BudgetedComposer.Level<>() {
+                        @Override
+                        public boolean applicable() {
+                            return hasSummary;
+                        }
+
+                        @Override
+                        public ComposedInput reassemble() {
+                            ctx[1] = Markers.SESSION_SUMMARY + "\n" + summaryOnly;
+                            ComposedInput ci = composeWithTokens(ctx[0], ctx[1], consensus,
+                                    sessionContext, candidates, message, anchorSection, preferenceSection);
+                            last[0] = ci;
+                            return ci;
+                        }
+                    },
+                    // L2 截断摘要（无摘要=打日志后跳过，语义=原 else-if 无摘要可压缩分支）
+                    new com.agentic.framework.core.content.BudgetedComposer.Level<>() {
+                        @Override
+                        public boolean applicable() {
+                            if (!hasSummary) {
+                                log.warn("[ContextComposer] 注入总预算超限（无摘要可压缩）: tokens={}",
+                                        last[0].tokens());
+                                return false;
+                            }
+                            return true;
+                        }
+
+                        @Override
+                        public ComposedInput reassemble() {
+                            int reserve = memoryFacade.estimateTokens(ctx[0])
+                                    + memoryFacade.estimateTokens(Markers.CURRENT_QUESTION + "\n" + message) + 8;
+                            String cut = memoryFacade.truncateByTokens(
+                                    summaryOnly, Math.max(100, (int) budget - reserve));
+                            ctx[1] = Markers.SESSION_SUMMARY + "\n" + cut;
+                            ComposedInput ci = composeWithTokens(ctx[0], ctx[1], consensus,
+                                    sessionContext, candidates, message, anchorSection, preferenceSection);
+                            last[0] = ci;
+                            log.warn("[ContextComposer] 注入总预算超限，已压缩摘要: tokens={}", ci.tokens());
+                            return ci;
+                        }
+                    },
+                    // L3 收紧画像段
+                    new com.agentic.framework.core.content.BudgetedComposer.Level<>() {
+                        @Override
+                        public boolean applicable() {
+                            return true;
+                        }
+
+                        @Override
+                        public ComposedInput reassemble() {
+                            ctx[0] = profileContextAssembler.assemble(
+                                    memoryFacade.getOrCreateProfile(userId),
+                                    memoryProps.getProfileMaxTokens() / 2);
+                            ComposedInput ci = composeWithTokens(ctx[0], ctx[1], consensus,
+                                    sessionContext, candidates, message, anchorSection, preferenceSection);
+                            last[0] = ci;
+                            log.warn("[ContextComposer] 注入总预算超限，已收紧画像段: tokens={}", ci.tokens());
+                            return ci;
+                        }
+                    });
+            ComposedInput degraded = com.agentic.framework.core.content.BudgetedComposer.compose(
+                    budget, ComposedInput::tokens, ladder);
+            composed = degraded.text();
+            inputTokens = degraded.tokens();
         }
-        return new ComposedContext(composed, inputTokens, profileContext, historySection);
+        return new ComposedContext(composed, inputTokens, ctx[0], ctx[1]);
     }
 
     private ComposedInput composeWithTokens(String profileContext, String historySection,

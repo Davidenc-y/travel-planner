@@ -1,15 +1,13 @@
 package com.travel.domain.guard;
 
-import com.travel.common.util.PromptSanitizers;
 import org.springframework.stereotype.Component;
 
 /**
- * 工具出口过滤器（BW-1 / E-116）：工具结果进模型上下文前的统一过滤点
- * （正则集与 compose-exit 同源=InjectionPatternProvider 单一提供）。
- *
- * <p>安全关闭方向（E-115）：异常不外抛、保留原文（工具结果为检索/画像等可信源数据，
- * 过滤属纵深防御而非正确性依赖，过滤失败不得阻断工具链）。</p>
+ * BZ-1a 迁移壳：本体已直迁 com.agentic.framework.core.content.ToolOutputSanitizer。
+ * 本壳保留 @Component 装配（经壳 provider 的同一正则集），行为逐字节等价；
+ * deprecated 供 chat-domain 既有注入面（AttractionFilterAgent/ProfileToolProvider）兼容。
  */
+@Deprecated
 @Component
 public class ToolOutputSanitizer {
 
@@ -24,6 +22,6 @@ public class ToolOutputSanitizer {
         if (raw == null || raw.isEmpty()) {
             return raw;
         }
-        return PromptSanitizers.sanitize(raw, patterns.injectionPatterns());
+        return com.travel.common.util.PromptSanitizers.sanitize(raw, patterns.injectionPatterns());
     }
 }

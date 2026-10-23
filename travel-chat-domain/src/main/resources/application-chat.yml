@@ -52,6 +52,8 @@ travel:
           enable-thinking: false
           display-name: "Qwen3.8 Flash · 均衡"
           api-key-env: DASHSCOPE_API_KEY
+          # BZ-3c 定性：mid 角色当前无代码消费点（死配置观察位，非缺陷）；
+          # 保留条目不删键——selectable=true 用户手选仍可用，删除会破坏已选模型回放
           roles: [mid]
           selectable: true
           enabled: true

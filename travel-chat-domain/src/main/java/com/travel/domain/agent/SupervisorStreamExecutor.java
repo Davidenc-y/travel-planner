@@ -366,15 +366,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             log.info("行程规划完成(图流), 耗时={}ms, 结果长度={}, tokens={}", cost,
                     result == null ? 0 : result.length(), totalTokens);
             // M8-9：最终 state 的 routePlan JSON 随结果返回（供会话知识 itinerary_day 切片写入）
-            String routePlanJson = SupervisorResponseSupport.toText(finalState.value("routePlan"));
-            // M20-1：outputKey 为空时从 messages 抢救（并行派发合并失败场景），保证 REFINE 建版不丢
-            if (routePlanJson == null || routePlanJson.isBlank()) {
-                String salvaged = SupervisorResponseSupport.salvageRoutePlan(finalState);
-                if (salvaged != null) {
-                    log.warn("[Supervisor] routePlan outputKey 为空，已从 messages 抢救回退（长度={}）", salvaged.length());
-                    routePlanJson = salvaged;
-                }
-            }
+            // BZ-3a（R4-6）：直取+抢救+质量门合一，原 M20-1 同构块收敛为单调用
+            String routePlanJson = SupervisorResponseSupport.resolveRoutePlanJson(finalState);
             String budgetJson = SupervisorResponseSupport.toText(
                     finalState.value("budgetEstimate"));
             // T-5b：轮次正常完成 best-effort 单清（防陈旧；中断/异常上抛不经过此处

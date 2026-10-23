@@ -4,6 +4,7 @@ import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorTraceSupport;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
+import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.travel.domain.agent.PlanningHeuristics;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
@@ -140,17 +141,24 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             if (destination != null && !destination.isBlank()) {
                 configBuilder.addMetadata(DestinationContext.DESTINATION_METADATA_KEY, destination);
             }
+            // BZ-2a：阻塞图与图流对齐——请求级模型经 metadata 传播（并行子单元 config 拷贝继承，
+            // ModelRouteInterceptor 据此在模型调用线程恢复 ModelRoutingContext）
+            if (model != null && !model.isBlank()) {
+                configBuilder.addMetadata(ModelRouteInterceptor.modelKey(), model);
+            }
             RunnableConfig config = configBuilder.build();
             // M6-42：等待前检查（取消后不再等待结果）——检查与 wallSeconds 计算前移至提交前，取消轮不建任务
             cancel.throwIfCancelled();
             String budgetIntent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
             long wallSeconds = com.travel.domain.config.ChatBudgetPresets.clampWallSeconds(
                     budgetIntent, TravelSupervisorAgent.MAX_EXECUTION_SECONDS);
+            // BZ-audit2：墙钟截止贯穿并行管线（预算重试墙感知守卫；PLANNING 档墙实测 45s）
+            final long deadlineMs = System.currentTimeMillis() + wallSeconds * 1000L;
             future = LlmCallRunner.supplyWithTimeout("chatdomain-supervisorgraph-invoke",
                     TravelSupervisorAgent.SUPERVISOR_EXECUTOR, wallSeconds, TimeUnit.SECONDS,
                     () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                             () -> ModelRoutingContext.runWith(model,
-                                    () -> invokeSupervisorSafely(supervisor, userInput, config))));
+                                    () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs))));
             OverAllState finalState = future.get()
                     .orElseThrow(() -> new IllegalStateException("Supervisor 未返回最终状态"));
             // M6-42：等待期间发生取消 → 立即终止，不进入重试/直答/落库
@@ -197,7 +205,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                                     () -> ModelRoutingContext.runWith(model,
                                             () -> invokeSupervisorSafely(
-                                                    supervisor, userInput, retryBuilder.build()))));
+                                                    supervisor, userInput, retryBuilder.build(), deadlineMs))));
                     cancel.throwIfCancelled();
                     Optional<OverAllState> retried = retryFuture.get();
                     cancel.throwIfCancelled();
@@ -275,15 +283,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     totalTokens);
             traceSupport.applyTracePath(finalState);
             // M8-9：最终 state 的 routePlan JSON 随结果返回（供会话知识 itinerary_day 切片写入）
-            String routePlanJson = SupervisorResponseSupport.toText(finalState.value("routePlan"));
-            // M20-1：outputKey 为空时从 messages 抢救（并行派发合并失败场景），保证 REFINE 建版不丢
-            if (routePlanJson == null || routePlanJson.isBlank()) {
-                String salvaged = SupervisorResponseSupport.salvageRoutePlan(finalState);
-                if (salvaged != null) {
-                    log.warn("[Supervisor] routePlan outputKey 为空，已从 messages 抢救回退（长度={}）", salvaged.length());
-                    routePlanJson = salvaged;
-                }
-            }
+            // BZ-3a（R4-6）：直取+抢救+质量门合一，原 M20-1 同构块收敛为单调用
+            String routePlanJson = SupervisorResponseSupport.resolveRoutePlanJson(finalState);
             String budgetJson = SupervisorResponseSupport.toText(
                     finalState.value("budgetEstimate"));
             return new TravelSupervisorAgent.PlanningResult(
@@ -346,12 +347,16 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * RuntimeException，由 executePlanning 的 ExecutionException 分支解包处理。
      */
     private Optional<OverAllState> invokeSupervisorSafely(
-            SupervisorAgent supervisor, String userInput, RunnableConfig config) {
+            SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs) {
         try {
             // BY-2a3（E-124）：并行闸门分支——gate false=原路径逐字节（R4-5：仅阻塞执行器接线，
             // 流式执行器 SupervisorStreamExecutor 在 G-1 键 false=死路径不接线，流式启用属未来批边界）
-            if (parallelDispatchEnabled) {
-                return invokeParallel(supervisor, userInput, config);
+            // BZ-2b（R2-1）：非规划/回顾类请求不入并行管线——三条件完整复刻 F77 判定面
+            // （:178-180），不满足即自然落 vendor 串行图（supervisor.invoke），守卫与兜底二合一
+            if (parallelDispatchEnabled
+                    && planningHeuristics.looksLikePlanningRequest(userInput)
+                    && !planningHeuristics.isRecallQuery(userInput)) {
+                return invokeParallel(supervisor, userInput, config, deadlineMs);
             }
             return supervisor.invoke(userInput, config);
         } catch (Exception e) {
@@ -368,7 +373,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * initialState 携带五键合并策略（R5-2：snapShot 拷贝 keyStrategies 传播至并行分支）。
      */
     private Optional<OverAllState> invokeParallel(
-            SupervisorAgent supervisor, String userInput, RunnableConfig config) throws Exception {
+            SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs) throws Exception {
         // BZ-1 终版：vendor supervisor 图的消息路由对预填充产物不可靠（M20-2 三形态实弹：
         // 图内并行=状态损坏；消息注入后主代理 LLM 或盲重派或早 FINISH——LLM 判断非确定）。
         // 确定性接管：预执行对（并行）→ 缺员串行补跑 → 尾链 route→budget 顺序直调 →
@@ -406,6 +411,38 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 sections.append(buildContextSections(step.values(), List.of(unit)));
             }
         }
+        // BZ-2c（R1-1/R11-2）：预算 1.2x 重试环（≤1 次）——超支时追加反馈段仅重跑两尾步
+        // （preference/attractions 不重跑=省 token）；解析失败/budget 缺失=跳过（fail-safe 直通）
+        int overrunState = budgetOverrunState(outputs);
+        // BZ-audit4：重试判定观测（TRIGGERED/SKIP 两态均留原始值截断，判定不可见=不可审计）
+        if (overrunState != BUDGET_RETRY_PASS) {
+            log.info("[ParallelPipeline] budget overrun check: state={}, budgetRaw={}, costRaw={}",
+                    overrunState == BUDGET_RETRY_TRIGGERED ? "TRIGGERED" : "SKIP",
+                    truncateForLog(outputs.get("preference")),
+                    truncateForLog(outputs.get("budgetEstimate")));
+        }
+        if (overrunState == BUDGET_RETRY_TRIGGERED) {
+            double total = numericField(outputs.get("budgetEstimate"), "totalCost");
+            double budget = numericField(outputs.get("preference"), "budget");
+            // BZ-audit2：墙感知守卫——两尾步重跑预留 20s；余量不足跳过重试（保轮次完成优于
+            // 重试触墙整轮超时；PLANNING 档墙 45s 下四节点贴近墙值，无守卫则重试易触墙）
+            if (System.currentTimeMillis() + BUDGET_RETRY_RESERVE_MS > deadlineMs) {
+                log.info("[ParallelPipeline] budget overrun retry skipped: insufficient wall remaining, "
+                        + "total={}, budget={}", total, budget);
+            } else {
+            sections.append(budgetFeedback(total, budget));
+            for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
+                com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
+                        com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
+                                List.of(unit), sections.toString(), config);
+                if (!step.values().isEmpty()) {
+                    outputs.putAll(step.values());
+                    sections.append(buildContextSections(step.values(), List.of(unit)));
+                }
+            }
+            log.info("[ParallelPipeline] budget overrun retry executed: total={}, budget={}", total, budget);
+            }
+        }
         OverAllState state = buildParallelInitialState(userInput);
         state.updateState(outputs);
         log.info("[ParallelPipeline] deterministic four-node complete: keys={}", outputs.keySet());
@@ -423,29 +460,106 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         return supervisor.getAndCompileGraph().invoke(state, builder.build());
     }
 
-    /** BZ-1：上游产物→下游输入增强段（节标题与 SupervisorResponseSupport 四段一致）。 */
-    private static String buildContextSections(
+    /** BZ-1：上游产物→下游输入增强段。BZ-2d：XML 风格定界+真换行（修复字面 \n 缺陷），
+     * 正文含 {@code <section} 字样一律转义=标题欺骗收敛（R3-5：下游 .st 零联动）。包私有=格式直测缝。 */
+    static String buildContextSections(
             java.util.Map<String, Object> outputs,
             List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
         StringBuilder sb = new StringBuilder();
         for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : units) {
             Object value = outputs.get(unit.outputKey());
             if (value instanceof String text && !text.isBlank()) {
-                sb.append("\\n\\n【").append(sectionTitle(unit.outputKey())).append("】\\n")
-                        .append(text);
+                sb.append("\n\n<section name=\"").append(unit.outputKey()).append("\">\n")
+                        .append(escapeSectionBody(text))
+                        .append("\n</section>");
             }
         }
         return sb.toString();
     }
 
-    private static String sectionTitle(String outputKey) {
-        return switch (outputKey) {
-            case "preference" -> "偏好分析";
-            case "attractions" -> "推荐景点";
-            case "routePlan" -> "每日行程";
-            case "budgetEstimate" -> "预算估算";
-            default -> outputKey;
-        };
+    /** BZ-2d：正文出现的 {@code <section} 开标记转义，防内容伪造节边界。 */
+    static String escapeSectionBody(String text) {
+        return text.replace("<section", "&lt;section");
+    }
+
+    /** BZ-2c（R1-1 ⑤ 移植 planning TravelWorkflowBuilder BUDGET_OVERRUN_RATIO）：超支判定比值。 */
+    private static final double BUDGET_OVERRUN_RATIO = 1.2;
+
+    /** BZ-2c（R11-2）：重试判定三态——1=超支触发 / 0=未超支直通 / -1=解析失败或预算缺失跳过。 */
+    static final int BUDGET_RETRY_TRIGGERED = 1;
+    static final int BUDGET_RETRY_PASS = 0;
+    static final int BUDGET_RETRY_SKIP = -1;
+
+    /** BZ-2c（R1-1 ④）：预算重试反馈文案（复用 planning RetryCounterNode 措辞，内联常量不跨模块引字符串）。 */
+    private static final String BUDGET_RETRY_FEEDBACK_TEMPLATE =
+            "【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，超出 %s 元。"
+                    + "请在本轮重新编排路线与估算费用时优先选择免费/低门票景点，并压缩住宿与交通档次，"
+                    + "使新的预估总费用不超过预算上限。";
+
+    /**
+     * BZ-2c（R11-2 可测性抽取，零语义变化）：预算超支三态判定——
+     * 超支判定 {@code totalCost > 1.2 * budget && budget > 0}（R1-1 ⑤）；
+     * totalCost/preference 非法或 budget 缺失/null → SKIP（fail-safe 直通，R1-1 补例）。
+     */
+    static int budgetOverrunState(java.util.Map<String, Object> outputs) {
+        double total = numericField(outputs.get("budgetEstimate"), "totalCost");
+        double budget = numericField(outputs.get("preference"), "budget");
+        if (total < 0 || budget < 0) {
+            return BUDGET_RETRY_SKIP;
+        }
+        return (total > BUDGET_OVERRUN_RATIO * budget && budget > 0)
+                ? BUDGET_RETRY_TRIGGERED : BUDGET_RETRY_PASS;
+    }
+
+    /** BZ-2c（R11-2）：重试反馈段文本（真换行定界，供尾链重跑输入增强）。 */
+    /** BZ-audit3：字符串数值字段的前导数字提取（"500"/"500元"→500.0）。 */
+    static final java.util.regex.Pattern NUMERIC_HEAD =
+            java.util.regex.Pattern.compile("^\\s*([0-9]+(?:\\.[0-9]+)?)");
+
+    /** BZ-audit4：观测日志用原始值截断（120 字符）。 */
+    private static String truncateForLog(Object v) {
+        if (!(v instanceof String t)) {
+            return String.valueOf(v);
+        }
+        return t.length() <= 120 ? t : t.substring(0, 120) + "...";
+    }
+
+    /** BZ-audit2：预算重试两尾步的墙钟预留（ms）——余量不足跳过重试保整轮完成。 */
+    static final long BUDGET_RETRY_RESERVE_MS = 20_000L;
+
+    static String budgetFeedback(double total, double budget) {
+        return "\n\n" + BUDGET_RETRY_FEEDBACK_TEMPLATE
+                .formatted(money(total), money(budget), money(total - budget)) + "\n";
+    }
+
+    /** BZ-2c（R2-5 零新建）：产物字符串→JSON 数值字段——围栏剥离复用 AgentOutputUtils、
+     * 读取复用 JsonUtils.getMapper()；异常/缺字段/非数值回 -1。 */
+    private static double numericField(Object output, String field) {
+        if (!(output instanceof String raw) || raw.isBlank()) {
+            return -1d;
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode node = com.travel.common.util.JsonUtils.getMapper()
+                    .readTree(com.travel.common.util.AgentOutputUtils.stripCodeFence(raw));
+            com.fasterxml.jackson.databind.JsonNode value = node.get(field);
+            if (value == null) {
+                return -1d;
+            }
+            if (value.isNumber()) {
+                return value.asDouble();
+            }
+            // BZ-audit3：轻模型常把数值字段发成字符串（"152"/"152元"）——前导数字容错，
+            // 否则预算重试环在生产静默失效（isNumber 判死→SKIP）
+            java.util.regex.Matcher m = NUMERIC_HEAD.matcher(value.asText());
+            return m.find() ? Double.parseDouble(m.group(1)) : -1d;
+        } catch (Exception e) {
+            return -1d;
+        }
+    }
+
+    /** BZ-2c：整数面金额显示（无小数尾巴；小数保留原值）。 */
+    private static String money(double v) {
+        return v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
 
     /**

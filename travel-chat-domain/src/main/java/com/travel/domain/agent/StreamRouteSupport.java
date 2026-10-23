@@ -108,6 +108,14 @@ public final class StreamRouteSupport {
                             + "sessionId={}, intent={}, answer将不建版", sessionId, intent);
             return null;
         }
+        // BZ-3a 守卫②：建版前质量门——退化内容（days 空或 attractions 全空）不建版 skip+WARN
+        // （L-1 遗留：降级轮退化内容曾入库成版；正常内容零误伤=days+attractions 全在才过）
+        if (!SupervisorResponseSupport.isWellFormedRoutePlan(routePlanJson)) {
+            log.warn(
+                    "[ItineraryWriteback] 跳过回写（routePlan 未过质量门: days 空或 attractions 全空，退化内容不建版）: "
+                            + "sessionId={}, intent={}", sessionId, intent);
+            return null;
+        }
         // S-B6c：回写桥 span（requestId 取自既有 TraceContext 同线程读——不新增 ThreadLocal）
         String rid = com.agentic.framework.trace.core.TraceContext.active()
                 ? com.agentic.framework.trace.core.TraceContext.current().requestId : null;

@@ -1,33 +1,16 @@
 package com.travel.domain.guard;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-
 import java.util.List;
 
 /**
- * 防护服务入口（F90/F91）：顺序执行启用规则，任一拒绝即拒绝。
- * 总开关关闭时全部放行（回滚语义）。
+ * BZ-1b 迁移壳（R5-2 定版）：本体已直迁 com.agentic.framework.core.content.GuardService
+ * （判定语义逐字节等价）。纯 extends 空壳零注解（@Service 装配移 GuardDomainConfig @Bean），
+ * deprecated 保本地测试树旧 import 编译（R1-4 补：本地树零迁移）。
  */
-@Slf4j
-@Service
-@RequiredArgsConstructor
-public class GuardService {
+@Deprecated
+public class GuardService extends com.agentic.framework.core.content.GuardService {
 
-    private final GuardProperties properties;
-    private final List<GuardRule> rules;
-
-    public GuardResult check(String userId, String input) {
-        if (!properties.isEnabled()) {
-            return GuardResult.allow();
-        }
-        for (GuardRule rule : rules) {
-            GuardResult r = rule.check(userId, input);
-            if (!r.allowed()) {
-                return r;
-            }
-        }
-        return GuardResult.allow();
+    public GuardService(GuardProperties properties, List<com.agentic.framework.core.content.GuardRule> rules) {
+        super(properties, rules);
     }
 }

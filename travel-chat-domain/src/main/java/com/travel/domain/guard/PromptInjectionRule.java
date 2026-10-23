@@ -4,6 +4,12 @@ import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
 
+import java.text.Normalizer;
+
+import com.agentic.framework.core.content.GuardProperties;
+import com.agentic.framework.core.content.GuardResult;
+import com.agentic.framework.core.content.GuardRule;
+
 import java.util.List;
 
 /**
@@ -20,7 +26,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
-public class PromptInjectionRule implements GuardRule {
+public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
 
     private final GuardProperties properties;
 
@@ -64,7 +70,9 @@ public class PromptInjectionRule implements GuardRule {
         if (input == null || input.isBlank()) {
             return GuardResult.allow();
         }
-        String lower = input.toLowerCase();
+        // BZ-3b（R1-7 范围收窄+R4-3 check-copy 语义）：NFKC 归一仅作用于匹配副本——
+        // 全角伪装（ｂｙｐａｓｓ 等）折叠为半角参与词表匹配；原始 input 原样继续下游流转
+        String lower = Normalizer.normalize(input, Normalizer.Form.NFKC).toLowerCase();
         for (String kw : blockKeywords) {
             if (lower.contains(kw.toLowerCase())) {
                 // BV-2：拒绝消息通用化——命中词只进服务端日志，不回显给调用方

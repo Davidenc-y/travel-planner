@@ -43,6 +43,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-workflow</artifactId>
         </dependency>
+        <!-- BZ-1e（R3-3 时序前移）：chat-domain 消费框架 QueryAugmenter/LruTextCache（白名单③ pom 条目，BZ-1f 复用） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-rag</artifactId>
+        </dependency>
         <!-- BE-10b：memory 机制件双轨平移（同包平移+改名合流） -->
         <dependency>
             <groupId>com.agentic</groupId>
