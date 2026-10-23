@@ -518,6 +518,9 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
 
     /** BZ-audit4：观测日志用原始值截断（120 字符）。 */
     private static String truncateForLog(Object v) {
+        if (v instanceof org.springframework.ai.chat.messages.AssistantMessage am) {
+            v = am.getText();
+        }
         if (!(v instanceof String t)) {
             return String.valueOf(v);
         }
@@ -535,6 +538,11 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** BZ-2c（R2-5 零新建）：产物字符串→JSON 数值字段——围栏剥离复用 AgentOutputUtils、
      * 读取复用 JsonUtils.getMapper()；异常/缺字段/非数值回 -1。 */
     private static double numericField(Object output, String field) {
+        // BZ-audit5：并行 outputs 的值实为 AssistantMessage 对象（textContent 载 JSON），
+        // 非 String——audit4 观测日志实弹揪出（instanceof String 首行即拒=恒 SKIP 死功能）
+        if (output instanceof org.springframework.ai.chat.messages.AssistantMessage am) {
+            output = am.getText();
+        }
         if (!(output instanceof String raw) || raw.isBlank()) {
             return -1d;
         }
