@@ -23,6 +23,12 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        // BZ-audit6：CORS 预检放行——OPTIONS 不携带 Authorization（预检协议如此），拦截器
+        // 抛 40302 会杀死预检导致浏览器面整请求 Network Error（BY-4e 引入的浏览器面看板
+        // 回归，BZ E2E 实弹抓出：curl 面无预检故正常）；真实鉴权仍由后续实际请求承担
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
         Long userId = UserContextHolder.getUserIdOrNull();
         if (userId != null && adminAccessService.isAdmin(userId)) {
             return true;
