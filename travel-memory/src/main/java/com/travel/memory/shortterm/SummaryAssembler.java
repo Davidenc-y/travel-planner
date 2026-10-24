@@ -52,6 +52,28 @@ public class SummaryAssembler {
     @Autowired(required = false)
     private com.travel.memory.detour.SessionDetourFilterPort detourFilterPort;
 
+    /**
+     * CA-audit8：摘要压缩安全水位对齐（可选消毒 patterns——业务装配侧注入，
+     * 词表值全业务持有 E-126；null/空=恒等=既有测试直构零破坏）。
+     * 双面应用：renderTemplate 的 input（压缩 LLM 看不到注入原文=掐胁迫源头）
+     * + callLlm 的输出（防模型回声词汇持久化）——removal-only never-ADD。
+     */
+    @Autowired(required = false)
+    private java.util.List<java.util.regex.Pattern> summarySanitizePatterns;
+
+    /** CA-audit8：业务装配侧注入消毒 patterns（MemorySanitizerWiring 唯一调用点）。 */
+    public void setSanitizePatterns(java.util.List<java.util.regex.Pattern> patterns) {
+        this.summarySanitizePatterns = patterns;
+    }
+
+    /** CA-audit8：消毒入口（包私有=单测执法；null/空=恒等）。 */
+    String scrub(String text) {
+        if (text == null || summarySanitizePatterns == null || summarySanitizePatterns.isEmpty()) {
+            return text;
+        }
+        return com.agentic.framework.core.content.PromptSanitizers.sanitize(text, summarySanitizePatterns);
+    }
+
     public SummaryAssembler(@Qualifier("lightModel") ChatModel chatModel,
                             SummaryStorePort summaryStore,
                             ShortTermMemoryProperties props,
@@ -403,12 +425,15 @@ public class SummaryAssembler {
 
             @Override
             public String callLlm(String prompt, int maxTokens) {
-                return chatModel.call(prompt);
+                // CA-audit8 出面：压缩输出消毒（防回声词汇持久化入 Redis 摘要）
+                return scrub(chatModel.call(prompt));
             }
 
             @Override
             public String renderTemplate(int maxTokens, String input) {
-                return promptTemplates.sessionSummary().formatted(maxTokens, input);
+                // CA-audit8 入面：压缩输入消毒（与 compose-exit 同源同水位——持久产物水位
+                // 不低于实时产物；LLM 看不到注入原文=掐胁迫源头）
+                return promptTemplates.sessionSummary().formatted(maxTokens, scrub(input));
             }
         };
     }

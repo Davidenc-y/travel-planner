@@ -22,6 +22,12 @@
         chat-domain → travel-memory。不引入任何 Web Starter。</description>
 
     <dependencies>
+        <!-- CA-audit8：摘要消毒复用框架 PromptSanitizers 单源（E-126：词表业务注入） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
+
         <!-- E-27 依赖白名单：travel-common / travel-core / agentic-framework-gateway + mybatis-plus
              （版本均由父 pom dependencyManagement 统一管理，禁新增三方依赖） -->
         <!-- 中立内核（熔断/限流/归一化） -->
