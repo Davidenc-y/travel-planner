@@ -7,9 +7,7 @@ import com.travel.memory.shortterm.WindowComposer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 短期会话记忆实现（F50/Phase A + F55/B1 + F57 全量汇总 + F58/B1.2 滚动/校验/硬约束）。
@@ -33,10 +31,9 @@ public class SessionMemoryServiceImpl implements SessionMemoryPort {
     private final SummaryAssembler summaryAssembler;
     private final WindowComposer windowComposer;
 
-    /** M3-9：请求内消息快照（同一请求多次读取只查一次库；异步线程各自独立加载） */
-    private final ThreadLocal<Map<String, List<ChatMessage>>> requestMessages =
-            ThreadLocal.withInitial(LinkedHashMap::new);
-
+    /** ~~M3-9 请求内 ThreadLocal 快照~~ 已退役（E-132/CA-audit7）：chat-memory-parallel 池线程
+     * 不经 beginRequest 清理，池化复用时跨请求泄漏首见时点旧快照=约半数轮次组装丢历史（实测
+     * 历史轮数恒 1/2 交替冻结）；findBySessionId 主键索引毫秒级，每轮 3 次直查性能可忽略。 */
     public SessionMemoryServiceImpl(SessionStorePort sessionStorePort,
                                     SummaryAssembler summaryAssembler,
                                     WindowComposer windowComposer) {
@@ -47,16 +44,16 @@ public class SessionMemoryServiceImpl implements SessionMemoryPort {
 
     @Override
     public void beginRequest() {
-        requestMessages.get().clear();
+        // no-op：快照已退役，保留接口签名兼容 TraceAspect 调用面
     }
 
     @Override
     public void endRequest() {
-        requestMessages.remove();
+        // no-op：同上
     }
 
     private List<ChatMessage> messagesOf(String sessionId) {
-        return requestMessages.get().computeIfAbsent(sessionId, sessionStorePort::listMessages);
+        return sessionStorePort.listMessages(sessionId);
     }
 
     @Override
