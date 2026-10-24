@@ -225,44 +225,14 @@ public class ChatServiceImpl implements ChatService {
 
     /**
      * 发送消息并获取响应（无幂等键重载，原路径）。
-     
- Z-4c：旧签名收敛（@Deprecated 委托一版；公共 API 零删除）。 */
-    @Deprecated
-    public ChatResponseDTO sendMessage(String sessionId, String message, Long userId) {
-        return sendMessage(sessionId, message, userId, null);
-    }
-
-    /**
-     * 发送消息并获取响应（M4-3：支持消息级幂等）。
      *
-     * <p>幂等语义见 {@link ChatPersistenceStep#beginTurn}：COMPLETED 重放 /
-     * PENDING 40904 / FAILED 复用重跑 / 未命中同事务登记；兜底文案登记 FAILED
-     * （重试重新执行，不重放兜底，M4-0-R1 评审 D3-1/D3-2）。</p>
-     * @deprecated Z-4c 收敛至 {@link #sendMessage(ChatTurnRequest)}
+     * <p>CA-2b：4/5/6 参 @Deprecated 链式实现已退役；本 3 参契约面（接口侧未标注弃用）
+     * 改为直构 ChatTurnRequest 委托主方法——旧链归一语义
+     * （clientMessageId=null → model=null → anchorIds=List.of()）逐字节保持。</p>
      */
-    @Deprecated
-    public ChatResponseDTO sendMessage(String sessionId, String message, Long userId, String clientMessageId) {
-        return sendMessage(sessionId, message, userId, clientMessageId, null);
-    }
-
-    /**
-     * 发送消息并获取响应（M4-3 幂等 + M7 请求级模型）。
-     * @deprecated Z-4c 收敛至 {@link #sendMessage(ChatTurnRequest)}
-     */
-    @Deprecated
-    public ChatResponseDTO sendMessage(String sessionId, String message, Long userId,
-                                       String clientMessageId, String model) {
-        return sendMessage(sessionId, message, userId, clientMessageId, model, java.util.List.of());
-    }
-
-    /** M23（E1）：JSON 兜底路径同样携带锚定快照（与 SSE 路径 per-turn truth 一致）。
-     * @deprecated Z-4c 收敛至 {@link #sendMessage(ChatTurnRequest)} */
-    @Deprecated
-    public ChatResponseDTO sendMessage(String sessionId, String message, Long userId,
-                                       String clientMessageId, String model,
-                                       java.util.List<Long> anchorIds) {
+    public ChatResponseDTO sendMessage(String sessionId, String message, Long userId) {
         return sendMessage(ChatTurnRequest.of(userId, sessionId, message,
-                clientMessageId, model, anchorIds));
+                null, null, java.util.List.of()));
     }
 
     /** Z-4c：sendMessage 主方法（参数对象收敛；真实体自六参版逐字搬运，参数访问机械替换）。 */

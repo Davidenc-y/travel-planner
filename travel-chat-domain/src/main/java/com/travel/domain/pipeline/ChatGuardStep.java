@@ -27,7 +27,12 @@ public class ChatGuardStep implements ChatPipelineStep {
     public void check(Long userId, String message) {
         var guard = guardService.check(String.valueOf(userId), message);
         if (!guard.allowed()) {
-            throw new BusinessException(40302, guard.reason());
+            // CA-4a：毒性防线 deny 独立出码 40305（以规则固定 deny 理由判别——
+            // GuardResult 中立 record 不携带码）；注入防线 40302 语义不变
+            throw new BusinessException(
+                    com.travel.domain.guard.ToxicityRule.DENY_REASON.equals(guard.reason())
+                            ? 40305 : 40302,
+                    guard.reason());
         }
     }
 }

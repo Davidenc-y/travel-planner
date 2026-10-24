@@ -25,13 +25,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class CacheInvalidateEtlChannel implements EtlChannel {
 
-    /** 失效目标（RedisKeyRegistry 登记的 WRITE_EVICT 单键） 
-
-     * @deprecated BL-3c 起 cities 键实例派生（citiesKey()，ns=travel 时逐字节同值）。
-     */
-    @Deprecated
-    static final String CITIES_CACHE_KEY = "travel:attr:cities";
-
     private final StringRedisTemplate redisTemplate;
     private final org.springframework.core.env.Environment environment;
 

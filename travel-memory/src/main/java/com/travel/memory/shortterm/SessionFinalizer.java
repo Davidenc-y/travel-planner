@@ -59,8 +59,10 @@ public class SessionFinalizer {
      * （后台任务可能仍在执行并最终落盘；未落盘则由启动补偿/空闲扫描兜底）。
      */
     public boolean finalizeSession(String sessionId) {
-        CompletableFuture<Boolean> future = CompletableFuture.supplyAsync(
-                () -> doFinalize(sessionId), FINALIZE_EXECUTOR);
+        // CA-3c：裸 supplyAsync 收敛 LlmCallRunner 无超时重载（R14-1——禁 orTimeout(0)；
+        // 专用执行器显式传递，命名观测+异常统一日志）
+        CompletableFuture<Boolean> future = com.agentic.framework.async.runner.LlmCallRunner.supplyAsync(
+                "memory-session-finalize", FINALIZE_EXECUTOR, () -> doFinalize(sessionId));
         try {
             return future.get(props.getFinalizeSyncWaitSeconds() + 1, TimeUnit.SECONDS);
         } catch (TimeoutException e) {

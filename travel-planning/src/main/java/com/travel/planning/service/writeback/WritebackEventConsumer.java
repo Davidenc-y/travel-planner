@@ -49,8 +49,28 @@ public class WritebackEventConsumer {
     public static final String STREAM_KEY = WritebackEventPublisher.STREAM_KEY;
     /** 消费组名 */
     public static final String GROUP = "writeback-worker";
-    /** 本实例消费者名 */
-    public static final String CONSUMER_NAME = "planning-1";
+    /** CA-4c②：空闲回收阈值（idle>60s 领回重处理；R2-1 定值） */
+    static final long RECLAIM_IDLE_MS = 60_000L;
+    /** CA-4c②：单轮回收批量上限 */
+    static final int RECLAIM_BATCH = 50;
+    /** CA-4c④：eventId 幂等去重 TTL（24h） */
+    static final java.time.Duration CONSUMED_TTL = java.time.Duration.ofHours(24);
+
+    /** CA-4c①/E-130：消费者名实例化（hostname-PID 后缀；静态共名 planning-1 退役——
+     * 多实例同名消费面收口；消费者名累积=组观测噪音非泄漏，PEL 回收唯一依赖空闲回收，
+     * 禁 DELCONSUMER=R5-2 判例）。 */
+    static String buildConsumerName() {
+        String host;
+        try {
+            host = java.net.InetAddress.getLocalHost().getHostName();
+        } catch (Exception e) {
+            host = "unknown-host";
+        }
+        return "planning-" + host + "-" + ProcessHandle.current().pid();
+    }
+
+    /** 本实例消费者名（每 JVM 一次性求值；实例名唯一单测直连点） */
+    public static final String CONSUMER_NAME = buildConsumerName();
     /** 消费失败重投上限（达到即转死信日志并 ACK） */
     private static final int DLQ_AFTER_DELIVERIES = 3;
     /** D-2b 灰度暂停键（与 GrayReleaseManager.KNOWN_KEYS 登记字面一致） */
@@ -65,6 +85,8 @@ public class WritebackEventConsumer {
     private final GrayReleaseManager gray;
     /** AK-1b：消费者注册中心（统一观测面，行为等价挂接） */
     private final EventConsumerRegistry consumerRegistry;
+    /** CA-4c③：死信队列读写（达限死信从日志升格入队） */
+    private final com.travel.common.event.WritebackDlqStore dlqStore;
 
     /** AK-1b：启动时注册至 EventConsumerRegistry（观测面挂接；触发逻辑零改动=P0⑲）。 */
     @PostConstruct
@@ -112,11 +134,26 @@ public class WritebackEventConsumer {
         try {
             itineraryId = Long.parseLong(String.valueOf(fields.get("itineraryId")));
         } catch (Exception parseError) {
-            // 载荷不可解析属不可恢复错误：转死信日志并 ACK，避免永久毒消息
+            // 载荷不可解析属不可恢复错误：转死信入队并 ACK，避免永久毒消息
             log.error("[WritebackDLQ] 载荷不可解析，ACK 丢弃: record={}, fields={}", record.getId(), fields);
+            dlqStore.enqueue(String.valueOf(fields.get("eventId")), "payload-unparseable",
+                    sessionId, "0", content);
             redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
             consumerRegistry.recordRejected(CONSUMER_KEY);
             return true;
+        }
+        // CA-4c④：eventId 幂等去重（Redis SETNX，TTL 24h；历史消息缺 eventId 字段=跳过
+        // 去重天然兼容；重复事件 ACK 计已处理=幂等重放面）
+        String eventId = fields.get("eventId") == null ? null : String.valueOf(fields.get("eventId"));
+        if (eventId != null && !eventId.isBlank()) {
+            Boolean firstTime = redisTemplate.opsForValue().setIfAbsent(
+                    STREAM_KEY + ":consumed:" + eventId, "1", CONSUMED_TTL);
+            if (!Boolean.TRUE.equals(firstTime)) {
+                log.info("[WritebackConsumer] eventId 重复消费去重 ACK: record={}, eventId={}",
+                        record.getId(), eventId);
+                redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
+                return true;
+            }
         }
         try {
             sliceWriter.writeAfterGenerated(sessionId, itineraryId, content);
@@ -130,16 +167,62 @@ public class WritebackEventConsumer {
         } catch (Exception e) {
             long attempts = deliveryCount(record.getId());
             if (attempts >= DLQ_AFTER_DELIVERIES) {
-                log.error("[WritebackDLQ] 消费失败已达 {} 次，转死信日志并 ACK（人工按日志处置）: record={}, "
+                log.error("[WritebackDLQ] 消费失败已达 {} 次，转死信入队并 ACK: record={}, "
                                 + "itineraryId={}, error={}", attempts, record.getId(), itineraryId, e.getMessage());
+                dlqStore.enqueue(eventId, "deliveries-exhausted:" + e.getMessage(),
+                        sessionId, String.valueOf(itineraryId), content);
                 redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
                 consumerRegistry.recordRejected(CONSUMER_KEY);
-                // 已转死信并 ACK：计为已处理（终止重投循环，人工按 [WritebackDLQ] 日志处置）
+                // 已转死信并 ACK：计为已处理（终止重投循环；死信队列+日志双处置面）
                 return true;
             }
             log.warn("[WritebackConsumer] 消费失败不 ACK（留待重投 {}/{}）: record={}, itineraryId={}, error={}",
                     attempts, DLQ_AFTER_DELIVERIES, record.getId(), itineraryId, e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * CA-4c②：空闲 PEL 回收（@Scheduled 定时；R2-1 保底形态=XPENDING 范围盘点+
+     * XCLAIM 领回两步，与 XAUTOCLAIM 等价语义——idle>60s 的消息领回本消费者重处理，
+     * 复用消费组与 process 链含幂等去重/死信面）。
+     */
+    @Scheduled(fixedDelay = 30_000)
+    public void reclaimIdlePending() {
+        if (!gray.enabled(GRAY_KEY)) {
+            return;
+        }
+        ensureGroup();
+        try {
+            PendingMessages pending = redisTemplate.opsForStream().pending(
+                    STREAM_KEY, GROUP, Range.unbounded(), RECLAIM_BATCH);
+            if (pending == null) {
+                return;
+            }
+            List<RecordId> idle = new java.util.ArrayList<>();
+            for (PendingMessage pm : pending) {
+                if (pm.getElapsedTimeSinceLastDelivery().toMillis() > RECLAIM_IDLE_MS) {
+                    idle.add(pm.getId());
+                }
+            }
+            if (idle.isEmpty()) {
+                return;
+            }
+            List<MapRecord<String, Object, Object>> claimed = redisTemplate.opsForStream().claim(
+                    STREAM_KEY, GROUP, CONSUMER_NAME, java.time.Duration.ofMillis(RECLAIM_IDLE_MS),
+                    idle.toArray(new RecordId[0]));
+            int recovered = 0;
+            if (claimed != null) {
+                for (MapRecord<String, Object, Object> record : claimed) {
+                    if (process(record)) {
+                        recovered++;
+                    }
+                }
+            }
+            log.info("[WritebackConsumer] 空闲回收: 候选={}, 领回={}, 完成处理={}",
+                    idle.size(), claimed == null ? 0 : claimed.size(), recovered);
+        } catch (Exception e) {
+            log.debug("[WritebackConsumer] 空闲回收跳过: {}", e.getMessage());
         }
     }
 

@@ -40,7 +40,7 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
     private final ProfileToolProvider profileToolProvider;
     private final PromptTemplates promptTemplates;
     /** BW-1/E-116：工具出口过滤单源（检索结果 JSON 进模型上下文前消毒） */
-    private final com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer;
+    private final com.agentic.framework.core.content.ToolOutputSanitizer toolOutputSanitizer;
 
     /** T-1：目的地前缀开关（false=完全跳过前缀逻辑，行为等价现状——一键回退）。包级可见=单测直赋（E-4：不走 ReflectionTestUtils） */
     @Value("${travel.chat.attraction-search.destination-prefix-enabled:true}")
@@ -53,7 +53,7 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
                                  KnowledgeSearchPort knowledgeClient,
                                  ProfileToolProvider profileToolProvider,
                                  PromptTemplates promptTemplates,
-                                 com.travel.domain.guard.ToolOutputSanitizer toolOutputSanitizer) {
+                                 com.agentic.framework.core.content.ToolOutputSanitizer toolOutputSanitizer) {
         this.modelResolver = modelResolver;
         this.tokenUsageInterceptor = tokenUsageInterceptor;
         this.modelRouteInterceptor = modelRouteInterceptor;

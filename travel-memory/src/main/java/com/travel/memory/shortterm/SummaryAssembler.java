@@ -6,6 +6,7 @@ import com.travel.memory.shortterm.SessionMemoryPort;
 import com.travel.memory.shortterm.ShortTermMemoryProperties;
 import com.travel.memory.shortterm.SummaryStorePort;
 import com.travel.memory.shortterm.WindowComposer;
+import com.agentic.framework.memory.core.RollingSummarizer;
 import com.agentic.framework.memory.config.LlmGovernor;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
@@ -157,26 +158,19 @@ public class SummaryAssembler {
                         content -> detourFilterPort != null && detourFilterPort.shouldFilter(content));
             }
             String fullText = buildFullText(messages, props.getSummaryMaxChars());
-            String summary = callSummarize(fullText, props.getSummaryHardMaxTokens());
-            if (summary.isBlank()) {
-                log.warn("[SessionMemory] 收口摘要生成为空: sessionId={}", sessionId);
+            // CA-3b：收口摘要生成+保真校验循环同样收敛框架骨架（语义逐字节等价；
+            // 骨架返回约定：空串=生成空白；null=校验未通过保留旧摘要）
+            String summary = RollingSummarizer.summarizeValidated(ports(), fullText,
+                    props.getSummaryHardMaxTokens(), props.getSummaryRetryTimes(),
+                    "\n\n【必须补充】", missing -> String.join("、", missing),
+                    props.isSummaryValidate() ? this::validateSummary : null);
+            if (summary == null) {
+                log.warn("[SessionMemory] 收口摘要保真校验未通过，保留旧摘要: sessionId={}", sessionId);
                 return false;
             }
-            if (props.isSummaryValidate()) {
-                List<String> missing = validateSummary(fullText, summary);
-                int retry = 0;
-                while (!missing.isEmpty() && retry < props.getSummaryRetryTimes()) {
-                    summary = callSummarize(
-                            fullText + "\n\n【必须补充】" + String.join("、", missing),
-                            props.getSummaryHardMaxTokens());
-                    missing = validateSummary(fullText, summary);
-                    retry++;
-                }
-                if (!missing.isEmpty()) {
-                    log.warn("[SessionMemory] 收口摘要保真校验未通过，保留旧摘要: sessionId={}, missing={}",
-                            sessionId, missing);
-                    return false;
-                }
+            if (summary.isEmpty()) {
+                log.warn("[SessionMemory] 收口摘要生成为空: sessionId={}", sessionId);
+                return false;
             }
             summary = enforceHardLimit(summary);
             Long newestId = messages.get(messages.size() - 1).getId();
@@ -235,38 +229,25 @@ public class SummaryAssembler {
                 return;
             }
 
-            String input;
-            if (info.isEmpty()) {
-                input = incremental;
-            } else {
-                input = "【旧摘要】\n" + info.text() + "\n\n【新增对话】\n" + incremental;
-            }
+            // CA-3b：增量与旧摘要合并收敛框架骨架（分区标签留业务，形态逐字节等价）
+            String input = RollingSummarizer.merge(info.text(), incremental,
+                    "【旧摘要】\n", "\n\n【新增对话】\n");
 
-            String summary = callSummarize(input, props.getSummaryHardMaxTokens());
-            if (summary.isBlank()) {
+            // CA-3b：生成+保真校验重压缩循环收敛框架 RollingSummarizer 骨架
+            // （R5-3 端口注入：模板/lightModel/校验函数/补充标签留业务，循环形态中立）。
+            // M7-8 语义保持：校验必须针对"实际生成输入"（旧摘要+新增对话）——input 即合并面。
+            // 骨架返回约定：空串=生成空白（宿主跳过保存）；null=校验未通过（宿主降级不保存）。
+            String summary = RollingSummarizer.summarizeValidated(ports(), input,
+                    props.getSummaryHardMaxTokens(), props.getSummaryRetryTimes(),
+                    "\n\n【必须补充】", missing -> String.join("、", missing),
+                    props.isSummaryValidate() ? this::validateSummary : null);
+            if (summary == null) {
+                log.warn("[SessionMemory] 摘要保真校验未通过，降级不保存: sessionId={}", sessionId);
+                return; // 调用方本轮回退原文窗口
+            }
+            if (summary.isEmpty()) {
                 log.warn("[SessionMemory] 摘要生成为空，跳过保存: sessionId={}", sessionId);
                 return;
-            }
-
-            // 语义保真校验 + 重试
-            if (props.isSummaryValidate()) {
-                // M7-8：校验必须针对“实际生成输入”（旧摘要+新增对话），而不是仅新增
-                // 对话——否则旧上下文保留的关键项（目的地/预算/计划等）会被误判缺失，
-                // 导致滚动摘要反复“降级不保存”，历史持续膨胀且上下文陈旧
-                List<String> missing = validateSummary(input, summary);
-                int retry = 0;
-                while (!missing.isEmpty() && retry < props.getSummaryRetryTimes()) {
-                    summary = callSummarize(
-                            input + "\n\n【必须补充】" + String.join("、", missing),
-                            props.getSummaryHardMaxTokens());
-                    missing = validateSummary(input, summary);
-                    retry++;
-                }
-                if (!missing.isEmpty()) {
-                    log.warn("[SessionMemory] 摘要保真校验未通过，降级不保存: sessionId={}, missing={}",
-                            sessionId, missing);
-                    return; // 调用方本轮回退原文窗口
-                }
             }
 
             // 输出硬约束：超限二次压缩 → 仍超则截断
@@ -362,7 +343,9 @@ public class SummaryAssembler {
             meta.put("summaryType", summaryType);
         }
         long ttlSeconds = TimeUnit.DAYS.toSeconds(props.getSummaryTtlDays());
-        boolean written = summaryStore.saveSummaryCas(sessionId, expectedVersion, text,
+        // CA-3b：CAS 写入经框架 saveViaCas 单次尝试端口（writeCas 带返回值；冲突放弃
+        // =宿主语义逐字节等价，由下一轮滚动自然重算）
+        boolean written = RollingSummarizer.saveViaCas(ports(), sessionId, expectedVersion, text,
                 JsonUtils.toJson(meta), ttlSeconds);
         if (!written) {
             log.warn("[SessionMemory] 摘要版本冲突放弃写入: sessionId={}, expectedVersion={}",
@@ -387,18 +370,46 @@ public class SummaryAssembler {
         }
     }
 
+    /**
+     * CA-3b：收敛框架 {@link RollingSummarizer#buildWindowText}——宿主旧实现超限单条
+     * break 整条丢弃（该窗口"摘要缺失仅续期"）修为 clip 至窗口预算+截断标记（缺陷修复
+     * 披露：该窗口变"截断体摘要生成"）；正常未超限窗口逐字节等价（超限判定仅按
+     * content 长度计的宿主 quirk 同构保真）。截断标记文案留业务。
+     */
     private String buildFullText(List<ChatMessage> messages, int maxChars) {
-        if (messages == null || messages.isEmpty() || maxChars <= 0) {
+        if (messages == null || messages.isEmpty()) {
             return "";
         }
-        StringBuilder sb = new StringBuilder();
+        List<RollingSummarizer.Entry> entries = new ArrayList<>(messages.size());
         for (ChatMessage m : messages) {
-            String content = m.getContent() == null ? "" : m.getContent();
-            if (sb.length() + content.length() > maxChars) {
-                break;
-            }
-            sb.append(m.getRole() != null ? m.getRole() : "user").append(": ").append(content).append("\n");
+            entries.add(new RollingSummarizer.Entry(m.getRole(), m.getContent()));
         }
-        return sb.toString();
+        return RollingSummarizer.buildWindowText(entries, maxChars, "…（已截断）");
+    }
+
+    /** CA-3b：SummarizerPorts 业务装配（R5-3——模板/lightModel/存储键留业务 lambda）。 */
+    private RollingSummarizer.SummarizerPorts ports() {
+        return new RollingSummarizer.SummarizerPorts() {
+            @Override
+            public String readOld(String sessionId) {
+                return getSummaryInfo(sessionId).text();
+            }
+
+            @Override
+            public boolean writeCas(String sessionId, int expectedVersion, String text,
+                                    String metaJson, long ttlSeconds) {
+                return summaryStore.saveSummaryCas(sessionId, expectedVersion, text, metaJson, ttlSeconds);
+            }
+
+            @Override
+            public String callLlm(String prompt, int maxTokens) {
+                return chatModel.call(prompt);
+            }
+
+            @Override
+            public String renderTemplate(int maxTokens, String input) {
+                return promptTemplates.sessionSummary().formatted(maxTokens, input);
+            }
+        };
     }
 }

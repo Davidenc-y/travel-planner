@@ -20,6 +20,8 @@ public class GuardProperties {
 
     private PromptInjection promptInjection = new PromptInjection();
 
+    private Toxicity toxicity = new Toxicity();
+
     private CircuitBreaker circuitBreaker = new CircuitBreaker();
 
     @Data
@@ -27,6 +29,14 @@ public class GuardProperties {
         private boolean enabled = true;
         private List<String> blockKeywords = new ArrayList<>();
         private List<String> warnKeywords = new ArrayList<>();
+    }
+
+    /** CA-4a/E-131：毒性防线嵌套段——框架持结构零词值（词表由 yml 投影注入）；
+     * 独立子开关=规则级回退粒度；开启态空表由业务规则 fail-fast（与 PromptInjection 同构）。 */
+    @Data
+    public static class Toxicity {
+        private boolean enabled = true;
+        private List<String> blockKeywords = new ArrayList<>();
     }
 
     @Data

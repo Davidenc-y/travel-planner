@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.Set;
 import java.util.UUID;
 import java.io.ByteArrayInputStream;
 
@@ -29,6 +30,11 @@ import java.io.ByteArrayInputStream;
 public class AvatarController {
 
     private static final long MAX_SIZE = 5L * 1024 * 1024;
+
+    /** CA-1d：头像 ext 白名单（方案定表）——对象名拼接面独立防线（ImageValidator 上游
+     * 已限 jpg/jpeg/png，本白名单防未来上游放宽时的 ext 任意拼接；命中白名单外抛
+     * IllegalArgumentException=既有 catch 链映射 40001）。 */
+    private static final Set<String> ALLOWED_AVATAR_EXTS = Set.of(".png", ".jpg", ".jpeg", ".webp");
 
     private final FileStoragePort fileStoragePort;
     private final FileStorageProperties props;
@@ -52,6 +58,9 @@ public class AvatarController {
             String ext = original.contains(".")
                     ? original.substring(original.lastIndexOf('.')).toLowerCase()
                     : ".png";
+            if (!ALLOWED_AVATAR_EXTS.contains(ext)) {
+                throw new IllegalArgumentException("不支持的图片格式，仅支持 png/jpg/jpeg/webp");
+            }
             String object = "u" + userId + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) + ext;
             String url = fileStoragePort.upload(new ByteArrayInputStream(data), data.length,
                     file.getContentType(), props.getAvatarsBucket(), object);

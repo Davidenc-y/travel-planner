@@ -24,9 +24,15 @@ public class NodeOutputDegradeFilter implements com.agentic.framework.core.conte
     private static final String DEGRADED_PLACEHOLDER = "(模型暂时不可用，本节内容已降级省略)";
 
     /** BY-4f：行首异常行正则——类名前缀形态（GatewayException:/HttpServerErrorException:/Error:
-     * 及 FQCN 简名/包名形态）与原裸 "Exception: " 同式；[ \t]* 容忍行首缩进。 */
+     * 及 FQCN 简名/包名形态）与原裸 "Exception: " 同式；[\p{Zs}\t ]* 容忍全角空格等
+     * 行首缩进。CA-1b 三形态补齐：全角冒号 [：:]；行尾/EOF 零宽前瞻 (?=[ \t\r\n]|\Z)
+     * 取代可选消费类（零消费零放宽，R3-2）。 */
     private static final java.util.regex.Pattern EXCEPTION_LINE =
-            java.util.regex.Pattern.compile("(?m)^[ \\t]*(?:[\\w.$]*(?:Exception|Error)):[ \\t\\r\\n]");
+            java.util.regex.Pattern.compile("(?m)^[\\p{Zs}\\t ]*(?:[\\w.$]*(?:Exception|Error))[：:](?=[ \\t\\r\\n]|\\Z)");
+
+    /** CA-1b：堆栈链行（Caused by/Suppressed）与主正则计入同一计数器（n>=2 规则不变）。 */
+    private static final java.util.regex.Pattern STACK_CHAIN_LINE =
+            java.util.regex.Pattern.compile("(?m)^[\\p{Zs}\\t ]*(?:Caused by|Suppressed)[：:]");
 
     @Value("${travel.chat.degrade.exception-output-filter.enabled:true}")
     private boolean enabled;
@@ -42,17 +48,26 @@ public class NodeOutputDegradeFilter implements com.agentic.framework.core.conte
         // BZ-1c（R4-7）：围栏段不再整段豁免（BY-4f 原判被围栏内栈转储穿透）——
         // 计数围栏内 EXCEPTION_LINE 命中数 n：n>=2=真实降级面（RateLimitDegradeInterceptor
         // 栈转储必多行）→整段降级占位；n<=1=教学示例孤立单行（BY-4f 初衷）→保留
+        // CA-1b：STACK_CHAIN_LINE（Caused by/Suppressed）计入同一 n；R5-1 收紧披露=
+        // 教学文本引用完整堆栈（Exception+Caused by 两行）将命中 n=2 被降级，
+        // 属"真实堆栈特征优先"既定取向（披露在案）。段中围栏（非 startsWith 开头）
+        // 维持现状走非围栏分支（BY-4f 边界，误伤反向面大于收益，附录 A 披露）。
         if (section.startsWith("```")) {
-            java.util.regex.Matcher m = EXCEPTION_LINE.matcher(section);
-            int hits = 0;
-            while (m.find()) {
-                hits++;
-            }
+            int hits = countMatches(EXCEPTION_LINE, section) + countMatches(STACK_CHAIN_LINE, section);
             return hits >= 2 ? DEGRADED_PLACEHOLDER : section;
         }
         if (EXCEPTION_LINE.matcher(section).find()) {
             return DEGRADED_PLACEHOLDER;
         }
         return section;
+    }
+
+    private static int countMatches(java.util.regex.Pattern pattern, String section) {
+        java.util.regex.Matcher m = pattern.matcher(section);
+        int hits = 0;
+        while (m.find()) {
+            hits++;
+        }
+        return hits;
     }
 }

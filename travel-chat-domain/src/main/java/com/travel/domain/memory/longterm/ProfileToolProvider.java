@@ -3,7 +3,7 @@ package com.travel.domain.memory.longterm;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.tools.ToolContextHelper;
 import com.travel.common.util.JsonUtils;
-import com.travel.domain.guard.ToolOutputSanitizer;
+import com.agentic.framework.core.content.ToolOutputSanitizer;
 import com.travel.memory.longterm.ProfilePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

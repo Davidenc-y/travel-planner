@@ -81,15 +81,6 @@ public class AgentTraceCollector {
                 properties.getStore(), properties.getBufferSize(), properties.getFlushIntervalMs());
     }
 
-    /** 结束一次调用（BI-7 起的旧签名，@Deprecated 薄适配：快照后委托契约面） */
-    @Deprecated
-    public void end(TraceContext.Holder holder, String status, String errorMsg) {
-        if (holder == null) {
-            return;
-        }
-        end(holder.snapshot(status, errorMsg));
-    }
-
     /** BI-7：契约面入口——消费不可变 TraceSpan；模型/Span 树/TTFT 三协作通道在采集端并入 span 后直入队（span→实体映射下沉 MysqlTraceStore 实现，BK-5b） */
     public void end(TraceSpan span) {
         if (!properties.isEnabled() || span == null) {

@@ -8,45 +8,9 @@ public final class TextTokens {
     private TextTokens() {
     }
 
+    /** CA-3a/E-129：薄委托框架 TokenBudgeter 单源（系数 1.0/0.25 宿主同值——
+     * int 复合赋值逐字符截断语义在框架侧同构保真，消费方零变化）。 */
     public static int estimate(String text) {
-        if (text == null || text.isEmpty()) {
-            return 0;
-        }
-        int tokens = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (isCjk(c)) {
-                tokens += 1;
-            } else {
-                tokens += 0.25;
-            }
-        }
-        return (int) Math.ceil(tokens);
-    }
-
-    /** 按 token 预算语义截断（尽量不切断 CJK 字符） */
-    public static String truncateByTokens(String text, int maxTokens) {
-        if (text == null || estimate(text) <= maxTokens) {
-            return text == null ? "" : text;
-        }
-        StringBuilder sb = new StringBuilder();
-        int tokens = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            int cost = isCjk(c) ? 1 : 0;
-            tokens += cost;
-            if (tokens > maxTokens) {
-                break;
-            }
-            sb.append(c);
-        }
-        return sb.toString();
-    }
-
-    private static boolean isCjk(char c) {
-        Character.UnicodeBlock b = Character.UnicodeBlock.of(c);
-        return b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS
-                || b == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS
-                || b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A;
+        return com.agentic.framework.memory.core.TokenBudgeter.estimate(text, 1.0, 0.25);
     }
 }

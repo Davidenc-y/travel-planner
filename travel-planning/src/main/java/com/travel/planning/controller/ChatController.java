@@ -141,8 +141,9 @@ public class ChatController {
     @PostMapping("/sessions/{sessionId}/messages")
     public R<ChatResponseDTO> sendMessage(@PathVariable String sessionId,
                                            @Valid @RequestBody ChatMessageRequest body) {
-        return R.ok(chatService.sendMessage(sessionId, body.getMessage(),
-                AuthUtils.resolveUserId(), body.getClientMessageId(), body.getModel()));
+        return R.ok(chatService.sendMessage(new com.travel.domain.service.chat.ChatTurnRequest(
+                AuthUtils.resolveUserId(), sessionId, body.getMessage(),
+                body.getClientMessageId(), body.getModel(), List.of(), null)));
     }
 
     /**

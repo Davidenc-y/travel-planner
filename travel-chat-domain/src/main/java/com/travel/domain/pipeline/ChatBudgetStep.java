@@ -67,8 +67,8 @@ public class ChatBudgetStep implements ChatPipelineStep {
     private final RagJudge ragJudge;
     private final RagJudgeProperties ragJudgeProperties;
     private final MemoryFacade memoryFacade;
-    /** BW-1：注入正则集唯一提供者（词汇源/缓存/ROLE_TOKENS 迁 guard.InjectionPatternProvider） */
-    private final com.travel.domain.guard.InjectionPatternProvider injectionPatternProvider;
+    /** BW-1/CA-2a：注入正则集唯一提供者（词汇源/缓存/ROLE_TOKENS=框架 PatternProvider 单源，壳已退役） */
+    private final com.agentic.framework.core.content.PatternProvider injectionPatternProvider;
 
     /** MR-C3：语义召回注入 top-K（{@code travel.memory.recall-semantic-top-k}，默认 0=关闭，E-33） */
     @Value("${travel.memory.recall-semantic-top-k:0}")
@@ -87,13 +87,13 @@ public class ChatBudgetStep implements ChatPipelineStep {
     // BW-1：词汇源/缓存/消毒本体迁 guard.InjectionPatternProvider+common.PromptSanitizers 单源，
     // 本类保留包私有薄委托（签名不变=既有测试锚零断裂），行为逐字节不变（金样对拍）。
 
-    /** 角色伪装 token（BT-7a 同表；BW-1 起为 InjectionPatternProvider.ROLE_TOKENS 的包私有别名，测试锚保形） */
+    /** 角色伪装 token（BT-7a 同表；CA-2a 起直引框架 PatternProvider.ROLE_TOKENS 单源） */
     static final List<String> ROLE_TOKENS =
-            com.travel.domain.guard.InjectionPatternProvider.ROLE_TOKENS;
+            com.agentic.framework.core.content.PatternProvider.ROLE_TOKENS;
 
     /** 词表编译（包私有=单测执法；薄委托 PromptSanitizers 单源） */
     static List<Pattern> buildPatterns(List<String> keywords) {
-        return com.travel.common.util.PromptSanitizers.buildPatterns(keywords);
+        return com.agentic.framework.core.content.PromptSanitizers.buildPatterns(keywords);
     }
 
     private List<Pattern> injectionPatterns() {
@@ -102,7 +102,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
 
     /** 消毒本体（包私有=单测执法；薄委托 PromptSanitizers.sanitize，算法逐行搬迁零改写）。 */
     static String sanitizeComposed(String composed, List<Pattern> patterns) {
-        return com.travel.common.util.PromptSanitizers.sanitize(composed, patterns);
+        return com.agentic.framework.core.content.PromptSanitizers.sanitize(composed, patterns);
     }
 
     /**
@@ -165,13 +165,19 @@ public class ChatBudgetStep implements ChatPipelineStep {
         // 上抛类型不得被包装改变）；意图门控语义不变（非检索意图不发起知识库调用，
         // 会话检索本就无条件执行）。
         boolean needRetrieval = needsKnowledgeRetrievalByIntent(intent);
+        // CA-3c：裸 supplyAsync 收敛 LlmCallRunner 无超时重载（R14-1——禁 orTimeout(0)；
+        // commonPool 显式传递=执行器语义等价，命名观测+异常统一日志）
         java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
-                ? java.util.concurrent.CompletableFuture.supplyAsync(() -> knowledgeRetrievalService.retrieveCandidates(
+                ? com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-candidates",
+                        java.util.concurrent.ForkJoinPool.commonPool(),
+                        () -> knowledgeRetrievalService.retrieveCandidates(
                         message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
                         ragInjectionProperties.getAttractionCandidatesTopK()))
                 : java.util.concurrent.CompletableFuture.completedFuture("[]");
         java.util.concurrent.CompletableFuture<List<Map<String, Object>>> sessionHitsFuture =
-                java.util.concurrent.CompletableFuture.supplyAsync(() -> sessionKnowledgeWriter.searchStructured(
+                com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-session-hits",
+                        java.util.concurrent.ForkJoinPool.commonPool(),
+                        () -> sessionKnowledgeWriter.searchStructured(
                         sessionId, message, ragInjectionProperties.getSessionContextTopK()));
         String candidates;
         List<Map<String, Object>> sessionHits;
@@ -277,6 +283,8 @@ public class ChatBudgetStep implements ChatPipelineStep {
     /**
      * M4-5a：Judge 适用条件——开关开启 + 意图 ∈ {PLANNING, REFINE}
      * （RECALL/PROFILE/CHAT/FUNCTIONAL 豁免：回顾类必须消费会话知识）+ 至少一段非空。
+     * CA-1c：candidates 空串/空白不再判真（空串=无检索面不应开 Judge；旧判断仅排除
+     * "[]" 字面量，"" 从第二条件漏过开 Judge 空转）。
      */
     private boolean judgeApplicable(ChatIntent intent, String sessionContext, String candidates) {
         if (!ragJudgeProperties.isEnabled()) {
@@ -285,7 +293,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
         if (intent != ChatIntent.PLANNING && intent != ChatIntent.REFINE) {
             return false;
         }
-        return !sessionContext.isBlank() || !"[]".equals(candidates);
+        return !sessionContext.isBlank() || (!candidates.isBlank() && !"[]".equals(candidates));
     }
 
     /**

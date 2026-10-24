@@ -7,6 +7,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * BJ-3：LLM 超时调用统一模板（F23/zombie 管线语义单点化，E-91）。
  *
@@ -25,7 +28,29 @@ import java.util.function.Supplier;
  */
 public final class LlmCallRunner {
 
+    private static final Logger LOG = LoggerFactory.getLogger(LlmCallRunner.class);
+
     private LlmCallRunner() {
+    }
+
+    /**
+     * 无超时形（CA-3c/R14-1）：宿主裸 {@code CompletableFuture.supplyAsync} 的语义
+     * 真正等价替身——仅命名观测（入口 debug）+ 异常统一 warn 后原样重抛（禁包装，
+     * E-91），零超时零取消。<b>禁以 {@link #supplyWithTimeout} 传 0 充当无超时：
+     * {@code orTimeout(0)}=立即超时灾难</b>。执行器由调用方显式给定（原 commonPool
+     * 调用点传 {@code ForkJoinPool.commonPool()} 保持执行器语义等价）。
+     */
+    public static <T> CompletableFuture<T> supplyAsync(String name, ExecutorService executor,
+            Supplier<T> supplier) {
+        LOG.debug("[LlmCallRunner] async task start: name={}", name);
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return supplier.get();
+            } catch (RuntimeException e) {
+                LOG.warn("[LlmCallRunner] async task failed: name={}, error={}", name, e.getMessage());
+                throw e;
+            }
+        }, executor);
     }
 
     /**

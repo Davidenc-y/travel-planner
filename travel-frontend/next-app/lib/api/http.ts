@@ -287,6 +287,10 @@ export function getErrorMessage(err: unknown): string {
   if (e?.response?.data?.code === 40302) {
     return e?.response?.data?.message || '该模型当前不可用，请切换模型';
   }
+  // CA-4a：内容安全拦截（40305 毒性防线 deny）——透传后端 message
+  if (e?.response?.data?.code === 40305) {
+    return e?.response?.data?.message || '输入包含不安全内容，请调整后重试';
+  }
   const msg = e?.response?.data?.message || e?.message || '';
   const code = e?.response?.data?.code;
   // G-3：已知友好文案白名单（正则匹配前缀，覆盖后端各业务异常消息）

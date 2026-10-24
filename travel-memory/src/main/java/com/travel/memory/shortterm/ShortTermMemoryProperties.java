@@ -36,9 +36,6 @@ public class ShortTermMemoryProperties {
     /** 全量摘要输入字符安全上限（超长会话兜底，避免单次摘要 prompt 过大） */
     private int summaryMaxChars = 20000;
 
-    /** LLM 摘要输出 token 上限（prompt 约束） */
-    private int summaryMaxTokens = 800;
-
     /** 摘要输出硬上限（超限二次压缩/截断，F58/B1.2） */
     private int summaryHardMaxTokens = 800;
 

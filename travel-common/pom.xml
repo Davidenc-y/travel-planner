@@ -33,6 +33,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-stream</artifactId>
         </dependency>
+        <!-- CA-3a/E-129：token 估算单源消费（TextTokens 薄委托 TokenBudgeter） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-memory</artifactId>
+        </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/归一化/合并策略），无自动配置 -->
 
         <!-- M6-9 P2：travel-common 不再传递引入 Web Starter；仅保留 Spring Boot 基础 -->

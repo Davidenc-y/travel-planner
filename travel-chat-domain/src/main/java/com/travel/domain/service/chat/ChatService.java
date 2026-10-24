@@ -32,27 +32,6 @@ public interface ChatService extends ChatStreamExecutor {
 
     ChatResponseDTO sendMessage(String sessionId, String message, Long userId);
 
-    /**
-     * @deprecated Z-4c 收敛至 {@link #sendMessage(ChatTurnRequest)}
-     */
-    @Deprecated
-    ChatResponseDTO sendMessage(String sessionId, String message, Long userId, String clientMessageId);
-
-    /**
-     * 发送消息并获取响应（M4-3 幂等 + M7 请求级模型）。
-     * @deprecated Z-4c 收敛至 {@link #sendMessage(ChatTurnRequest)}
-     */
-    @Deprecated
-    ChatResponseDTO sendMessage(String sessionId, String message, Long userId,
-                                String clientMessageId, String model);
-
-    /** M23（E1）：JSON 兜底路径同样携带锚定快照（与 SSE 路径 per-turn truth 一致）。
-     * @deprecated Z-4c 收敛至 {@link #sendMessage(ChatTurnRequest)} */
-    @Deprecated
-    ChatResponseDTO sendMessage(String sessionId, String message, Long userId,
-                                String clientMessageId, String model,
-                                java.util.List<Long> anchorIds);
-
     /** Z-4c：sendMessage 主方法（参数对象收敛；真实体自六参版逐字搬运，参数访问机械替换）。 */
     ChatResponseDTO sendMessage(ChatTurnRequest req);
 

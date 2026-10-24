@@ -112,10 +112,18 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         return List.of(hypothetical.trim());
     }
 
-    /** timeoutMs=0：hyde 不启用超时骨架（现状逐字节，仅 fail-open）——量级评估随实弹另批。 */
+    /** CA-1c：hyde 有界超时（毫秒），与 {@link LlmQueryExpander#VARIANT_TIMEOUT_MS} 同值对齐。 */
+    static final long HYDE_TIMEOUT_MS = 10_000L;
+
+    /**
+     * CA-1c（R1-5 行为变化披露）：timeoutMs 0→10s 有界化。BZ-1e 曾保守保留 0
+     * （"timeout stays 0 for byte-parity"）；本批收敛——与 LlmQueryExpander.VARIANT_TIMEOUT_MS
+     * (10_000) 对齐，上游 300s 保险丝兜底下，极端悬挂从无限阻塞变 10s 有界后 fail-open
+     * 用原 query（正常路径零差异：实弹 423ms≪10s；fail-open 语义不变）。
+     */
     @Override
     public long timeoutMs() {
-        return 0L;
+        return HYDE_TIMEOUT_MS;
     }
 
     @Override

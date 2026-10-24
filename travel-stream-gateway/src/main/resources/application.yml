@@ -57,7 +57,7 @@ travel:
     planning-base-url: ${PLANNING_BASE_URL:http://localhost:8081}
     # X-2c：服务名模式开关（空串=URL 模式现状零行为；非空=经 @LoadBalanced 服务发现负载均衡，
     # 仅审计实弹开启——需 NACOS_ENABLED=true + planning 已注册）
-    planning-service-name: ""
+    planning-service-name: travel-planning
 
 # jwt 键：common TokenAuthService @Value 实际绑定顶层 jwt.*（jwt.secret 空=启动
 # fail-fast，M21-1 受控配置不携带默认密钥——本地经环境变量 JWT_SECRET 注入）

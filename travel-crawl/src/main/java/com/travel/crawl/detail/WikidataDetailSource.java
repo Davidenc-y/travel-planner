@@ -253,6 +253,9 @@ public class WikidataDetailSource implements DetailSource {
                 "--retry", "2", "--retry-delay", "1", "--retry-all-errors",
                 "-A", wd.getUserAgent(),
                 "-H", "Accept: application/json",
+                // CA-1d：URL 前插 "--" 终止选项解析——URL 以 "-" 开头时不再被
+                // curl 误读为命令行选项（argv 注入防护）
+                "--",
                 url);
         Process p = pb.start();
         String body;

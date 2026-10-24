@@ -22,9 +22,13 @@ public class TraceGateway {
     private final AgentTraceCollector collector;
     private final ModelRouteTracker modelRouteTracker;
 
-    /** 委托 AgentTraceCollector.end（结束一次调用：填充结束时间/耗时/token/路径/状态并入队）。 */
+    /** 结束一次调用：快照后委托契约面 {@link AgentTraceCollector#end(TraceSpan)}
+     * （CA-2b/R7-2：对 collector 弃用签名的转发已退役；null holder 静默跳过语义保持）。 */
     public void end(TraceContext.Holder holder, String status, String errorMsg) {
-        collector.end(holder, status, errorMsg);
+        if (holder == null) {
+            return;
+        }
+        collector.end(holder.snapshot(status, errorMsg));
     }
 
     /** 委托 ModelRouteTracker.record（requestId 侧信道：写入实际路由模型）。 */

@@ -76,24 +76,11 @@ public class WindowComposer {
         return com.travel.common.util.TextTokens.estimate(text);
     }
 
-    /** 按 token 预算截断文本（语义句/字符级，追加"…（已截断）"标记；F58/B1.2）。 */
+    /** 按 token 预算截断文本（CA-3a/E-129：薄委托框架 TokenBudgeter 单源——
+     * 结构参数全保=budget 下限 16/reserve 8/minTail 32/clipMark 前置换行，逐字节等价零行为变化）。 */
     public String truncateByTokens(String text, int maxTokens) {
-        if (text == null || text.isBlank() || estimateTokens(text) <= maxTokens) {
-            return text;
-        }
-        int budget = Math.max(16, maxTokens - 8);
-        double cost = 0;
-        int idx = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            cost += Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN ? 1.0 : 0.25;
-            if (cost > budget) {
-                break;
-            }
-            idx = i + 1;
-        }
-        String cut = text.substring(0, Math.max(idx, Math.min(32, text.length())));
-        return cut + "\n…（已截断）";
+        return com.agentic.framework.memory.core.TokenBudgeter.truncate(
+                text, maxTokens, 1.0, 0.25, 16, 8, 32, "\n…（已截断）");
     }
 
     private String buildLines(String sessionId, Supplier<List<ChatMessage>> messagesSupplier,

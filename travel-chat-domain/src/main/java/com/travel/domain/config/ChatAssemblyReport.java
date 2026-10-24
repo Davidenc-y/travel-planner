@@ -72,7 +72,10 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                 weatherPort.getIfAvailable() != null,
                 guardProperties.isEnabled(),
                 guardProperties.getPromptInjection().getBlockKeywords() == null
-                        ? 0 : guardProperties.getPromptInjection().getBlockKeywords().size()));
+                        ? 0 : guardProperties.getPromptInjection().getBlockKeywords().size(),
+                guardProperties.getToxicity().isEnabled(),
+                guardProperties.getToxicity().getBlockKeywords() == null
+                        ? 0 : guardProperties.getToxicity().getBlockKeywords().size()));
     }
 
     /** 纯函数化组装（便于单测）；present=true 表示该 Port 在本进程有实现 Bean。 */
@@ -81,14 +84,16 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                               boolean dispatchDedupEnabled,
                               boolean versionPortPresent, boolean conflictPortPresent,
                               boolean weatherPortPresent,
-                              boolean guardEnabled, int guardBlockKeywords) {
+                              boolean guardEnabled, int guardBlockKeywords,
+                              boolean toxicityEnabled, int toxicityBlockKeywords) {
         return ("stream=" + on(streamEnabled)
                 + " graphStream=" + on(graphStreamEnabled)
                 + " writeback=" + on(writebackEnabled) + "(port=" + present(versionPortPresent) + ")"
                 + " conflictObserve=" + on(conflictObserveEnabled) + "(port=" + present(conflictPortPresent) + ")"
                 + " dispatchDedup=" + on(dispatchDedupEnabled)
                 + " weatherPort=" + present(weatherPortPresent)
-                + " guard=" + on(guardEnabled) + "(blockKeywords=" + guardBlockKeywords + ")");
+                + " guard=" + on(guardEnabled) + "(blockKeywords=" + guardBlockKeywords
+                + " toxicity=" + on(toxicityEnabled) + "(" + toxicityBlockKeywords + "))");
     }
 
     private static String on(boolean b) {

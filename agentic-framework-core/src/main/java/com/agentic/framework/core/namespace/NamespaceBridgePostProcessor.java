@@ -43,8 +43,13 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
     /** 桥接投影 PropertySource 名（最高优先源之后插入，显式配置仍优先于投影值） */
     public static final String PROPERTY_SOURCE_NAME = "agenticNamespaceBridge";
 
-    /** BL-11b：投影键数预算阈值（BL-10 挂账；超限 warn 不阻断，公开预算面可断言）。 */
+    /** BL-11b：投影键数预算阈值（BL-10 挂账；超限 warn 不阻断，公开预算面可断言）。
+     * CA-4e：计数口径排除数组索引键（R3-1——投影面零变化）。 */
     public static final int PROJECTION_WARN_THRESHOLD = 256;
+
+    /** CA-4e：数组索引键形态（yml 列表展开投影键，如 models[0].name）。 */
+    private static final java.util.regex.Pattern ARRAY_INDEX_KEY_PATTERN =
+            java.util.regex.Pattern.compile("\\[\\d+\\]");
 
     private final ConfigurableEnvironment environment;
 
@@ -92,10 +97,17 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
                 }
             }
         }
-        // BL-11b：投影键数预算（超阈值告警=yml 键域异常膨胀信号，不阻断）
-        if (bridged.size() > PROJECTION_WARN_THRESHOLD) {
-            log.warn("[AgenticNamespace] 桥接投影键数 {} 超预算阈值 {}，请核查键域膨胀来源",
-                    bridged.size(), PROJECTION_WARN_THRESHOLD);
+        // BL-11b：投影键数预算（超阈值告警=yml 键域异常膨胀信号，不阻断）。
+        // CA-4e/R3-1 P0 翻转：仅 WARN 计数口径排除数组索引键——yml 列表展开的
+        // [0..n] 投影键=合法绑定面（模型注册表列表恰靠其完成绑定，过滤投影=启动灾难）；
+        // 投影行为零变化（影子键仍投影仍可绑定），计数剔除数组索引形态以恢复预算
+        // 语义（修正后 ~200）。
+        long counted = bridged.keySet().stream()
+                .filter(key -> !ARRAY_INDEX_KEY_PATTERN.matcher(key).find())
+                .count();
+        if (counted > PROJECTION_WARN_THRESHOLD) {
+            log.warn("[AgenticNamespace] 桥接投影键数 {}（数组索引键 {} 不计）超预算阈值 {}，请核查键域膨胀来源",
+                    counted, bridged.size() - counted, PROJECTION_WARN_THRESHOLD);
         }
         if (!bridged.isEmpty()) {
             MapPropertySource bridgeSource = new MapPropertySource(PROPERTY_SOURCE_NAME, bridged);

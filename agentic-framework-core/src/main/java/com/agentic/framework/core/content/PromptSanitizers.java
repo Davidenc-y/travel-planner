@@ -1,13 +1,21 @@
 package com.agentic.framework.core.content;
 
+import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Prompt 消毒纯函数单源（BZ-1a 直迁，方法体与宿主原实现逐字节等价）。
+ * Prompt 消毒纯函数单源（BZ-1a 直迁；CA-1a 匹配副本 NFKC 对齐）。
  *
  * <p>never ADD：消毒只移除危险内容（危险短语删匹配段、控制字符丢弃），
  * 禁围栏/禁分隔符/禁改原文格式；输出长度恒 &lt;= 输入（结构性保证）。</p>
+ *
+ * <p>CA-1a 匹配副本对齐：危险短语匹配在逐字符 NFKC 归一视图上执行
+ * （全角/兼容伪装形态折叠为标准形参与词表比对），命中区间经偏移映射回原文，
+ * 删除动作恒作用于原文（归一视图只用于定位，绝不外泄）；纯 ASCII 输入走
+ * 快路径（零归一构建零额外分配，与归一前实现逐字节等价）。</p>
  *
  * <p>中立性：纯静态工具，零 Spring 注解、零业务词表零业务键——词表一律由调用方注入。</p>
  */
@@ -36,9 +44,68 @@ public final class PromptSanitizers {
             }
         }
         String out = sb.toString();
-        for (Pattern pattern : patterns) {
-            out = pattern.matcher(out).replaceAll("");
+        if (isAsciiOnly(out)) {
+            String result = out;
+            for (Pattern pattern : patterns) {
+                result = pattern.matcher(result).replaceAll("");
+            }
+            return result;
         }
-        return out;
+        return deleteMatchesOnOriginal(out, patterns);
+    }
+
+    private static boolean isAsciiOnly(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) >= 0x80) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * NFKC 匹配视图路径：逐字符归一构建视图 norm 与偏移数组 offsets
+     * （norm 第 j 字符来自 out 第 offsets[j] 字符；单字符可展开为多字符，
+     * offsets 单调不减）；全部正则在 norm 上匹配，命中区间映射回 out 区间
+     * 后并集删除——删除只作用于 out，多模式命中互不放大也不互相遮挡。
+     */
+    private static String deleteMatchesOnOriginal(String out, List<Pattern> patterns) {
+        StringBuilder normBuilder = new StringBuilder(out.length());
+        List<Integer> offsets = new ArrayList<>(out.length());
+        for (int i = 0; i < out.length(); i++) {
+            String piece = Normalizer.normalize(String.valueOf(out.charAt(i)), Normalizer.Form.NFKC);
+            for (int j = 0; j < piece.length(); j++) {
+                normBuilder.append(piece.charAt(j));
+                offsets.add(i);
+            }
+        }
+        String norm = normBuilder.toString();
+        int[] map = new int[offsets.size()];
+        for (int j = 0; j < map.length; j++) {
+            map[j] = offsets.get(j);
+        }
+        boolean[] delete = new boolean[out.length()];
+        boolean anyHit = false;
+        for (Pattern pattern : patterns) {
+            Matcher matcher = pattern.matcher(norm);
+            while (matcher.find()) {
+                int from = map[matcher.start()];
+                int to = map[matcher.end() - 1] + 1;
+                for (int k = from; k < to; k++) {
+                    delete[k] = true;
+                }
+                anyHit = true;
+            }
+        }
+        if (!anyHit) {
+            return out;
+        }
+        StringBuilder result = new StringBuilder(out.length());
+        for (int i = 0; i < out.length(); i++) {
+            if (!delete[i]) {
+                result.append(out.charAt(i));
+            }
+        }
+        return result.toString();
     }
 }

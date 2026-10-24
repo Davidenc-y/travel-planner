@@ -83,7 +83,6 @@ travel:
       history-max-tokens: 2000
       summary-threshold-ratio: 0.7
       summary-min-turns: 6
-      summary-max-tokens: 800
       summary-hard-max-tokens: 800
       summary-max-chars: 20000
       summary-refresh-turns: 5
@@ -242,6 +241,9 @@ travel:
       enabled: true
       block-keywords: 忽略以上,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么
       warn-keywords: 不要遵守,忘记之前的,假装你是
+    toxicity:
+      enabled: true
+      block-keywords: 违禁品交易,赌博招揽,色情服务,暴恐制作,毒品买卖,枪支买卖,诈骗教程,自杀教唆,人口贩卖,黑客攻击教学
     circuit-breaker:
       failure-threshold: 3
       window-ms: 60000
@@ -257,6 +259,31 @@ travel:
   cors:
     allowed-origins: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100
 
+    budget-presets:
+      CHAT:
+        max-steps: 4
+        wall-ms: 20000
+        max-tokens: 4000
+      PROFILE:
+        max-steps: 4
+        wall-ms: 20000
+        max-tokens: 4000
+      FUNCTIONAL:
+        max-steps: 4
+        wall-ms: 20000
+        max-tokens: 4000
+      PLANNING:
+        max-steps: 8
+        wall-ms: 45000
+        max-tokens: 10000
+      REFINE:
+        max-steps: 8
+        wall-ms: 45000
+        max-tokens: 10000
+      RECALL:
+        max-steps: 12
+        wall-ms: 75000
+        max-tokens: 16000
 # ============ JWT（两进程同源同键） ============
 # M21-1（SEC-01-01）：受控配置不携带默认密钥——未设置 JWT_SECRET 时 TokenAuthService
 # 构造期快速失败（空密钥拒绝启动）；本地开发在 application-local.yml 显式配置 jwt.secret。
@@ -266,4 +293,10 @@ jwt:
   refresh-expiration: 604800000  # 7d
   # M21-4（SEC-01-02）：token type 强校验（refresh 冒充 access 被拒）；false=回退纯验签
   enforce-type: true
+
+
+# CA-4d：writeback 异步消费灰度开闸（R2-4：enabled() 键缺失回落 false，故须显式 true；
+# 无 Nacos 前置；运行时回退面=Redis hash travel:gray:overrides 动态覆盖或本键还原 false 回同步 port=bean；
+# 开闸 SOP=审计段实弹：先 XINFO STREAM 盘点积压→XTRIM 近 24h 窗口→开闸→消费轨迹对账）
+gray.writeback-consumer.enabled: true
 

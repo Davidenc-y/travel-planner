@@ -29,6 +29,8 @@ public final class StreamErrorMapper {
             Map.entry(40005, 400),
             Map.entry(40303, 402),
             Map.entry(40304, 503),
+            // CA-4a：40305 CONTENT_BLOCKED 登记（新 ErrorCode 同轮同步判例；403 同族）
+            Map.entry(40305, 403),
             Map.entry(40101, 401),
             Map.entry(40102, 401),
             Map.entry(40103, 401),

@@ -37,6 +37,8 @@ export const ERROR_CODE = {
   RATE_LIMITED: 40301,
   /** 模型不可用（对齐后端 ErrorCode.MODEL_UNAVAILABLE 403/40302，S-A3 语义拆分；U-6 键名漂移收口） */
   MODEL_UNAVAILABLE: 40302,
+  /** 内容安全拦截（CA-4a 毒性防线 deny 出码，对齐后端 ErrorCode.CONTENT_BLOCKED） */
+  CONTENT_BLOCKED: 40305,
   /** 消息处理中（同 clientMessageId 在途） */
   MESSAGE_PROCESSING: 40904,
   /** 行程生成中（同 clientRequestId） */

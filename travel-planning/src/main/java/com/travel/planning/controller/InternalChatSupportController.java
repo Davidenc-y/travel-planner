@@ -67,6 +67,7 @@ public class InternalChatSupportController {
      *         （B2.1 快照 + B2.2 @Primary）承接，本端点仅在冷启动 miss / TTL 过期 / Redis 故障时
      *         作为回退与快照自愈写入通道。观察期内保留（删除须以 [BriefBridge] 回退日志频次趋零
      *         为前置），端点路径与响应契约不变。
+     * <p>CA-2b 复核（2026-10-24）：维持留观不删——回退/自愈通道语义同上，删除前置条件不变。</p>
      */
     @Deprecated
     @GetMapping("/chat-brief")

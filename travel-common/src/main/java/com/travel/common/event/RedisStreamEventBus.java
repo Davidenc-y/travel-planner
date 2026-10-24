@@ -48,10 +48,19 @@ public class RedisStreamEventBus implements EventBusPort {
     public boolean publish(EventEnvelope envelope) {
         try {
             Map<String, String> payload = MAPPER.readValue(envelope.payloadJson(), PAYLOAD_TYPE);
-            Map<String, String> fields = new HashMap<>(payload.size() + 1);
+            Map<String, String> fields = new HashMap<>(payload.size() + 2);
             fields.put("type", envelope.type());
+            // CA-4c④：eventId 随流下发（消费端 SETNX 幂等去重的键源；历史消息缺该字段天然兼容）
+            if (envelope.eventId() != null) {
+                fields.put("eventId", envelope.eventId());
+            }
             fields.putAll(payload);
-            redisTemplate.opsForStream().add(streamKey, fields);
+            // CA-4c/R4-1：XADD 增 MAXLEN~10000 近似上限（防灰度关闭期无界积压；行为披露：超限裁最旧）
+            redisTemplate.opsForStream().add(
+                    org.springframework.data.redis.connection.stream.StreamRecords.newRecord()
+                            .in(streamKey).ofMap(fields),
+                    org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
+                            .maxlen(10_000L).approximateTrimming(true));
             return true;
         } catch (Exception e) {
             log.warn("[RedisStreamEventBus] XADD 失败: type={}, key={}, error={}",

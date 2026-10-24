@@ -18,6 +18,8 @@ public enum ErrorCode {
     MODEL_QUOTA_EXCEEDED(40303, 402, "模型额度不足，请切换其他模型，或在控制台充值/关闭“仅免费额度”后重试"),
     /** M10-2c：模型维度熔断 OPEN（连续失败后暂不可用，可稍后/切换模型） */
     MODEL_CIRCUIT_OPEN(40304, 503, "模型暂不可用，请稍后重试或切换其他模型"),
+    /** CA-4a：内容安全拦截（毒性防线 deny 出码；40305 空闲段位亲验） */
+    CONTENT_BLOCKED(40305, 403, "输入包含不安全内容，请调整后重试"),
     UNAUTHORIZED(40101, 401, "用户未登录"),
     AUTH_TOKEN_INVALID(40102, 401, "refreshToken 无效或已过期"),
     AUTH_TOKEN_EXPIRED(40103, 401, "refreshToken 已失效，请重新登录"),
