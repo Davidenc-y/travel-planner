@@ -8,19 +8,14 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Range;
-import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.PendingMessage;
 import org.springframework.data.redis.connection.stream.PendingMessages;
-import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.connection.stream.RecordId;
-import org.springframework.data.redis.connection.stream.StreamInfo;
-import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -78,8 +73,6 @@ public class WritebackEventConsumer {
     public static final String GRAY_KEY = "gray.writeback-consumer.enabled";
 
     private final StringRedisTemplate redisTemplate;
-    /** S-E4/CB-1b：建组一次性标志——两步验证确认（createGroup 成功或 XINFO 组已存在）后不再逐轮 XGROUP CREATE */
-    private final java.util.concurrent.atomic.AtomicBoolean groupEnsured = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final ItinerarySliceWriter sliceWriter;
     private final ItineraryDetailCache itineraryDetailCache;
     /** D-2b 灰度暂停门（enabled() 键缺失回落 false，故 yml 须显式 true） */
@@ -88,6 +81,15 @@ public class WritebackEventConsumer {
     private final EventConsumerRegistry consumerRegistry;
     /** CA-4c③：死信队列读写（达限死信从日志升格入队） */
     private final com.travel.common.event.WritebackDlqStore dlqStore;
+    /** CC-3a：消费循环骨架（框架编排面：read/ACK/两步建组/XCLAIM 回收收敛；键/组/消费者名/
+     * 回收参数经 Spec 传入，单条业务语义——eventId 去重/死信/切片写回——经 handler 留本类） */
+    private final com.agentic.framework.etl.core.StreamConsumerSkeleton skeleton;
+
+    /** CC-3a：消费规格（流键/组/消费者名常量面 + CA-4c 回收参数）。 */
+    private com.agentic.framework.etl.core.StreamConsumerSkeleton.Spec spec() {
+        return new com.agentic.framework.etl.core.StreamConsumerSkeleton.Spec(
+                STREAM_KEY, GROUP, CONSUMER_NAME, RECLAIM_IDLE_MS, RECLAIM_BATCH);
+    }
 
     /** AK-1b：启动时注册至 EventConsumerRegistry（观测面挂接；触发逻辑零改动=P0⑲）。 */
     @PostConstruct
@@ -103,6 +105,9 @@ public class WritebackEventConsumer {
     /**
      * 消费一轮（生产由 @Scheduled 轮询；单测直接调用）。
      *
+     * <p>CC-3a：gray 门留宿主（R2-1 差异②参数化面）；轮询/建组/读取/ACK 编排委托框架骨架，
+     * 单条业务语义（eventId 去重/切片写回/死信）经 {@link #process} 注入。</p>
+     *
      * @return 本轮成功处理（已 ACK）条数
      */
     @Scheduled(fixedDelay = 2000)
@@ -110,23 +115,10 @@ public class WritebackEventConsumer {
         if (!gray.enabled(GRAY_KEY)) {
             return 0;
         }
-        ensureGroup();
-        List<MapRecord<String, Object, Object>> records = redisTemplate.opsForStream().read(
-                Consumer.from(GROUP, CONSUMER_NAME),
-                StreamOffset.create(STREAM_KEY, ReadOffset.lastConsumed()));
-        if (records == null || records.isEmpty()) {
-            return 0;
-        }
-        long processed = 0;
-        for (MapRecord<String, Object, Object> record : records) {
-            if (process(record)) {
-                processed++;
-            }
-        }
-        return processed;
+        return skeleton.consumeOnce(spec(), this::process);
     }
 
-    /** 单条处理：切片写回 + 缓存失效 → XACK；失败不 ACK 重投，达上限转死信日志并 ACK */
+    /** 单条处理：切片写回 + 缓存失效；返回 true 由骨架 ACK（CC-3a）；失败不 ACK 重投，达上限转死信 */
     private boolean process(MapRecord<String, Object, Object> record) {
         Map<Object, Object> fields = record.getValue();
         String sessionId = String.valueOf(fields.getOrDefault("sessionId", ""));
@@ -135,11 +127,10 @@ public class WritebackEventConsumer {
         try {
             itineraryId = Long.parseLong(String.valueOf(fields.get("itineraryId")));
         } catch (Exception parseError) {
-            // 载荷不可解析属不可恢复错误：转死信入队并 ACK，避免永久毒消息
+            // 载荷不可解析属不可恢复错误：转死信入队，骨架 ACK（CC-3a），避免永久毒消息
             log.error("[WritebackDLQ] 载荷不可解析，ACK 丢弃: record={}, fields={}", record.getId(), fields);
             dlqStore.enqueue(String.valueOf(fields.get("eventId")), "payload-unparseable",
                     sessionId, "0", content);
-            redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
             consumerRegistry.recordRejected(CONSUMER_KEY);
             return true;
         }
@@ -153,8 +144,7 @@ public class WritebackEventConsumer {
             if (Boolean.TRUE.equals(alreadyConsumed)) {
                 log.info("[WritebackConsumer] eventId 重复消费去重 ACK: record={}, eventId={}",
                         record.getId(), eventId);
-                redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
-                return true;
+                return true; // 骨架 ACK（CC-3a）
             }
         }
         try {
@@ -163,7 +153,6 @@ public class WritebackEventConsumer {
                 itineraryDetailCache.evict(itineraryId);
             }
             markConsumed(eventId);
-            redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
             log.info("[WritebackConsumer] 事件已消费: record={}, itineraryId={}", record.getId(), itineraryId);
             consumerRegistry.recordConsumed(CONSUMER_KEY);
             return true;
@@ -174,10 +163,9 @@ public class WritebackEventConsumer {
                                 + "itineraryId={}, error={}", attempts, record.getId(), itineraryId, e.getMessage());
                 dlqStore.enqueue(eventId, "deliveries-exhausted:" + e.getMessage(),
                         sessionId, String.valueOf(itineraryId), content);
-                redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
                 markConsumed(eventId);
                 consumerRegistry.recordRejected(CONSUMER_KEY);
-                // 已转死信并 ACK：计为已处理（终止重投循环；死信队列+日志双处置面）
+                // 已转死信，骨架 ACK：计为已处理（终止重投循环；死信队列+日志双处置面）
                 return true;
             }
             log.warn("[WritebackConsumer] 消费失败不 ACK（留待重投 {}/{}）: record={}, itineraryId={}, error={}",
@@ -195,46 +183,17 @@ public class WritebackEventConsumer {
     }
 
     /**
-     * CA-4c②：空闲 PEL 回收（@Scheduled 定时；R2-1 保底形态=XPENDING 范围盘点+
-     * XCLAIM 领回两步，与 XAUTOCLAIM 等价语义——idle>60s 的消息领回本消费者重处理，
-     * 复用消费组与 process 链含幂等去重/死信面）。
+     * CA-4c②：空闲 PEL 回收（@Scheduled 定时；gray 门留宿主，编排委托框架骨架
+     * XPENDING 范围盘点+XCLAIM 领回两步，复用 process 链含幂等去重/死信面）。
      */
     @Scheduled(fixedDelay = 30_000)
     public void reclaimIdlePending() {
         if (!gray.enabled(GRAY_KEY)) {
             return;
         }
-        ensureGroup();
-        try {
-            PendingMessages pending = redisTemplate.opsForStream().pending(
-                    STREAM_KEY, GROUP, Range.unbounded(), RECLAIM_BATCH);
-            if (pending == null) {
-                return;
-            }
-            List<RecordId> idle = new java.util.ArrayList<>();
-            for (PendingMessage pm : pending) {
-                if (pm.getElapsedTimeSinceLastDelivery().toMillis() > RECLAIM_IDLE_MS) {
-                    idle.add(pm.getId());
-                }
-            }
-            if (idle.isEmpty()) {
-                return;
-            }
-            List<MapRecord<String, Object, Object>> claimed = redisTemplate.opsForStream().claim(
-                    STREAM_KEY, GROUP, CONSUMER_NAME, java.time.Duration.ofMillis(RECLAIM_IDLE_MS),
-                    idle.toArray(new RecordId[0]));
-            int recovered = 0;
-            if (claimed != null) {
-                for (MapRecord<String, Object, Object> record : claimed) {
-                    if (process(record)) {
-                        recovered++;
-                    }
-                }
-            }
-            log.info("[WritebackConsumer] 空闲回收: 候选={}, 领回={}, 完成处理={}",
-                    idle.size(), claimed == null ? 0 : claimed.size(), recovered);
-        } catch (Exception e) {
-            log.debug("[WritebackConsumer] 空闲回收跳过: {}", e.getMessage());
+        int recovered = skeleton.reclaimIdle(spec(), this::process);
+        if (recovered > 0) {
+            log.info("[WritebackConsumer] 空闲回收完成处理: {}", recovered);
         }
     }
 
@@ -256,38 +215,8 @@ public class WritebackEventConsumer {
         return 1;
     }
 
-    /** 幂等建组（CB-1b/R4-3 两步验证：createGroup 异常不再无脑置 true——XINFO GROUPS
-     * 核组存在性，存在=建组完成，不存在=留下轮重试；BUSYGROUP 字面匹配脆弱面退役；
-     * 建组从 0 起读，兜底通道不漏早期事件）。
- S-E4：包内可见（单测直调） */
+    /** 幂等建组（CC-3a 委托框架骨架两步验证；包内可见=单测直调 seam，生产链路经骨架 consumeOnce 内建组）。 */
     void ensureGroup() {
-        if (groupEnsured.get()) {
-            return; // 建组一次性：两步验证确认后轮询不再发 XGROUP CREATE
-        }
-        try {
-            redisTemplate.opsForStream().createGroup(STREAM_KEY, ReadOffset.from("0"), GROUP);
-            groupEnsured.set(true);
-        } catch (Exception e) {
-            if (groupExists()) {
-                log.debug("[WritebackConsumer] 建组异常但组已存在（BUSYGROUP 语义），建组完成: {}", e.getMessage());
-                groupEnsured.set(true);
-            } else {
-                log.debug("[WritebackConsumer] 建组失败且组不存在，留下轮重试: {}", e.getMessage());
-            }
-        }
-    }
-
-    /** CB-1b/R4-3：XINFO GROUPS 组存在性验证（确定语义零脆弱；查询失败视为不存在留重试）。 */
-    private boolean groupExists() {
-        try {
-            for (StreamInfo.XInfoGroup group : redisTemplate.opsForStream().groups(STREAM_KEY)) {
-                if (GROUP.equals(group.groupName())) {
-                    return true;
-                }
-            }
-        } catch (Exception e) {
-            log.debug("[WritebackConsumer] XINFO GROUPS 验证失败（视为组不存在）: {}", e.getMessage());
-        }
-        return false;
+        skeleton.ensureGroup(spec());
     }
 }

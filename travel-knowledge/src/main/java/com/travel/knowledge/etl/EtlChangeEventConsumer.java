@@ -5,10 +5,7 @@ import com.agentic.framework.etl.core.ChannelResult;
 import com.agentic.framework.etl.core.EtlChannel;
 import com.travel.knowledge.repository.EtlOutboxMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
-import org.springframework.data.redis.connection.stream.ReadOffset;
-import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -26,6 +23,10 @@ import java.util.Map;
  * outbox consumed=1（DG-3c-fix，PD-1 断言①）再 XACK</b>；异常不 ACK 留待重投
  * （方案 §五 DG-3c 语义）。目标景点已不存在视为已处理并 ACK（避免毒消息空转）。</p>
  *
+ * <p>CC-2a（E-137 消费端三件套）：实例化消费者名（hostname-PID）+XINFO GROUPS 两步建组
+ * 验证+XCLAIM 空闲回收——与 WritebackEventConsumer（CA-4c 已验证模式）同构，ETL 侧统一收口；
+ * 本消费者无 gray 门（R2-1 三差异确认面：fixedDelay 值/无 gray/通道管线处理）。</p>
+ *
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
@@ -35,12 +36,28 @@ public class EtlChangeEventConsumer {
 
     /** 消费组名 */
     public static final String GROUP = "etl-reindex-group";
-    /** 本实例消费者名 */
-    public static final String CONSUMER_NAME = "knowledge-1";
+    /** CC-2a③：空闲回收阈值（idle>60s 领回重处理；CA-4c 同值） */
+    static final long RECLAIM_IDLE_MS = 60_000L;
+    /** CC-2a③：单轮回收批量上限 */
+    static final int RECLAIM_BATCH = 50;
+
+    /** CC-2a①/E-137：消费者名实例化（hostname-PID 后缀；静态共名 knowledge-1 退役——
+     * 多实例同名消费面收口；消费者名累积=组观测噪音非泄漏，PEL 回收唯一依赖空闲回收，
+     * 禁 DELCONSUMER=R5-2 判例）。 */
+    static String buildConsumerName() {
+        String host;
+        try {
+            host = java.net.InetAddress.getLocalHost().getHostName();
+        } catch (Exception e) {
+            host = "unknown-host";
+        }
+        return "knowledge-" + host + "-" + ProcessHandle.current().pid();
+    }
+
+    /** 本实例消费者名（每 JVM 一次性求值；实例名唯一单测直连点） */
+    public static final String CONSUMER_NAME = buildConsumerName();
 
     private final StringRedisTemplate redisTemplate;
-    /** S-E4：建组一次性标志——成功（含 BUSYGROUP=组已存在）后不再逐轮 XGROUP CREATE */
-    private final java.util.concurrent.atomic.AtomicBoolean groupEnsured = new java.util.concurrent.atomic.AtomicBoolean(false);
     /** BF-7a 后主链路经 channels 通道化；本字段保留=通道内部件的直接观察面与既有构造锚 */
     private final AttractionEtlService etlService;
     /** DG-3c-fix：消费成功后回写 outbox consumed 标记 */
@@ -51,6 +68,9 @@ public class EtlChangeEventConsumer {
     private final Map<String, EtlChannel> channelsByBeanName;
     /** BG-7（E-72 两步法）：按 EtlChannel.name()（es-milvus-reindex/cache-invalidate）re-key 的业务索引——beanName 不再做业务键 */
     private final Map<String, EtlChannel> channelsByName;
+    /** CC-3a：消费循环骨架（框架编排面：read/ACK/两步建组/XCLAIM 回收收敛；键/组/消费者名/
+     * 回收参数经 Spec 传入，单条业务语义经 handler 留本类） */
+    private final com.agentic.framework.etl.core.StreamConsumerSkeleton skeleton;
 
     /**
      * BG-7（E-72 两步法）：显式构造器承接 re-key——Spring Map 注入（key=beanName）后按
@@ -58,17 +78,20 @@ public class EtlChangeEventConsumer {
      * 方案 @PostConstruct 形态（直构单测路径 @PostConstruct 不触发，r9 同披露）。
      * 应用次序仍按 order() 排序（process 内），name() 仅作索引键不改变执行次序语义。
      * BW-3：Environment 参数撤除（键派生单源化，改注入生产端 EtlOutboxService）。
+     * CC-3a：消费循环编排委托框架骨架（AutoConfig @Bean 注入）。
      */
     public EtlChangeEventConsumer(StringRedisTemplate redisTemplate,
                                   AttractionEtlService etlService,
                                   EtlOutboxMapper outboxMapper,
                                   Map<String, EtlChannel> channelsByBeanName,
-                                  EtlOutboxService outboxService) {
+                                  EtlOutboxService outboxService,
+                                  com.agentic.framework.etl.core.StreamConsumerSkeleton skeleton) {
         this.redisTemplate = redisTemplate;
         this.etlService = etlService;
         this.outboxMapper = outboxMapper;
         this.outboxService = outboxService;
         this.channelsByBeanName = channelsByBeanName == null ? Map.of() : channelsByBeanName;
+        this.skeleton = skeleton;
         Map<String, EtlChannel> byName = new LinkedHashMap<>();
         this.channelsByBeanName.forEach((beanName, channel) -> {
             if (byName.putIfAbsent(channel.name(), channel) != null) {
@@ -78,32 +101,29 @@ public class EtlChangeEventConsumer {
         this.channelsByName = byName;
     }
 
+    /** CC-3a：消费规格（键=生产端单源 streamKey() 逐轮解析；组/消费者名/回收参数=CC-2a 常量面）。 */
+    private com.agentic.framework.etl.core.StreamConsumerSkeleton.Spec spec() {
+        return new com.agentic.framework.etl.core.StreamConsumerSkeleton.Spec(
+                outboxService.streamKey(), GROUP, CONSUMER_NAME, RECLAIM_IDLE_MS, RECLAIM_BATCH);
+    }
+
     /**
      * 消费一轮（生产由 @Scheduled 轮询；单测直接调用）。
+     *
+     * <p>CC-3a：轮询/建组/读取/ACK 编排委托框架骨架，单条业务语义（通道管线+outbox 标记）
+     * 经 {@link #process} 注入。</p>
      *
      * @return 本轮成功处理（已 ACK）条数
      */
     @Scheduled(fixedDelay = 5000)
     public long consumeOnce() {
-        ensureGroup();
-        List<MapRecord<String, Object, Object>> records = redisTemplate.opsForStream().read(
-                Consumer.from(GROUP, CONSUMER_NAME),
-                StreamOffset.create(outboxService.streamKey(), ReadOffset.lastConsumed()));
-        if (records == null || records.isEmpty()) {
-            return 0;
-        }
-        long processed = 0;
-        for (MapRecord<String, Object, Object> record : records) {
-            if (process(record)) {
-                processed++;
-            }
-        }
-        return processed;
+        return skeleton.consumeOnce(spec(), this::process);
     }
 
     /**
      * 单条处理（BF-7a 通道化）：ChangeBatch → 按 order 依次过 EtlChannel 通道 →
-     * 标记 outbox consumed=1（DG-3c-fix）→ XACK；任一通道 success=false 不 ACK 留待重投
+     * 标记 outbox consumed=1（DG-3c-fix）；返回 true 后由骨架 ACK（CC-3a）。
+     * 任一通道 success=false 返回 false 不 ACK 留待重投
      * （缓存通道自愈 fail-open 恒 success=true，见 CacheInvalidateEtlChannel 契约）。
      */
     private boolean process(MapRecord<String, Object, Object> record) {
@@ -124,9 +144,8 @@ public class EtlChangeEventConsumer {
                     return false;
                 }
             }
-            // DG-3c-fix：XACK 前标记 outbox consumed=1（PD-1 断言①；markConsumed 异常同走不 ACK 重投）
+            // DG-3c-fix：ACK 前标记 outbox consumed=1（PD-1 断言①；markConsumed 异常同走不 ACK 重投）
             outboxMapper.markConsumed(Long.parseLong(attractionId));
-            redisTemplate.opsForStream().acknowledge(outboxService.streamKey(), GROUP, record.getId());
             log.info("[EtlChangeEventConsumer] 事件已消费并重索引: record={}, attractionId={}, channels={}",
                     record.getId(), attractionId, ordered.stream().map(EtlChannel::name).toList());
             return true;
@@ -137,19 +156,20 @@ public class EtlChangeEventConsumer {
         }
     }
 
-    /** 幂等建组（BUSYGROUP 视为已存在；建组从 0 起读，兜底通道不漏早期事件） 
- S-E4：包内可见（单测直调） */
+    /** 幂等建组（CC-3a 委托框架骨架两步验证；包内可见=单测直调 seam，生产链路经骨架 consumeOnce 内建组）。 */
     void ensureGroup() {
-        if (groupEnsured.get()) {
-            return; // 建组一次性：成功（含 BUSYGROUP）后轮询不再发 XGROUP CREATE
-        }
-        try {
-            redisTemplate.opsForStream().createGroup(outboxService.streamKey(), ReadOffset.from("0"), GROUP);
-            groupEnsured.set(true);
-        } catch (Exception e) {
-            log.debug("[EtlChangeEventConsumer] 建组跳过（通常为组已存在）: {}", e.getMessage());
-            // BUSYGROUP=组已存在，同样视为建组完成（S-E4）
-            groupEnsured.set(true);
+        skeleton.ensureGroup(spec());
+    }
+
+    /**
+     * CC-2a③：空闲 PEL 回收（@Scheduled 定时；CC-3a 编排委托框架骨架 XPENDING/XCLAIM，
+     * 单条处理复用 {@link #process} 链含 outbox 标记面；多实例宕机遗留 PEL 由存活实例收口）。
+     */
+    @Scheduled(fixedDelay = 30_000)
+    public void reclaimIdlePending() {
+        int recovered = skeleton.reclaimIdle(spec(), this::process);
+        if (recovered > 0) {
+            log.info("[EtlChangeEventConsumer] 空闲回收完成处理: {}", recovered);
         }
     }
 }

@@ -46,9 +46,23 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
     @Value("${agentic.rag.query.hyde.cache-size:256}")
     int cacheSize = 256;
 
-    /** AO-1c/BZ-1e：hyde 文本 LRU 收敛框架 LruTextCache（access-order 同构；key=raw query，无 TTL=现状） */
-    private final com.agentic.framework.rag.support.cache.LruTextCache cache =
-            new com.agentic.framework.rag.support.cache.LruTextCache(256, 0L);
+    /** CC-2c②：缓存条目 TTL（毫秒）=1h——语料热更新（enrich 回写→ETL 重索引）后旧改写最长
+     * 驻留 1h，改写重建成本可接受（E-127 正面时效性披露：过期后首次请求重建=改写对齐最新语料）。
+     * 原 0=永不过期（AO-1c/BZ-1e 有意保留现状）随本批接线退役。 */
+    static final long HYDE_CACHE_TTL_MS = 3_600_000L;
+
+    /** AO-1c/BZ-1e：hyde 文本 LRU 收敛框架 LruTextCache（access-order 同构；key=raw query）。
+     * CC-2c①：容量取注入的 cacheSize 字段（原字段初始化器硬编码 256 退役——字段初始化器
+     * 先于 @Value 注入执行，配置面被吞）；惰性构造=直构单测路径 @PostConstruct 不触发（r9 判例），
+     * 首次使用时按当时 cacheSize 构建；TTL=HYDE_CACHE_TTL_MS（过期惰性清除由框架侧锁定）。 */
+    private com.agentic.framework.rag.support.cache.LruTextCache cache;
+
+    private com.agentic.framework.rag.support.cache.LruTextCache cache() {
+        if (cache == null) {
+            cache = new com.agentic.framework.rag.support.cache.LruTextCache(cacheSize, HYDE_CACHE_TTL_MS);
+        }
+        return cache;
+    }
 
     /** AO-1c：hyde 缓存命中观测挂点（optional 注入=AJ-1b QU 同款，缺省 null=未绑定时跳过） */
     private RagRoutingMetrics ragMetrics;
@@ -74,7 +88,7 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         // AO-1c（GO-1b）：hyde LRU 缓存——命中=零 LLM（三级缓存链 intent→hyde→vector 中间级）；
         // 键 0=关零交互零计数（E-33）
         if (cacheSize > 0) {
-            String cached = cache.get(raw);
+            String cached = cache().get(raw);
             if (cached != null) {
                 if (ragMetrics != null) {
                     ragMetrics.recordHydeCacheHit();
@@ -107,7 +121,7 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         log.info("[HydeRewrite] invoked, rawLen={} rewrittenLen={}", rawQuery.length(), hypothetical.trim().length());
         // AO-1c：仅成功结果可缓存（P0㉑）——blank/fail-open 回退路径到不了此处
         if (cacheSize > 0) {
-            cache.put(rawQuery, hypothetical.trim());
+            cache().put(rawQuery, hypothetical.trim());
         }
         return List.of(hypothetical.trim());
     }

@@ -14,6 +14,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,6 +60,11 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     private final RateLimiter embeddingLimiter;
     private final AtomicLong lastEmbeddingNanos = new AtomicLong();
 
+    /** CC-2b：per-id in-flight 单飞表——同 id 并发 reindexOne 阻塞等待首个完成（幂等重入；
+     * 完成即移除，仅去重并发窗口不跨调用去重=串行语义不变） */
+    private final ConcurrentHashMap<Long, CompletableFuture<Boolean>> inFlightReindex =
+            new ConcurrentHashMap<>();
+
     public AttractionEtlServiceImpl(AttractionMapper attractionMapper, EmbeddingModel embeddingModel,
                                 MilvusVectorStore milvusStore, EsDocumentStore esStore,
                                 EtlProperties etlProps) {
@@ -74,7 +81,11 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * DG-3c：按事件重索引入口（outbox/Stream 兜底一致性通道）。
      * 重复索引幂等：etlOne 内部按 attractionId upsert ES/Milvus。目标不存在返回 false（消费端按已处理 ACK）。
      *
-     * @return true=已重索引；false=目标不存在
+     * <p>CC-2b：reindexOne 入口 per-id 单飞（R2-1 实锚两路并发可达=Stream 消费端与本类
+     * 异步增量路径对同一 attractionId）——同 id 并发调用阻塞等待首个完成并复用其结果
+     * （幂等重入）；首个完成后移除表项，后续调用重新执行（仅去重并发窗口，串行语义不变）。</p>
+     *
+     * @return true=已重索引；false=目标不存在或 ETL 失败
      */
     public boolean reindexOne(Long attractionId) {
         com.travel.knowledge.view.AttractionView a = attractionMapper.selectViewById(attractionId);
@@ -82,7 +93,24 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
             log.warn("[EtlOutbox] 重索引发现景点不存在（事件视为已处理）: id={}", attractionId);
             return false;
         }
-        return etlOne(a);
+        CompletableFuture<Boolean> myFlight = new CompletableFuture<>();
+        CompletableFuture<Boolean> leader =
+                inFlightReindex.computeIfAbsent(attractionId, k -> myFlight);
+        if (leader != myFlight) {
+            try {
+                return leader.join(); // CC-2b 幂等重入：阻塞等待首个完成并复用结果
+            } catch (RuntimeException e) {
+                log.debug("[ETL] 单飞领导异常完成，回退本地执行: id={}", attractionId);
+            }
+        }
+        try {
+            boolean ok = etlOne(a);
+            myFlight.complete(ok);
+            return ok;
+        } finally {
+            // 先 complete 后移除：等待方永远看到已完成 future；移除仅豁免本窗口
+            inFlightReindex.remove(attractionId, myFlight);
+        }
     }
 
     /**

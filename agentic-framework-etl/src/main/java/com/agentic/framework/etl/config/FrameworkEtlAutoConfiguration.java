@@ -4,12 +4,17 @@ import com.agentic.framework.etl.core.EtlChannel;
 import com.agentic.framework.etl.core.ChangeBatch;
 import com.agentic.framework.etl.core.ChannelResult;
 import com.agentic.framework.etl.core.CacheInvalidationContract;
+import com.agentic.framework.etl.core.StreamConsumerSkeleton;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
  * 框架 ETL 装配（BE-8 壳，BF-9 实质化，BG-4a 条件化；E-68/E-70）。
@@ -30,6 +35,9 @@ import org.springframework.context.annotation.Configuration;
  */
 @AutoConfiguration
 @ConditionalOnAgenticEtl
+// gate-B 冒烟修复（R12 判例第 3 例）：@ConditionalOnBean(StringRedisTemplate) 为顺序敏感条件——
+// 不声明 After 时本装配先于 RedisAutoConfiguration 评估=条件假=骨架 bean 跳过=双服务 boot 断。
+@AutoConfigureAfter(RedisAutoConfiguration.class)
 @EnableConfigurationProperties(AgenticEtlProperties.class) // BO-2b: legacy EtlChangeScanProperties 注册撤除（E-103② 注册点单化）
 public class FrameworkEtlAutoConfiguration {
 
@@ -46,6 +54,23 @@ public class FrameworkEtlAutoConfiguration {
         @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
         public AgenticEtlHealthIndicator agenticEtlHealthIndicator(AgenticEtlProperties properties) {
             return new AgenticEtlHealthIndicator(properties);
+        }
+    }
+
+    /**
+     * CC-3a：Stream 消费骨架嵌套装配——仅当宿主带 StringRedisTemplate 时注册
+     * （框架编排件无状态，键/组/消费者名/委托全部宿主传入；@ConditionalOnMissingBean
+     * 先例=上方健康探针面；依赖 optional=true 零强制足迹）。
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(StringRedisTemplate.class)
+    static class StreamConsumerConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        @ConditionalOnBean(StringRedisTemplate.class)
+        public StreamConsumerSkeleton streamConsumerSkeleton(StringRedisTemplate redisTemplate) {
+            return new StreamConsumerSkeleton(redisTemplate.opsForStream());
         }
     }
 }

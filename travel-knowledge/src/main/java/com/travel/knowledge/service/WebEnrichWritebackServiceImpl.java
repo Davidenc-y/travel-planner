@@ -16,6 +16,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -125,8 +126,16 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
     }
 
     /**
-     * 幂等回写；返回 true=已写入并触发 ETL，false=跳过（已有值/防抖命中/参数非法）。
+     * 幂等回写；返回 true=任一表有实际变更（必发 outbox 事件）并触发 ETL，
+     * false=两表均零变更/参数非法。
+     *
+     * <p>CC-1a（E-136 outbox 先决后行）：desc 与 metric 任一实际落库变更都必发事件——
+     * 修复「desc 首填落库但 metric 防抖命中 → rows==0 提前 return → 热更新静默断链」。
+     * desc/metric 写顺序不重排（BV-3 锁序）。@Transactional 覆盖 desc+metric+outbox 三步，
+     * 经接口代理对 AttractionEnricher 直调路径生效；submitAsyncFill 内部自调用绕过代理
+     * =既有「两写各自原子」披露语义，事件发射由 descRows 捕获判定保证、不依赖事务。</p>
      */
+    @Transactional
     public boolean writeback(Long attractionId, String openHours, Double ticketPrice, String description) {
         if (attractionId == null) {
             return false;
@@ -134,8 +143,7 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
         try {
             // BU-3b-iii：enrich 字段全部落指标表（openHours/openHoursNorm/ticketPrice/
             // enrichSource/enrichUpdatedAt——R10 指标侧），空字段保护+7 天防抖 WHERE 语义
-            // 逐条随迁；description 为主表 J-2b 原始字段回写（独立主表条件写）。双写无
-            // 显式事务披露：内部调用绕过代理+静默降级既有语义，两写各自原子，失败跳过。
+            // 逐条随迁；description 为主表 J-2b 原始字段回写（独立主表条件写）。
             com.travel.knowledge.entity.AttractionMetric mupdate = new com.travel.knowledge.entity.AttractionMetric();
             mupdate.setAttractionId(attractionId);
             if (FieldMergePolicy.shouldOverwrite("openHours", null, openHours,
@@ -151,14 +159,16 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
             }
             mupdate.setEnrichSource("web_enrich");
             mupdate.setEnrichUpdatedAt(LocalDateTime.now());
-            // J-2b：description 主表回写（空值保护 + FieldMergePolicy 双重防护；主表侧独立条件写）
+            // J-2b：description 主表回写（空值保护 + FieldMergePolicy 双重防护；主表侧独立条件写）。
+            // BV-3 锁序：desc 写保持在 metric 写之前。R3-1：update 返回值必须捕获（E-136 判定输入）。
+            int descRows = 0;
             if (description != null && !description.isBlank()
                     && FieldMergePolicy.shouldOverwrite("description", null, description,
                             null, SourceConfidence.ofSource("web_enrich"))) {
                 Attraction descUpdate = new Attraction();
                 descUpdate.setId(attractionId);
                 descUpdate.setDescription(description.trim());
-                attractionMapper.update(descUpdate, new LambdaUpdateWrapper<Attraction>()
+                descRows = attractionMapper.update(descUpdate, new LambdaUpdateWrapper<Attraction>()
                         .eq(Attraction::getId, attractionId)
                         .isNull(Attraction::getDescription));
             }
@@ -172,7 +182,9 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
                     .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getEnrichSource)
                             .or().lt(com.travel.knowledge.entity.AttractionMetric::getEnrichUpdatedAt,
                                     LocalDateTime.now().minusDays(DEBOUNCE_DAYS))));
-            if (rows == 0) {
+            // E-136（CC-1a/R3-1 双条件）：任一表有实际变更（descRows>0 或 rows>0）都走成功路径
+            // 必发事件——desc 首填落库但 metric 防抖命中时不再静默断链；两表均零变更才跳过。
+            if (rows == 0 && descRows == 0) {
                 log.info("[WebEnrichWriteback] 跳过（已有值或 7 天防抖命中）: id={}", attractionId);
                 return false;
             }
