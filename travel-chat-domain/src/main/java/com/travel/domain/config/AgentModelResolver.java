@@ -1,8 +1,9 @@
 package com.travel.domain.config;
 
+import com.agentic.framework.gateway.guard.RateLimitRetryChatModel;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
 import com.travel.domain.agent.RateLimitDegradeInterceptor;
-import com.travel.domain.agent.RateLimitRetryChatModel;
+import com.travel.domain.service.support.ModelQuotaExceptionSupport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +13,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * BV-5：single point for agent model-role resolution and resilience decoration.
+ * CB-3c 范围实况（行为锁定测试判定现状）：BU-2 限流重试装饰器统一包裹<b>全部角色</b>
+ * （main/light/mid，经框架 gateway guard 装饰器+业务侧分类谓词）；节点级降级拦截器
+ * 仍仅限两个 light 容忍代理（{@link #degradeInterceptor}）。
  */
 @Slf4j
 @Component
@@ -46,7 +50,9 @@ public class AgentModelResolver {
         String role = bindings.roleFor(agentName);
         log.info("[AgentModelResolver] agent={}, role={}", agentName, role);
         long[] delays = parseRetryDelays(retryDelays);
-        return new RateLimitRetryChatModel(resolve(agentName, role), delays[0], delays[1]);
+        // CB-3a/E-135：重试装饰器迁框架（gateway guard），分类谓词留业务=isRateLimited 单源
+        return new RateLimitRetryChatModel(resolve(agentName, role),
+                ModelQuotaExceptionSupport::isRateLimited, delays[0], delays[1]);
     }
 
     /** Per-node degradation remains limited to the two light-tolerant agents. */

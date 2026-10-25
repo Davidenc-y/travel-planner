@@ -1,0 +1,28 @@
+package com.agentic.framework.core.content;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * 统一消毒端口（CB-2a/E-134）：所有原文直达 LLM 或持久化存储的输入面收敛到同一
+ * 消毒（{@link PromptSanitizers} 纯函数单源）；patterns 由宿主业务装配侧注入
+ * （词表值全业务持有=E-126，框架零词表）。
+ *
+ * <p>中立性：纯 POJO 零 Spring 注解（R5-2 判例——framework core 模块零
+ * AutoConfiguration，@ConditionalOnMissingBean 在业务 @Bean 上下文行为不可预期；
+ * 由业务侧 @Bean 注册）。never ADD：消毒只移除内容（结构性保证输出 ≤ 输入长度），
+ * 禁围栏/禁分隔符/禁改原文格式。</p>
+ */
+public class ContentSanitizerPort {
+
+    private final List<Pattern> patterns;
+
+    public ContentSanitizerPort(List<Pattern> patterns) {
+        this.patterns = patterns == null ? List.of() : List.copyOf(patterns);
+    }
+
+    /** 消毒本体（removal-only never-ADD；空 pattern 集=仅控制字符丢弃）。 */
+    public String sanitize(String raw) {
+        return PromptSanitizers.sanitize(raw, patterns);
+    }
+}

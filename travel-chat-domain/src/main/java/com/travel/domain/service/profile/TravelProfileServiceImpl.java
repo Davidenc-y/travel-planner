@@ -77,6 +77,20 @@ public class TravelProfileServiceImpl implements TravelProfileService {
         this.slotEnrichPort = slotEnrichPort;
     }
 
+    /** CB-2b/E-134：统一消毒 Port（optional setter 注入=MemorySanitizerWiring @Bean；null=恒等，
+     * 既有手工构造零破坏）——画像历史压缩 LLM 输入面（historyTrips 原文直达压缩模型）。 */
+    private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
+
+    @Autowired(required = false)
+    void setContentSanitizerPort(com.agentic.framework.core.content.ContentSanitizerPort port) {
+        this.contentSanitizerPort = port;
+    }
+
+    /** CB-2b：消毒面（Port 缺省=恒等；removal-only never-ADD）。 */
+    private String sanitize(String text) {
+        return text == null || contentSanitizerPort == null ? text : contentSanitizerPort.sanitize(text);
+    }
+
     void setSlotEnrichEnabled(boolean slotEnrichEnabled) {
         this.slotEnrichEnabled = slotEnrichEnabled;
     }
@@ -406,7 +420,7 @@ public class TravelProfileServiceImpl implements TravelProfileService {
                 return null;
             }
             String prompt = promptTemplates.profileHistoryCompact()
-                    .formatted(HISTORY_COMPACT_MAX_CHARS, trips);
+                    .formatted(HISTORY_COMPACT_MAX_CHARS, sanitize(trips));
             String summary = chatModel.call(prompt);
             if (summary == null || summary.isBlank()) {
                 return null;

@@ -24,9 +24,11 @@ public final class PromptSanitizers {
     private PromptSanitizers() {
     }
 
-    /** 词面量正则编译（Pattern.quote 字面量编译防元字符注入 + CASE_INSENSITIVE）。 */
+    /** 词面量正则编译（Pattern.quote 字面量编译防元字符注入 + CASE_INSENSITIVE；
+     * CB-1c：空串词项源头掐断——quote("") 产生零长匹配=NFKC 偏移映射 AIOOBE 的唯一触发前提）。 */
     public static List<Pattern> buildPatterns(List<String> keywords) {
         return keywords.stream()
+                .filter(k -> !k.isBlank())
                 .map(k -> Pattern.compile(Pattern.quote(k), Pattern.CASE_INSENSITIVE))
                 .toList();
     }
@@ -89,6 +91,12 @@ public final class PromptSanitizers {
         for (Pattern pattern : patterns) {
             Matcher matcher = pattern.matcher(norm);
             while (matcher.find()) {
+                if (matcher.end() <= matcher.start()) {
+                    // CB-1c 骨架守卫（R2-2 第二道防线）：零长匹配无原文区间可删——
+                    // 正常路径已被 buildPatterns 空词 filter 源头掐断，此处防未来绕过 buildPatterns
+                    // 直传 patterns 的调用面（零长命中取 map[end-1] 即 AIOOBE）
+                    continue;
+                }
                 int from = map[matcher.start()];
                 int to = map[matcher.end() - 1] + 1;
                 for (int k = from; k < to; k++) {

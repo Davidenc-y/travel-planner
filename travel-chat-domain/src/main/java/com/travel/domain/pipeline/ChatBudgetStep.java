@@ -11,6 +11,7 @@ import com.travel.domain.memory.RagInjectionProperties;
 import com.travel.domain.memory.SessionKnowledgeWriter;
 import com.travel.domain.memory.shortterm.ContextComposer;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -69,6 +70,12 @@ public class ChatBudgetStep implements ChatPipelineStep {
     private final MemoryFacade memoryFacade;
     /** BW-1/CA-2a：注入正则集唯一提供者（词汇源/缓存/ROLE_TOKENS=框架 PatternProvider 单源，壳已退役） */
     private final com.agentic.framework.core.content.PatternProvider injectionPatternProvider;
+
+    /** CB-2a：统一消毒 Port（可选注入=MemorySanitizerWiring @Bean；Port 在=含毒性 block
+     * 的同源词表消毒（E-127 披露正面增强=毒性词组装面新增剥离）；Port 缺省=旧注入面回退，
+     * 既有直构测试逐字节等价）。 */
+    @Autowired(required = false)
+    com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
 
     /** MR-C3：语义召回注入 top-K（{@code travel.memory.recall-semantic-top-k}，默认 0=关闭，E-33） */
     @Value("${travel.memory.recall-semantic-top-k:0}")
@@ -260,9 +267,13 @@ public class ChatBudgetStep implements ChatPipelineStep {
         ContextComposer.ComposedContext cc = contextComposer.compose(sessionId, userId,
                 profileContext, historySection, consensus, sessionContext, candidates, message,
                 anchorSection);
-        // BT-7b（L2）：组装出口单点消毒——全消费方共此单点；只移除（never ADD）；token 取消毒
-        // 前值=预算只高估不低估（安全方向）；收缩超 10% 记 warn 供审计窗核查词表误伤。
-        String composedText = sanitizeComposed(cc.text(), injectionPatterns());
+        // BT-7b（L2）：组装出口单点消毒——CB-2a 起统一消毒 Port（Port 在=含毒性 block 的
+        // 同源词表，E-127 披露：毒性词在组装面额外剥除；Port 缺省=旧注入面回退逐字节等价）；
+        // 全消费方共此单点；只移除（never ADD）；token 取消毒前值=预算只高估不低估（安全方向）；
+        // 收缩超 10% 记 warn 供审计窗核查词表误伤。
+        String composedText = contentSanitizerPort != null
+                ? contentSanitizerPort.sanitize(cc.text())
+                : sanitizeComposed(cc.text(), injectionPatterns());
         if (composedText != null && cc.text() != null
                 && composedText.length() * 10 < cc.text().length() * 9) {
             log.warn("[ChatBudgetStep] 消毒长度变化超 10%: before={}, after={} (sessionId={})",
@@ -293,7 +304,8 @@ public class ChatBudgetStep implements ChatPipelineStep {
         if (intent != ChatIntent.PLANNING && intent != ChatIntent.REFINE) {
             return false;
         }
-        return !sessionContext.isBlank() || (!candidates.isBlank() && !"[]".equals(candidates));
+        // CB-3d：字面量 "[]" 判定补 trim（空白填充形态漏过=Judge 空转 LLM 调用浪费）
+        return !sessionContext.isBlank() || (!candidates.isBlank() && !"[]".equals(candidates.trim()));
     }
 
     /**

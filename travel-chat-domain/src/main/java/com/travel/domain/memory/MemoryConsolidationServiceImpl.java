@@ -90,6 +90,21 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
         this.ledgerMapper = ledgerMapper;
     }
 
+    /** CB-2b/E-134：统一消毒 Port（optional setter 注入=MemorySanitizerWiring @Bean；null=恒等，
+     * 既有 8 参手工构造零破坏）——dedup/distill chunk 两面 LLM 输入同一 scrub（E-134：原文
+     * 台账/ES 存储不动，只消毒送 LLM 的 prompt 面）。 */
+    private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
+
+    @Autowired(required = false)
+    void setContentSanitizerPort(com.agentic.framework.core.content.ContentSanitizerPort port) {
+        this.contentSanitizerPort = port;
+    }
+
+    /** CB-2b：消毒面（Port 缺省=恒等；removal-only never-ADD）。 */
+    private String sanitize(String text) {
+        return text == null || contentSanitizerPort == null ? text : contentSanitizerPort.sanitize(text);
+    }
+
     /** 台账条目（写入侧 chunk 快照） */
     record LedgerEntry(String sessionId, String type, String seq, String content, String createdAt) {
     }
@@ -307,7 +322,7 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
         }
         String raw;
         try {
-            raw = lightModel.call(promptTemplates.load("memory_consolidation_dedup").formatted(sb.toString()));
+            raw = lightModel.call(promptTemplates.load("memory_consolidation_dedup").formatted(sanitize(sb.toString())));
         } catch (Exception e) {
             log.warn("[MemoryConsolidation] light 判重失败，fail-open 零删除: sessionId={}, error={}",
                     sessionId, e.getMessage());
@@ -388,9 +403,10 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
         }
         String raw;
         try {
+            // CB-2b/E-134：chunk 面消毒（summary 为 SummaryAssembler 产物，出口面已 scrub 过）
             raw = lightModel.call(promptTemplates
                     .load("memory_consolidation_distill")
-                    .formatted(summary == null ? "" : summary, chunksText.toString()));
+                    .formatted(summary == null ? "" : summary, sanitize(chunksText.toString())));
         } catch (Exception e) {
             log.warn("[MemoryConsolidation] 蒸馏调用失败，fail-open 零写入: sessionId={}, error={}",
                     sessionId, e.getMessage());

@@ -46,7 +46,13 @@ public class WritebackDlqStore {
             fields.put("itineraryId", itineraryId == null ? "" : itineraryId);
             fields.put("content", content == null ? "" : content);
             fields.put("ts", String.valueOf(System.currentTimeMillis()));
-            redisTemplate.opsForStream().add(DLQ_KEY, fields);
+            // CB-1b/R1-3：XADD 增 MAXLEN~10000 近似上限（防同因重投循环灌爆；行为披露：超限裁最旧，
+            // 与主流发布器 RedisStreamEventBus R4-1 同形）
+            redisTemplate.opsForStream().add(
+                    org.springframework.data.redis.connection.stream.StreamRecords.newRecord()
+                            .in(DLQ_KEY).ofMap(fields),
+                    org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
+                            .maxlen(10_000L).approximateTrimming(true));
             log.warn("[WritebackDLQ] 死信已入队: key={}, eventId={}, reason={}", DLQ_KEY, eventId, reason);
             return true;
         } catch (Exception e) {

@@ -118,8 +118,10 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
                 sources.addAfter(iterator.next().getName(), bridgeSource);
             }
         }
-        log.info("[AgenticNamespace] 桥接生效: ns={} (explicit={}), 投影 {} 个键 ({}* -> agentic.*)",
-                ns, hasExplicit, bridged.size(), legacyPrefix);
+        // CB-4c：INFO 拆分计数口径（总数 vs 计数口径=总-数组索引影子）——373 误导消解
+        // （WARN 面已 CA-4e/R3-1 同口径，观测行对齐防误读键域膨胀）
+        log.info("[AgenticNamespace] 桥接生效: ns={} (explicit={}), 投影 {} 个键（计数口径 {} + 数组索引影子 {}）({}* -> agentic.*)",
+                ns, hasExplicit, bridged.size(), counted, bridged.size() - counted, legacyPrefix);
     }
 
     /**

@@ -6,6 +6,7 @@ import com.travel.memory.longterm.ProfilePort;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -44,6 +45,20 @@ public class PreferenceSaveService {
         this.llmGovernor = llmGovernor;
         this.promptTemplates = promptTemplates;
         this.wordLists = wordLists;
+    }
+
+    /** CB-2b/E-134：统一消毒 Port（optional setter 注入=MemorySanitizerWiring @Bean；null=恒等，
+     * 既有 5 参手工构造零破坏）——偏好抽取 LLM 输入面（用户消息原文直达抽取模型）。 */
+    private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
+
+    @Autowired(required = false)
+    void setContentSanitizerPort(com.agentic.framework.core.content.ContentSanitizerPort port) {
+        this.contentSanitizerPort = port;
+    }
+
+    /** CB-2b：消毒面（Port 缺省=恒等；removal-only never-ADD）。 */
+    private String sanitize(String text) {
+        return text == null || contentSanitizerPort == null ? text : contentSanitizerPort.sanitize(text);
     }
 
     /**
@@ -102,7 +117,7 @@ public class PreferenceSaveService {
 
     private Map<String, Object> extract(String message) {
         String response = llmGovernor.callWithPermit("preference-extract",
-                () -> lightModel.call(promptTemplates.preferenceExtract().formatted(message)));
+                () -> lightModel.call(promptTemplates.preferenceExtract().formatted(sanitize(message))));
         String json = extractJson(response);
         Map<String, Object> map = json == null ? null : JsonUtils.fromJson(json, Map.class);
         if (map == null) {

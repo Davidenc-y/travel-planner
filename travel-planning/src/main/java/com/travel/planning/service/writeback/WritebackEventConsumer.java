@@ -14,6 +14,7 @@ import org.springframework.data.redis.connection.stream.PendingMessage;
 import org.springframework.data.redis.connection.stream.PendingMessages;
 import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.StreamInfo;
 import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -77,7 +78,7 @@ public class WritebackEventConsumer {
     public static final String GRAY_KEY = "gray.writeback-consumer.enabled";
 
     private final StringRedisTemplate redisTemplate;
-    /** S-E4：建组一次性标志——成功（含 BUSYGROUP=组已存在）后不再逐轮 XGROUP CREATE */
+    /** S-E4/CB-1b：建组一次性标志——两步验证确认（createGroup 成功或 XINFO 组已存在）后不再逐轮 XGROUP CREATE */
     private final java.util.concurrent.atomic.AtomicBoolean groupEnsured = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final ItinerarySliceWriter sliceWriter;
     private final ItineraryDetailCache itineraryDetailCache;
@@ -142,13 +143,14 @@ public class WritebackEventConsumer {
             consumerRegistry.recordRejected(CONSUMER_KEY);
             return true;
         }
-        // CA-4c④：eventId 幂等去重（Redis SETNX，TTL 24h；历史消息缺 eventId 字段=跳过
-        // 去重天然兼容；重复事件 ACK 计已处理=幂等重放面）
+        // CB-1a/E-133：eventId 幂等去重三段式——①hasKey 只读预检（已处理快速跳过防重复
+        // 跑 sliceWriter；快速路径保留=R3-3 两全判例）②执行业务③业务/DLQ 终态后置 SETNX
+        // 写入（TTL 24h；瞬态失败不标记留待重投=修复先标记后执行的瞬态丢事件向量；历史
+        // 消息缺 eventId 字段=跳过去重天然兼容；重复事件 ACK 计已处理=幂等重放面）
         String eventId = fields.get("eventId") == null ? null : String.valueOf(fields.get("eventId"));
         if (eventId != null && !eventId.isBlank()) {
-            Boolean firstTime = redisTemplate.opsForValue().setIfAbsent(
-                    STREAM_KEY + ":consumed:" + eventId, "1", CONSUMED_TTL);
-            if (!Boolean.TRUE.equals(firstTime)) {
+            Boolean alreadyConsumed = redisTemplate.hasKey(STREAM_KEY + ":consumed:" + eventId);
+            if (Boolean.TRUE.equals(alreadyConsumed)) {
                 log.info("[WritebackConsumer] eventId 重复消费去重 ACK: record={}, eventId={}",
                         record.getId(), eventId);
                 redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
@@ -160,6 +162,7 @@ public class WritebackEventConsumer {
             if (itineraryDetailCache != null) {
                 itineraryDetailCache.evict(itineraryId);
             }
+            markConsumed(eventId);
             redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
             log.info("[WritebackConsumer] 事件已消费: record={}, itineraryId={}", record.getId(), itineraryId);
             consumerRegistry.recordConsumed(CONSUMER_KEY);
@@ -172,6 +175,7 @@ public class WritebackEventConsumer {
                 dlqStore.enqueue(eventId, "deliveries-exhausted:" + e.getMessage(),
                         sessionId, String.valueOf(itineraryId), content);
                 redisTemplate.opsForStream().acknowledge(STREAM_KEY, GROUP, record.getId());
+                markConsumed(eventId);
                 consumerRegistry.recordRejected(CONSUMER_KEY);
                 // 已转死信并 ACK：计为已处理（终止重投循环；死信队列+日志双处置面）
                 return true;
@@ -180,6 +184,14 @@ public class WritebackEventConsumer {
                     attempts, DLQ_AFTER_DELIVERIES, record.getId(), itineraryId, e.getMessage());
             return false;
         }
+    }
+
+    /** CB-1a/E-133：终态后置幂等标记（仅业务成功与 DLQ 两终态调用；瞬态失败路径不标记留重投）。 */
+    private void markConsumed(String eventId) {
+        if (eventId == null || eventId.isBlank()) {
+            return;
+        }
+        redisTemplate.opsForValue().setIfAbsent(STREAM_KEY + ":consumed:" + eventId, "1", CONSUMED_TTL);
     }
 
     /**
@@ -244,19 +256,38 @@ public class WritebackEventConsumer {
         return 1;
     }
 
-    /** 幂等建组（BUSYGROUP 视为已存在；建组从 0 起读，兜底通道不漏早期事件）。 
+    /** 幂等建组（CB-1b/R4-3 两步验证：createGroup 异常不再无脑置 true——XINFO GROUPS
+     * 核组存在性，存在=建组完成，不存在=留下轮重试；BUSYGROUP 字面匹配脆弱面退役；
+     * 建组从 0 起读，兜底通道不漏早期事件）。
  S-E4：包内可见（单测直调） */
     void ensureGroup() {
         if (groupEnsured.get()) {
-            return; // 建组一次性：成功（含 BUSYGROUP）后轮询不再发 XGROUP CREATE
+            return; // 建组一次性：两步验证确认后轮询不再发 XGROUP CREATE
         }
         try {
             redisTemplate.opsForStream().createGroup(STREAM_KEY, ReadOffset.from("0"), GROUP);
             groupEnsured.set(true);
         } catch (Exception e) {
-            log.debug("[WritebackConsumer] 建组跳过（通常为组已存在）: {}", e.getMessage());
-            // BUSYGROUP=组已存在，同样视为建组完成（S-E4）
-            groupEnsured.set(true);
+            if (groupExists()) {
+                log.debug("[WritebackConsumer] 建组异常但组已存在（BUSYGROUP 语义），建组完成: {}", e.getMessage());
+                groupEnsured.set(true);
+            } else {
+                log.debug("[WritebackConsumer] 建组失败且组不存在，留下轮重试: {}", e.getMessage());
+            }
         }
+    }
+
+    /** CB-1b/R4-3：XINFO GROUPS 组存在性验证（确定语义零脆弱；查询失败视为不存在留重试）。 */
+    private boolean groupExists() {
+        try {
+            for (StreamInfo.XInfoGroup group : redisTemplate.opsForStream().groups(STREAM_KEY)) {
+                if (GROUP.equals(group.groupName())) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            log.debug("[WritebackConsumer] XINFO GROUPS 验证失败（视为组不存在）: {}", e.getMessage());
+        }
+        return false;
     }
 }

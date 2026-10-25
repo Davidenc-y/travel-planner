@@ -27,11 +27,10 @@ public final class RollingSummarizer {
 
     /**
      * 摘要存储/模型函数端口（R5-3：CAS 重试/校验重压缩/LLM 调用全端口注入）。
-     * 业务侧以 lambda 装配；readOld 返回空串=无旧摘要。
+     * 业务侧以 lambda 装配；CB-3d：readOld 死端口删除（骨架零调用亲验，宿主旧摘要
+     * 合并走 {@link #merge} 参数面）。
      */
     public interface SummarizerPorts {
-        String readOld(String sessionId);
-
         boolean writeCas(String sessionId, int expectedVersion, String text,
                          String metaJson, long ttlSeconds);
 

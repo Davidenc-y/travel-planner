@@ -6,6 +6,7 @@ import com.agentic.framework.async.core.AgenticExecutors;
 import com.travel.domain.client.KnowledgeSearchPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,21 @@ public class SessionKnowledgeWriter {
     private final KnowledgeSearchPort knowledgeClient;
     private final MemoryConsolidationService consolidationService;
 
+    /** CB-2b/E-134：统一消毒 Port（optional setter 注入=MemorySanitizerWiring @Bean；null=恒等，
+     * 既有直构零破坏）——ES knowledge 写入 content 面（:64）与台账 recordChunk 面（:69）双点
+     * 同一 scrub（指纹/seq 仍取原文保 chunkId 稳定；原文对话存储面不动）。 */
+    private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
+
+    @Autowired(required = false)
+    void setContentSanitizerPort(com.agentic.framework.core.content.ContentSanitizerPort port) {
+        this.contentSanitizerPort = port;
+    }
+
+    /** CB-2b：消毒面（Port 缺省=恒等；removal-only never-ADD）。 */
+    private String sanitize(String text) {
+        return text == null || contentSanitizerPort == null ? text : contentSanitizerPort.sanitize(text);
+    }
+
     /**
      * 异步写入一批切片（空集合跳过）。
      */
@@ -56,17 +72,20 @@ public class SessionKnowledgeWriter {
             String hash = sha256(chunk.content()).substring(0, 12);
             String chunkId = sessionId + ":" + chunk.type() + ":" + hash;
             String seq = chunk.seq() != null ? chunk.seq() : hash.substring(0, 8);
+            // CB-2b/E-134：写入面 content 消毒（ES knowledge 面+台账面双点；指纹/seq 取原文保
+            // chunkId 稳定；完全剥空的内容按空串写入=检索面零注入词汇）
+            String safeContent = sanitize(chunk.content());
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("chunkId", chunkId);
             body.put("sessionId", sessionId);
             body.put("type", chunk.type());
             body.put("seq", seq);
-            body.put("content", chunk.content());
+            body.put("content", safeContent);
             body.put("role", chunk.role());
             body.put("sourceNode", chunk.sourceNode());
             body.put("createdAt", LocalDateTime.now().format(ISO));
             // MR-C1：写入侧留痕挂钩（整合服务台账；门控关=服务内部直接丢弃，零副作用）
-            consolidationService.recordChunk(sessionId, chunk.type(), seq, chunk.content(),
+            consolidationService.recordChunk(sessionId, chunk.type(), seq, safeContent,
                     String.valueOf(body.get("createdAt")));
             CompletableFuture.runAsync(() -> {
                 try {

@@ -36,16 +36,18 @@ public class DataQualityService {
 
     private final DataQualityMapper dataQualityMapper;
     private final StringRedisTemplate redisTemplate;
-    private final RabbitTemplate rabbitTemplate;
+    /** CB-audit1（P0-2 裁决①）：ObjectProvider 惰性注入替代硬依赖——Redis 常态（RabbitAutoConfiguration
+     * 被 exclude 时）无 RabbitTemplate bean 不断 boot；rabbit 深度段已有 fail-open null 语义承接（AZ-3）。 */
+    private final org.springframework.beans.factory.ObjectProvider<RabbitTemplate> rabbitTemplateProvider;
     /** AZ-3：eventbus 类型门（缺省 redis=现状零变更；type!=rabbit 时深度段=null，P0-AZ⑸）。 */
     private final String eventbusType;
 
     public DataQualityService(DataQualityMapper dataQualityMapper, StringRedisTemplate redisTemplate,
-            RabbitTemplate rabbitTemplate,
+            org.springframework.beans.factory.ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
             @Value("${travel.eventbus.type:redis}") String eventbusType) {
         this.dataQualityMapper = dataQualityMapper;
         this.redisTemplate = redisTemplate;
-        this.rabbitTemplate = rabbitTemplate;
+        this.rabbitTemplateProvider = rabbitTemplateProvider;
         this.eventbusType = eventbusType;
     }
 
@@ -89,6 +91,11 @@ public class DataQualityService {
             return null;
         }
         try {
+            RabbitTemplate rabbitTemplate = rabbitTemplateProvider.getIfAvailable();
+            if (rabbitTemplate == null) {
+                // CB-audit1：exclude 常态下 bean 不存在=深度段 fail-open（与 type!=rabbit 同语义）
+                return null;
+            }
             AMQP.Queue.DeclareOk main = rabbitTemplate.execute(ch -> ch.queueDeclarePassive(RabbitWritebackConfig.QUEUE));
             AMQP.Queue.DeclareOk dlq = rabbitTemplate.execute(ch -> ch.queueDeclarePassive(RabbitWritebackConfig.DLQ));
             Map<String, Object> section = new LinkedHashMap<>();

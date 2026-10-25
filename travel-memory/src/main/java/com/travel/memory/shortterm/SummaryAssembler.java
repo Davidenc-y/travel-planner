@@ -53,25 +53,21 @@ public class SummaryAssembler {
     private com.travel.memory.detour.SessionDetourFilterPort detourFilterPort;
 
     /**
-     * CA-audit8：摘要压缩安全水位对齐（可选消毒 patterns——业务装配侧注入，
-     * 词表值全业务持有 E-126；null/空=恒等=既有测试直构零破坏）。
-     * 双面应用：renderTemplate 的 input（压缩 LLM 看不到注入原文=掐胁迫源头）
-     * + callLlm 的输出（防模型回声词汇持久化）——removal-only never-ADD。
+     * CB-2a：统一消毒 Port（框架 ContentSanitizerPort 纯 POJO——业务装配侧
+     * MemorySanitizerWiring @Bean 注册：注入 block/warn+ROLE_TOKENS+毒性 block
+     * 同源单编译）。可选注入（null=恒等=既有直构测试零破坏）；removal-only
+     * never-ADD。双面应用：renderTemplate 的 input（压缩 LLM 看不到注入原文=掐
+     * 胁迫源头）+ callLlm 的输出（防模型回声词汇持久化）+校验面（CB-1c）。
      */
     @Autowired(required = false)
-    private java.util.List<java.util.regex.Pattern> summarySanitizePatterns;
+    com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
 
-    /** CA-audit8：业务装配侧注入消毒 patterns（MemorySanitizerWiring 唯一调用点）。 */
-    public void setSanitizePatterns(java.util.List<java.util.regex.Pattern> patterns) {
-        this.summarySanitizePatterns = patterns;
-    }
-
-    /** CA-audit8：消毒入口（包私有=单测执法；null/空=恒等）。 */
+    /** CB-2a：消毒入口（包私有=单测执法；Port 缺省=恒等）。 */
     String scrub(String text) {
-        if (text == null || summarySanitizePatterns == null || summarySanitizePatterns.isEmpty()) {
+        if (text == null || contentSanitizerPort == null) {
             return text;
         }
-        return com.agentic.framework.core.content.PromptSanitizers.sanitize(text, summarySanitizePatterns);
+        return contentSanitizerPort.sanitize(text);
     }
 
     public SummaryAssembler(@Qualifier("lightModel") ChatModel chatModel,
@@ -182,7 +178,7 @@ public class SummaryAssembler {
             String fullText = buildFullText(messages, props.getSummaryMaxChars());
             // CA-3b：收口摘要生成+保真校验循环同样收敛框架骨架（语义逐字节等价；
             // 骨架返回约定：空串=生成空白；null=校验未通过保留旧摘要）
-            String summary = RollingSummarizer.summarizeValidated(ports(), fullText,
+            String summary = RollingSummarizer.summarizeValidated(ports, fullText,
                     props.getSummaryHardMaxTokens(), props.getSummaryRetryTimes(),
                     "\n\n【必须补充】", missing -> String.join("、", missing),
                     props.isSummaryValidate() ? this::validateSummary : null);
@@ -259,7 +255,7 @@ public class SummaryAssembler {
             // （R5-3 端口注入：模板/lightModel/校验函数/补充标签留业务，循环形态中立）。
             // M7-8 语义保持：校验必须针对"实际生成输入"（旧摘要+新增对话）——input 即合并面。
             // 骨架返回约定：空串=生成空白（宿主跳过保存）；null=校验未通过（宿主降级不保存）。
-            String summary = RollingSummarizer.summarizeValidated(ports(), input,
+            String summary = RollingSummarizer.summarizeValidated(ports, input,
                     props.getSummaryHardMaxTokens(), props.getSummaryRetryTimes(),
                     "\n\n【必须补充】", missing -> String.join("、", missing),
                     props.isSummaryValidate() ? this::validateSummary : null);
@@ -300,7 +296,9 @@ public class SummaryAssembler {
     @SuppressWarnings("unchecked")
     private List<String> validateSummary(String original, String summary) {
         try {
-            String prompt = promptTemplates.sessionSummaryValidate().formatted(original, summary);
+            // CB-1c/E-134：校验面消毒——original 经 scrub 进判定 prompt（与压缩输入同水位；
+            // summary 面已在 callLlm 出口 scrub 过）
+            String prompt = promptTemplates.sessionSummaryValidate().formatted(scrub(original), summary);
             String response = chatModel.call(prompt);
             String json = extractJson(response);
             if (json == null) {
@@ -367,7 +365,7 @@ public class SummaryAssembler {
         long ttlSeconds = TimeUnit.DAYS.toSeconds(props.getSummaryTtlDays());
         // CA-3b：CAS 写入经框架 saveViaCas 单次尝试端口（writeCas 带返回值；冲突放弃
         // =宿主语义逐字节等价，由下一轮滚动自然重算）
-        boolean written = RollingSummarizer.saveViaCas(ports(), sessionId, expectedVersion, text,
+        boolean written = RollingSummarizer.saveViaCas(ports, sessionId, expectedVersion, text,
                 JsonUtils.toJson(meta), ttlSeconds);
         if (!written) {
             log.warn("[SessionMemory] 摘要版本冲突放弃写入: sessionId={}, expectedVersion={}",
@@ -409,32 +407,27 @@ public class SummaryAssembler {
         return RollingSummarizer.buildWindowText(entries, maxChars, "…（已截断）");
     }
 
-    /** CA-3b：SummarizerPorts 业务装配（R5-3——模板/lightModel/存储键留业务 lambda）。 */
-    private RollingSummarizer.SummarizerPorts ports() {
-        return new RollingSummarizer.SummarizerPorts() {
-            @Override
-            public String readOld(String sessionId) {
-                return getSummaryInfo(sessionId).text();
-            }
+    /** CA-3b/CB-3d：SummarizerPorts 业务装配（R5-3——模板/lightModel/存储键留业务 lambda）；
+     * CB-3d：上提 final 字段（原 ports() 每调用新匿名实例）+readOld 死端口随接口删除。 */
+    private final RollingSummarizer.SummarizerPorts ports = new RollingSummarizer.SummarizerPorts() {
 
-            @Override
-            public boolean writeCas(String sessionId, int expectedVersion, String text,
-                                    String metaJson, long ttlSeconds) {
-                return summaryStore.saveSummaryCas(sessionId, expectedVersion, text, metaJson, ttlSeconds);
-            }
+        @Override
+        public boolean writeCas(String sessionId, int expectedVersion, String text,
+                                String metaJson, long ttlSeconds) {
+            return summaryStore.saveSummaryCas(sessionId, expectedVersion, text, metaJson, ttlSeconds);
+        }
 
-            @Override
-            public String callLlm(String prompt, int maxTokens) {
-                // CA-audit8 出面：压缩输出消毒（防回声词汇持久化入 Redis 摘要）
-                return scrub(chatModel.call(prompt));
-            }
+        @Override
+        public String callLlm(String prompt, int maxTokens) {
+            // CA-audit8 出面：压缩输出消毒（防回声词汇持久化入 Redis 摘要）
+            return scrub(chatModel.call(prompt));
+        }
 
-            @Override
-            public String renderTemplate(int maxTokens, String input) {
-                // CA-audit8 入面：压缩输入消毒（与 compose-exit 同源同水位——持久产物水位
-                // 不低于实时产物；LLM 看不到注入原文=掐胁迫源头）
-                return promptTemplates.sessionSummary().formatted(maxTokens, scrub(input));
-            }
-        };
-    }
+        @Override
+        public String renderTemplate(int maxTokens, String input) {
+            // CA-audit8 入面：压缩输入消毒（与 compose-exit 同源同水位——持久产物水位
+            // 不低于实时产物；LLM 看不到注入原文=掐胁迫源头）
+            return promptTemplates.sessionSummary().formatted(maxTokens, scrub(input));
+        }
+    };
 }

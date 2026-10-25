@@ -10,6 +10,9 @@ import org.springframework.ai.chat.prompt.Prompt;
  * （E-72 两步：Spring beanName 键→name() 业务键；GatewayAutoConfig 提供已 re-key 的
  * 收集点 Bean）。fallback 缺省 null=无静默回退，入口快速失败（D6 语义）。</p>
  *
+ * <p>CB-3d 预留面标注：当前生产消费面为零（零 Map 注入点亲验）——扩展点保留不删
+ * （零消费≠死代码，SPI 面在案）。</p>
+ *
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */

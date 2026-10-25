@@ -1,7 +1,6 @@
 package com.agentic.framework.async.runner;
 
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -67,16 +66,5 @@ public final class LlmCallRunner {
             }
         });
         return timed;
-    }
-
-    /**
-     * 阻塞形：等价于 {@code supplyWithTimeout(...).get()}——保留 JDK get() 的
-     * ExecutionException 载体语义（禁的是 Runner 追加包装，非 JDK 固有行为）；
-     * 本批 11 实锚调用点均走非阻塞形+各自消费，本方法为骨架完备面（BJ-3 方案 §五）。
-     */
-    public static <T> T callWithTimeout(String name, ExecutorService executor,
-            long timeout, TimeUnit unit, Supplier<T> supplier)
-            throws InterruptedException, ExecutionException, TimeoutException {
-        return supplyWithTimeout(name, executor, timeout, unit, supplier).get();
     }
 }
