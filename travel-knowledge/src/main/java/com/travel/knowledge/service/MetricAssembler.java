@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 指标拼装器（BU-3b②：读拼装/写分解双向原语，业务层零框架侵入）。
+ * 指标拼装器（BU-3b②：读拼装原语，业务层零框架侵入）。
  *
  * <p>R16 读路径重定义：检索路径不读 MySQL（SearchResult 由 ES/Milvus payload
  * 组装不受影响）；MySQL 读 JOIN 面=景点浏览 AttractionService.list（实体直出
@@ -22,8 +22,8 @@ import java.util.Map;
  * <ul>
  *   <li>{@link #loadMetricMap}：按 id 批量读指标表（浏览两查合并的批读面，
  *       2.7k 行分批 500）；</li>
- *   <li>{@link #splitFrom}：Attraction → 指标记录（写路径分解原语，3b-ii
- *       writeback/import 双表事务用）；</li>
+ *   <li>~~splitFrom~~（CD-2a 删除：零调用方死代码 E-140；import 实走
+ *       AttractionMetricMapper.upsertInitialMetric 非此方法——GBK 编码 grep 漏检判例）；</li>
  *   <li>{@link #mergeInto}：指标记录 → 回填 Attraction 视图（读拼装原语，
  *       删列后浏览 JSON 契约键保持——分表契约冻结㊿⁺ 的浏览功能面）。</li>
  * </ul>
@@ -97,28 +97,4 @@ public class MetricAssembler {
         target.setIndexed(m.getIndexed());
     }
 
-    /**
-     * 写分解原语：Attraction 11 指标字段 → 独立指标记录（attractionId 显式传——
-     * 分表后写入以主表 id 关联；split 本身不做任何 DB 操作）。
-     */
-    public AttractionMetric splitFrom(AttractionView source, Long attractionId) {
-        AttractionMetric m = new AttractionMetric();
-        m.setAttractionId(attractionId != null ? attractionId
-                : (source == null ? null : source.getId()));
-        if (source == null) {
-            return m;
-        }
-        m.setRating(source.getRating());
-        m.setRatingCount(source.getRatingCount());
-        m.setTicketPrice(source.getTicketPrice());
-        m.setFreeEntry(source.getFreeEntry());
-        m.setOpenHours(source.getOpenHours());
-        m.setOpenHoursNorm(source.getOpenHoursNorm());
-        m.setRecommendedDuration(source.getRecommendedDuration());
-        m.setRecommendedDurationMin(source.getRecommendedDurationMin());
-        m.setEnrichSource(source.getEnrichSource());
-        m.setEnrichUpdatedAt(source.getEnrichUpdatedAt());
-        m.setIndexed(source.getIndexed());
-        return m;
-    }
 }

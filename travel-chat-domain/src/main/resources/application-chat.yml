@@ -128,6 +128,10 @@ travel:
     # M4-5b：会话知识二次取父（默认开；取父失败降级保留原命中）
     parent-context:
       enabled: true
+    # AL-2：零/薄语料城市前置止损（CD-3a 灰度开闸：薄语料城市命中=模板直出零 LLM 零图流，
+    # route/stream 双路径闸门；fail-open=缓存不可达即放行原图流；回滚=本键回 false）
+    city-precheck:
+      enabled: true
   # F75/B3-5：LLM 调用统一治理（后台摘要/压缩/偏好抽取并发上限）
   llm:
     background-max-concurrent: 2

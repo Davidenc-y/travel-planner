@@ -143,12 +143,14 @@ spring:
 # feignSentinelBuilder @Bean @ConditionalOnProperty(name=["feign.sentinel.enabled"])
 # ——实际键名=旧形态 feign.sentinel.enabled（非 spring.cloud.openfeign.sentinel.enabled，备选留痕作废）；
 # 类在 com.alibaba.cloud.sentinel.feign 且已列 AutoConfiguration.imports（classpath 前置核验通过）。
-# 默认 false=条件不匹配=SentinelFeign Builder 不装配=Feign 走默认 Builder（E-33 关闭态字节等价）；
+# 历史默认 false=条件不匹配=SentinelFeign Builder 不装配=Feign 走默认 Builder（E-33 关闭态字节等价）；
 # 开启=KnowledgeClient 五方法自动成 Sentinel 资源→degrade 命中→既有 fallbackFactory 接管（零新代码），
 # 开启态实弹归审计；天气/地图不埋（已有本地 CircuitBreaker 守卫，双熔断无必要）。
+# CD-3b fallback 链已亲验真通（FallbackFactory:30 真实现+:37 挂接实锚）——Nacos 灼
+# travel-sentinel-degrade-planning.json 后熔断触发生效；无规则=fail-open 无害；回退=还原 false。
 feign:
   sentinel:
-    enabled: ${SENTINEL_FEIGN_ENABLED:false}
+    enabled: ${SENTINEL_FEIGN_ENABLED:true}
 
 # ============ 应用专属配置（进程独有） ============
 travel:
