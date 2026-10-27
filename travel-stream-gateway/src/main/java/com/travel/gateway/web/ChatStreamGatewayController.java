@@ -7,11 +7,14 @@ import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
@@ -61,5 +64,35 @@ public class ChatStreamGatewayController {
         String clientAccept = exchange.getRequest().getHeaders().getFirst(HttpHeaders.ACCEPT);
         return planningStreamClient
                 .stream(sessionId, rawBody, authorization, clientRequestId, clientAccept);
+    }
+
+    /** CE-C4（D5-Step1）：GET 续连同路径透传（Last-Event-ID 头+Authorization；
+     * R3-3 聚合转发=planning GET 为一次性小体状态帧）。前端续连路径=CF Step4（本轮零前端改动）。 */
+    @GetMapping("/sessions/{sessionId}/messages/stream")
+    public Mono<ResponseEntity<String>> getStream(
+            @PathVariable String sessionId,
+            @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            ServerWebExchange exchange) {
+        Long userId = exchange.getAttribute(ReactiveJwtAuthFilter.ATTR_USER_ID);
+        if (userId == null || userId <= 0) {
+            return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
+        }
+        return planningStreamClient.getStream(sessionId, lastEventId, authorization);
+    }
+
+    /** CE-C4（D5-Step1）：DELETE 幂等终结同路径透传（query clientMessageId+Authorization；
+     * 缺参放行 planning 原生 400，网关不代判）。 */
+    @DeleteMapping("/sessions/{sessionId}/messages/stream")
+    public Mono<ResponseEntity<String>> cancelStream(
+            @PathVariable String sessionId,
+            @RequestParam(value = "clientMessageId", required = false) String clientMessageId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            ServerWebExchange exchange) {
+        Long userId = exchange.getAttribute(ReactiveJwtAuthFilter.ATTR_USER_ID);
+        if (userId == null || userId <= 0) {
+            return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
+        }
+        return planningStreamClient.cancelStream(sessionId, clientMessageId, authorization);
     }
 }

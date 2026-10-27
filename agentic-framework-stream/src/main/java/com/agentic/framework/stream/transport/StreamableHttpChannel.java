@@ -76,7 +76,12 @@ public class StreamableHttpChannel {
      * 在途状态告知流（SSE；status 事件+done 终态——确定性合成，无历史事件重放）。
      */
     private String inFlightBody(String clientMessageId) {
-        return "event: status\ndata: {\"clientMessageId\":\"" + clientMessageId
+        // CE-D4③：clientMessageId JSON 转义（Jackson JsonStringEncoder——引号/反斜杠/换行
+        // 不破坏帧结构、不注入伪事件；正常 id 无转义字符时输出逐字节等价）
+        StringBuilder safe = new StringBuilder();
+        com.fasterxml.jackson.core.io.JsonStringEncoder.getInstance()
+                .quoteAsString(clientMessageId == null ? "" : clientMessageId, safe);
+        return "event: status\ndata: {\"clientMessageId\":\"" + safe
                 + "\",\"state\":\"in-flight\"}\n\n"
                 + "event: done\ndata: [DONE]\n\n";
     }

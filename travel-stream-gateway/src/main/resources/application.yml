@@ -23,6 +23,15 @@ spring:
         enabled: ${NACOS_ENABLED:true}
         server-addr: ${NACOS_ADDR:192.168.253.129:8848}
         namespace: ${NACOS_NAMESPACE:dev}  # AR-1（X 审计修复）：配置在 dev 命名空间，缺省连 public 拉不到
+    # CE-C3（D4 声明增强面）：LB retry——X-2c 补充：实例驱逐窗自愈（杀一实例 20s 窗内
+    # 重试下一实例）；POST 重复由 clientMessageId 幂等 40904 兜底；回滚=本键回 false
+    loadbalancer:
+      retry:
+        enabled: true
+        max-retries-on-next-service-instance: 1
+        retry-on-all-operations: true
+        retryable-status-codes: 503
+        avoid-retry-on-same-instance: true
     # Y-2a：Sentinel 主闸（r1 修复：starter 默认自动注册 Web 拦截器，缺主闸=依赖上桌即行为变化；
     # 默认关=全链路不初始化，E-33 关闭态字节等价；开启+dashboard 不可达=fail-open 不影响服务）
     sentinel:
@@ -55,8 +64,8 @@ travel:
   gateway:
     # planning 基座地址（V-3c PlanningStreamClient WebClient SSE 消费目标）
     planning-base-url: ${PLANNING_BASE_URL:http://localhost:8081}
-    # X-2c：服务名模式开关（空串=URL 模式现状零行为；非空=经 @LoadBalanced 服务发现负载均衡，
-    # 仅审计实弹开启——需 NACOS_ENABLED=true + planning 已注册）
+    # X-2c 已激活发现模式（CE-B1 注释修正）：值=travel-planning 即 lb 形态经 @LoadBalanced
+    # 服务发现；置空回退直连 planning-base-url
     planning-service-name: travel-planning
 
 # jwt 键：common TokenAuthService @Value 实际绑定顶层 jwt.*（jwt.secret 空=启动

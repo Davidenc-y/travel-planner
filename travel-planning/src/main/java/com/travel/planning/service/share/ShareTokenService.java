@@ -58,7 +58,10 @@ public class ShareTokenService {
             return Optional.empty();
         }
         String payload = parts[0] + "." + parts[1];
-        if (!hmac(payload).equals(parts[2])) {
+        // CE-D4①：MessageDigest.isEqual 常量时间比较（篡改/伪造拒绝语义保持）
+        if (!java.security.MessageDigest.isEqual(
+                hmac(payload).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                parts[2].getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             return Optional.empty(); // 篡改/伪造
         }
         long expiryEpochDay;

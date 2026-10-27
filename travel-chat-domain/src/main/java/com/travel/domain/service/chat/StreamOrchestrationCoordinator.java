@@ -396,7 +396,10 @@ public class StreamOrchestrationCoordinator {
             ChatServiceImpl.AnchorSuggestion suggestion = null;
             if (routedItineraryId != null
                     && chatAnchorPolicy.shouldAutoAnchor(anchorIds) // M28-13：用户已显式携带锚定（含新会话预选）时不被新行程覆盖
-                    && memoryFacade.getAnchors(prepared.sessionId()).isEmpty()
+                    // CE-C2（D3）消费侧防御：经有效性过滤的锚定判定（replaceAnchors 自带 briefOf
+                    // 过滤+S-E5 同值跳写——陈旧锚就地清理，干净集空=自动锚定正确重新武装）
+                    && memoryFacade.replaceAnchors(userId, prepared.sessionId(),
+                            memoryFacade.getAnchors(prepared.sessionId())).isEmpty()
                     && isSessionFirstItinerary(routedItineraryId,
                             itineraryBriefPort.findSessionItineraryIds(prepared.sessionId()))) {
                 chatAnchorPolicy.persistAnchors(memoryFacade, userId, prepared.sessionId(),

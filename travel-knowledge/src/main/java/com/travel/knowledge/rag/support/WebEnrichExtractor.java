@@ -170,4 +170,17 @@ public class WebEnrichExtractor {
         }
         return false;
     }
+
+    /**
+     * CE-D2：外部文本入库面公共单入口（R4-4——不复制词表不建第二实现，直接静态调用）。
+     * 语义=先清洗（剥 script/iframe/style+控制符）后判定：命中高危返回 null=调用方拒入
+     * （fail-closed，BT-7a 同语义）；null/空白原样返回（无可清表面）。
+     */
+    public static String checkExternalText(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return raw;
+        }
+        String text = sanitize(raw);
+        return containsHighRisk(text) ? null : text;
+    }
 }

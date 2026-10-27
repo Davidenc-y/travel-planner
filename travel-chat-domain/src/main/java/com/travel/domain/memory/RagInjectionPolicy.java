@@ -17,6 +17,12 @@ public class RagInjectionPolicy {
     /** filter（默认）| hard-filter（AF-1a）| keep */
     private String lowConfidencePolicy = "filter";
 
+    /** CE-C1：全滤兜底保留条数（all-filtered-keep-top，默认 0=现行为逐字节等价；>0 时取被滤项 score 最高 N 条构建 lowConfidence 标注卡片注入） */
+    private int allFilteredKeepTop = 0;
+
+    /** CE-C1：兜底 score-floor（all-filtered-floor，默认 0.02≈gate 0.0305 的 2/3；被滤项最高分<floor 仍拒答=离域免疫，AR-4 R4-2） */
+    private double allFilteredFloor = 0.02;
+
     public boolean isFilterEnabled() {
         return "filter".equalsIgnoreCase(lowConfidencePolicy);
     }
@@ -27,4 +33,10 @@ public class RagInjectionPolicy {
     }
 
     public void setLowConfidencePolicy(String v) { this.lowConfidencePolicy = v; }
+
+    public int getAllFilteredKeepTop() { return allFilteredKeepTop; }
+    public void setAllFilteredKeepTop(int v) { this.allFilteredKeepTop = v; }
+
+    public double getAllFilteredFloor() { return allFilteredFloor; }
+    public void setAllFilteredFloor(double v) { this.allFilteredFloor = v; }
 }

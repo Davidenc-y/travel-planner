@@ -2,6 +2,7 @@ package com.travel.crawl.controller;
 
 import com.travel.common.data.SourceConfidence;
 import com.travel.crawl.common.R;
+import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
 import com.travel.crawl.service.CrawlService;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,9 @@ import java.util.List;
 public class CrawlManualController {
 
     private final CrawlService crawlService;
+    /** CE-D2：内部令牌（crawl 自持键 travel.crawl.internal-token——crawl 零 common 依赖红线
+     * 保持自实现；缺省空串=fail-closed 拒入，与 M21-2/3 未配置 fail-closed 同族语义） */
+    private final CrawlProperties crawlProperties;
 
     public record ManualRequest(String poiId, String name, String city, String type,
                                 String description, Double lat, Double lng, String address,
@@ -35,7 +39,18 @@ public class CrawlManualController {
     }
 
     @PostMapping("/items/manual")
-    public R<Object> manual(@RequestBody ManualRequest req) {
+    public R<Object> manual(@RequestBody ManualRequest req,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Internal-Token", required = false)
+            String internalToken) {
+        // CE-D2：内部令牌校验（MessageDigest.isEqual 常量时间比较，与 CE-D4 ①同族独立落地）
+        String expected = crawlProperties.getInternalToken();
+        if (expected == null || expected.isBlank()
+                || !java.security.MessageDigest.isEqual(
+                        expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        (internalToken == null ? "" : internalToken)
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            return R.fail(40302, "无权访问该端点");
+        }
         if (req == null || !AttractionRaw.hasValidName(req.name())
                 || !AttractionRaw.hasValidCity(req.city())) {
             return R.fail(40001, "name 与 city 必填");

@@ -1,0 +1,17 @@
+# ============================================================
+# application-local.example.yml —— application-local.yml 的占位符模板（CE-B3，本文件可 commit）
+# 使用：复制为同目录 application-local.yml（该文件已 gitignore，勿提交），并填入真实值。
+# 占位符键与项目根 .env 一一对应；镜像键治理规则见 README「配置形态矩阵」。
+# ============================================================
+# travel-stream-gateway 本地开发配置
+# 使命：补全 jwt.secret（M21-1 受控配置不携带默认密钥，本地开发显式配置）
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 5000ms
+
+jwt:
+  secret: ${JWT_SECRET:}   # ≥32 字符（M21-1）；镜像键：与 .env JWT_SECRET 同值
+  expiration: 86400000

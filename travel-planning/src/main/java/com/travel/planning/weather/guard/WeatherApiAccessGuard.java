@@ -23,49 +23,29 @@ public class WeatherApiAccessGuard {
 
     private final StringRedisTemplate redisTemplate;
     private final WeatherProperties props;
-    private final RequestThrottle throttle;
-    private final CircuitBreaker breaker;
+    /** CE-E1：组合器迁移（组合顺序/熔断面由框架 ExternalApiGuard 承接；Redis 日预算逻辑
+     * 经 QuotaGuard 端口保留在本类逐字不动——阈值/键名/日志语义逐字段对照） */
+    private final com.agentic.framework.core.guard.ExternalApiGuard guard;
 
     public WeatherApiAccessGuard(StringRedisTemplate redisTemplate, WeatherProperties props) {
         this.redisTemplate = redisTemplate;
         this.props = props;
         int intervalMs = Math.max(1, 1000 / Math.max(1, props.getMaxQps()));
-        this.throttle = new RequestThrottle(intervalMs, 0, 0);
-        this.breaker = new CircuitBreaker(
-                props.getCircuitFailureThreshold(),
-                props.getCircuitWindowMs(),
-                props.getCircuitOpenMs());
+        this.guard = new com.agentic.framework.core.guard.ExternalApiGuard(
+                this::tryAcquire,
+                new RequestThrottle(intervalMs, 0, 0),
+                new CircuitBreaker(
+                        props.getCircuitFailureThreshold(),
+                        props.getCircuitWindowMs(),
+                        props.getCircuitOpenMs()),
+                "WeatherApi");
     }
 
     public <T> Optional<T> execute(Supplier<Optional<T>> action) {
-        if (!tryAcquire()) {
-            return Optional.empty();
-        }
-        throttle.waitIfNeeded();
-        if (breaker.isOpen()) {
-            log.warn("[WeatherApi] 熔断中，跳过真实调用");
-            return Optional.empty();
-        }
-        boolean probe = breaker.state() == CircuitBreaker.State.HALF_OPEN;
-        if (probe && !breaker.tryAcquireProbe()) {
-            return Optional.empty();
-        }
-        try {
-            Optional<T> result = action.get();
-            breaker.recordSuccess();
-            return result;
-        } catch (Exception e) {
-            breaker.recordFailure();
-            log.warn("[WeatherApi] 调用异常: {}", e.getMessage());
-            return Optional.empty();
-        } finally {
-            if (probe) {
-                breaker.releaseProbe();
-            }
-        }
+        return guard.execute(null, action);
     }
 
-    private boolean tryAcquire() {
+    private boolean tryAcquire(String apiTag) {
         String day = LocalDate.now().toString().replace("-", "");
         String key = "travel:weather:quota:" + day;
         try {

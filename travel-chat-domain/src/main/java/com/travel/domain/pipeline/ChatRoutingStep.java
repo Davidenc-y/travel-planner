@@ -278,9 +278,18 @@ public class ChatRoutingStep implements ChatPipelineStep {
             if (anchors == null || anchors.isEmpty()) {
                 return null;
             }
-            return itineraryBriefPort.briefOf(userId, anchors.get(0))
-                    .map(com.travel.memory.anchor.ItineraryBrief::destination)
-                    .orElse(null);
+            // CE-C2（D3）消费侧防御：经有效性过滤取第一个有效锚——修复"只看首锚"
+            // （首锚已删时次锚升位，全部失效返回 null）
+            for (Long anchorId : anchors) {
+                if (anchorId == null) {
+                    continue;
+                }
+                var brief = itineraryBriefPort.briefOf(userId, anchorId);
+                if (brief.isPresent()) {
+                    return brief.get().destination();
+                }
+            }
+            return null;
         } catch (Exception e) {
             log.debug("[ChatRouting] 锚定目的地读取失败（按 null 处理，行为等价现状）: sessionId={}, error={}",
                     sessionId, e.getMessage());

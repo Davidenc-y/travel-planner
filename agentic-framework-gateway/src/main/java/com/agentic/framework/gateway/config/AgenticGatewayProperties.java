@@ -7,10 +7,9 @@ import org.springframework.validation.annotation.Validated;
  * LLM 网关配置属性（BI-1，前缀 {@code agentic.gateway.*}——E-71 全覆盖铁律：改名后本模块
  * 纳入 agentic-framework-* 守卫域，声明面必须在此）。
  *
- * <p>过渡期披露：现行运行时总开关仍为 {@code agentic.framework.llm.enabled}
- * （AiGatewayAutoConfiguration @ConditionalOnProperty 消费，键零触碰）；本类 {@code enabled}
- * 为新部署声明面，消费接线随 BI-2 路由 Strategy 注册体统一，同一决策点不混用两种机制
- * （BG 批 ttlJitterPercent 同形态）。</p>
+ * <p>CE-E2 键归位：运行时总开关=本类 {@code enabled}（{@code agentic.gateway.enabled}，
+ * AiGatewayAutoConfiguration @ConditionalOnProperty 同键单源消费；R3-2 实读旧键
+ * {@code agentic.framework.llm.enabled} 全域零存在=直改安全，缺省开行为不变）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT

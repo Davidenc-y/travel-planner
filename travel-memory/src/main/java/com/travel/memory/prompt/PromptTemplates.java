@@ -115,6 +115,12 @@ public class PromptTemplates {
 
     // ---- M4-5a：在线相关性 Judge ----
 
+    /**
+     * CE-A4 双源锚注：本方法承载在线判定模板（prompts/rag_judge_relevance.st，原样文本加载——
+     * 无注释语法，文件内任何头注都会直接进入 LLM prompt 面），故在线侧锚注落位于此：
+     * 与离线评测模板 scripts/regression/eval_prompts/rag_judge_relevance.md、
+     * rag_judge_faithfulness.md 物理隔离（在线/离线生命周期不同步部署），判定定义须同步。
+     */
     public String ragJudgeRelevance() {
         return load("rag_judge_relevance");
     }

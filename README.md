@@ -759,6 +759,31 @@ a mandatory re-briefing (方案 §〇 retrospective) first** — the axis is clo
   聚合=版本耦合+可选依赖复杂化；薄≠错误（Spring 生态 spring-boot-starter-logging 同型先例：数类独立发布即合格模块）。禁建 runtime 聚合模块。
 - **死类双零扫描（BM-6）**：`ci/arch-check.sh` ⑭ 门报告态——零引用判定=Java 引用（主树+测试树）+资源 FQCN 联查双零（R7）；容器注册注解（@Component 族宿主扫描锚）与字符串注册面（factories/.imports/XML）豁免；候选类只报告不删除（删除属 BH-8 独立决策面）。
 
+## 11. 配置形态矩阵（CE-B3）
+
+三服务配置的三种运行形态与键归属。`application-local.yml` 为 gitignore 本地态（永不提交）；占位符模板见各服务 `application-local.example.yml`（可 commit，占位符键与 `.env` 一一对应）。
+
+| 键组 | jar default+.env 形态 | IDE local 形态 | Nacos 形态（生产） |
+|---|---|---|---|
+| MYSQL/REDIS/ES/MILVUS/MINIO 主机与凭据 | `.env` | application-local.yml | Nacos travel-*.yaml 灌配 |
+| JWT_SECRET | `.env`（必填，缺失=启动 fail-fast） | application-local.yml | Nacos / 环境变量 |
+| TRAVEL_INTERNAL_TOKEN | `.env`（缺失=服务间内部调用 40101 拒绝） | application-local.yml | Nacos / 环境变量 |
+| 行为键（RAG 质量/灰度/限流/ETL 等） | application*.yml committed 面 | application-chat.yml 单源 + local yml 覆盖 | Nacos travel-*.yaml 优先 |
+
+**镜像键清单（local yml 与 .env 必须同值，任一侧改动两处同步）**：
+
+| 镜像键 | .env 键 | local yml 落点 |
+|---|---|---|
+| JWT_SECRET | `JWT_SECRET` | `jwt.secret`（三服务同值） |
+| TRAVEL_INTERNAL_TOKEN | `TRAVEL_INTERNAL_TOKEN` | `travel.internal.token`（planning/knowledge 同值） |
+| MySQL 四件 | `MYSQL_HOST/MYSQL_PORT/MYSQL_USER/MYSQL_PASSWORD` | `spring.datasource.url/username/password` |
+| Redis | `REDIS_HOST/REDIS_PORT` | `spring.data.redis.host/port` |
+| Elasticsearch | `ES_HOST/ES_PORT` | `spring.elasticsearch.uris` |
+| Milvus | `MILVUS_HOST/MILVUS_PORT` | `milvus.host/port`（仅 knowledge） |
+| MinIO | `MINIO_HOST/MINIO_PORT/MINIO_ACCESS_KEY/MINIO_SECRET_KEY` | `travel.minio.endpoint/access-key/secret-key` |
+
+**冒烟唯一入口声明**：`restart.sh` 为本地冒烟起停唯一入口（环境装载=allexport 判例；勿散起 `java -jar` 以免凭据面漂移）。
+
 ## License
 
 All Rights Reserved

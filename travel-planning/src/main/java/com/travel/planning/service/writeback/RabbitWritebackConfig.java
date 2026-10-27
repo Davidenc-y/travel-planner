@@ -98,7 +98,9 @@ public class RabbitWritebackConfig {
         QueueBuilder mainBuilder = QueueBuilder.durable(QUEUE)
                 .deadLetterExchange(DLX)
                 .deadLetterRoutingKey(DLQ);
-        QueueBuilder dlqBuilder = QueueBuilder.durable(DLQ);
+        // CE-D4⑥：DLQ 补 x-max-length=10000（Rabbit 已隔离，防御性——CB-1b DLQ cap 同值先例）
+        QueueBuilder dlqBuilder = QueueBuilder.durable(DLQ)
+                .maxLength(10_000);
         if (quorumEnabled) {
             mainBuilder.quorum().deliveryLimit(1_000_000);
             dlqBuilder.quorum().deliveryLimit(1_000_000);

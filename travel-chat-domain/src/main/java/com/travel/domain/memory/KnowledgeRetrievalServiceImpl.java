@@ -75,6 +75,8 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             }
             List<Map<String, Object>> compact = new ArrayList<>();
             int lowConfidenceDropped = 0;
+            // CE-C1：被滤项单次遍历暂存（side list，非二次调用）——keep-top 兜底的数据源
+            List<SearchResultDTO> filteredOut = new ArrayList<>();
             for (SearchResultDTO item : resp.getData()) {
                 // RK-1：filter 策略丢弃 RerankGate 标记的低置信候选（keep=旧全量注入行为）
                 // AF-1a：两级阈值解耦——hard-filter=只丢 hard 级（soft 级保留注入）；filter=现状丢全部 lowConfidence
@@ -87,6 +89,7 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 if (drop) {
                     lowConfidenceDropped++;
                     ragQualityCounters.recordLowConfidenceDropped(1);
+                    filteredOut.add(item);
                     continue;
                 }
                 // BS-6a：DTO→本地 Map 转换（title→name 键映射维持）——下游 Map 消费零改动（P0㊿⁺ 中间层隔离）
@@ -120,6 +123,23 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                     && lowConfidenceDropped > 0) {
                 log.info("[RagInjection] lowConfidenceDropped={} kept={}", lowConfidenceDropped, compact.size());
                 if (compact.isEmpty()) {
+                    // CE-C1：全滤兜底（默认 keep-top=0=现行为逐字节等价）——被滤项最高分≥floor 才
+                    // 取 top N 构建 lowConfidence 标注卡片+低置信提示注入；score<floor 仍走拒答
+                    // 指引（离域免疫比 city 判定更强，AR-4 R4-2）。degradedReason 保持 FALLBACK
+                    // 语义（候选全部低置信属实，兜底只是缓解），不记 abstain（未拒答）。
+                    List<Map<String, Object>> rescued = keptCardsFromDropped(filteredOut, injectionPolicy);
+                    if (rescued != null) {
+                        if (TraceContext.active()) {
+                            TraceContext.current().degradedReason =
+                                    KnowledgeDegradationPolicy.FALLBACK.degradedReason();
+                        }
+                        ragQualityCounters.recordLowConfidenceKept(rescued.size());
+                        log.info("[RagInjection] all-filtered keep-top rescued={} floor={}",
+                                rescued.size(), injectionPolicy.getAllFilteredFloor());
+                        // 低置信提示拼接注入段头部（外置模板，PromptFiles 缺失快速失败）
+                        String notice = com.travel.common.util.PromptFiles.get("low_confidence_notice");
+                        return SOURCE_NOTE + "\n" + notice + JsonUtils.toJson(rescued);
+                    }
                     // 全部低置信 → 拒答语义：空资料 + 拒答指引，并按既有降级方式记录原因
                     if (TraceContext.active()) {
                         TraceContext.current().degradedReason =
@@ -173,5 +193,51 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         if (value != null) {
             c.put(key, value);
         }
+    }
+
+    /**
+     * CE-C1：全滤兜底卡片构建——keepTop&gt;0 且被滤项最高分≥floor 时，取 score 最高的
+     * keepTop 条构建 compact 卡片（卡片新增 {@code lowConfidence: true} 标注键；
+     * SearchResultDTO 18 键对外契约零变，score 取自 DTO 既有字段）；条件不满足返回
+     * null=走原拒答路径。卡片构建与主循环同形（有意不复用主循环代码=默认 0 行为面零扰动）。
+     */
+    private static List<Map<String, Object>> keptCardsFromDropped(List<SearchResultDTO> dropped,
+                                                                  RagInjectionPolicy policy) {
+        int keepTop = policy.getAllFilteredKeepTop();
+        if (keepTop <= 0 || dropped.isEmpty()) {
+            return null;
+        }
+        double topScore = dropped.stream().mapToDouble(SearchResultDTO::score).max().orElse(0);
+        if (topScore < policy.getAllFilteredFloor()) {
+            return null;
+        }
+        List<SearchResultDTO> picked = dropped.stream()
+                .sorted(java.util.Comparator.comparingDouble(SearchResultDTO::score).reversed())
+                .limit(keepTop)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        List<Map<String, Object>> kept = new ArrayList<>();
+        for (SearchResultDTO item : picked) {
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("docId", item.docId());
+            c.put("name", item.title());
+            putIfNotNull(c, "city", item.city());
+            putIfNotNull(c, "type", item.type());
+            putIfNotNull(c, "openHours", item.openHours());
+            putIfNotNull(c, "recommendedDuration", item.recommendedDuration());
+            putIfNotNull(c, "rating", item.rating());
+            putIfNotNull(c, "dataSource", item.dataSource());
+            putIfNotNull(c, "conflictNote", item.conflictNote());
+            if (Boolean.TRUE.equals(item.freeEntry())) {
+                c.put("ticketPrice", 0);
+            } else {
+                putIfNotNull(c, "ticketPrice", item.ticketPrice());
+            }
+            String snippet = item.snippet() == null ? "" : item.snippet();
+            c.put("description", snippet.length() > SNIPPET_MAX
+                    ? snippet.substring(0, SNIPPET_MAX) + "…" : snippet);
+            c.put("lowConfidence", true);
+            kept.add(c);
+        }
+        return kept;
     }
 }

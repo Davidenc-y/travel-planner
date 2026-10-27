@@ -63,6 +63,40 @@ public class ChatController {
     /** BK-8：Streamable HTTP 附加动词通道（GET 续连/DELETE 幂等终结——与 POST 同闸面）。 */
     private final com.agentic.framework.stream.transport.StreamableHttpChannel httpChannel;
 
+    /** CE-D1（D3 归属校验，R3-1 纯业务侧）：会话↔消息幂等绑定核验面（非 final @Autowired
+     * 字段+包级 setter=R5 判例禁加 final 字段；生产缺 bean 启动即断） */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.travel.domain.repository.ChatMessageIdemMapper chatMessageIdemMapper;
+
+    void setChatMessageIdemMapper(com.travel.domain.repository.ChatMessageIdemMapper m) {
+        this.chatMessageIdemMapper = m;
+    }
+
+    /** CE-D1：会话存在+属主核验（语义对齐 SessionAnchorController.requireOwnedSession：40404/40302）。 */
+    private void requireOwnedSession(Long userId, String sessionId) {
+        var session = sessionStoreService.findBySessionId(sessionId);
+        if (session == null) {
+            throw new com.travel.common.exception.BusinessException(40404, "会话不存在");
+        }
+        if (!userId.equals(session.getUserId())) {
+            throw new com.travel.common.exception.BusinessException(40302, "无权访问该会话");
+        }
+    }
+
+    /** CE-D1：clientMessageId↔session 幂等绑定核验（Jackson 面同源 t_chat_message_idem；
+     * 空 id=无绑定面放行（走既有 204 语义）；无行或 session_id 不一致=40401——
+     * clientMessageId↔session↔owner 三元绑定收口，agentic-framework-stream 零改动）。 */
+    private void requireIdemBinding(String sessionId, String clientMessageId) {
+        if (clientMessageId == null || clientMessageId.isBlank()) {
+            return;
+        }
+        com.travel.common.entity.chat.ChatMessageIdem row =
+                chatMessageIdemMapper.selectById(clientMessageId);
+        if (row == null || !sessionId.equals(row.getSessionId())) {
+            throw new com.travel.common.exception.BusinessException(40401, "消息不存在或不属于该会话");
+        }
+    }
+
     /**
      * 创建会话（AU-2：标题入参前置校验 >100 直拒 400——列溢出原本落 DB 异常 500）
      */
@@ -246,10 +280,15 @@ public class ChatController {
      * 三态：开关关=404（回 BJ 态）；Last-Event-ID（=clientMessageId）无在途=204；在途=200 状态告知流。
      */
     @GetMapping("/sessions/{sessionId}/messages/stream")
-    public ResponseEntity<String> getStream(@RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
+    public ResponseEntity<String> getStream(@PathVariable String sessionId,
+            @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
         if (!chatStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
+        // CE-D1（D3 归属校验，R3-1 纯业务侧）：会话属主+幂等绑定核验先于通道读取
+        Long userId = AuthUtils.resolveUserId();
+        requireOwnedSession(userId, sessionId);
+        requireIdemBinding(sessionId, lastEventId);
         var result = httpChannel.get(lastEventId);
         return switch (result.outcome()) {
             case DISABLED -> ResponseEntity.notFound().build();
@@ -265,10 +304,15 @@ public class ChatController {
      * 取消在途轮=200；无在途=cancel false 仍 200 幂等语义披露）。
      */
     @DeleteMapping("/sessions/{sessionId}/messages/stream")
-    public ResponseEntity<Void> deleteStream(@RequestParam("clientMessageId") String clientMessageId) {
+    public ResponseEntity<Void> deleteStream(@PathVariable String sessionId,
+            @RequestParam("clientMessageId") String clientMessageId) {
         if (!chatStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
+        // CE-D1（D3 归属校验，R3-1 纯业务侧）：会话属主+幂等绑定核验先于取消
+        Long userId = AuthUtils.resolveUserId();
+        requireOwnedSession(userId, sessionId);
+        requireIdemBinding(sessionId, clientMessageId);
         httpChannel.cancel(clientMessageId);
         return ResponseEntity.ok().build();
     }

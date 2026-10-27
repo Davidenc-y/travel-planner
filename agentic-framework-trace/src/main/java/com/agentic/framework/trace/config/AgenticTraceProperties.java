@@ -32,9 +32,11 @@ public class AgenticTraceProperties {
         this.enabled = enabled;
     }
 
-    /** store 选择镜像（travel.trace.store 缺省 mysql——BK-2b 声明面；运行装配接线随 BK-5 R19 store 拆分）。 */
+    /** store 选择镜像（CE-E2③：缺省翻转为 log=与框架实现一致；业务 application-chat.yml 早已
+     * 显式 store: mysql 优先生效=行为零变化——R7-1 勘误：R1-9"全域无显式配置"系 grep 同行
+     * 过滤漏检缩进段键；运行装配接线随 BK-5 R19 store 拆分）。 */
     @Pattern(regexp = "mysql|log", message = "store 仅支持 mysql|log")
-    private String store = "mysql";
+    private String store = "log";
 
     /** 缓冲区容量镜像（travel.trace.buffer-size 缺省 1024）。 */
     @Min(1)

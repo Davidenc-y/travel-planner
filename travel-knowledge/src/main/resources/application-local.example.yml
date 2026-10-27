@@ -1,0 +1,249 @@
+# ============================================================
+# application-local.example.yml —— application-local.yml 的占位符模板（CE-B3，本文件可 commit）
+# 使用：复制为同目录 application-local.yml（该文件已 gitignore，勿提交），并填入真实值。
+# 占位符键与项目根 .env 一一对应；镜像键（JWT_SECRET/TRAVEL_INTERNAL_TOKEN 等）须与
+# .env 同值——治理规则见 README「配置形态矩阵」。
+# ============================================================
+# travel-knowledge 本地开发配置（Windows 宿主机连接 VM 中间件）
+#
+# 使用方式：
+#   1. 将占位符默认值替换为你的虚拟机 IP / 中间件地址（或在 .env 填同名键）
+#   2. 在 IDEA Run Configuration → VM options 添加：
+#      -Dspring.profiles.active=local
+#   或在 Active profiles 填写：local
+# ============================================================
+server:
+  port: 8082
+  servlet:
+    context-path: /
+  # F30：允许查询参数中出现原始反斜杠（Windows 路径 filePath，如 D:\...）
+  tomcat:
+    relaxed-query-chars: '\'
+
+spring:
+  application:
+    name: travel-knowledge
+  # F104 P1：图片上传 ≤5MB（默认 1MB 会拒收）
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  # ============ 数据源 ============
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/travel_planner?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  # ============ Redis ============
+  # DG-3c：恢复 spring.data.redis.*（EtlOutbox/ChangeEventConsumer Redis Stream
+  # travel:etl:changes 兜底一致性通道；模式照抄 planning），原 M10-1a"零引用移除"自本步起失效。
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  # ============ AI DashScope（Embedding 必需） ============
+  ai:
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY:}
+      # chat/embedding 已迁至 M7 模型注册表（application.yml travel.ai.model-registry.*）
+
+  # ============ Elasticsearch ============
+  elasticsearch:
+    uris: http://${ES_HOST:localhost}:${ES_PORT:9200}
+
+# ============ M7 模型注册表本地 api-key ============
+# 注册表描述符 api-key-env=DASHSCOPE_API_KEY；此处以同名属性保留本地明文 key，
+# 本地以 local profile 启动时无需系统环境变量（Environment 可解析同名属性）。
+
+# ============ MyBatis Plus ============
+mybatis-plus:
+  # classpath*+递归：本模块与 travel-common（AgentTraceMapper）等依赖 jar 的 mapper XML 全量加载（AD-1e 配套，方案模板处方值）
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# ============ Milvus ============
+milvus:
+  host: ${MILVUS_HOST:localhost}
+  port: ${MILVUS_PORT:19530}
+  collection-name: attraction_vectors
+
+# ============ 应用专属配置 ============
+travel:
+  # M21-3：本地开发共享内部令牌（镜像键：与 .env TRAVEL_INTERNAL_TOKEN 同值；
+  # 与 planning/gateway local 同值）
+  internal:
+    token: ${TRAVEL_INTERNAL_TOKEN:}
+  # M6-19：RAG 检索流式
+  knowledge:
+    stream:
+      enabled: true
+      timeout-ms: 120000
+      keepalive-ms: 15000
+      chunk-max-chars: 16
+  # F104 P1：MinIO 业务对象存储
+  minio:
+    endpoint: http://${MINIO_HOST:localhost}:${MINIO_PORT:9000}
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
+    attractions-bucket: attractions
+    avatars-bucket: avatars
+    access-mode: proxy
+    public-endpoint: ""
+    public-buckets:
+      - attractions
+  # RAG 默认策略
+  rag:
+    default-type: hybrid
+    # M4-6/P1-4→H-4：Rerank SPI 开启（dashscope=gte-rerank-v2）+ 阈值门控（文章 §10.2 推荐 0.3~0.6 起步；
+    # S-A1/A-0 标定：0.5→0.19=正例 topScore p5（144 正例+12 边缘负例实测），见 docs/zcode/20260920_review/A-0-rerank标定报告.md）
+    rerank:
+      type: dashscope
+      candidate-pool: 20
+      timeout-ms: 2000
+      gate-threshold: 0.0305   # S 审计 live 口径重标定：live(title+snippet)域正例 p25=0.031/负例 p75≈0.029（A-0 的 0.19 为 description 域，分布错位作废）
+    # P3：auto 复杂查询首选路由（supervisor / agent / heuristic）；S-A5/A-6（L1a）：supervisor→agent（与 application.yml 同步）
+    auto-router: agent
+    # S-B2 审计修复：@Value 原读 auto-router.hedge-enabled（嵌套不存在恒 false，对冲从未开启）——改读平级 travel.rag.hedge-enabled（两侧 @Value 已同步改）
+    hedge-enabled: true
+    # P3：查询理解配置（LLM 抽取开关 / 意图缓存 / 城市与类型清单）
+    query-understanding:
+      enabled: true
+      cache-size: 256
+      cities: 北京,上海,广州,深圳,杭州,成都,西安,厦门,南京,天津,重庆,武汉,长沙,苏州,桂林,青岛,大连,三亚
+    # M8-9：灰度开启联网兜底 + 回写闭环（AMap biz_ext 探测为空，见 docs/business-records/M8-9）
+    # 仅 local profile 开启；application.yml 生产默认仍为 false。
+    web-search:
+      enabled: true
+      timeout-ms: 1500
+      rate-limit-per-minute: 10
+      daily-quota: 100
+      enrich-fields: [openHours, ticketPrice, description]
+      writeback-enabled: true
+      # J-2f：Tavily 月度积分管控（三层递进）
+      monthly-credit-limit: 1000
+      monthly-warn-threshold: 800
+      monthly-degrade-threshold: 500
+      # M9-2：异步补全（本轮回 null + 后台搜索/抽取/回写；回滚改回 sync）
+      fill-mode: async
+      # M9-2：搜索源注册表——本机无 Tavily Key 时 duckduckgo/MCP 仍为可用源
+      providers:
+        - name: tavily
+          enabled: true
+          api-key-env: TAVILY_API_KEY
+          api-key: ${TAVILY_API_KEY:}
+          base-url: https://api.tavily.com/search
+          timeout-ms: 10000
+          priority: 1
+        - name: duckduckgo
+          enabled: true
+          priority: 2
+      # M10-1a：mcp-command 归位到 travel.rag.web-search 层级（M8-9b 遗留错位）
+      # Java ProcessBuilder 无法直接执行 npx.cmd/npm.cmd（CreateProcess 只认 .exe），
+      # Windows 必须用 cmd /c 包装；Linux/macOS 可改为 [npx, -y, duckduckgo-mcp-server]。
+      mcp-command: [cmd, /c, npx, -y, duckduckgo-mcp-server]
+    # M8-9d：候选质量感知选择（local 灰度开启；放大召回池 + 质量加权截断）
+    quality:
+      enabled: true
+      # 实测（M8-9e 检索修复后）：30 池即可保持 top5 3/5 有描述（与 50 等价）；
+      # 20 池会掉出天坛/八达岭（仅 1/5），30 为当前有效下限
+      candidate-pool: 30
+      weight: 0.35
+      # M9-1：精确名称命中优先（纯排序规则，默认开）
+      exact-match-boost: true
+    # M8-9e：city 纳入评分 + PLANNING 规则化扩展（local 灰度）
+    retrieval:
+      city-score-boost: 0.5
+      planning-expansion-enabled: true
+      type-keywords:
+        CULTURE: [文化, 博物馆, 古迹, 历史]
+        NATURE: [自然, 山水, 公园, 湖泊]
+        FOOD: [美食, 小吃, 餐厅]
+        SHOPPING: [购物, 逛街, 商场]
+        FAMILY: [亲子, 家庭, 乐园, 儿童]
+        LEISURE: [休闲, 度假, 放松]
+  # ETL 配置
+  etl:
+# ETL 变更扫描：MySQL↔ES 内容hash对账兜底（桥接投影 agentic.etl.scan-enabled，BO-2b 精确键规则承接）
+    change-scan:
+      enabled: true   # CD-1a 兜底收口——metric 独立变更唯一兜底（E-139）；RK-5 灰度条件成熟+幂等+锁+预算齐备；首开检出漂移属正常行为（R1-2）
+      batch-size: 2000
+    # M21-3：导入白名单根目录（仅本地；ETL 重导前先备份手工补全值，见 D-07-003）——按本机实际路径调整
+    import-base-dir: D:/path/to/travel-planner/scripts/data
+    batch-size: 100
+    schedule-cron: "0 0 3 * * ?"   # 每天 3 点增量 ETL
+    parallelism: 4
+    embedding-qps: 4
+    timeout-ms: 60000
+  # F90：用户面端点限流
+  rate-limit:
+    per-minute: 100
+  api:
+    http-status-aligned: true
+  # F89：RAG 链路追溯开关
+  trace:
+    enabled: true
+  # F87/F92：前端跨域白名单
+  cors:
+    allowed-origins: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100
+
+# ============ Actuator ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# ============ 日志 ============
+logging:
+  level:
+    com.travel: DEBUG
+    # F33：Milvus SDK 内部重试告警收敛。SDK 在 gRPC 瞬时断流/参数校验失败时会打印
+    # ERROR + 全栈（如 DescribeCollectionRequest ... end-of-stream mid-frame），
+    # 随后由 SDK retry 自动恢复并成功写入。数据完整性由业务侧 ETL 成功/失败统计兜底，
+    # 此处 OFF 避免每条重试刷屏；如需深入排查 Milvus 连接可临时改为 INFO/DEBUG。
+    # 注意：必须带引号写 "OFF"——SnakeYAML（YAML 1.1）会把裸 OFF 解析为布尔 false，
+    # Spring Boot 2.2+ 将布尔 false 静默忽略（日志级别不生效）。
+    io.milvus: "OFF"
+    org.springframework.ai: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+# M21-1（SEC-01-01）：本地开发专用 JWT 密钥（镜像键：与 .env JWT_SECRET 同值，≥32 字符；
+# 受控配置已去默认值，生产环境必须通过环境变量 JWT_SECRET 提供真实密钥）
+jwt:
+  secret: ${JWT_SECRET:}
+
+
+
+---
+# ============ AD-4b rag 极限配置（R294；本地态生效） ============
+# E-33 行为变更声明：①虚拟线程开启=Tomcat 容量倍增无语义变化 ②Tomcat max 200→400=并发容量翻倍
+# ③HikariCP 10→30=DB 并发连接扩容 ④（仅 knowledge）query-cache TTL 60s→300s=缓存窗口 5 倍
+spring:
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 30
+server:
+  tomcat:
+    threads:
+      max: 400
+travel:
+  rag:
+    query-cache:
+      ttl-ms: 300000

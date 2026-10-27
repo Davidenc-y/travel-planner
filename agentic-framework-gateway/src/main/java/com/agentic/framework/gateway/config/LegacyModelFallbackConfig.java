@@ -22,11 +22,14 @@ import java.time.Duration;
  *
  * <p>{@code agentic.ai.model-registry.enabled=false}（或缺失）时，本配置提供与旧
  * AiModelConfig 同名的 {@code chatModel}(@Primary) / {@code lightModel} Bean
- * （DashScope 直连，模型名走旧键 {@code travel.ai.models.main/light}，默认
- * qwen3.8-max/qwen-flash），保证 Batch 2 删除 AiModelConfig 后回滚开关仍然成立。
+ * （DashScope 直连，模型名走旧键 {@code travel.ai.models.main/light}），
+ * 保证 Batch 2 删除 AiModelConfig 后回滚开关仍然成立。
  * contentModel 因零消费者不再提供。api-key 读取顺序兼容 local 配置：
  * {@code spring.ai.dashscope.api-key} → {@code DASHSCOPE_API_KEY}。
- * BV-5：回退路径仅注册 main/light；mid 缺席时 AgentModelResolver 降级到 main。</p>
+ * BV-5：回退路径仅注册 main/light；mid 缺席时 AgentModelResolver 降级到 main。
+ * CE-E2②：fail-fast 去厂商默认——回退激活（model-registry.enabled=false）时 api-key
+ * 空白或模型名未配 → BeanCreationException 明确报错（替代"必然 401 的 bean"；
+ * R5-2：现网正配面走 application-chat.yml model-registry，本类仅显式回滚时激活）。</p>
  */
 @Slf4j
 @Configuration
@@ -37,10 +40,12 @@ public class LegacyModelFallbackConfig {
     @Value("${spring.ai.dashscope.api-key:${DASHSCOPE_API_KEY:}}")
     private String apiKey;
 
-    @Value("${agentic.ai.models.main:qwen3.8-max}")
+    /** CE-E2②：去厂商默认——缺省空=启动 fail-fast（原 qwen3.8-max/qwen-flash 字面撤销） */
+    @Value("${agentic.ai.models.main:}")
     private String mainModel;
 
-    @Value("${agentic.ai.models.light:qwen-flash}")
+    /** CE-E2②：去厂商默认（同上） */
+    @Value("${agentic.ai.models.light:}")
     private String lightModel;
 
     /** BW-8⑤：回退链五参数化（默认=原硬编码现值；键显式赋值即回退） */
@@ -58,6 +63,22 @@ public class LegacyModelFallbackConfig {
     /** 单次 LLM 调用超时（秒），沿用旧 F24 硬性退出边界。 */
     @Value("${agentic.ai.timeout.seconds:120}")
     private long llmTimeoutSeconds;
+
+    /** CE-E2②：fail-fast——回退激活时 api-key 空白或模型名未配即明确报错（替代"必然 401 的 bean"）。 */
+    @jakarta.annotation.PostConstruct
+    void failFastOnMissingConfiguration() {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new org.springframework.beans.factory.BeanCreationException(
+                    "LegacyModelFallbackConfig",
+                    "回退链 api-key 缺失（spring.ai.dashscope.api-key / DASHSCOPE_API_KEY）——"
+                            + "显式回滚 model-registry 时必须提供 api-key（env 或 yml）");
+        }
+        if ((mainModel == null || mainModel.isBlank()) || (lightModel == null || lightModel.isBlank())) {
+            throw new org.springframework.beans.factory.BeanCreationException(
+                    "LegacyModelFallbackConfig",
+                    "回退链模型名未配置（agentic.ai.models.main/light）——厂商默认已撤销（CE-E2）");
+        }
+    }
 
     @Bean
     @Primary

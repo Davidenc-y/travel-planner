@@ -96,6 +96,56 @@ public class SessionAnchorStore {
         return valid;
     }
 
+    /**
+     * CE-C2（D3）：行程删除联动清理——遍历该用户全部会话，anchored_itinerary_ids 数组
+     * 经 Jackson 精确解析（禁字符串 contains：id=1 不误中 11），剔除该行程后回写；
+     * 空集写 null（R3-5：列 json NULLABLE，写 null 合法）。返回被清理的会话数。
+     * 消费侧读时自愈（replaceAnchors 过滤面）仍兜底。
+     */
+    public int removeItineraryFromUserAnchors(Long userId, Long itineraryId) {
+        if (userId == null || itineraryId == null) {
+            return 0;
+        }
+        List<ChatSession> sessions = chatSessionMapper.selectList(
+                new QueryWrapper<ChatSession>().eq("user_id", userId));
+        int cleaned = 0;
+        for (ChatSession session : sessions) {
+            String raw = session.getAnchoredItineraryIds();
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            List<Long> ids;
+            try {
+                ids = objectMapper.readValue(raw, IDS_TYPE);
+            } catch (Exception e) {
+                log.warn("[Anchor] 锚定集合解析失败，删除联动跳过: sessionId={}", session.getSessionId());
+                continue;
+            }
+            if (ids == null || !ids.contains(itineraryId)) {
+                continue;
+            }
+            List<Long> remaining = ids.stream()
+                    .filter(i -> !java.util.Objects.equals(i, itineraryId))
+                    .toList();
+            String json;
+            try {
+                json = remaining.isEmpty() ? null : objectMapper.writeValueAsString(remaining);
+            } catch (Exception e) {
+                log.warn("[Anchor] 锚定集合序列化失败，删除联动按清空处理: sessionId={}", session.getSessionId());
+                json = null;
+            }
+            chatSessionMapper.update(null, new UpdateWrapper<ChatSession>()
+                    .eq("session_id", session.getSessionId())
+                    .set("anchored_itinerary_ids", json));
+            cleaned++;
+        }
+        if (cleaned > 0) {
+            log.info("[Anchor] 行程删除联动清理锚定: userId={}, itineraryId={}, sessions={}",
+                    userId, itineraryId, cleaned);
+        }
+        return cleaned;
+    }
+
     /** 渲染【锚定行程】段（无锚定或全部自愈剔除 → 空串=不注入）。 */
     public String renderSection(Long userId, List<Long> anchorIds) {
         if (anchorIds == null || anchorIds.isEmpty()) {

@@ -33,8 +33,12 @@ public class InternalTokenInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         String header = request.getHeader(GrayFlags.HEADER_INTERNAL_TOKEN);
-        if (internalToken == null || internalToken.isBlank()
-                || header == null || !internalToken.equals(header)) {
+        // CE-D4①：MessageDigest.isEqual 常量时间比较（拒绝语义与日志逐字保持）
+        boolean ok = internalToken != null && !internalToken.isBlank() && header != null
+                && java.security.MessageDigest.isEqual(
+                        internalToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        header.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!ok) {
             log.warn("[InternalAuth] 拒绝管理面调用: uri={}, tokenPresent={}",
                     request.getRequestURI(), header != null && !header.isBlank());
             throw new BusinessException(40101, "内部调用凭证缺失或不匹配");

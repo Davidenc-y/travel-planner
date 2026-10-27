@@ -151,7 +151,12 @@ public class WikidataDetailSource implements DetailSource {
             return new DetailEnrichment(desc, null, null, null, urls,
                     NOT_FOUND_FIELDS, SourceConfidence.ENRICH);
         }
-        return parseEntity(fetchEntity(hit.id()), hit.id());
+        // CE-D4④：Q 前缀白名单（^Q[0-9]+$）——非格式 id 跳过该 hit（路径拼接防注入）
+        String entityJson = fetchEntity(hit.id());
+        if (entityJson == null) {
+            return null;
+        }
+        return parseEntity(entityJson, hit.id());
     }
 
     /** wbsearchentities（zh）→ 第一个实体 id + 搜索描述（包可见，便于单测） */
@@ -170,6 +175,10 @@ public class WikidataDetailSource implements DetailSource {
     }
 
     String fetchEntity(String entityId) throws Exception {
+        // CE-D4④：entityId 白名单校验（^Q[0-9]+$）——不匹配即跳过（返回 null，调用方走跳过面）
+        if (entityId == null || !entityId.matches("Q[0-9]+")) {
+            return null;
+        }
         return fetcher.fetch(base() + "/wiki/Special:EntityData/" + entityId + ".json");
     }
 

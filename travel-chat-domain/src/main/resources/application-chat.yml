@@ -17,7 +17,9 @@ travel:
   # 空缺省 = fail-closed（未配置时桥端点拒绝一切内部调用）。本地开发在 application-local.yml 覆盖。
   internal:
     token: ${TRAVEL_INTERNAL_TOKEN:}
-  # M7：模型注册表（单一事实源；enabled=false 回退旧行为——Batch 2 后旧 AiModelConfig 已删除）
+  # M7：模型注册表（单一事实源；enabled=false 回退旧行为——Batch 2 后旧 AiModelConfig 已删除；
+  # CE-E2：回滚=显式关闭 model-registry 且必须提供 api-key（env 或 yml）——LegacyModelFallbackConfig
+  # 已 fail-fast（厂商默认撤销，api-key 空白/模型名未配启动即断））
   ai:
     model-registry:
       enabled: true
@@ -120,6 +122,10 @@ travel:
     attraction-candidates-top-k: 5
     attraction-candidates:
       low-confidence-policy: filter   # filter=滤除低置信并拒答；keep=回退旧行为（全量注入；键路径保持原嵌套=禁改既有键值）
+      # CE-C1：全滤兜底（默认 0=现行为逐字节等价；>0 时全滤分支取被滤项 score 最高 N 条
+      # 构建 lowConfidence 标注卡片+低置信提示注入；score<floor 仍拒答=离域免疫，AR-4 R4-2）
+      all-filtered-keep-top: 0
+      all-filtered-floor: 0.02   # 兜底门槛（≈gate 0.0305 的 2/3；审计段实弹按 rerank_score_probe 校准）
     # M4-5a：在线相关性 Judge（BY-1b 生产开闸：yml 键翻转 true；Properties 默认值不动；
     # fail-open：异常/超时/解析失败一律放行；回滚=本键回 false）
     judge:
@@ -151,6 +157,11 @@ travel:
     # M4-3/P0-3：消息级幂等（带 clientMessageId 的请求走幂等门禁；不带键走原路径）
     idempotency:
       enabled: true
+    # CE-D3：幂等登记保留清理（声明增强面：retention 前幂等重放失效，与滚动摘要 TTL 7 天
+    # 语义对齐；仅删 COMPLETED 行，INTERRUPTED/FAILED 保留审计面；回滚=cleanup-enabled false）
+    idem:
+      retention-days: 7
+      cleanup-enabled: true
     # M4-4：ARCHIVED 会话拒绝新消息（COMPLETED 幂等重放豁免）
     session:
       reject-archived: true

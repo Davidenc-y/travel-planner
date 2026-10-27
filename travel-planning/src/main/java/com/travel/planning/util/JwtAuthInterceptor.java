@@ -67,9 +67,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
                         authenticated = true;
                     }
                 }
-            } catch (Exception e) {
-                log.warn("[Auth] accessToken 解析失败（回退显式 userId）: {}", e.getMessage());
-            }
+        } catch (Exception e) {
+            // CE-D4⑤：过时文案修正（M16-1 起已无显式 userId 回退面）
+            log.warn("[Auth] accessToken 解析失败: {}", e.getMessage());
+        }
         }
         // M22-1：路径级强制（"默认拒绝+显式豁免"——豁免由 WebConfig excludePathPatterns 框架层完成）
         if (!authenticated) {

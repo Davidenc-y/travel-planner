@@ -47,12 +47,18 @@ public class EtlOutboxService {
         log.info("[EtlOutbox] 事件写入: attractionId={}, changeType={}", attractionId, changeType);
     }
 
-    /** DG-3c：XADD 通知（field 含 attractionId/changeType；重复消费幂等由消费端按 attractionId upsert 承担） */
+    /** DG-3c：XADD 通知（field 含 attractionId/changeType；重复消费幂等由消费端按 attractionId upsert 承担）。
+     * CE-D1（R2-5）：改 MapRecord+XAddOptions.maxlen(10_000).approximateTrimming(true)——逐字照
+     * RedisStreamEventBus.java 先例形态（防无界积压，与 writeback 主流对齐；XLEN 现值 2823≪10k 零回收影响）。 */
     private void publishToStream(Long attractionId, String changeType) {
         try {
-            redisTemplate.opsForStream().add(streamKey(), Map.of(
-                    "attractionId", String.valueOf(attractionId),
-                    "changeType", changeType == null ? "" : changeType));
+            redisTemplate.opsForStream().add(
+                    org.springframework.data.redis.connection.stream.StreamRecords.newRecord()
+                            .in(streamKey()).ofMap(Map.of(
+                                    "attractionId", String.valueOf(attractionId),
+                                    "changeType", changeType == null ? "" : changeType)),
+                    org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
+                            .maxlen(10_000L).approximateTrimming(true));
         } catch (Exception e) {
             log.warn("[EtlOutbox] XADD 失败（outbox 行已落库，不回滚不阻断）: attractionId={}, err={}",
                     attractionId, e.getMessage());

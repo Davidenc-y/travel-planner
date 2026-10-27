@@ -46,6 +46,16 @@ public class RagQualityCounters {
         incrBy("hallucflag", n);
     }
 
+    /** CE-A4：judge fail-open（判定失败/超时/解析失败）次数（端点 metric=judgefallback） */
+    public void recordJudgeFallback() {
+        incr("judgefallback");
+    }
+
+    /** CE-C1：全滤兜底保留候选次数（D1 kept 兜底；端点 metric=lowconfkept） */
+    public void recordLowConfidenceKept(int n) {
+        incrBy("lowconfkept", n);
+    }
+
     private void incr(String metric) {
         incrBy(metric, 1);
     }

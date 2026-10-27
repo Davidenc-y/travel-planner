@@ -1,7 +1,7 @@
 # ============================================================
 # travel-planning 服务配置（端口 8081；Y-4a 生产切换：C/S 层已删，Nacos 为准）
 # M16-3：chat-domain 域共享配置照旧经 application-chat.yml 自动装载。
-# 本文件仅保留：接线键（nacos/sentinel/openfeign）+ E 层占位键 + Y 系列契约键（health.rabbit）。
+# 本文件仅保留：接线键（nacos/sentinel）+ E 层占位键 + Y 系列契约键（health.rabbit）；openfeign 死键已删（E-141）。
 # ============================================================
 # ============ AB-2a：Tomcat 连接器保护三键（L13） ============
 # 三键=Spring Boot 默认值显式化（E-33 零行为变更）：80VUS 复压暴露连接器无显式保护面（L13），
@@ -46,14 +46,7 @@ spring:
         enabled: ${NACOS_ENABLED:true}
         server-addr: ${NACOS_ADDR:192.168.253.129:8848}
         namespace: ${NACOS_NAMESPACE:dev}  # AR-1（X 审计修复）：配置在 dev 命名空间，缺省连 public 拉不到
-    # X-2b：Feign 熔断开关（默认 false=现状异常直抛，KnowledgeClientFallbackFactory 仅挂接
-    # 不接管；开启归审计实弹配置）
-    # E-138（CC-3b）：本开关当前置 true 无效——开启需补 spring-cloud-circuitbreaker-resilience4j
-    # 依赖，classpath 无该依赖时 Spring Cloud OpenFeign 静默不织入熔断；当前熔断实际走
-    # feign.sentinel.enabled（见 Y-2a），置 true 前必须先补依赖并核验织入面。
-    openfeign:
-      circuitbreaker:
-        enabled: false
+    # E-141 假实现键已删（R1 复核：resilience4j 不在 classpath 开启即无效），熔断走 feign.sentinel 路线
     # Y-2a：Sentinel 主闸（r1 修复：starter 默认自动注册 Web 拦截器，缺主闸=依赖上桌即行为变化；
     # 默认关=全链路不初始化，E-33 关闭态字节等价；开启+dashboard 不可达=fail-open 不影响服务）
     sentinel:

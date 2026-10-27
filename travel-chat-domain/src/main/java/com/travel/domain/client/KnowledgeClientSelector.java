@@ -34,6 +34,63 @@ public class KnowledgeClientSelector {
     /** E-61 灰度键（Nacos 侧开启归审计窗 R396；yml 零触碰） */
     public static final String DISCOVERY_MODE_KEY = "travel.knowledge.discovery-mode";
 
+    // ==== CE-C5：Sentinel 逻辑名常量（方法↔真实 feign 路径一一对应，KnowledgeClient 实锚）====
+    // dashboard/Nacos 规则以逻辑名为准（附录 B#1 规则迁移归审计段）；既有 SCA feign 自动资源
+    // （GET:http://travel-knowledge/... 直连/发现形态）保留=无规则时无害冗余统计（口径披露）。
+    static final String LOGICAL_SEARCH = "feign:travel-knowledge:/api/v1/rag/search";
+    static final String LOGICAL_WRITE = "feign:travel-knowledge:/api/v1/memory/session-context";
+    static final String LOGICAL_SEARCH_SESSION = "feign:travel-knowledge:/api/v1/memory/session-context/search";
+    static final String LOGICAL_FIND_PREFIX = "feign:travel-knowledge:/api/v1/memory/session-context/by-prefix";
+    static final String LOGICAL_DELETE_PREFIX = "feign:travel-knowledge:/api/v1/memory/session-context/by-prefix-delete";
+    static final String LOGICAL_CITY_COUNTS = "feign:travel-knowledge:/api/v1/etl/city-counts";
+
+    /**
+     * CE-C5：Sentinel Entry 适配 SPI（可测形态——生产=SphU 真实现，单测注入假 Entry 抛
+     * BlockException；按 Sentinel Entry 可测形态设计，可见性零放宽）。
+     */
+    @FunctionalInterface
+    interface EntryFactory {
+        com.alibaba.csp.sentinel.Entry entry(String name) throws com.alibaba.csp.sentinel.slots.block.BlockException;
+    }
+
+    /** 生产 Entry 工厂（SphU 真实现）。 */
+    static com.alibaba.csp.sentinel.Entry productionEntry(String name)
+            throws com.alibaba.csp.sentinel.slots.block.BlockException {
+        return com.alibaba.csp.sentinel.SphU.entry(name);
+    }
+
+    /**
+     * CE-C5（R1-8 熔断计数关键设计）：逻辑名 SphU 包裹——降级体（R.code==50301）与异常均经
+     * Tracer.traceEntry 计入统计。缘由：feign.sentinel.enabled=true 下 SCA feign 的
+     * fallbackFactory 把下游异常吞成 R.fail(50301) 正常返回，外层只看异常永远统计不到失败
+     * =断路器永不开启（废件）。BlockException（断路开启）→快速失败体（50301 同码同文案，
+     * 前端契约零变；cityCounts 维持 AL-2b fail-open 空 Map 例外）。
+     */
+    private static <T> R<T> callGuarded(EntryFactory factory, String name,
+            java.util.function.Supplier<R<T>> call, java.util.function.Supplier<R<T>> fallback) {
+        com.alibaba.csp.sentinel.Entry e = null;
+        try {
+            e = factory.entry(name);
+            R<T> r = call.get();
+            if (r != null && r.getCode() == 50301) {
+                com.alibaba.csp.sentinel.Tracer.traceEntry(
+                        new IllegalStateException("knowledge-degraded"), e);
+            }
+            return r;
+        } catch (com.alibaba.csp.sentinel.slots.block.BlockException be) {
+            return fallback.get();
+        } catch (Throwable t) {
+            if (e != null) {
+                com.alibaba.csp.sentinel.Tracer.traceEntry(t, e);
+            }
+            return fallback.get();
+        } finally {
+            if (e != null) {
+                e.exit();
+            }
+        }
+    }
+
     /**
      * AK 二审 AR-1（2026-09-30）重设计：唯一 port 适配器。
      *
@@ -56,6 +113,7 @@ public class KnowledgeClientSelector {
             KnowledgeDiscoveryClient delegate = discoveryClient.getObject();
             log.info("[KnowledgeSelector] 发现模式（服务名+LB）：travel.knowledge.discovery-mode=true");
             return new PortAdapter(
+                    productionEntryFactory(),
                     (ragType, query, topK) -> delegate.search(ragType, query, topK),
                     delegate::writeSessionContext,
                     delegate::searchSessionContext,
@@ -66,12 +124,18 @@ public class KnowledgeClientSelector {
         KnowledgeClient delegate = directClient.getObject();
         log.info("[KnowledgeSelector] 直连模式（URL 现状）：travel.knowledge.discovery-mode=false");
         return new PortAdapter(
+                productionEntryFactory(),
                 delegate::search,
                 delegate::writeSessionContext,
                 delegate::searchSessionContext,
                 delegate::findSessionContextByPrefix,
                 delegate::deleteSessionContextByPrefix,
                 delegate::cityCounts);
+    }
+
+    /** 生产 Entry 工厂引用（方法引用形态，包内可见供测试对照）。 */
+    static EntryFactory productionEntryFactory() {
+        return KnowledgeClientSelector::productionEntry;
     }
 
     /** AK 二审 AR-1：五方法委托适配器（port 唯一实现；签名与 port 逐字对齐） */
@@ -110,6 +174,7 @@ public class KnowledgeClientSelector {
     }
 
     static final class PortAdapter implements KnowledgeSearchPort {
+        private final EntryFactory entryFactory;
         private final SearchFn searchFn;
         private final WriteFn writeFn;
         private final SearchSessionFn searchSessionFn;
@@ -117,10 +182,11 @@ public class KnowledgeClientSelector {
         private final DeletePrefixFn deletePrefixFn;
         private final CityCountsFn cityCountsFn;
 
-        PortAdapter(SearchFn searchFn,
+        PortAdapter(EntryFactory entryFactory, SearchFn searchFn,
                 WriteFn writeFn,
                 SearchSessionFn searchSessionFn, FindPrefixFn findPrefixFn, DeletePrefixFn deletePrefixFn,
                 CityCountsFn cityCountsFn) {
+            this.entryFactory = entryFactory;
             this.searchFn = searchFn;
             this.writeFn = writeFn;
             this.searchSessionFn = searchSessionFn;
@@ -132,34 +198,53 @@ public class KnowledgeClientSelector {
         @Override
         public R<List<SearchResultDTO>> search(
                 String ragType, String query, int topK) {
-            return searchFn.search(ragType, query, topK);
+            return callGuarded(entryFactory, LOGICAL_SEARCH,
+                    () -> searchFn.search(ragType, query, topK),
+                    () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
+                            KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }
 
         @Override
         public R<Object> writeSessionContext(java.util.Map<String, Object> chunk) {
-            return writeFn.writeSessionContext(chunk);
+            return callGuarded(entryFactory, LOGICAL_WRITE,
+                    () -> writeFn.writeSessionContext(chunk),
+                    () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
+                            KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }
 
         @Override
         public R<List<Map<String, Object>>> searchSessionContext(
                 String sessionId, String query, int topK) {
-            return searchSessionFn.searchSessionContext(sessionId, query, topK);
+            return callGuarded(entryFactory, LOGICAL_SEARCH_SESSION,
+                    () -> searchSessionFn.searchSessionContext(sessionId, query, topK),
+                    () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
+                            KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }
 
         @Override
         public R<List<Map<String, Object>>> findSessionContextByPrefix(
                 String sessionId, String seqPrefix, int limit) {
-            return findPrefixFn.findSessionContextByPrefix(sessionId, seqPrefix, limit);
+            return callGuarded(entryFactory, LOGICAL_FIND_PREFIX,
+                    () -> findPrefixFn.findSessionContextByPrefix(sessionId, seqPrefix, limit),
+                    () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
+                            KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }
 
         @Override
         public R<Integer> deleteSessionContextByPrefix(String sessionId, String seqPrefix) {
-            return deletePrefixFn.deleteSessionContextByPrefix(sessionId, seqPrefix);
+            return callGuarded(entryFactory, LOGICAL_DELETE_PREFIX,
+                    () -> deletePrefixFn.deleteSessionContextByPrefix(sessionId, seqPrefix),
+                    () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
+                            KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }
 
         @Override
         public R<Map<String, Integer>> cityCounts() {
-            return cityCountsFn.cityCounts();
+            // AL-2b 例外同构：快速失败体=空 Map fail-open（非 R.fail），防止 knowledge 故障
+            // 放大为规划主链路阻断（与 KnowledgeUnavailableFallback.cityCounts 同码同语义）。
+            return callGuarded(entryFactory, LOGICAL_CITY_COUNTS,
+                    cityCountsFn::cityCounts,
+                    () -> R.ok(Map.of()));
         }
     }
 }

@@ -69,6 +69,14 @@ public class ItineraryServiceImpl implements ItineraryService {
     /** HC-3：详情读缓存（可选注入；未注入/停用时全部降级为原库读路径） */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ItineraryDetailCache detailCache;
+    /** CE-C2（D3）：锚定删除联动（travel-memory SessionAnchorStore；字段注入+包级 setter=
+     * R5 判例 @RequiredArgsConstructor 禁加 final 字段；生产 @Autowired 缺 bean 启动即断） */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.travel.memory.anchor.SessionAnchorStore sessionAnchorStore;
+
+    void setSessionAnchorStore(com.travel.memory.anchor.SessionAnchorStore s) {
+        this.sessionAnchorStore = s;
+    }
     private final PromptTemplates promptTemplates;
     private final ItineraryPersistenceService persistenceService;
     private final ItineraryTaskSnapshotPort snapshotPort;
@@ -184,7 +192,9 @@ public class ItineraryServiceImpl implements ItineraryService {
         return PageResult.of(list.stream().map(this::toResponseDTO).toList(), total, page, size);
     }
 
-    /** 删除行程（M21-2 SEC-02-01 止血：归属校验——不存在 40401，非本人 40302） */
+    /** 删除行程（M21-2 SEC-02-01 止血：归属校验——不存在 40401，非本人 40302）；
+     * CE-C2（D3 声明清理面）：@Transactional 使删除/级联快照/锚定联动三写原子。 */
+    @org.springframework.transaction.annotation.Transactional
     public void delete(Long id, Long userId) {
         Itinerary entity = itineraryMapper.selectById(id);
         if (entity == null) {
@@ -199,7 +209,14 @@ public class ItineraryServiceImpl implements ItineraryService {
         int removed = itineraryVersionMapper.delete(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ItineraryVersion>()
                         .eq(ItineraryVersion::getItineraryId, id));
-        log.info("行程删除: id={}, userId={}, versionSnapshotsRemoved={}", id, userId, removed);
+        // CE-C2（D3）：锚定联动清理——该用户全部会话的 anchored_itinerary_ids 经 Jackson
+        // 精确解析剔除本行程（禁字符串 contains：id=1 不误中 11），空集写 null（列 NULLABLE）；
+        // 消费侧读时自愈（replaceAnchors 过滤面）仍兜底。null 容忍=手工构造测试面（生产
+        // @Autowired 缺 bean 启动即断，不会走到 null）。
+        int anchorsCleaned = sessionAnchorStore == null ? 0
+                : sessionAnchorStore.removeItineraryFromUserAnchors(userId, id);
+        log.info("行程删除: id={}, userId={}, versionSnapshotsRemoved={}, anchoredSessionsCleaned={}",
+                id, userId, removed, anchorsCleaned);
     }
 
     /**

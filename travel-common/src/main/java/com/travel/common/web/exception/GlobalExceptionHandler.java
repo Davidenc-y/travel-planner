@@ -106,8 +106,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public R<Void> handleIllegalArgument(IllegalArgumentException e) {
+        // CE-D4②：内部细节入日志不外抛（通用文案对外）
         log.warn("非法参数: {}", e.getMessage());
-        return R.fail(40002, e.getMessage());
+        return R.fail(40002, "请求参数不合法");
     }
 
     /**
@@ -116,8 +117,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ExternalApiException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     public R<Void> handleExternalApi(ExternalApiException e) {
+        // CE-D4②：内部细节入日志不外抛（状态码保留既有 e.getCode() 契约）
         log.error("外部 API 异常: api={}, msg={}", e.getApiName(), e.getMessage(), e);
-        return R.fail(e.getCode(), e.getMessage());
+        return R.fail(e.getCode(), "外部服务暂不可用");
     }
 
     /**

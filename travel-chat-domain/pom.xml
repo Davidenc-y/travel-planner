@@ -85,6 +85,14 @@
             <artifactId>travel-memory</artifactId>
         </dependency>
 
+        <!-- CE-C5（R2-1）：SphU/Tracer/Entry 编译期依赖（sentinel-core；版本随 SCA BOM
+             不写死——与 planning pom sentinel-datasource-nacos 同源管理；属 SCA 家族
+             既有坐标非新引入第三方；回滚=revert 本条+Selector 包裹层） -->
+        <dependency>
+            <groupId>com.alibaba.csp</groupId>
+            <artifactId>sentinel-core</artifactId>
+        </dependency>
+
         <!-- M7：模型网关（注册表/工厂/路由代理；内含 DashScope/OpenAI 核心 SDK） -->
         <dependency>
             <groupId>com.agentic</groupId>

@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.SignalType;
@@ -132,6 +133,68 @@ public class PlanningStreamClient {
                     return Mono.just(ResponseEntity.status(mapped.getStatusCode())
                             .headers(mapped.getHeaders())
                             .body(instrument(mapped.getBody(), startMs)));
+                })
+                // CE-C3（D4 声明增强面）：连接层异常（连接拒绝/发现失败，LB retry 耗尽后到达）
+                // → 503+Retry-After（原样上抛经控制器变 500=行为改变即声明面本身）；POST 重复
+                // 由 clientMessageId 幂等 40904 兜底；驱逐窗自愈=spring.cloud.loadbalancer.retry
+                // 五键。回滚=revert 本分支。
+                .onErrorResume(WebClientRequestException.class, ex -> {
+                    log.warn("[GatewayForward] 连接层失败→503+Retry-After: {}", ex.getMessage());
+                    return Mono.just(ResponseEntity.status(503)
+                            .header(HttpHeaders.RETRY_AFTER, "2")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(instrument(Flux.empty(), startMs)));
+                });
+    }
+
+    /**
+     * CE-C4（D5-Step1/R3-3）：GET 续连聚合转发——planning GET=一次性小体状态告知帧
+     * （404=开关关 / 204=无在途 / 200=SSE 静态帧字符串），聚合
+     * {@code Mono<ResponseEntity<String>>} 即可（仅 POST 保持 DataBuffer 字节流式透传）；
+     * Last-Event-ID+Authorization 透传；exchangeToMono=任意状态码原样透传（404 语义不吞）；
+     * 连接层异常→503+Retry-After（同 C3 声明面）。
+     */
+    public Mono<ResponseEntity<String>> getStream(String sessionId, String lastEventId,
+                                                  String userAuthorization) {
+        return resolveClient().get()
+                .uri(STREAM_URI, sessionId)
+                .headers(h -> {
+                    if (userAuthorization != null && !userAuthorization.isBlank()) {
+                        h.set(HttpHeaders.AUTHORIZATION, userAuthorization);
+                    }
+                    if (lastEventId != null && !lastEventId.isBlank()) {
+                        h.set("Last-Event-ID", lastEventId.trim());
+                    }
+                })
+                .exchangeToMono(response -> response.toEntity(String.class))
+                .onErrorResume(WebClientRequestException.class, ex -> {
+                    log.warn("[GatewayForward] GET 连接层失败→503+Retry-After: {}", ex.getMessage());
+                    return Mono.just(ResponseEntity.status(503)
+                            .header(HttpHeaders.RETRY_AFTER, "2")
+                            .build());
+                });
+    }
+
+    /**
+     * CE-C4（D5-Step1）：DELETE 幂等终结聚合转发（query clientMessageId 透传；planning
+     * 语义=取消在途/无在途皆 200 幂等）；缺参放行 planning 原生 400（canonical 形态不网关代判）。
+     */
+    public Mono<ResponseEntity<String>> cancelStream(String sessionId, String clientMessageId,
+                                                     String userAuthorization) {
+        return resolveClient().delete()
+                .uri(b -> b.path(STREAM_URI).queryParam("clientMessageId",
+                        clientMessageId == null ? "" : clientMessageId).build(sessionId))
+                .headers(h -> {
+                    if (userAuthorization != null && !userAuthorization.isBlank()) {
+                        h.set(HttpHeaders.AUTHORIZATION, userAuthorization);
+                    }
+                })
+                .exchangeToMono(response -> response.toEntity(String.class))
+                .onErrorResume(WebClientRequestException.class, ex -> {
+                    log.warn("[GatewayForward] DELETE 连接层失败→503+Retry-After: {}", ex.getMessage());
+                    return Mono.just(ResponseEntity.status(503)
+                            .header(HttpHeaders.RETRY_AFTER, "2")
+                            .build());
                 });
     }
 

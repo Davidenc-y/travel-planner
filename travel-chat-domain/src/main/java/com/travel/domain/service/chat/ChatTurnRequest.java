@@ -9,8 +9,8 @@ import java.util.List;
  *
  * <p>字段面=prepareStream 七参主方法的实参全集（sendMessage 六参面=preferences 恒 null
  * 的子集）；真实逻辑单点收敛至 {@code ChatService.sendMessage(ChatTurnRequest)} 与
- * {@code ChatService.prepareStream(ChatTurnRequest)}，旧签名保留 @Deprecated 委托
- * （编译兼容，公共 API 零删除）。</p>
+ * {@code ChatService.prepareStream(ChatTurnRequest)}，旧伸缩签名已删除（CE-B2，
+ * E-140 零调用方实证），全部收敛至 ChatTurnRequest。</p>
  */
 public record ChatTurnRequest(
         Long userId,

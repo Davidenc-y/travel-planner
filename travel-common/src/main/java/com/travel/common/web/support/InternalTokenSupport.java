@@ -20,8 +20,13 @@ public class InternalTokenSupport {
     }
 
     public void requireValid(String headerToken) {
-        if (token == null || token.isBlank()
-                || headerToken == null || !token.equals(headerToken)) {
+        // CE-D4①：MessageDigest.isEqual 常量时间比较（等价性=匹配通过/缺失或不匹配 40101 逐字保持）
+        boolean ok = token != null && !token.isBlank()
+                && headerToken != null
+                && java.security.MessageDigest.isEqual(
+                        token.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        headerToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!ok) {
             throw new BusinessException(40101, "内部调用凭证缺失或不匹配");
         }
     }

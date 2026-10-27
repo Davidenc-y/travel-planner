@@ -30,8 +30,6 @@ public interface ChatService extends ChatStreamExecutor {
      */
     List<ChatMessage> getHistory(Long userId, String sessionId);
 
-    ChatResponseDTO sendMessage(String sessionId, String message, Long userId);
-
     /** Z-4c：sendMessage 主方法（参数对象收敛；真实体自六参版逐字搬运，参数访问机械替换）。 */
     ChatResponseDTO sendMessage(ChatTurnRequest req);
 

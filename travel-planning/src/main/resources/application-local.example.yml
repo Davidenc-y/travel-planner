@@ -1,0 +1,152 @@
+# ============================================================
+# application-local.example.yml —— application-local.yml 的占位符模板（CE-B3，本文件可 commit）
+# 使用：复制为同目录 application-local.yml（该文件已 gitignore，勿提交），并填入真实值。
+# 占位符键与项目根 .env 一一对应；镜像键（JWT_SECRET/TRAVEL_INTERNAL_TOKEN 等）须与
+# .env 同值——治理规则见 README「配置形态矩阵」。
+# ============================================================
+# 本地开发 profile（Windows 宿主机连接 VM 中间件）——real local yml 已 gitignore，勿提交
+#
+# 【M16-3 后的配置三层结构】本文件只保留「本地环境差异」：
+#   优先级：本文件(local, 最高) > 进程 application.yml > classpath:application-chat.yml(chat-domain 域单源, 最低)
+#   chat-domain 域配置（模型注册表/记忆/RAG/LLM/聊天/守卫词表/追溯/CORS/JWT）
+#   一律在 application-chat.yml 单源维护——【不要】在本文件重复这些段，
+#   否则会静默覆盖单源造成双源漂移（M18 批次已清理过一次历史残留）。
+#
+# 【IDEA Run 按钮启动方式】（不配置则连 localhost 数据源启动失败）：
+#   Run Configuration → Active profiles 填: local
+#   （或 VM options 加: -Dspring.profiles.active=local；命令行等价:
+#      java -jar app.jar --spring.profiles.active=local）
+# ============================================================
+server:
+  port: 8081
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: travel-planning
+  # F104 P1：头像上传 ≤5MB（默认 1MB 会拒收）
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  # Spring Cloud 兼容性检查 — Spring Boot 3.5.0 + Spring Cloud 4.2.0
+  # 实际 API 兼容，仅版本号检查不通过，禁用即可
+  cloud:
+    compatibility-verifier:
+      enabled: false
+
+  # ============ 数据源 ============
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/travel_planner?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  # ============ Redis ============
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # password: 不设置 — Redis 无密码，避免 Redisson 发送 AUTH 空密码
+      # 如需密码，设置环境变量 SPRING_DATA_REDIS_PASSWORD=yourpassword
+      database: 0
+      timeout: 5000ms
+
+  # ============ Elasticsearch（planning 只读访问） ============
+  elasticsearch:
+    uris: ${ES_HOST:localhost}:${ES_PORT:9200}
+
+# ============ MyBatis Plus ============
+mybatis-plus:
+  # classpath*+递归：本模块与 travel-chat-domain 等依赖 jar 的 mapper XML 全量加载（AD-1d 配套，方案模板处方值）
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# ============ M7 模型注册表本地 api-key ============
+# 模型清单单源定义在 chat-domain 的 application-chat.yml（M16-3 起），描述符
+# api-key-env=DASHSCOPE_API_KEY；此处以同名属性保留本地明文 key，
+# 本地以 local profile 启动时无需系统环境变量（Environment 可解析同名属性）。
+
+# ============ 应用专属配置 ============
+travel:
+  # BV-5：local profile 试验档——生产 application-chat.yml 仍保持 attraction_filter=main
+  chat:
+    agent-models:
+      attraction_filter: main
+  # M21-2：本地开发共享内部令牌（镜像键：与 .env TRAVEL_INTERNAL_TOKEN 同值；
+  # 生产用环境变量注入）
+  internal:
+    token: ${TRAVEL_INTERNAL_TOKEN:}
+  # F104 P1：MinIO 业务对象存储（头像 avatars 桶）
+  minio:
+    endpoint: http://${MINIO_HOST:localhost}:${MINIO_PORT:9000}
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
+    attractions-bucket: attractions
+    avatars-bucket: avatars
+  # M12：高德地图（本地 Key 请用环境变量 AMAP_WEB_API_KEY，或在此填入本地未提交值）
+  map:
+    amap:
+      enabled: true
+      web-api-key: ${AMAP_WEB_API_KEY:}
+  # M15-1：本地冒烟默认开启天气（零 Key；生产 application.yml 仍默认 false）
+  weather:
+    enabled: true
+  # 限流
+  rate-limit:
+    per-minute: 100
+  api:
+    http-status-aligned: true
+  # D-2c（E-19④）：灰度动态写能力启用——仅 local profile（生产 application.yml 留人工决策，执行器不代行）
+  # 边界：仅 8081 进程内生效；内存覆盖层重启即失；8083 键不可达。运行时回滚=clearAllOverrides()+键回 false
+  gray:
+    dynamic-write:
+      enabled: true
+# ============ Actuator ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# ============ 日志 ============
+logging:
+  level:
+    com.travel: DEBUG
+    org.springframework.ai: INFO
+    com.alibaba.cloud.ai: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+# M21-1（SEC-01-01）：本地开发专用 JWT 密钥（镜像键：与 .env JWT_SECRET 同值，≥32 字符；
+# 受控配置已去默认值，生产环境必须通过环境变量 JWT_SECRET 提供真实密钥）
+jwt:
+  secret: ${JWT_SECRET:}
+
+---
+# ============ AD-4b rag 极限配置（R294；本地态生效） ============
+# E-33 行为变更声明：①虚拟线程开启=Tomcat 容量倍增无语义变化 ②Tomcat max 200→400=并发容量翻倍
+# ③HikariCP 10→30=DB 并发连接扩容 ④（仅 knowledge）query-cache TTL 60s→300s=缓存窗口 5 倍
+spring:
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 30
+server:
+  tomcat:
+    threads:
+      max: 400

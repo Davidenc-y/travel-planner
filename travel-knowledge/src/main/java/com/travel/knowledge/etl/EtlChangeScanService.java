@@ -30,11 +30,16 @@ public class EtlChangeScanService {
     /** 与 AttractionEtlService.ES_INDEX 同值（该常量 private，本类零触碰既有类） */
     private static final String ES_INDEX = "attraction_index";
 
+    /** CE-D3：与 AttractionEtlServiceImpl.MILVUS_COLLECTION 同值（该常量 private，本类零触碰既有类） */
+    private static final String MILVUS_COLLECTION = "attraction_vectors";
+
     private final AttractionEtlService etlService;
     private final AttractionMapper attractionMapper;   // MyBatis-Plus BaseMapper（selectList 现算侧）
     private final EsDocumentStore esDocumentStore;     // 既有封装，search(index, queryBuilder, size)
     /** BO-2b（E-103①/R6 异名对）：注入迁 AgenticEtlProperties（scanEnabled/scanBatchSize 语义映射）。 */
     private final AgenticEtlProperties properties;
+    /** CE-D3：第三对照面（Milvus row_count；MilvusConfig 既有 bean）。 */
+    private final io.milvus.client.MilvusServiceClient milvusClient;
 
     /** BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
     static final String LOCK_ETL_SCAN = "job:etl-scan";
@@ -66,6 +71,8 @@ public class EtlChangeScanService {
             log.warn("[EtlChangeScan] ES 读取失败，本轮对账中止: {}", e.getMessage());
             return 0;
         }
+        // CE-D3：第三对照面（观测性，不改变重灌计数语义）
+        compareMilvusCount(attractions.size());
         // 2. 全量对照（比较零成本，重灌才是成本）：ES 缺失 → missing；hash 不等 → stale；
         //    一致 → 保持。limit=单轮重灌预算，预算用尽后剩余缺失/漂移留待下轮确定性续灌（无游标，幂等收敛）
         int scanned = 0;
@@ -98,5 +105,38 @@ public class EtlChangeScanService {
         }
         log.info("[EtlChangeScan] scanned={} missing={} stale={} reindexed={}", scanned, missing, stale, reindexed);
         return reindexed;
+    }
+
+    /**
+     * CE-D3（R2-3）：第三对照面——Milvus row_count vs MySQL count。差异&gt;1% 仅 WARN 不自动修
+     * （自动修=CF 全量对账项）；SDK 形态不符/读取失败 fail-open 仅日志，禁卡死对账主链路。
+     */
+    private void compareMilvusCount(int mysqlCount) {
+        try {
+            io.milvus.param.R<io.milvus.grpc.GetCollectionStatisticsResponse> resp =
+                    milvusClient.getCollectionStatistics(
+                            io.milvus.param.collection.GetCollectionStatisticsParam.newBuilder()
+                                    .withCollectionName(MILVUS_COLLECTION).build());
+            if (resp.getStatus() != io.milvus.param.R.Status.Success.getCode() || resp.getData() == null) {
+                log.warn("[EtlChangeScan] Milvus row_count 读取失败（status={}），跳过第三对照面", resp.getStatus());
+                return;
+            }
+            long milvusCount = -1;
+            for (io.milvus.grpc.KeyValuePair kv : resp.getData().getStatsList()) {
+                if ("row_count".equals(kv.getKey())) {
+                    milvusCount = Long.parseLong(kv.getValue());
+                }
+            }
+            if (milvusCount < 0) {
+                log.warn("[EtlChangeScan] Milvus row_count 键缺失，跳过第三对照面");
+                return;
+            }
+            if (mysqlCount > 0 && Math.abs(milvusCount - mysqlCount) > mysqlCount * 0.01) {
+                log.warn("[EtlChangeScan] Milvus↔MySQL 计数漂移>1%（仅观测不自动修，CF 全量对账）: milvus={}, mysql={}",
+                        milvusCount, mysqlCount);
+            }
+        } catch (Exception e) {
+            log.warn("[EtlChangeScan] Milvus 第三对照面失败（fail-open）: {}", e.getMessage());
+        }
     }
 }

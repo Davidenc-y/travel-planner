@@ -223,18 +223,6 @@ public class ChatServiceImpl implements ChatService {
         return chatSessionQueryService.getHistory(userId, sessionId);
     }
 
-    /**
-     * 发送消息并获取响应（无幂等键重载，原路径）。
-     *
-     * <p>CA-2b：4/5/6 参 @Deprecated 链式实现已退役；本 3 参契约面（接口侧未标注弃用）
-     * 改为直构 ChatTurnRequest 委托主方法——旧链归一语义
-     * （clientMessageId=null → model=null → anchorIds=List.of()）逐字节保持。</p>
-     */
-    public ChatResponseDTO sendMessage(String sessionId, String message, Long userId) {
-        return sendMessage(ChatTurnRequest.of(userId, sessionId, message,
-                null, null, java.util.List.of()));
-    }
-
     /** Z-4c：sendMessage 主方法（参数对象收敛；真实体自六参版逐字搬运，参数访问机械替换）。 */
     public ChatResponseDTO sendMessage(ChatTurnRequest req) {
         String sessionId = req.sessionId();

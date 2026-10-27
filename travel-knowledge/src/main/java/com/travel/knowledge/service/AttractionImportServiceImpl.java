@@ -97,6 +97,23 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         prefetchExisting(attractions, existingByPoi, existingByNameCity);
         for (Attraction a : attractions) {
             try {
+                // CE-D2（R2-2 单咽喉点消毒）：manual/crawler/全部队列来源唯一汇入点——外部文本
+                // 字段经 WebEnrichExtractor 同源消毒（public 单入口不复制词表）；高危命中=该条
+                // 拒入（fail-closed，BT-7a 同语义），清洗面剥离 script/iframe/style+控制符。
+                String cleanDescription = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(a.getDescription());
+                String cleanAddress = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(a.getAddress());
+                // 哨兵判定：仅"非空输入→null（高危命中）"计拒入；null 输入=无表面原样透传
+                boolean rejected = (a.getDescription() != null && cleanDescription == null)
+                        || (a.getAddress() != null && cleanAddress == null);
+                if (rejected) {
+                    skip++;
+                    failureNotes.add("high-risk external text rejected: " + a.getName());
+                    log.warn("[AttractionImport] 高危外部文本拒入（fail-closed）: name={}, city={}",
+                            a.getName(), a.getCity());
+                    continue;
+                }
+                a.setDescription(cleanDescription);
+                a.setAddress(cleanAddress);
                 // 检查是否已存在（按名称+城市去重；内存匹配）
                 Attraction existing = matchExisting(a, existingByPoi, existingByNameCity);
                 if (existing != null) {
@@ -239,6 +256,19 @@ public class AttractionImportServiceImpl implements AttractionImportService {
      */
     @Transactional
     public boolean importOne(Attraction attraction) {
+        // CE-D2：单点消毒第二入口（manual/队列消费防御闭合面，main 侧暂无调用方）——高危拒入
+        // 返回 false；清洗面与 importWithStats 同源（checkExternalText）。
+        String cleanDescription = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(attraction.getDescription());
+        String cleanAddress = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(attraction.getAddress());
+        boolean rejected = (attraction.getDescription() != null && cleanDescription == null)
+                || (attraction.getAddress() != null && cleanAddress == null);
+        if (rejected) {
+            log.warn("[AttractionImport] importOne 高危外部文本拒入（fail-closed）: name={}",
+                    attraction.getName());
+            return false;
+        }
+        attraction.setDescription(cleanDescription);
+        attraction.setAddress(cleanAddress);
         try {
             attractionMapper.insert(attraction);
             // BU-3b-iv：同事务指标初值入指标表

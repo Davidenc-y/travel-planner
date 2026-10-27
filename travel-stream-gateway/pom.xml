@@ -90,6 +90,15 @@
             <artifactId>spring-cloud-starter-loadbalancer</artifactId>
         </dependency>
 
+        <!-- CE-C3（D4 声明增强面）：LB retry 撑腰依赖（spring-retry；版本经
+             spring-boot-dependencies 3.5.0 管理——R1-5 实锚 spring-cloud-dependencies
+             2025.0.0/2024.0.2/2021.0.3 三版均零管理 spring-retry，Boot BOM 承接，
+             故不写版本号；无版本即回滚=revert 本条） -->
+        <dependency>
+            <groupId>org.springframework.retry</groupId>
+            <artifactId>spring-retry</artifactId>
+        </dependency>
+
         <!-- 测试（V-3b/c 单测预置；同旧 webflux pom 先例） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
