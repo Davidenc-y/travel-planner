@@ -38,7 +38,7 @@ spring:
       enabled: ${SENTINEL_ENABLED:true}  # fix(v2.0.9.2): 网关漏修——v2.0.9.1 只修了 knowledge/planning，网关作为流量入口无限流保护
       transport:
         dashboard: ${SENTINEL_DASHBOARD:192.168.253.129:8858}
-      eager: false
+      eager: true
       # Y-2c：规则 Nacos 数据源（r1：namespace/group 显式写死在 datasource 节内，不复用 config 段两键
       # ——AR-1/AR-2 同类陷阱预防；未灌配 dataId=无规则=全放行零行为；灌配手册见 docs/zcode/20260925_review/）
       datasource:

@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.common.util.CityNames;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
+import com.agentic.framework.core.guard.ExternalApiGuard;
 import com.agentic.framework.core.guard.QuotaGuard;
-import com.agentic.framework.core.guard.RequestThrottle;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -18,6 +18,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 高德周边搜索源（F110-B 备胎）：location+radius，规避文本搜索中文关键词问题；
@@ -31,15 +32,16 @@ public class AmapAroundSource implements CrawlSource {
 
     private final CrawlProperties props;
     private final QuotaGuard quotaGuard;
-    private final RequestThrottle throttle;
+    private final ExternalApiGuard apiGuard;
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
 
-    public AmapAroundSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard, RequestThrottle throttle) {
+    public AmapAroundSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard,
+            ExternalApiGuard apiGuard) {
         this.mapper = mapper;
         this.props = props;
         this.quotaGuard = quotaGuard;
-        this.throttle = throttle;
+        this.apiGuard = apiGuard;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
@@ -63,10 +65,17 @@ public class AmapAroundSource implements CrawlSource {
         if (location == null || location.isBlank()) {
             return List.of();
         }
+        // CF-B3：tryAcquire 预检 ISE 止轮语义保留；熔断三键为 around 新增面（旧直组无熔断
+        // 且异常内吞自消=熔断永不计数——现异常传播组合器计失败，返回面仍 List.of() 等价）。
         if (!quotaGuard.tryAcquire()) {
             throw new IllegalStateException("月度配额已用完，停止抓取");
         }
-        throttle.waitIfNeeded();
+        final String loc = location;
+        return apiGuard.execute(name(), () -> Optional.of(doFetch(loc, pageNum, query)))
+                .orElse(List.of());
+    }
+
+    private List<AttractionRaw> doFetch(String location, int pageNum, CrawlQuery query) {
         try {
             String url = props.getAmap().getAroundBaseUrl()
                     + "?key=" + props.getAmap().getWebApiKey()
@@ -89,9 +98,13 @@ public class AmapAroundSource implements CrawlSource {
                 return List.of();
             }
             return parsePois(root, query.city());
-        } catch (Exception e) {
-            log.warn("[AmapAround] 搜索失败: city={}, error={}", query.city(), e.getMessage());
+        } catch (InterruptedException e) {
+            // 中断面等价旧内吞（非服务故障，不计熔断）
+            Thread.currentThread().interrupt();
             return List.of();
+        } catch (java.io.IOException e) {
+            // IO 面转非受检传播组合器=recordFailure（熔断三键新面）；返回面经 orElse 仍 List.of()
+            throw new IllegalStateException("amap-around fetch io: " + e.getMessage(), e);
         }
     }
 

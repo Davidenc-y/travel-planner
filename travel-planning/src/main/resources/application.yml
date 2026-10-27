@@ -53,7 +53,7 @@ spring:
       enabled: ${SENTINEL_ENABLED:true}  # fix(v2.0.9.1): 默认开——AB 批两层保护之第二层从未生效（配置否决），system-rule+flow-rule 需 Sentinel 客户端启动才被消费
       transport:
         dashboard: ${SENTINEL_DASHBOARD:192.168.253.129:8858}
-      eager: false
+      eager: true
       # Y-2c：规则 Nacos 数据源（r1：namespace/group 显式写死在 datasource 节内，不复用 config 段两键
       # ——AR-1/AR-2 同类陷阱预防；未灌配 dataId=无规则=全放行零行为；灌配手册见 docs/zcode/20260925_review/）
       datasource:

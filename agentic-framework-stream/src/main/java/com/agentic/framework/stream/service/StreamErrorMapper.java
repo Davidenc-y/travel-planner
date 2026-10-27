@@ -45,6 +45,8 @@ public final class StreamErrorMapper {
             Map.entry(40903, 409),
             Map.entry(40904, 409),
             Map.entry(40905, 409),
+            // CF-C3：40907 IDEMPOTENCY_SESSION_BOUND 登记（新 ErrorCode 同轮同步判例；409 同族）
+            Map.entry(40907, 409),
             // BX-2b（R2-6）：手动编辑四码（等价测试驱动补齐——409 HTTP 语义同族）
             Map.entry(40909, 409),
             Map.entry(40910, 409),

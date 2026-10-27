@@ -14,7 +14,4 @@ public final class GrayFlags {
 
     /** 服务间内调共享密钥的请求头名（planning/knowledge/webflux 桥 fail-closed 凭证）。 */
     public static final String HEADER_INTERNAL_TOKEN = "X-Internal-Token";
-
-    /** webflux 灰度传输开关的配置键（yml 侧同名键的单源引用）。 */
-    public static final String CFG_STREAM_WEBFLUX_ENABLED = "gray.stream.webflux-enabled";
 }

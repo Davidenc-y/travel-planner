@@ -16,8 +16,10 @@ import java.util.Map;
  * 并记录 cause 日志，<b>禁 R.ok 伪装成功数据</b>（空列表伪装会让调用方把降级当正常空结果，
  * 调用方降级分支 KnowledgeRetrievalService:55 的 markDegraded 观测面随之失真）。</p>
  *
- * <p>E-33：默认态 {@code spring.cloud.openfeign.circuitbreaker.enabled=false}，本工厂仅
- * 挂接不接管（异常直抛=现状零行为）；开启归审计实弹配置。</p>
+ * <p>口径更新（CF-B-1 漂移修正）：E-33 所述"默认态 circuitbreaker=false 仅挂接不接管"
+ * 已失效——E-138 判定 {@code spring.cloud.openfeign.circuitbreaker.enabled} 为假实现键退役；
+ * 现行真门={@code feign.sentinel.enabled=true}（CD-3b），SentinelFeign 装配下降级/连接拒绝
+ * 时本工厂真实接管（fail-open，CE 审计实弹 49 fallback 实证）。</p>
  *
  * <p>AK-2a：失败体提为命名类 {@link KnowledgeUnavailableFallback}（implements 双 Client
  * 接口），直连/发现两工厂共用同一失败实现（同码同文案，行为逐字等价）。</p>

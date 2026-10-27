@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicLong;
 import com.agentic.framework.async.core.AgenticExecutors;
 
 /**
@@ -46,6 +48,27 @@ public class CrawlImageUploader {
     private final ExecutorService executor;
     /** 可注入信号量（测试）；null=每批按 parallelism 新建 */
     private final Semaphore semaphore;
+    /** E-144 静默跳过必须计数可观测（B5 接 status 端点累计面；包可见 getter=单测读数面） */
+    private final AtomicLong countTransferred = new AtomicLong();
+    private final AtomicLong countDownloadFailed = new AtomicLong();
+    private final AtomicLong countOverLimit = new AtomicLong();
+    private final AtomicLong countUnrecognized = new AtomicLong();
+
+    public long transferredCount() {
+        return countTransferred.get();
+    }
+
+    public long downloadFailedCount() {
+        return countDownloadFailed.get();
+    }
+
+    public long overLimitCount() {
+        return countOverLimit.get();
+    }
+
+    public long unrecognizedCount() {
+        return countUnrecognized.get();
+    }
 
     @Autowired
     public CrawlImageUploader(ObjectMapper mapper, CrawlProperties props) {
@@ -200,26 +223,62 @@ public class CrawlImageUploader {
             log.warn("[ImageUpload] 私网/回环目标拒绝: {}", reject);
             return null;
         }
-        String ext = guessExt(imageUrl);
-        if (ext == null) {
-            return null;
-        }
-        String contentType = "image/jpeg".equals(ext) ? "image/jpeg" : "image/png";
+        // CF-B1（E-144 首落地）：扩展名不再做唯一判定——无扩展名 URL（高德图床 83.7% 面）
+        // 同样走下载，魔数+Content-Type 双通道定格式；扩展名与嗅探冲突以魔数为准；
+        // 下载面 Content-Length 预检+有界读（旧 ofByteArray 整包无界 retired），对齐
+        // knowledge 端 5MB 上限防内存放大；无扩展名非图片资源首 16 字节即断连（风险表缓解面）。
+        String extFromUrl = guessExt(imageUrl);
+        long maxBytes = props.getImage().getMaxBytes();
         HttpRequest dl = HttpRequest.newBuilder(URI.create(imageUrl))
                 .timeout(Duration.ofMillis(props.getImage().getTimeoutMs()))
                 .GET().build();
-        HttpResponse<byte[]> dlResp = httpClient.send(dl, HttpResponse.BodyHandlers.ofByteArray());
-        if (dlResp.statusCode() != 200 || dlResp.body() == null || dlResp.body().length == 0) {
+        HttpResponse<InputStream> dlResp = httpClient.send(dl, HttpResponse.BodyHandlers.ofInputStream());
+        if (dlResp.statusCode() != 200) {
+            countDownloadFailed.incrementAndGet();
             log.warn("[ImageUpload] 图片下载失败: http={}", dlResp.statusCode());
+            try (InputStream ignored = dlResp.body()) {
+                // 状态非 200 即关流，不读体
+            }
             return null;
         }
-        if (dlResp.body().length > props.getImage().getMaxBytes()) {
-            log.warn("[ImageUpload] 图片超过 {} bytes，跳过", props.getImage().getMaxBytes());
+        String contentTypeHeader = dlResp.headers().firstValue("Content-Type").orElse(null);
+        byte[] data;
+        try (InputStream in = dlResp.body()) {
+            long contentLength = dlResp.headers().firstValueAsLong("Content-Length").orElse(-1);
+            if (contentLength > maxBytes) {
+                countOverLimit.incrementAndGet();
+                log.warn("[ImageUpload] 图片 Content-Length {} 超上限 {} bytes，中止", contentLength, maxBytes);
+                return null;
+            }
+            byte[] head = in.readNBytes(16);
+            String magic = sniffFormat(head);
+            if (magic == null && extFromUrl == null && extFromContentType(contentTypeHeader) == null) {
+                countUnrecognized.incrementAndGet();
+                log.warn("[ImageUpload] 首 16 字节无魔数且无扩展名/Content-Type 面，断连跳过");
+                return null;
+            }
+            byte[] rest = readBounded(in, Math.max(0, maxBytes - head.length));
+            if (rest == null) {
+                countOverLimit.incrementAndGet();
+                log.warn("[ImageUpload] 图片流超上限 {} bytes，中止", maxBytes);
+                return null;
+            }
+            data = concat(head, rest);
+        }
+        if (data.length == 0) {
+            countDownloadFailed.incrementAndGet();
+            log.warn("[ImageUpload] 图片下载空体");
+            return null;
+        }
+        String format = resolveFormat(extFromUrl, data, contentTypeHeader);
+        if (format == null) {
+            countUnrecognized.incrementAndGet();
+            log.warn("[ImageUpload] 无法判定图片格式（魔数/扩展名/Content-Type 三面皆空），跳过");
             return null;
         }
         String boundary = "----travel" + Long.toHexString(System.nanoTime());
-        String fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
-        byte[] body = buildMultipart(fileName, contentType, dlResp.body(), boundary);
+        String fileName = UUID.randomUUID().toString().replace("-", "") + "." + format;
+        byte[] body = buildMultipart(fileName, contentTypeOf(format), data, boundary);
         String uploadUrl = props.getKnowledgeBaseUrl() + "/api/v1/files/images?bucket=attractions";
         HttpRequest.Builder upBuilder = HttpRequest.newBuilder(URI.create(uploadUrl))
                 .timeout(Duration.ofMillis(props.getImage().getTimeoutMs()))
@@ -233,6 +292,7 @@ public class CrawlImageUploader {
         HttpResponse<String> upResp = httpClient.send(up, HttpResponse.BodyHandlers.ofString());
         JsonNode json = mapper.readTree(upResp.body());
         if (upResp.statusCode() == 200 && json.path("code").asInt() == 200) {
+            countTransferred.incrementAndGet();
             return json.path("data").asText(null);
         }
         log.warn("[ImageUpload] 上传端点返回异常: http={}, code={}", upResp.statusCode(),
@@ -257,7 +317,9 @@ public class CrawlImageUploader {
         bos.write(s.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** 从 URL 推断扩展名（去 query 段）；仅 jpg/jpeg/png 返回，否则 null */
+    /** 从 URL 推断扩展名（去 query 段）；仅 jpg/jpeg/png 返回，否则 null。
+     * CF-B1 后降级为「候选面」：仅当魔数缺失时兜底（jpeg/png 遗留接受口径不变），
+     * 不再单独否决下载（E-144：禁扩展名唯一判定）。 */
     private static String guessExt(String url) {
         String path = url.contains("?") ? url.substring(0, url.indexOf('?')) : url;
         int dot = path.lastIndexOf('.');
@@ -272,5 +334,93 @@ public class CrawlImageUploader {
             return "png";
         }
         return null;
+    }
+
+    /** E-144 魔数嗅探（JPEG FF D8 FF / PNG 89 50 4E 47 / GIF8 / WebP RIFF..WEBP）；
+     * 返回 jpeg|png|gif|webp，未知/体过短返回 null。包可见=单测直验面。 */
+    static String sniffFormat(byte[] data) {
+        if (data == null || data.length < 4) {
+            return null;
+        }
+        if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF) {
+            return "jpeg";
+        }
+        if ((data[0] & 0xFF) == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47) {
+            return "png";
+        }
+        if (data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8') {
+            return "gif";
+        }
+        if (data.length >= 12 && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+            return "webp";
+        }
+        return null;
+    }
+
+    /** 格式判定三面合成（包可见=单测直验面）：魔数优先（与扩展名冲突以魔数为准）→
+     * 扩展名兜底（jpeg/png 遗留口径）→ Content-Type 兜底（E-144 双通道第二面）。 */
+    static String resolveFormat(String extFromUrl, byte[] data, String contentType) {
+        String magic = sniffFormat(data);
+        if (magic != null) {
+            return magic;
+        }
+        if (extFromUrl != null) {
+            return extFromUrl;
+        }
+        return extFromContentType(contentType);
+    }
+
+    /** Content-Type → 格式映射（仅 image/* 白名单；未知返回 null） */
+    private static String extFromContentType(String contentType) {
+        if (contentType == null) {
+            return null;
+        }
+        String ct = contentType.toLowerCase(Locale.ROOT);
+        if (ct.startsWith("image/jpeg") || ct.startsWith("image/jpg")) {
+            return "jpeg";
+        }
+        if (ct.startsWith("image/png")) {
+            return "png";
+        }
+        if (ct.startsWith("image/gif")) {
+            return "gif";
+        }
+        if (ct.startsWith("image/webp")) {
+            return "webp";
+        }
+        return null;
+    }
+
+    private static String contentTypeOf(String format) {
+        return switch (format) {
+            case "png" -> "image/png";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            default -> "image/jpeg";
+        };
+    }
+
+    /** 有界读取：超过 maxBytes 即返回 null（Content-Length 缺席/撒谎面的第二道护栏） */
+    private static byte[] readBounded(InputStream in, long maxBytes) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        long total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > maxBytes) {
+                return null;
+            }
+            bos.write(buf, 0, n);
+        }
+        return bos.toByteArray();
+    }
+
+    private static byte[] concat(byte[] head, byte[] rest) {
+        byte[] out = new byte[head.length + rest.length];
+        System.arraycopy(head, 0, out, 0, head.length);
+        System.arraycopy(rest, 0, out, head.length, rest.length);
+        return out;
     }
 }

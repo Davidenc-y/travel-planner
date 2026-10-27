@@ -43,6 +43,8 @@ export const ERROR_CODE = {
   MESSAGE_PROCESSING: 40904,
   /** 行程生成中（同 clientRequestId） */
   ITINERARY_PROCESSING: 40905,
+  /** 幂等键已绑定其他会话（CF-C3 40302 三用分叉） */
+  IDEMPOTENCY_SESSION_BOUND: 40907,
 } as const;
 
 /** 景点类型标签（attractions 页与后端枚举对齐） */

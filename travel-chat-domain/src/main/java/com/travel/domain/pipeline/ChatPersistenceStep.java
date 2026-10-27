@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.common.entity.chat.ChatMessage;
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.entity.chat.ChatMessageIdem;
 import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.enums.ChatRole;
@@ -114,7 +115,9 @@ public class ChatPersistenceStep implements ChatPipelineStep {
         ChatMessageIdem existing = idemMapper.selectById(clientMessageId);
         if (existing != null) {
             if (!sessionId.equals(existing.getSessionId())) {
-                throw new BusinessException(40302, "幂等键已绑定其他会话: " + clientMessageId);
+                // CF-C3：40302 三用异味分叉——注入守卫 40302 不动，幂等归属独立 40907（判例：新码同轮 Mapper+前端）
+                throw new BusinessException(ErrorCode.IDEMPOTENCY_SESSION_BOUND.code(),
+                        "幂等键已绑定其他会话: " + clientMessageId);
             }
             // BU-8：状态判定/准入全部委托框架状态机（R4 边界：框架产出枚举，
             // 业务码 40904/重放/复用翻译留在本层）

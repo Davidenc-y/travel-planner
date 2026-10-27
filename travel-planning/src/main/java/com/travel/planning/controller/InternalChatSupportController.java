@@ -4,8 +4,6 @@ import com.travel.common.config.GrayFlags;
 import com.travel.common.web.support.InternalTokenSupport;
 import com.travel.common.result.R;
 import com.agentic.framework.workflow.support.ContextEnrichmentPort;
-import com.travel.memory.anchor.ItineraryBrief;
-import com.travel.memory.anchor.ItineraryBriefPort;
 import com.travel.planning.service.itinerary.ItineraryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,11 +22,9 @@ import java.util.Map;
  * 与 chat-writeback 同凭证模式）。供 webflux 侧 WebClient 端口调用：
  *
  * <ul>
- *   <li>GET  /api/v1/itineraries/chat-brief?itineraryId=&amp;userId= —— 锚定 brief
- *       （归属校验；修复 webflux 下锚定建议卡与【锚定行程】段注入）。
- *       <b>B2.4（2026-09-11）：brief 已由 Redis 旁路承接（B2.1 快照 + B2.2 @Primary 读取），
- *       本端点仅作回退（冷启动 miss / TTL 过期 / Redis 故障自愈），已标 @Deprecated 进入观察期；
- *       删除决策以 webflux 侧 [BriefBridge] 回退日志频次趋零为准。</b></li>
+ *   <li>CF-D1（2026-10-27）：chat-brief 端点退役——B2.4 留观判据 [BriefBridge] 发射点全仓
+ *       不存在（D 报告新证据=留观前提消失）+仓内零调用方，终局退役；brief 读取由
+ *       RedisItineraryBriefPort（B2.1 快照 + B2.2 @Primary）单源承接。</li>
  *   <li>GET  /api/v1/itineraries/chat-session-itineraries?sessionId= —— 会话关联行程 id
  *       （suggestion 资格判定；<b>同时是 RedisItineraryBriefPort 的 id→session 映射来源，
  *       属 Redis 路径的活跃元数据通道，不随 brief 一起标注</b>）</li>
@@ -43,39 +39,16 @@ import java.util.Map;
 public class InternalChatSupportController {
 
     private final ItineraryService itineraryService;
-    private final ItineraryBriefPort itineraryBriefPort;
     private final ContextEnrichmentPort chatWeatherContextPort;
     /** RK-16：内部令牌校验单点（原 requireInternalToken 私有方法收敛，语义逐字） */
     private final InternalTokenSupport internalTokenSupport;
 
     public InternalChatSupportController(ItineraryService itineraryService,
-                                         ItineraryBriefPort itineraryBriefPort,
                                          ContextEnrichmentPort chatWeatherContextPort,
                                          InternalTokenSupport internalTokenSupport) {
         this.itineraryService = itineraryService;
-        this.itineraryBriefPort = itineraryBriefPort;
         this.chatWeatherContextPort = chatWeatherContextPort;
         this.internalTokenSupport = internalTokenSupport;
-    }
-
-    /**
-     * 锚定 brief——委托 {@link ItineraryBriefPort} 单源实现（归属校验自愈 +
-     * budget/party/version/景点名单全字段，供 preferenceSync 与【锚定行程】段）。
-     * 非本人/不存在 → 空数据。
-     *
-     * @deprecated B2.4 观察期（2026-09-11 起）：webflux 侧 brief 读取已由 RedisItineraryBriefPort
-     *         （B2.1 快照 + B2.2 @Primary）承接，本端点仅在冷启动 miss / TTL 过期 / Redis 故障时
-     *         作为回退与快照自愈写入通道。观察期内保留（删除须以 [BriefBridge] 回退日志频次趋零
-     *         为前置），端点路径与响应契约不变。
-     * <p>CA-2b 复核（2026-10-24）：维持留观不删——回退/自愈通道语义同上，删除前置条件不变。</p>
-     */
-    @Deprecated
-    @GetMapping("/chat-brief")
-    public R<ItineraryBrief> brief(@RequestParam Long itineraryId,
-                                   @RequestParam Long userId,
-                                   @RequestHeader(value = GrayFlags.HEADER_INTERNAL_TOKEN, required = false) String headerToken) {
-        internalTokenSupport.requireValid(headerToken);
-        return R.ok(itineraryBriefPort.briefOf(userId, itineraryId).orElse(null));
     }
 
     /** 会话关联行程 id（suggestion 资格：无关联才询问）。 */

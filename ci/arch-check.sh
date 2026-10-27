@@ -422,6 +422,26 @@ print(f"E-111 gate: isQuotaLike method-body 429-literal check={len(violations)} 
 sys.exit(1 if violations else 0)
 PYEOF
 
+# E-145（CF-D4）：业务 main 树 @Value agentic.* 读取白名单冻结（九文件，R3-3 复核嵌入）——
+#   新增未登记=FAIL；agentic.namespace 读属白名单内正当面（文件级白名单覆盖）；
+#   框架侧零变化。扫描面=八业务模块 src/main 显式路径（junction 复制面不入，repo 根递归判例）。
+E145_ALLOW="GuardDomainConfig:SupervisorResultLedger:SupervisorRouteHandler:HydeQueryRewriter:LlmQueryExpander:ChatBreakpointStore:UserServiceImpl:AccessTokenBlacklistService:ReactiveJwtAuthFilter"
+e145_violations=""
+for m in travel-chat-domain travel-knowledge travel-memory travel-planning travel-stream-gateway travel-crawl travel-common; do
+  while IFS= read -r f; do
+    base=$(basename "$f" .java)
+    case ":$E145_ALLOW:" in
+      *":$base:"*) ;;  # 白名单在册
+      *) e145_violations="$e145_violations$f"$'
+' ;;
+    esac
+  done < <(grep -rlE '@Value\([^)]*agentic\.' "$m/src/main" --include="*.java" 2>/dev/null || true)
+done
+e145_n=$(printf '%s' "$e145_violations" | grep -c . || true)
+[ "$e145_n" -eq 0 ] || { echo "E-145 business agentic.* @Value outside nine-file whitelist: $e145_n"; printf '%s
+' "$e145_violations"; FAIL=1; }
+echo "E-145 gate: business agentic.* @Value whitelist=9 frozen files, violations=$e145_n (CF-D4 FAIL-gate)"
+
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"
 else

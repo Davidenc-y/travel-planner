@@ -4,6 +4,7 @@ import com.travel.crawl.model.AttractionRaw;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +27,8 @@ public class LocalCrawlQueue implements CrawlQueue {
         try {
             fileStore.append(items);
         } catch (IOException e) {
-            log.warn("[CrawlQueue] 入队（文件追加）失败: {}", e.getMessage());
+            // CF-B5：入队失败上抛计入 failed（不再静默丢页）
+            throw new UncheckedIOException("[CrawlQueue] 入队（文件追加）失败", e);
         }
     }
 

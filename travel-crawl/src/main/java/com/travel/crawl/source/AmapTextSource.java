@@ -3,12 +3,11 @@ package com.travel.crawl.source;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.common.data.SourceConfidence;
-import com.agentic.framework.core.guard.CircuitBreaker;
+import com.agentic.framework.core.guard.ExternalApiGuard;
 import com.travel.common.util.CityNames;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
 import com.agentic.framework.core.guard.QuotaGuard;
-import com.agentic.framework.core.guard.RequestThrottle;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -41,20 +41,19 @@ public class AmapTextSource implements CrawlSource {
 
     private final CrawlProperties props;
     private final QuotaGuard quotaGuard;
-    private final RequestThrottle throttle;
-    private final CircuitBreaker breaker;
+    private final ExternalApiGuard apiGuard;
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
+    /** CF-B4：致命 info 线程局部旗标（组合器 empty 吞异常为既有语义——致命面经此透出后
+     * 由 fetch 上抛止轮；线程局部=并发城市抓取下无共享态竞争） */
+    private final ThreadLocal<String> fatalResponseInfo = new ThreadLocal<>();
 
-    public AmapTextSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard, RequestThrottle throttle) {
+    public AmapTextSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard,
+            ExternalApiGuard apiGuard) {
         this.mapper = mapper;
         this.props = props;
         this.quotaGuard = quotaGuard;
-        this.throttle = throttle;
-        this.breaker = new CircuitBreaker(
-                props.getCircuit().getFailureThreshold(),
-                props.getCircuit().getWindowMs(),
-                props.getCircuit().getOpenTimeoutMs());
+        this.apiGuard = apiGuard;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
@@ -71,16 +70,35 @@ public class AmapTextSource implements CrawlSource {
 
     @Override
     public List<AttractionRaw> fetch(CrawlQuery query, int pageNum) {
+        // CF-B3：tryAcquire 预检 ISE 止轮语义保留（组合器 empty 判定不适用配额面——配额
+        // 耗尽=全局止轮非单次跳过）；throttle→breaker→调用经共享组合器，顺序与旧直组逐字
+        // 同构（附件 A §6），重试留 action 内=一次熔断计一面。
         if (!quotaGuard.tryAcquire()) {
             throw new IllegalStateException("月度配额已用完，停止抓取");
         }
-        throttle.waitIfNeeded();
-        try {
-            return breaker.call("amap-text", () -> doFetch(query, pageNum));
-        } catch (CircuitBreaker.CircuitOpenException e) {
-            log.warn("[AmapText] 熔断中，跳过: city={}", query.city());
-            return List.of();
+        fatalResponseInfo.remove();
+        List<AttractionRaw> out = apiGuard.execute(name(), () -> Optional.of(doFetch(query, pageNum)))
+                .orElse(List.of());
+        // CF-B4：致命 info（配额/密钥类白名单）穿透组合器后上抛止轮——旧无差别退避重试烧配额 retired
+        String fatal = fatalResponseInfo.get();
+        fatalResponseInfo.remove();
+        if (fatal != null) {
+            throw new IllegalStateException("高德致命响应，止轮: " + fatal);
         }
+        return out;
+    }
+
+    /** CF-B4：高德 info 字符串白名单分叉（R3-4 实锚：v5 仅 info 文本无数字码）——配额/密钥类
+     * 致命响应立即止轮不退避烧配额；HTTP 非 200 网络面与其余 info 保持既有退避语义。
+     * 字面取方案三族（contains 覆盖 *_DAILY_QUERY_OVER_LIMIT 变体族）。包可见=单测直验面。 */
+    static boolean isFatalInfo(String info) {
+        if (info == null || info.isBlank()) {
+            return false;
+        }
+        String upper = info.toUpperCase(Locale.ROOT);
+        return upper.contains("INVALID_USER_KEY")
+                || upper.contains("DAILY_QUERY_OVER_LIMIT")
+                || upper.contains("CUQPSLYEXCEEDED");
     }
 
     private List<AttractionRaw> doFetch(CrawlQuery query, int pageNum) {
@@ -107,6 +125,12 @@ public class AmapTextSource implements CrawlSource {
                 JsonNode root = mapper.readTree(resp.body());
                 if (root == null || !"1".equals(root.path("status").asText())) {
                     String info = root == null ? "null" : root.path("info").asText("");
+                    if (isFatalInfo(info)) {
+                        // CF-B4：配额/密钥类致命响应——不退避不重试，旗标透出由 fetch 止轮
+                        fatalResponseInfo.set(info);
+                        log.warn("[AmapText] 致命响应止轮: {} city={} page={}", info, query.city(), pageNum);
+                        return List.of();
+                    }
                     log.warn("[AmapText] 返回非成功: {}", info);
                     // 错误码退避重试（CUQPS/INVALID_USER_IP/网络抖动）
                     attempts++;
@@ -162,7 +186,7 @@ public class AmapTextSource implements CrawlSource {
                 + "&types=" + props.getAmap().getTypes()
                 + "&page_num=" + pageNum
                 + "&page_size=25"
-                + "&show_fields=photos";
+                + "&show_fields=photos;business";
     }
 
     /** 解析 POI JSON（包可见，便于单元测试） */
@@ -194,12 +218,22 @@ public class AmapTextSource implements CrawlSource {
             String imageUrl = imageUrls.isEmpty() ? "" : imageUrls.get(0);
             String typeCode = poi.path("type_code").asText(
                     poi.path("typecode").asText(""));
+            // CF-B2（R2-1 实测锚定映射）：show_fields business 组——opentime_week（周结构化，
+            // 优先）/opentime_today（兜底）→ openHours 原文透传（解析归 knowledge/planning 侧
+            // 既有 OpenHoursParser）；rating 字符串形态容错解析；tel/keytag/rectag/business_area
+            // 不承接（无业务位）。只到 Raw 层（R5-4：导入面 Attraction.class 反序列化即丢，
+            // metric 承接列 CG）——Raw 落盘 JSON 保留源数据=未来通道就绪即有米下锅。
+            JsonNode biz = poi.path("business");
+            String openHours = biz.path("opentime_week").asText("");
+            if (openHours.isBlank()) {
+                openHours = biz.path("opentime_today").asText("");
+            }
             items.add(new AttractionRaw(
                     poi.path("id").asText(null),
                     name, city, poi.path("adname").asText(""),
                     deriveType(poi.path("type").asText("")),
                     "", lat, lng, poi.path("address").asText(""),
-                    "", null, null, null, null,
+                    openHours, null, null, parseRating(biz.path("rating").asText("")), null,
                     deriveTags(typeCode, poi.path("type").asText("")),
                     "", imageUrl, "amap",
                     SourceConfidence.API, imageUrls,
@@ -244,6 +278,19 @@ public class AmapTextSource implements CrawlSource {
         } catch (Exception ignored) {
         }
         return null;
+    }
+
+    /** CF-B2：v5 business.rating 为字符串形态（'4.5'）——解析容错（轻模型数值字段字符串
+     * 形态判例族）：空白/非法返回 null 不抛出。包可见=单测直验面。 */
+    static Double parseRating(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Double.parseDouble(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** typecode 前缀/类型名 → 业务标签（F110-B，配置可覆盖前缀映射） */

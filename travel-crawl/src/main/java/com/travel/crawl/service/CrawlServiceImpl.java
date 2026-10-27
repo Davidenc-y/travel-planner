@@ -2,6 +2,7 @@ package com.travel.crawl.service;
 
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
+import com.travel.crawl.pipeline.CrawlImageUploader;
 import com.travel.crawl.pipeline.CrawlPipeline;
 import com.travel.crawl.pipeline.PipelinePublisher;
 import com.travel.crawl.source.CrawlQuery;
@@ -12,12 +13,15 @@ import com.agentic.framework.core.guard.QuotaGuard;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 爬虫编排（F110-B）：Source SPI 多源抓取（主源空结果自动回退备胎）→ 管道
@@ -35,14 +39,22 @@ public class CrawlServiceImpl implements CrawlService {
     private final QuotaGuard quotaGuard;
     private final CrawlFileStore fileStore;
     private final CrawlPipeline pipeline;
+    /** CF-B5：B1 转存计数器读数面（测试可传 null=null 读数面） */
+    private final CrawlImageUploader imageUploader;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private volatile int cityCursor = 0;
     private volatile Map<String, Object> lastResult = Map.of();
+    /** CF-B5：status 累计计数（跨轮不清零） */
+    private final AtomicLong totalRequests = new AtomicLong();
+    private final AtomicLong totalItems = new AtomicLong();
+    private final AtomicLong totalImported = new AtomicLong();
+    private final AtomicLong totalFailed = new AtomicLong();
 
     public CrawlServiceImpl(CrawlProperties props, List<CrawlSource> sources, CrawlQueue queue,
                         PipelinePublisher pipelinePublisher, QuotaGuard quotaGuard,
-                        CrawlFileStore fileStore, CrawlPipeline pipeline) {
+                        CrawlFileStore fileStore, CrawlPipeline pipeline,
+                        CrawlImageUploader imageUploader) {
         this.props = props;
         this.sources = sources;
         this.queue = queue;
@@ -50,6 +62,9 @@ public class CrawlServiceImpl implements CrawlService {
         this.quotaGuard = quotaGuard;
         this.fileStore = fileStore;
         this.pipeline = pipeline;
+        this.imageUploader = imageUploader;
+        // CF-B5：cityCursor 文件持久化（重启不归零；IO 失败 fail-soft 从 0 起）
+        this.cityCursor = loadCursor();
     }
 
     /** 执行一轮抓取（可指定单城市覆盖轮转） */
@@ -126,6 +141,17 @@ public class CrawlServiceImpl implements CrawlService {
         m.put("cities", props.getAmap().getCities());
         m.put("files", fileStore.listFiles().stream().map(p -> p.getFileName().toString()).toList());
         m.put("lastResult", lastResult);
+        // CF-B5：跨轮累计计数（B1 转存失败观测联动；imageSkipped=下载失败+超限+无法识别三面合计）
+        Map<String, Object> counters = new LinkedHashMap<>();
+        counters.put("requests", totalRequests.get());
+        counters.put("items", totalItems.get());
+        counters.put("imported", totalImported.get());
+        counters.put("failed", totalFailed.get());
+        counters.put("imageTransferred", imageUploader == null ? 0L : imageUploader.transferredCount());
+        counters.put("imageSkipped", imageUploader == null ? 0L
+                : imageUploader.downloadFailedCount() + imageUploader.overLimitCount()
+                        + imageUploader.unrecognizedCount());
+        m.put("counters", counters);
         return m;
     }
 
@@ -138,7 +164,12 @@ public class CrawlServiceImpl implements CrawlService {
             return status("busy");
         }
         try {
-            queue.enqueue(List.of(item));
+            try {
+                queue.enqueue(List.of(item));
+            } catch (UncheckedIOException e) {
+                // CF-B5：入队失败计入 failed（不再静默丢页）
+                log.warn("[Crawl] 人工补录入队失败: {}", e.getMessage());
+            }
             List<String> done = new ArrayList<>();
             int[] st = publishPending(done);
             Map<String, Object> m = new LinkedHashMap<>();
@@ -184,15 +215,24 @@ public class CrawlServiceImpl implements CrawlService {
                     break;
                 }
                 requests++;
+                totalRequests.incrementAndGet();
                 pageItems = pipeline.process(pageItems);
                 items += pageItems.size();
+                totalItems.addAndGet(pageItems.size());
                 descTotal += pageItems.size();
                 for (AttractionRaw it : pageItems) {
                     if (it.description() != null && !it.description().isBlank()) {
                         descFilled++;
                     }
                 }
-                queue.enqueue(pageItems);
+                try {
+                    queue.enqueue(pageItems);
+                } catch (UncheckedIOException e) {
+                    // CF-B5：入队失败计入 failed（不再静默丢页），本轮继续
+                    failed += pageItems.size();
+                    totalFailed.addAndGet(pageItems.size());
+                    log.warn("[Crawl] 入队失败计入 failed: {}（{} 条）", e.getMessage(), pageItems.size());
+                }
                 if (pageItems.isEmpty()) {
                     break;
                 }
@@ -270,6 +310,8 @@ public class CrawlServiceImpl implements CrawlService {
             log.info("[Crawl] 页面导入完成: imported={}, updated={}, skipped={}, failed={}",
                     imported, updated, skipped, failed);
         }
+        totalImported.addAndGet(imported);
+        totalFailed.addAndGet(failed);
         return new int[]{imported, updated, skipped, failed};
     }
 
@@ -309,6 +351,30 @@ public class CrawlServiceImpl implements CrawlService {
             out.add(all.get((cityCursor + i) % n));
         }
         cityCursor = (cityCursor + b) % n;
+        persistCursor();
         return out;
+    }
+
+    /** CF-B5：cityCursor 文件持久化（{fileDir}/city-cursor.txt），重启不归零；IO 失败 fail-soft */
+    private int loadCursor() {
+        try {
+            Path p = Path.of(props.getFileDir(), "city-cursor.txt");
+            if (Files.exists(p)) {
+                return Math.max(0, Integer.parseInt(Files.readString(p).trim()));
+            }
+        } catch (Exception e) {
+            log.warn("[Crawl] cityCursor 回读失败（从 0 起）: {}", e.getMessage());
+        }
+        return 0;
+    }
+
+    private void persistCursor() {
+        try {
+            Path dir = Path.of(props.getFileDir());
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("city-cursor.txt"), String.valueOf(cityCursor));
+        } catch (Exception e) {
+            log.warn("[Crawl] cityCursor 持久化失败: {}", e.getMessage());
+        }
     }
 }

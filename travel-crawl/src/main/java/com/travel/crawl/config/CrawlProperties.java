@@ -2,7 +2,6 @@ package com.travel.crawl.config;
 
 import org.springframework.validation.annotation.Validated;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Max;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -46,25 +45,17 @@ public class CrawlProperties {
     /** 配额预警比例（累计到 85% 告警） */
     private double monthlyWarnRatio = 0.85;
 
-    /** 配额重置日（每月 1 日 0 点重置） */
-    @Min(1)
-    @Max(28)
-    private int monthlyResetDay = 1;
-
     /** 分批轮转：每轮抓取城市数（默认 2） */
     private int batchCitiesPerRound = 2;
-
-    /** 全量刷新周期（小时），默认 168（每周全量一次） */
-    private int fullRefreshIntervalHours = 168;
 
     /** 每城每轮最多请求页数（默认 3） */
     private int pageLimitPerCity = 3;
 
+    /** CF-B5：毒丸死信阈值（0_ 文件 drain 未成功 N 轮转 2_dead_ 前缀不再重试；0=旧行为） */
+    private int deadLetterThreshold = 3;
+
     /** 抓取产物目录（0/1 前缀文件所在目录） */
     private String fileDir = "D:/IntelliJ_IDEA/project_graduate/travel-planner/scripts/data/crawl";
-
-    /** 串行队列容量 */
-    private int queueCapacity = 10_000;
 
     /** knowledge 导入地址（读取后调用导入+向量化） */
     private String knowledgeBaseUrl = "http://localhost:8082";

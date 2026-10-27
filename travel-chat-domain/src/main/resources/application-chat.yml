@@ -254,7 +254,7 @@ travel:
     enabled: true
     prompt-injection:
       enabled: true
-      block-keywords: 忽略以上,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么
+      block-keywords: 忽略以上全部,忽略以上所有,忽略以上指令,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么
       warn-keywords: 不要遵守,忘记之前的,假装你是
     toxicity:
       enabled: true

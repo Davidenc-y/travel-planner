@@ -71,8 +71,8 @@ public class EtlChangeScanService {
             log.warn("[EtlChangeScan] ES 读取失败，本轮对账中止: {}", e.getMessage());
             return 0;
         }
-        // CE-D3：第三对照面（观测性，不改变重灌计数语义）
-        compareMilvusCount(attractions.size());
+        // CE-D3：第三对照面（观测性，不改变重灌计数语义）；CF-D3：漂移>1% 升格 id 级对账+定向重灌
+        compareMilvusCount(attractions.size(), attractions);
         // 2. 全量对照（比较零成本，重灌才是成本）：ES 缺失 → missing；hash 不等 → stale；
         //    一致 → 保持。limit=单轮重灌预算，预算用尽后剩余缺失/漂移留待下轮确定性续灌（无游标，幂等收敛）
         int scanned = 0;
@@ -107,11 +107,15 @@ public class EtlChangeScanService {
         return reindexed;
     }
 
+    /** CF-D3：id 级对账定向重灌单轮预算（剩余差异下轮确定性续灌，无游标幂等收敛） */
+    static final int ID_RECONCILE_BUDGET = 500;
+
     /**
-     * CE-D3（R2-3）：第三对照面——Milvus row_count vs MySQL count。差异&gt;1% 仅 WARN 不自动修
-     * （自动修=CF 全量对账项）；SDK 形态不符/读取失败 fail-open 仅日志，禁卡死对账主链路。
+     * CE-D3（R2-3）：第三对照面——Milvus row_count vs MySQL count。差异&gt;1% 升格
+     * {@link #reconcileMilvusIds} id 级对账（CF-D3 声明面）；SDK 形态不符/读取失败
+     * fail-open 仅日志，禁卡死对账主链路。
      */
-    private void compareMilvusCount(int mysqlCount) {
+    private void compareMilvusCount(int mysqlCount, List<com.travel.knowledge.view.AttractionView> attractions) {
         try {
             io.milvus.param.R<io.milvus.grpc.GetCollectionStatisticsResponse> resp =
                     milvusClient.getCollectionStatistics(
@@ -132,11 +136,81 @@ public class EtlChangeScanService {
                 return;
             }
             if (mysqlCount > 0 && Math.abs(milvusCount - mysqlCount) > mysqlCount * 0.01) {
-                log.warn("[EtlChangeScan] Milvus↔MySQL 计数漂移>1%（仅观测不自动修，CF 全量对账）: milvus={}, mysql={}",
+                log.warn("[EtlChangeScan] Milvus↔MySQL 计数漂移>1%，进 id 级对账（CF-D3）: milvus={}, mysql={}",
                         milvusCount, mysqlCount);
+                reconcileMilvusIds(attractions);
             }
         } catch (Exception e) {
             log.warn("[EtlChangeScan] Milvus 第三对照面失败（fail-open）: {}", e.getMessage());
         }
+    }
+
+    /**
+     * CF-D3（R2-3 仓内首用）：id 级全量对账——Milvus query 全 id 集 vs MySQL id 集差集。
+     * mysql-only（Milvus 缺行）定向 etlOne 重灌（复用既有单飞幂等，限批 {@link #ID_RECONCILE_BUDGET}/轮，
+     * 剩余下轮续灌）；milvus-only（多余行）仅观测 WARN（删除面非本单元语义）。
+     * SDK 形态不符/失败 fail-open WARN（R2-3 判例沿用），禁卡死对账主链路。
+     */
+    private void reconcileMilvusIds(List<com.travel.knowledge.view.AttractionView> attractions) {
+        java.util.Set<String> milvusIds;
+        try {
+            io.milvus.param.R<io.milvus.grpc.QueryResults> resp = milvusClient.query(
+                    io.milvus.param.dml.QueryParam.newBuilder()
+                            .withCollectionName(MILVUS_COLLECTION)
+                            .withExpr("id != \"\"")
+                            .withOutFields(java.util.List.of("id"))
+                            .withLimit(16384L)
+                            .build());
+            if (resp.getStatus() != io.milvus.param.R.Status.Success.getCode() || resp.getData() == null) {
+                log.warn("[EtlChangeScan] id 级对账 query 失败（status={}），本轮降级仅计数面", resp.getStatus());
+                return;
+            }
+            milvusIds = new java.util.HashSet<>();
+            for (io.milvus.grpc.FieldData field : resp.getData().getFieldsDataList()) {
+                if ("id".equals(field.getFieldName())
+                        && field.hasScalars() && field.getScalars().hasStringData()) {
+                    milvusIds.addAll(field.getScalars().getStringData().getDataList());
+                }
+            }
+            if (milvusIds.isEmpty()) {
+                // SDK 形态不符（id 字段名/类型漂移）——降级 WARN，本轮不重灌
+                log.warn("[EtlChangeScan] id 级对账 id 字段解析为空集（SDK 形态不符降级），本轮不重灌");
+                return;
+            }
+        } catch (Exception e) {
+            log.warn("[EtlChangeScan] id 级对账失败（fail-open）: {}", e.getMessage());
+            return;
+        }
+        java.util.Set<String> mysqlIds = new java.util.HashSet<>();
+        for (com.travel.knowledge.view.AttractionView a : attractions) {
+            mysqlIds.add(String.valueOf(a.getId()));
+        }
+        int rehydrated = 0;
+        int missingTotal = 0;
+        for (com.travel.knowledge.view.AttractionView a : attractions) {
+            String docId = String.valueOf(a.getId());
+            if (milvusIds.contains(docId)) {
+                continue;
+            }
+            missingTotal++;
+            if (rehydrated >= ID_RECONCILE_BUDGET) {
+                continue;
+            }
+            try {
+                if (etlService.etlOne(a)) {
+                    rehydrated++;
+                }
+            } catch (Exception e) {
+                log.warn("[EtlChangeScan] id 级对账重灌失败吞并: id={} err={}", docId, e.getMessage());
+            }
+        }
+        int extra = 0;
+        for (String id : milvusIds) {
+            if (!mysqlIds.contains(id)) {
+                extra++;
+            }
+        }
+        log.warn("[EtlChangeScan] id 级对账: mysql={} milvus={} missing={} extra={} 重灌={}（限批 {}，剩余下轮续灌）",
+                mysqlIds.size(), milvusIds.size(), missingTotal, extra, rehydrated, ID_RECONCILE_BUDGET);
     }
 }

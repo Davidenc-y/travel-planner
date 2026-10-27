@@ -11,7 +11,8 @@ import java.util.Map;
 
 /**
  * 爬虫定时任务（F104 2.5）：每小时一轮，可配 cron；防重入由 CrawlService 的 running 保证。
- * 每轮 2 城市 × 最多 5 请求，337 城市约 169 小时覆盖一轮全量（与 full-refresh-interval-hours=168 对齐）。
+ * 每轮 2 城市 × 最多 5 请求，实配 8 城约 4 小时覆盖一轮全量（CF-B4 注释真值修正：
+ * 旧"337 城/169 小时"失真——cities 实配 8 城，附件 A §3 实锚）。
  */
 @Slf4j
 @Component
