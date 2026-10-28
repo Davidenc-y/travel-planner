@@ -1,4 +1,4 @@
-package com.travel.common.event;
+package com.agentic.framework.etl.event;
 
 /**
  * Y-3a：事件总线端口（writeback 试点，Y-3 线双通道抽象）。

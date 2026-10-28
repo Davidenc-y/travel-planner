@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 /**
  * R8.1：轮次状态显式枚举（纯新增，暂不接线）。

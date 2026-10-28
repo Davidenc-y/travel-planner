@@ -135,11 +135,27 @@ public class ChatIntentClassifier {
      * 规则表（M18-1 起词表单源 travel.chat.word-lists.intents）；
      * 优先级从高到低 FUNCTIONAL → PROFILE → CHAT → REFINE → RECALL——
      * 变更词（REFINE）优先于回顾词（RECALL），防止"上次行程帮我优化"误判为回顾。
+     *
+     * <p>CG-B3③：你好条件化——"你好"仅 ≤6 字短句直答（CHAT）；长句含"你好"
+     * （如"你好帮我规划北京"）不再被 CHAT 短路，继续后续优先级/启发词/回退。
+     * 其余 CHAT 词（您好/谢谢/再见/在吗/嗨）语义零变。</p>
      */
+    private static final String CHAT_GREETING_WORD = "你好";
+
     ChatIntent ruleBased(String q) {
         for (ChatIntent intent : RULE_PRIORITY) {
             java.util.List<String> words = wordLists.getIntents().get(intent);
-            if (words != null && !words.isEmpty() && containsAny(q, words.toArray(new String[0]))) {
+            if (words == null || words.isEmpty()) {
+                continue;
+            }
+            if (intent == ChatIntent.CHAT && q.length() > 6
+                    && containsAny(q, new String[]{CHAT_GREETING_WORD})
+                    && !containsAny(q, words.stream()
+                            .filter(w -> !CHAT_GREETING_WORD.equals(w)).toArray(String[]::new))) {
+                // 长句且仅"你好"命中 → 不落 CHAT，继续后续优先级
+                continue;
+            }
+            if (containsAny(q, words.toArray(new String[0]))) {
                 return intent;
             }
         }

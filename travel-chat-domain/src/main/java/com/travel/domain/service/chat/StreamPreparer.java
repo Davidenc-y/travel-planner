@@ -18,7 +18,7 @@ import com.travel.memory.pipeline.ChatTitleProperties;
 import com.travel.memory.sessionstore.SessionStorePort;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
 import com.agentic.framework.stream.service.executor.ChatStreamExecutor;
-import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;
+import com.agentic.framework.stream.cancellation.TurnCancellationBroadcaster;
 
 /**
  * BJ-13a：流准备协作类（方案 BJ-13 四协作体之一）——prepareStream 主方法体

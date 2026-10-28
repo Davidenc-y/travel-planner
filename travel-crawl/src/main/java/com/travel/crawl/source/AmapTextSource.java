@@ -49,7 +49,7 @@ public class AmapTextSource implements CrawlSource {
     private final ThreadLocal<String> fatalResponseInfo = new ThreadLocal<>();
 
     public AmapTextSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard,
-            ExternalApiGuard apiGuard) {
+            @org.springframework.beans.factory.annotation.Qualifier("amapExternalApiGuard") ExternalApiGuard apiGuard) {
         this.mapper = mapper;
         this.props = props;
         this.quotaGuard = quotaGuard;
@@ -74,7 +74,7 @@ public class AmapTextSource implements CrawlSource {
         // 耗尽=全局止轮非单次跳过）；throttle→breaker→调用经共享组合器，顺序与旧直组逐字
         // 同构（附件 A §6），重试留 action 内=一次熔断计一面。
         if (!quotaGuard.tryAcquire()) {
-            throw new IllegalStateException("月度配额已用完，停止抓取");
+            throw new com.travel.crawl.exception.CrawlQuotaExhaustedException("月度配额已用完，停止抓取");
         }
         fatalResponseInfo.remove();
         List<AttractionRaw> out = apiGuard.execute(name(), () -> Optional.of(doFetch(query, pageNum)))
@@ -83,7 +83,7 @@ public class AmapTextSource implements CrawlSource {
         String fatal = fatalResponseInfo.get();
         fatalResponseInfo.remove();
         if (fatal != null) {
-            throw new IllegalStateException("高德致命响应，止轮: " + fatal);
+            throw new com.travel.crawl.exception.AmapFatalResponseException("高德致命响应，止轮: " + fatal);
         }
         return out;
     }

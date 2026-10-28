@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.SmartLifecycle;

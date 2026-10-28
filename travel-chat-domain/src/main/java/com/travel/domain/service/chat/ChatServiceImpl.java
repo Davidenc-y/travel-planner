@@ -20,9 +20,9 @@ import com.travel.common.enums.SessionStatus;
 import com.agentic.framework.stream.service.cancellation.TurnGate;
 import com.agentic.framework.gateway.core.ModelRegistry;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
-import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;
-import com.agentic.framework.workflow.cancellation.CancellationState;
-import com.agentic.framework.workflow.cancellation.TurnStateMachine;
+import com.agentic.framework.stream.cancellation.TurnCancellationBroadcaster;
+import com.agentic.framework.stream.cancellation.CancellationState;
+import com.agentic.framework.stream.cancellation.CancellationTurnStateMachine;
 import com.agentic.framework.stream.service.executor.ChatProgressListener;
 import com.agentic.framework.stream.service.cancellation.TurnCancellation;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
@@ -186,7 +186,7 @@ public class ChatServiceImpl implements ChatService {
     private com.agentic.framework.trace.core.TraceGateway traceGateway;
     /** MI-4：轮次取消链状态机（可选注入；缺省时跳过接线断言）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.agentic.framework.workflow.cancellation.TurnStateMachine stateMachine;
+    private com.agentic.framework.stream.cancellation.CancellationTurnStateMachine stateMachine;
 
     /** AC-3a：画像采集门面（AB-5 增量面拆出，optional 注入；null=未注入零采集，同 flag 关等价）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)

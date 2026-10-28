@@ -47,6 +47,11 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
             <optional>true</optional>
         </dependency>
+        <!-- CG-D2/E-96：事件键域 AgenticNamespace 派生（族内坐标；宿主 core 传递面已有） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

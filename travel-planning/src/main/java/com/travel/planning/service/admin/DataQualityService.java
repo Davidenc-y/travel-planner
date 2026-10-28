@@ -4,7 +4,7 @@ import com.rabbitmq.client.AMQP;
 import com.travel.planning.repository.DataQualityMapper;
 import com.travel.planning.service.writeback.RabbitWritebackConfig;
 import com.travel.planning.service.writeback.WritebackEventConsumer;
-import com.travel.planning.service.writeback.WritebackEventPublisher;
+import com.agentic.framework.etl.event.WritebackEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +36,7 @@ public class DataQualityService {
 
     private final DataQualityMapper dataQualityMapper;
     private final StringRedisTemplate redisTemplate;
+    private final org.springframework.core.env.Environment environment;
     /** CB-audit1（P0-2 裁决①）：ObjectProvider 惰性注入替代硬依赖——Redis 常态（RabbitAutoConfiguration
      * 被 exclude 时）无 RabbitTemplate bean 不断 boot；rabbit 深度段已有 fail-open null 语义承接（AZ-3）。 */
     private final org.springframework.beans.factory.ObjectProvider<RabbitTemplate> rabbitTemplateProvider;
@@ -44,11 +45,13 @@ public class DataQualityService {
 
     public DataQualityService(DataQualityMapper dataQualityMapper, StringRedisTemplate redisTemplate,
             org.springframework.beans.factory.ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
-            @Value("${travel.eventbus.type:redis}") String eventbusType) {
+            @Value("${travel.eventbus.type:redis}") String eventbusType,
+            org.springframework.core.env.Environment environment) {
         this.dataQualityMapper = dataQualityMapper;
         this.redisTemplate = redisTemplate;
         this.rabbitTemplateProvider = rabbitTemplateProvider;
         this.eventbusType = eventbusType;
+        this.environment = environment;
     }
 
     public Map<String, Object> dataQualitySnapshot() {
@@ -68,13 +71,16 @@ public class DataQualityService {
 
     private Map<String, Object> writebackStreamSection() {
         Map<String, Object> section = new LinkedHashMap<>();
-        section.put("key", WritebackEventPublisher.STREAM_KEY);
+        section.put("key", com.agentic.framework.etl.event.RedisStreamEventBus
+                .streamKeyOf(environment));
         section.put("group", WritebackEventConsumer.GROUP);
         section.put("deadLetterPolicy", "F-案A PEL 计数（zero-schema）；死信本体沿 [WritebackDLQ] 日志人工处置");
         try {
-            section.put("length", redisTemplate.opsForStream().size(WritebackEventPublisher.STREAM_KEY));
+            section.put("length", redisTemplate.opsForStream().size(com.agentic.framework.etl.event.RedisStreamEventBus
+                    .streamKeyOf(environment)));
             PendingMessagesSummary pending =
-                    redisTemplate.opsForStream().pending(WritebackEventPublisher.STREAM_KEY, WritebackEventConsumer.GROUP);
+                    redisTemplate.opsForStream().pending(com.agentic.framework.etl.event.RedisStreamEventBus
+                    .streamKeyOf(environment), WritebackEventConsumer.GROUP);
             section.put("pending", pending == null ? 0L : pending.getTotalPendingMessages());
         } catch (Exception ex) {
             log.warn("[DataQuality] writeback stream metrics unavailable, fail-open: err={}", ex.getMessage());

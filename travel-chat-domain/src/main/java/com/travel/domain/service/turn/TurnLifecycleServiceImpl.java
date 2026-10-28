@@ -11,7 +11,7 @@ import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.memory.sessionstore.SessionStorePort;
-import com.agentic.framework.workflow.cancellation.TurnCancellationBroadcaster;
+import com.agentic.framework.stream.cancellation.TurnCancellationBroadcaster;
 import com.travel.memory.pipeline.ChatBreakpointStore;
 import com.travel.domain.pipeline.ChatPersistenceStep;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;

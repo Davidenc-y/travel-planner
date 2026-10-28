@@ -2,8 +2,8 @@ package com.travel.domain.service.chat;
 
 import com.agentic.framework.stream.service.cancellation.TurnCancellation;
 import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
-import com.agentic.framework.workflow.cancellation.TurnStateMachine;
-import com.agentic.framework.workflow.cancellation.CancellationState;
+import com.agentic.framework.stream.cancellation.CancellationTurnStateMachine;
+import com.agentic.framework.stream.cancellation.CancellationState;
 import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
@@ -48,7 +48,7 @@ public class StreamOrchestrationCoordinator {
             com.travel.domain.service.chat.ChatAnchorPolicy chatAnchorPolicy,
             com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort,
             TurnCancellationRegistry cancellationRegistry,
-            TurnStateMachine stateMachine,
+            CancellationTurnStateMachine stateMachine,
             ChatKnowledgeStep chatKnowledgeStep,
             ChatIntentStep chatIntentStep,
             ChatMemoryStep chatMemoryStep,
@@ -89,7 +89,7 @@ public class StreamOrchestrationCoordinator {
     private final com.travel.domain.service.chat.ChatAnchorPolicy chatAnchorPolicy;
     private final com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort;
     private final TurnCancellationRegistry cancellationRegistry;
-    private final TurnStateMachine stateMachine;
+    private final CancellationTurnStateMachine stateMachine;
     private final ChatKnowledgeStep chatKnowledgeStep;
     private final ChatIntentStep chatIntentStep;
     private final ChatMemoryStep chatMemoryStep;

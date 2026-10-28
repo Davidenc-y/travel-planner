@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 /**
  * M6-44：轮次取消广播（跨实例推送加速）。

@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 /**
  * 取消订阅观测 SPI（BK-6c/R14：解绑 turn-cancellation 对宿主公共层 EventConsumerRegistry

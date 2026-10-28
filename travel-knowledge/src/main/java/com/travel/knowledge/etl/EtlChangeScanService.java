@@ -152,28 +152,44 @@ public class EtlChangeScanService {
      * SDK 形态不符/失败 fail-open WARN（R2-3 判例沿用），禁卡死对账主链路。
      */
     private void reconcileMilvusIds(List<com.travel.knowledge.view.AttractionView> attractions) {
-        java.util.Set<String> milvusIds;
+        // CG-D3：语料>16384 后单页截断空转收敛——offset 分页迭代全量收集
+        //（Agent D P3；每页 16384，页小=耗尽；失败页 fail-open 保留已收面）
+        java.util.Set<String> milvusIds = new java.util.HashSet<>();
         try {
-            io.milvus.param.R<io.milvus.grpc.QueryResults> resp = milvusClient.query(
-                    io.milvus.param.dml.QueryParam.newBuilder()
-                            .withCollectionName(MILVUS_COLLECTION)
-                            .withExpr("id != \"\"")
-                            .withOutFields(java.util.List.of("id"))
-                            .withLimit(16384L)
-                            .build());
-            if (resp.getStatus() != io.milvus.param.R.Status.Success.getCode() || resp.getData() == null) {
-                log.warn("[EtlChangeScan] id 级对账 query 失败（status={}），本轮降级仅计数面", resp.getStatus());
-                return;
-            }
-            milvusIds = new java.util.HashSet<>();
-            for (io.milvus.grpc.FieldData field : resp.getData().getFieldsDataList()) {
-                if ("id".equals(field.getFieldName())
-                        && field.hasScalars() && field.getScalars().hasStringData()) {
-                    milvusIds.addAll(field.getScalars().getStringData().getDataList());
+            final long PAGE = 16384L;
+            long offset = 0L;
+            while (true) {
+                io.milvus.param.R<io.milvus.grpc.QueryResults> resp = milvusClient.query(
+                        io.milvus.param.dml.QueryParam.newBuilder()
+                                .withCollectionName(MILVUS_COLLECTION)
+                                .withExpr("id != \"\"")
+                                .withOutFields(java.util.List.of("id"))
+                                .withLimit(PAGE)
+                                .withOffset(offset)
+                                .build());
+                if (resp.getStatus() != io.milvus.param.R.Status.Success.getCode() || resp.getData() == null) {
+                    log.warn("[EtlChangeScan] id 级对账 query 失败（status={}，offset={}），本轮降级仅计数面",
+                            resp.getStatus(), offset);
+                    if (offset == 0L) {
+                        return;
+                    }
+                    break;
                 }
+                int before = milvusIds.size();
+                for (io.milvus.grpc.FieldData field : resp.getData().getFieldsDataList()) {
+                    if ("id".equals(field.getFieldName())
+                            && field.hasScalars() && field.getScalars().hasStringData()) {
+                        milvusIds.addAll(field.getScalars().getStringData().getDataList());
+                    }
+                }
+                int got = milvusIds.size() - before;
+                if (got < PAGE) {
+                    break;
+                }
+                offset += PAGE;
             }
-            if (milvusIds.isEmpty()) {
-                // SDK 形态不符（id 字段名/类型漂移）——降级 WARN，本轮不重灌
+            // SDK 形态不符（首页即空集=id 字段名/类型漂移）——降级 WARN，本轮不重灌（CF-D3 语义保留）
+            if (offset == 0L && milvusIds.isEmpty()) {
                 log.warn("[EtlChangeScan] id 级对账 id 字段解析为空集（SDK 形态不符降级），本轮不重灌");
                 return;
             }

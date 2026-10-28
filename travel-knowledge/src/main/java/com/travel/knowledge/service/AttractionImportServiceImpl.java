@@ -79,10 +79,21 @@ public class AttractionImportServiceImpl implements AttractionImportService {
 
         // M8-1 附带加固：显式 try-with-resources 关闭输入流，避免任何平台上
         // 文件句柄延迟释放（Windows 文件锁/扫描器场景下影响临时目录清理）。
-        List<Attraction> attractions;
+        // CG-C1（R2-1 三步①）：readValue(List<Attraction>) 改 Map 中间形态——Raw 层
+        // openHours/rating 指标承接列不再被 13 列绑定静默丢弃
+        List<Map<String, Object>> rawMaps;
         try (java.io.InputStream in = java.nio.file.Files.newInputStream(file.toPath())) {
-            attractions = JsonUtils.getMapper().readValue(in,
-                    JsonUtils.getMapper().getTypeFactory().constructCollectionType(List.class, Attraction.class));
+            rawMaps = JsonUtils.getMapper().readValue(in,
+                    JsonUtils.getMapper().getTypeFactory().constructCollectionType(List.class, Map.class));
+        }
+        // CG-C1（R2-1 三步②）：双构造——Map→Attraction（13 列绑定照旧）+ Map→指标种子提取
+        record MetricSeed(String openHours, java.math.BigDecimal rating) {
+        }
+        List<Attraction> attractions = new ArrayList<>();
+        List<MetricSeed> metricSeeds = new ArrayList<>();
+        for (Map<String, Object> rawItem : rawMaps) {
+            attractions.add(JsonUtils.getMapper().convertValue(rawItem, Attraction.class));
+            metricSeeds.add(new MetricSeed(extractMetricOpenHours(rawItem), extractMetricRating(rawItem)));
         }
 
         int success = 0;
@@ -95,7 +106,9 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         Map<String, Attraction> existingByPoi = new java.util.LinkedHashMap<>();
         Map<String, Attraction> existingByNameCity = new java.util.LinkedHashMap<>();
         prefetchExisting(attractions, existingByPoi, existingByNameCity);
-        for (Attraction a : attractions) {
+        for (int i = 0; i < attractions.size(); i++) {
+            Attraction a = attractions.get(i);
+            MetricSeed metricSeed = metricSeeds.get(i);
             try {
                 // CE-D2（R2-2 单咽喉点消毒）：manual/crawler/全部队列来源唯一汇入点——外部文本
                 // 字段经 WebEnrichExtractor 同源消毒（public 单入口不复制词表）；高危命中=该条
@@ -128,7 +141,7 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                             SourceConfidence.ofSource(a.getSource()));
                     // BU-3b-iii/iv：指标侧=既有指标行 indexed 重置（@Transactional 同库本地事务）
                     attractionMapper.updateById(existing);
-                    upsertMetricRow(existing.getId());
+                    upsertMetricRow(existing.getId(), metricSeed.openHours(), metricSeed.rating());
                     // DG-3b：同事务写 outbox 变更事件（兜底一致性通道；XADD 接线随 DG-3c/审计裁决）
                     etlOutboxService.writeEvent(existing.getId(), "UPDATE");
                     affected.add(existing);
@@ -141,7 +154,7 @@ public class AttractionImportServiceImpl implements AttractionImportService {
 
                 attractionMapper.insert(a);
                 // 方案 BU-3c 口径：爬虫导入=原始数据入主表+指标初值默认入指标表（同库本地事务）
-                upsertMetricRow(a.getId());
+                upsertMetricRow(a.getId(), metricSeed.openHours(), metricSeed.rating());
                 // DG-3b：同事务写 outbox 变更事件（新增行同样进入兜底一致性通道）
                 etlOutboxService.writeEvent(a.getId(), "INSERT");
                 affected.add(a);
@@ -247,8 +260,33 @@ public class AttractionImportServiceImpl implements AttractionImportService {
      * BV-3：指标行原子 upsert——新行插入初值；既有行仅重置 indexed=0。
      * 单条 SQL 同时覆盖新增/更新分支，调用方事务包裹。
      */
-    private void upsertMetricRow(Long attractionId) {
-        metricMapper.upsertInitialMetric(attractionId);
+    private void upsertMetricRow(Long attractionId, String openHours, java.math.BigDecimal rating) {
+        metricMapper.upsertInitialMetric(attractionId, openHours, rating);
+    }
+
+    /** CG-C1（R2-1 三步②）：Raw Map 提取 openHours——opentime_week 优先/opentime_today
+     * 兜底/openHours 字段兜底（CF-B2 Raw 层字段映射契约）；空/缺失=null。包内可见=单测直测面。 */
+    static String extractMetricOpenHours(Map<String, Object> raw) {
+        for (String key : new String[]{"opentime_week", "opentime_today", "openHours"}) {
+            Object v = raw.get(key);
+            if (v != null && !String.valueOf(v).isBlank()) {
+                return String.valueOf(v);
+            }
+        }
+        return null;
+    }
+
+    /** CG-C1（R2-1 三步②）：Raw Map 提取 rating——字符串容错 parse（空/非数值=null）。包内可见=单测直测面。 */
+    static java.math.BigDecimal extractMetricRating(Map<String, Object> raw) {
+        Object v = raw.get("rating");
+        if (v == null) {
+            return null;
+        }
+        try {
+            return new java.math.BigDecimal(String.valueOf(v).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**
@@ -272,7 +310,7 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         try {
             attractionMapper.insert(attraction);
             // BU-3b-iv：同事务指标初值入指标表
-            upsertMetricRow(attraction.getId());
+            upsertMetricRow(attraction.getId(), null, null); // 单入口无 Raw Map=零指标种子（行为等价）
             // DG-3c 修订版：importOne 补接线（防御性闭合"三处更新点"字面；main 侧暂无调用方）
             etlOutboxService.writeEvent(attraction.getId(), "INSERT");
             com.travel.knowledge.view.AttractionView view =

@@ -44,6 +44,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-lock</artifactId>
         </dependency>
+        <!-- CG-D2：WritebackEventPublisher/EventBusPort 族迁 framework-etl 后规划面消费依赖 -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-etl</artifactId>
+        </dependency>
         <!-- BE-3：异步件平移至 agentic-framework-async（E-61 中性包同包平移，import 零改动） -->
         <dependency>
             <groupId>com.agentic</groupId>

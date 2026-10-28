@@ -100,9 +100,21 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
         this.contentSanitizerPort = port;
     }
 
-    /** CB-2b：消毒面（Port 缺省=恒等；removal-only never-ADD）。 */
+    /** CB-2b：消毒面（Port 缺省=恒等；removal-only never-ADD）。
+     *  CG-E1②：Port 缺失从静默恒等升格一次性 ERROR 告警（装配缺口可观测，不刷屏）。 */
+    private final java.util.concurrent.atomic.AtomicBoolean sanitizerMissingLogged =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     private String sanitize(String text) {
-        return text == null || contentSanitizerPort == null ? text : contentSanitizerPort.sanitize(text);
+        if (text == null || contentSanitizerPort == null) {
+            if (text != null && contentSanitizerPort == null
+                    && sanitizerMissingLogged.compareAndSet(false, true)) {
+                log.error("[MemoryConsolidation] 消毒 Port 缺失（MemorySanitizerWiring 未装配）——"
+                        + "prompt 面零消毒直通（CB-2b/E-134 装配面核查项）");
+            }
+            return text;
+        }
+        return contentSanitizerPort.sanitize(text);
     }
 
     /** 台账条目（写入侧 chunk 快照） */

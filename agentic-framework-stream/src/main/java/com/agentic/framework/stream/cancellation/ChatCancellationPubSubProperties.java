@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 import org.springframework.validation.annotation.Validated;
 import jakarta.validation.constraints.Pattern;

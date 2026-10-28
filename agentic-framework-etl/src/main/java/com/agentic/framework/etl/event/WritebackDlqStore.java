@@ -1,4 +1,4 @@
-package com.travel.common.event;
+package com.agentic.framework.etl.event;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -9,7 +9,7 @@ import java.util.Map;
 
 /**
  * writeback 死信队列读写小类（CA-4c③：达限死信从日志升格入队——Redis Stream
- * {@link #DLQ_KEY} XADD+XLEN 观测；Rabbit 通道 DLX 已队列化零改）。
+ * {@link #dlqKey} XADD+XLEN 观测；Rabbit 通道 DLX 已队列化零改）。
  *
  * <p>键域：主流键 {@code travel:chat:writeback} 的死信伴生键 {@code :dlq}
  * （与消费者/发布器同源字面键域派生——ns=travel 时与 BusinessRedisKeyCatalog 的
@@ -20,15 +20,21 @@ import java.util.Map;
 @Component
 public class WritebackDlqStore {
 
-    /** 死信 Stream 键（与 {@link RedisStreamEventBus#DEFAULT_STREAM_KEY} 同源字面域
-     * 派生 :dlq 伴生键；登记面=BusinessRedisKeyCatalog {ns}:chat:writeback:dlq——
-     * ns=travel 时同值。common 侧零 planning 反向依赖，字面与主流键同形派生）。 */
-    public static final String DLQ_KEY = RedisStreamEventBus.DEFAULT_STREAM_KEY + ":dlq";
+    /** 死信 Stream 键（CG-D2/E-96：主流键同源派生 :dlq 伴生键——ns=travel 时与
+     * BusinessRedisKeyCatalog {ns}:chat:writeback:dlq 登记行同值）。 */
+    private final String dlqKey;
 
     private final StringRedisTemplate redisTemplate;
 
-    public WritebackDlqStore(StringRedisTemplate redisTemplate) {
+    public WritebackDlqStore(StringRedisTemplate redisTemplate,
+            org.springframework.core.env.Environment env) {
         this.redisTemplate = redisTemplate;
+        this.dlqKey = RedisStreamEventBus.streamKeyOf(env) + ":dlq";
+    }
+
+    /** 死信键读取口（观测/重放面单源） */
+    public String dlqKey() {
+        return dlqKey;
     }
 
     /**
@@ -50,10 +56,10 @@ public class WritebackDlqStore {
             // 与主流发布器 RedisStreamEventBus R4-1 同形）
             redisTemplate.opsForStream().add(
                     org.springframework.data.redis.connection.stream.StreamRecords.newRecord()
-                            .in(DLQ_KEY).ofMap(fields),
+                            .in(dlqKey).ofMap(fields),
                     org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
                             .maxlen(10_000L).approximateTrimming(true));
-            log.warn("[WritebackDLQ] 死信已入队: key={}, eventId={}, reason={}", DLQ_KEY, eventId, reason);
+            log.warn("[WritebackDLQ] 死信已入队: key={}, eventId={}, reason={}", dlqKey, eventId, reason);
             return true;
         } catch (Exception e) {
             log.error("[WritebackDLQ] 死信入队失败（保留日志处置面）: eventId={}, error={}",
@@ -65,7 +71,7 @@ public class WritebackDlqStore {
     /** 死信积压观测（XLEN；查询失败返回 -1=未知态）。 */
     public long length() {
         try {
-            Long size = redisTemplate.opsForStream().size(DLQ_KEY);
+            Long size = redisTemplate.opsForStream().size(dlqKey);
             return size == null ? -1 : size;
         } catch (Exception e) {
             return -1;

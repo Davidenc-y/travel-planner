@@ -54,8 +54,13 @@ public class CrawlProperties {
     /** CF-B5：毒丸死信阈值（0_ 文件 drain 未成功 N 轮转 2_dead_ 前缀不再重试；0=旧行为） */
     private int deadLetterThreshold = 3;
 
+    /** CG-A6/R1-4：死信计数时机回滚键——true=旧行为（drain 读取即计数，status 轮询灼烧重试预算）；
+     *  false=新行为（仅导入失败计数，读取零副作用，默认）。 */
+    private boolean deadLetterCountOnRead = false;
+
     /** 抓取产物目录（0/1 前缀文件所在目录） */
-    private String fileDir = "D:/IntelliJ_IDEA/project_graduate/travel-planner/scripts/data/crawl";
+    /** CG-E1④：相对路径（工作目录锚定；开发机绝对路径退役——local yml 可覆盖回绝对） */
+    private String fileDir = "scripts/data/crawl";
 
     /** knowledge 导入地址（读取后调用导入+向量化） */
     private String knowledgeBaseUrl = "http://localhost:8082";

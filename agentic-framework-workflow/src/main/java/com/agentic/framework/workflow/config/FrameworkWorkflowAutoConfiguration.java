@@ -1,6 +1,6 @@
 package com.agentic.framework.workflow.config;
 
-import com.agentic.framework.workflow.cancellation.ChatCancellationPubSubProperties;
+import com.agentic.framework.stream.cancellation.ChatCancellationPubSubProperties;
 import com.agentic.framework.trace.config.AgenticTraceProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -44,8 +44,8 @@ public class FrameworkWorkflowAutoConfiguration {
     /** BK-6c：取消观测 SPI 缺省 no-op（业务侧桥接 bean 声明后让位）。 */
     @Bean
     @ConditionalOnMissingBean
-    public com.agentic.framework.workflow.cancellation.CancellationListenerObserver cancellationListenerObserver() {
-        return new com.agentic.framework.workflow.cancellation.CancellationListenerObserver() {
+    public com.agentic.framework.stream.cancellation.CancellationListenerObserver cancellationListenerObserver() {
+        return new com.agentic.framework.stream.cancellation.CancellationListenerObserver() {
             @Override public void register(String group, String name, String enabledKey, Runnable start, Runnable stop) { }
             @Override public void recordConsumed(String consumerKey) { }
             @Override public void recordRejected(String consumerKey) { }

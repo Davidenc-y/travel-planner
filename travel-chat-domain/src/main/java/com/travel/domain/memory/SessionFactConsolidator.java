@@ -40,6 +40,9 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
      */
     private static final Map<String, String> PARTY_CANONICAL = PreferenceVocabulary.PARTY_CANONICAL;
 
+    /** CG-B3①："2人/3人"数字通道（自 yml party-patterns 迁出——词表保持自然语言词，数字写法走 regex） */
+    private static final Pattern PARTY_NUMERIC = Pattern.compile("\\d+\\s*人");
+
     // 兼容："预算3000元" / "预算3000" / "改成3000" / "预算是3000" / "3000元"
     // 数字部分兼容千分位（3,000）：[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?
     private static final String NUM = "[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?";
@@ -155,7 +158,8 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
                         .map(c -> "去" + c).toArray(String[]::new))) {
             topics.add(Topic.DESTINATION);
         }
-        if (containsAny(content, wordLists.getFact().getPartyPatterns().toArray(new String[0]))) {
+        if (containsAny(content, wordLists.getFact().getPartyPatterns().toArray(new String[0]))
+                || PARTY_NUMERIC.matcher(content).find()) {
             topics.add(Topic.PARTY);
         }
         if (containsAny(content, wordLists.getFact().getStylePatterns().toArray(new String[0]))) {
@@ -244,6 +248,11 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
                 if (content.contains(p)) {
                     return PARTY_CANONICAL.getOrDefault(p, p);
                 }
+            }
+            // CG-B3①：数字通道取值（"我们2个人去"→"2人"；命中串归一空白后原样保守返回）
+            java.util.regex.Matcher m = PARTY_NUMERIC.matcher(content);
+            if (m.find()) {
+                return m.group().replaceAll("\\s+", "");
             }
         }
         return content;

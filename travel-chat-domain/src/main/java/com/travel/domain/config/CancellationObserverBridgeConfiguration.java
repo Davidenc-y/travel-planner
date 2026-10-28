@@ -1,7 +1,7 @@
 package com.travel.domain.config;
 
-import com.agentic.framework.workflow.cancellation.CancellationListenerObserver;
-import com.travel.common.event.EventConsumerRegistry;
+import com.agentic.framework.stream.cancellation.CancellationListenerObserver;
+import com.agentic.framework.etl.event.EventConsumerRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

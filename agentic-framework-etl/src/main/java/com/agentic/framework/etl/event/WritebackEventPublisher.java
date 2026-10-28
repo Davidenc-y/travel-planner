@@ -1,16 +1,15 @@
-package com.travel.planning.service.writeback;
+package com.agentic.framework.etl.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travel.common.event.EventBusPort;
-import com.travel.common.event.EventEnvelope;
+import com.agentic.framework.etl.event.EventBusPort;
+import com.agentic.framework.etl.event.EventEnvelope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.UUID;
-import com.travel.common.util.JsonUtils;
 
 /**
  * HC-5：writeback 异步削峰事件发布器（Y-3a 起经 {@link EventBusPort} 发布）。
@@ -23,7 +22,7 @@ import com.travel.common.util.JsonUtils;
  * 仅 ETL 类副作用（会话知识切片写回、行程详情缓存失效广播）经本发布器进入异步消费组。
  * 发布失败返回 false，由调用方回退同步执行（开关 perf.writeback-async.enabled 双路径观察期）。</p>
  *
- * <p>Y-3a：XADD 语义下沉 {@link com.travel.common.event.RedisStreamEventBus}（字节等价：
+ * <p>Y-3a：XADD 语义下沉 {@link com.agentic.framework.etl.event.RedisStreamEventBus}（字节等价：
  * 字段面 type/sessionId/itineraryId/content、stream key 不变）。Y-3c：type 路由由容器完成——
  * 默认 type=redis 唯一 Bean=RedisStreamEventBus；type=rabbit 时 RabbitEventBusConfig 的
  * &#64;Primary rabbit Bean 接管注入（单点 {@link EventBusPort} 注入零改动）。</p>
@@ -37,9 +36,8 @@ import com.travel.common.util.JsonUtils;
 public class WritebackEventPublisher {
 
     /** writeback 事件 Stream key（消费组见 WritebackEventConsumer） */
-    public static final String STREAM_KEY = "travel:chat:writeback";
 
-    private static final ObjectMapper MAPPER = JsonUtils.getMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final EventBusPort eventBus;
 

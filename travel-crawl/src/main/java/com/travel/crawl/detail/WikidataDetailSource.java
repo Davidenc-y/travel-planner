@@ -50,8 +50,10 @@ public class WikidataDetailSource implements DetailSource {
                     "recommendedDuration");
 
     private final CrawlProperties props;
+    /** fetchDefault 每 HTTP 调用 pacing（CG-D3②起与 guard 内 throttle 双层=收紧向微偏，现网禁用面披露） */
     private final RequestThrottle throttle;
-    private final CircuitBreaker breaker;
+    /** CG-D3②：独立守卫实例（@Bean 注入；测试/手动构造=props 自建） */
+    private final com.agentic.framework.core.guard.ExternalApiGuard guard;
     private final Fetcher fetcher;
     private final LruTtlCache<String, DetailEnrichment> cache;
     private final HttpClient httpClient;
@@ -62,19 +64,30 @@ public class WikidataDetailSource implements DetailSource {
     }
 
     @Autowired
-    public WikidataDetailSource(ObjectMapper mapper, CrawlProperties props) {
-        this(mapper, props, null);
+    public WikidataDetailSource(ObjectMapper mapper, CrawlProperties props,
+            @org.springframework.beans.factory.annotation.Qualifier("wikidataExternalApiGuard")
+            com.agentic.framework.core.guard.ExternalApiGuard wikidataGuard) {
+        this(mapper, props, null, wikidataGuard);
     }
 
     public WikidataDetailSource(ObjectMapper mapper, CrawlProperties props, Fetcher fetcher) {
+        this(mapper, props, fetcher, null);
+    }
+
+    private WikidataDetailSource(ObjectMapper mapper, CrawlProperties props, Fetcher fetcher,
+            com.agentic.framework.core.guard.ExternalApiGuard guard) {
         this.mapper = mapper;
         this.props = props;
         CrawlProperties.Wikidata wd = props.getDetail().getWikidata();
         this.throttle = new RequestThrottle(wd.getMinIntervalMs(), 0, 0);
-        this.breaker = new CircuitBreaker(
-                props.getCircuit().getFailureThreshold(),
-                props.getCircuit().getWindowMs(),
-                props.getCircuit().getOpenTimeoutMs());
+        this.guard = guard != null ? guard : new com.agentic.framework.core.guard.ExternalApiGuard(
+                apiTag -> true,
+                new RequestThrottle(wd.getMinIntervalMs(), 0, 0),
+                new com.agentic.framework.core.guard.CircuitBreaker(
+                        props.getCircuit().getFailureThreshold(),
+                        props.getCircuit().getWindowMs(),
+                        props.getCircuit().getOpenTimeoutMs()),
+                "wikidata-guard");
         this.fetcher = fetcher != null ? fetcher : this::fetchDefault;
         this.cache = wd.isCacheEnabled()
                 ? new LruTtlCache<>(Math.max(1, wd.getCacheMaxSize()),
@@ -109,13 +122,15 @@ public class WikidataDetailSource implements DetailSource {
             }
         }
         try {
-            DetailEnrichment result = breaker.call(name(), () -> {
+            // CG-D3②：熔断经独立守卫组合器（quota 恒过→throttle→breaker→action；
+            // 空=熔断开启/动作异常，与原 CircuitOpenException/Exception 双路降级同形）
+            DetailEnrichment result = guard.execute(null, () -> {
                 try {
-                    return doEnrich(item);
+                    return java.util.Optional.of(doEnrich(item));
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
-            });
+            }).orElse(DetailEnrichment.empty());
             if (cache != null && result.hasAny()) {
                 cache.put(key, result);
             }

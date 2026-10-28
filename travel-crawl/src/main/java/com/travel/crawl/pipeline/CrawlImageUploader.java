@@ -104,7 +104,11 @@ public class CrawlImageUploader {
         List<Future<AttractionRaw>> futures = new ArrayList<>(items.size());
         for (AttractionRaw it : items) {
             originals.add(it.imageUrl());
-            futures.add(exec.submit(() -> uploadItem(it, gate)));
+            // CG-E1①：单条整体截止（下载+转存双段；2x=单请求超时上界两倍）——
+            // 挂起体读不再拖死整批（超时走既有 ExecutionException 分支=条目原样保留）
+            futures.add(java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> uploadItem(it, gate), exec)
+                    .orTimeout(props.getImage().getTimeoutMs() * 2L, java.util.concurrent.TimeUnit.MILLISECONDS));
         }
         List<AttractionRaw> out = new ArrayList<>(items.size());
         int withImage = 0;

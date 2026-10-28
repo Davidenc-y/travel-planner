@@ -209,7 +209,8 @@ public class CrawlServiceImpl implements CrawlService {
                 List<AttractionRaw> pageItems;
                 try {
                     pageItems = fetch(CrawlQuery.ofCity(c, adcode, props.getAmap().getTypes()), page);
-                } catch (IllegalStateException e) {
+                } catch (com.travel.crawl.exception.CrawlQuotaExhaustedException
+                        | com.travel.crawl.exception.AmapFatalResponseException e) {
                     quotaExhausted = true;
                     log.warn("[Crawl] 配额耗尽，提前停止: {}", e.getMessage());
                     break;
@@ -297,11 +298,19 @@ public class CrawlServiceImpl implements CrawlService {
                     done.add(Path.of(batch.ref()).getFileName().toString());
                 } else {
                     failed += batch.items().size();
+                    // CG-A6/R1-4：导入失败计数移此（原读取即计数灼烧 status 轮询预算；回滚键 true 时空操作）
+                    fileStore.recordImportFailure(Path.of(batch.ref()));
                     log.warn("[Crawl] 文件导入失败（保留待重试）: ref={}, items={}",
                             batch.ref(), batch.items().size());
                 }
             } catch (Exception e) {
                 failed += batch.items().size();
+                // CG-A6/R1-4：异常同属导入失败面（同上回滚键语义）
+                try {
+                    fileStore.recordImportFailure(Path.of(batch.ref()));
+                } catch (RuntimeException ignored) {
+                    // 记录失败不吞导入联动主流程
+                }
                 log.warn("[Crawl] 单文件导入联动异常（continue 剩余批）: ref={}, err={}",
                         batch.ref(), e.getMessage());
             }
@@ -327,7 +336,8 @@ public class CrawlServiceImpl implements CrawlService {
                     return items;
                 }
                 log.info("[Crawl] 源 {} 返回空，尝试下一源", source.name());
-            } catch (IllegalStateException e) {
+            } catch (com.travel.crawl.exception.CrawlQuotaExhaustedException
+                    | com.travel.crawl.exception.AmapFatalResponseException e) {
                 throw e;
             } catch (Exception e) {
                 log.warn("[Crawl] 源 {} 异常: {}", source.name(), e.getMessage());

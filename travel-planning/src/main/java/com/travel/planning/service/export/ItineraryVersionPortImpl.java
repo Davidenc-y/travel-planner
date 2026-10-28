@@ -17,7 +17,7 @@ import com.travel.common.util.JsonUtils;
 import com.agentic.framework.workflow.support.ArtifactSyncPort;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.service.writeback.ExplicitInputParser;
-import com.travel.planning.service.writeback.WritebackEventPublisher;
+import com.agentic.framework.etl.event.WritebackEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;

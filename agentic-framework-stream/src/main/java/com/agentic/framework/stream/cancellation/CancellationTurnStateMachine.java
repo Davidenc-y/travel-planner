@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 import org.springframework.stereotype.Component;
 
@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * R8.1：轮次状态机（无状态 {@code @Component}，与 cancellation 包现有组件风格一致；纯新增，暂不接线）。
+ * R8.1：轮次取消生命周期状态机（无状态 {@code @Component}）。CG-D1：自
+ * framework-workflow/cancellation 迁入本模块（与 turn/state 持久化准入机同模块并存、
+ * 语义异族各司其职）；消费面 ChatServiceImpl/StreamOrchestrationCoordinator 实接。
  *
  * <p>状态对应关系：{@link CancellationState#RUNNING}↔流执行中；{@link CancellationState#CANCEL_REQUESTED}↔stop
  * 广播已收；{@link CancellationState#RESUMED}↔ItineraryResumeCoordinator 续跑。合法迁移矩阵见
@@ -15,7 +17,7 @@ import java.util.Set;
  * 任何现有代码。</p>
  */
 @Component
-public class TurnStateMachine {
+public class CancellationTurnStateMachine {
 
     private static final Map<CancellationState, Set<CancellationState>> ALLOWED = Map.of(
             CancellationState.RUNNING, EnumSet.of(CancellationState.CANCEL_REQUESTED, CancellationState.COMPLETED, CancellationState.RESUMED),

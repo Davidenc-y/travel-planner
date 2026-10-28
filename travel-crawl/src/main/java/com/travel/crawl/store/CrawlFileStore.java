@@ -15,6 +15,13 @@ public interface CrawlFileStore {
     /** 读取全部待处理文件（0_*）及其内容 */
     List<PendingFile> readPending() throws IOException;
 
+    /** CG-A6：待处理计数（零副作用——不读内容不计数不移死信；status 端点专用） */
+    int countPending();
+
+    /** CG-A6/R1-4：导入失败计数（发布失败点调用；新语义=导入失败 ≥ 阈值转死信；
+     *  回滚键 dead-letter-count-on-read=true 时本方法为空操作——旧模式由读取计数独占预算） */
+    void recordImportFailure(Path file);
+
     /** 处理成功后把 0_* 重命名为 1_* */
     void markDone(Path file) throws IOException;
 

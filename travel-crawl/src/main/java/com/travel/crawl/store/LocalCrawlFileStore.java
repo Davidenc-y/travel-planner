@@ -34,6 +34,8 @@ public class LocalCrawlFileStore implements CrawlFileStore {
     private final Object lock = new Object();
     /** CF-B5：毒丸死信阈值（0=旧行为不启用） */
     private final int deadLetterThreshold;
+    /** CG-A6/R1-4：死信计数时机回滚键（true=旧行为：读取即计数；false=新行为：仅导入失败计数） */
+    private final boolean deadLetterCountOnRead;
 
     public LocalCrawlFileStore(ObjectMapper mapper, CrawlProperties props, Normalizer normalizer) throws IOException {
         this.mapper = mapper;
@@ -41,6 +43,7 @@ public class LocalCrawlFileStore implements CrawlFileStore {
         Files.createDirectories(dir);
         this.normalizer = normalizer;
         this.deadLetterThreshold = props.getDeadLetterThreshold();
+        this.deadLetterCountOnRead = props.isDeadLetterCountOnRead();
     }
 
     @Override
@@ -73,7 +76,9 @@ public class LocalCrawlFileStore implements CrawlFileStore {
         List<PendingFile> out = new ArrayList<>();
         try (Stream<Path> stream = Files.list(dir)) {
             for (Path p : stream.filter(LocalCrawlFileStore::isPending).sorted().toList()) {
-                if (deadLetterThreshold > 0) {
+                // CG-A6/R1-4：计数时机回滚键——true=旧行为（读取即计数+阈值转死信，status 轮询灼烧预算）；
+                // false（默认）=读取零副作用，预算由导入失败点（recordImportFailure）独占
+                if (deadLetterCountOnRead && deadLetterThreshold > 0) {
                     int attempts = incrementAttempts(p);
                     if (attempts >= deadLetterThreshold) {
                         moveToDead(p);
@@ -84,6 +89,34 @@ public class LocalCrawlFileStore implements CrawlFileStore {
             }
         }
         return out;
+    }
+
+    /** CG-A6：零副作用待处理计数（仅列目录过滤前缀，不读内容不计数不移死信） */
+    @Override
+    public int countPending() {
+        try (Stream<Path> stream = Files.list(dir)) {
+            return (int) stream.filter(LocalCrawlFileStore::isPending).count();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    /** CG-A6/R1-4：导入失败计数（新语义：导入失败 ≥ 阈值转死信；旧模式（回滚键 true）空操作——
+     *  读取计数独占预算，避免双计） */
+    @Override
+    public void recordImportFailure(Path p) {
+        if (deadLetterCountOnRead || deadLetterThreshold <= 0) {
+            return;
+        }
+        synchronized (lock) {
+            if (!Files.isRegularFile(p) || !isPending(p)) {
+                return;
+            }
+            int attempts = incrementAttempts(p);
+            if (attempts >= deadLetterThreshold) {
+                moveToDead(p);
+            }
+        }
     }
 
     /** CF-B5：sidecar 重试计数（{name}.cnt 文本），drain 即 +1；≥阈值由调用面转死信 */

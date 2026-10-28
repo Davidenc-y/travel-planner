@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 import com.agentic.framework.core.AgenticNamespace;
 import org.springframework.beans.factory.ObjectProvider;

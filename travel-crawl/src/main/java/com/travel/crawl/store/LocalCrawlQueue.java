@@ -60,10 +60,7 @@ public class LocalCrawlQueue implements CrawlQueue {
 
     @Override
     public int pendingCount() {
-        try {
-            return fileStore.readPending().size();
-        } catch (IOException e) {
-            return 0;
-        }
+        // CG-A6：零副作用计数（原 readPending().size() 每次轮询灼烧重试预算——Agent D P2）
+        return fileStore.countPending();
     }
 }

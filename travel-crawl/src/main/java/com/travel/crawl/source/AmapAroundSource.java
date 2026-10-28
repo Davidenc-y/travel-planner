@@ -37,7 +37,7 @@ public class AmapAroundSource implements CrawlSource {
     private final ObjectMapper mapper;
 
     public AmapAroundSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard,
-            ExternalApiGuard apiGuard) {
+            @org.springframework.beans.factory.annotation.Qualifier("amapExternalApiGuard") ExternalApiGuard apiGuard) {
         this.mapper = mapper;
         this.props = props;
         this.quotaGuard = quotaGuard;
@@ -68,7 +68,7 @@ public class AmapAroundSource implements CrawlSource {
         // CF-B3：tryAcquire 预检 ISE 止轮语义保留；熔断三键为 around 新增面（旧直组无熔断
         // 且异常内吞自消=熔断永不计数——现异常传播组合器计失败，返回面仍 List.of() 等价）。
         if (!quotaGuard.tryAcquire()) {
-            throw new IllegalStateException("月度配额已用完，停止抓取");
+            throw new com.travel.crawl.exception.CrawlQuotaExhaustedException("月度配额已用完，停止抓取");
         }
         final String loc = location;
         return apiGuard.execute(name(), () -> Optional.of(doFetch(loc, pageNum, query)))
@@ -104,7 +104,7 @@ public class AmapAroundSource implements CrawlSource {
             return List.of();
         } catch (java.io.IOException e) {
             // IO 面转非受检传播组合器=recordFailure（熔断三键新面）；返回面经 orElse 仍 List.of()
-            throw new IllegalStateException("amap-around fetch io: " + e.getMessage(), e);
+            throw new com.travel.crawl.exception.CrawlFetchIoException("amap-around fetch io: " + e.getMessage(), e);
         }
     }
 

@@ -1,4 +1,4 @@
-package com.travel.common.event;
+package com.agentic.framework.etl.event;
 
 /**
  * Y-3a：事件信封（EventBusPort 的统一载荷）。

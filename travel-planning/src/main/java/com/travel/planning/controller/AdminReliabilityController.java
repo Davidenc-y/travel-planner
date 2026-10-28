@@ -4,7 +4,7 @@ import com.agentic.framework.async.core.ExecutorRegistry;
 import com.agentic.framework.async.core.PoolSnapshot;
 import com.agentic.framework.core.AgenticNamespace;
 import com.travel.common.config.GrayReleaseManager;
-import com.travel.common.event.EventConsumerRegistry;
+import com.agentic.framework.etl.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.result.R;
 import com.travel.memory.knowledge.RagQualityCounters;

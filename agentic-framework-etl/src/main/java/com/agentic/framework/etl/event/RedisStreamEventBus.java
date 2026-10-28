@@ -1,15 +1,13 @@
-package com.travel.common.event;
+package com.agentic.framework.etl.event;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
-import com.travel.common.util.JsonUtils;
 
 /**
  * Y-3a：EventBusPort 的 Redis Stream 等价实现（writeback 试点）。
@@ -28,18 +26,29 @@ import com.travel.common.util.JsonUtils;
 @Component
 public class RedisStreamEventBus implements EventBusPort {
 
-    /** writeback Stream key（与 WritebackEventPublisher.STREAM_KEY 同源，Y-3a 逐字包裹） */
-    public static final String DEFAULT_STREAM_KEY = "travel:chat:writeback";
+    /** CG-D2/E-96：业务字面量清偿——键域经 AgenticNamespace 派生（ns=travel 时逐字节=
+     * 旧缺省 travel:chat:writeback）；显式键 {@code agentic.eventbus.redis.stream-key} 优先。 */
+    public static String streamKeyOf(org.springframework.core.env.Environment env) {
+        return env.getProperty("agentic.eventbus.redis.stream-key",
+                com.agentic.framework.core.AgenticNamespace.resolve(env) + ":chat:writeback");
+    }
 
-    private static final ObjectMapper MAPPER = JsonUtils.getMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final TypeReference<Map<String, String>> PAYLOAD_TYPE = new TypeReference<>() {
     };
 
     private final StringRedisTemplate redisTemplate;
     private final String streamKey;
 
+    /** Spring 装配面：E-96 派生键（ns 拼接，显式 agentic 键优先） */
+    @org.springframework.beans.factory.annotation.Autowired
     public RedisStreamEventBus(StringRedisTemplate redisTemplate,
-            @Value("${travel.eventbus.redis.stream-key:" + DEFAULT_STREAM_KEY + "}") String streamKey) {
+            org.springframework.core.env.Environment env) {
+        this(redisTemplate, streamKeyOf(env));
+    }
+
+    /** 测试/手工面：显式 stream key 直入 */
+    public RedisStreamEventBus(StringRedisTemplate redisTemplate, String streamKey) {
         this.redisTemplate = redisTemplate;
         this.streamKey = streamKey;
     }

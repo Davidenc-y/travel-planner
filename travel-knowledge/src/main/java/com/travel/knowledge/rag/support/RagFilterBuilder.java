@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.elasticsearch.index.query.QueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -26,12 +27,22 @@ import java.util.List;
  * <p>M8-9e：city 从“只过滤”升级为“过滤 + 参与评分”——保留 filter(city) 召回约束，
  * 同时追加 should(term(city).boost(cityScoreBoost)) 底分，使名称/描述不含查询词
  * 但城市命中的文档（如故宫博物院）可被 BM25 召回。</p>
+ *
+ * <p>CG-A4：名称型查询 type 软过滤——"银沙滩公园在大连哪个区"类实体事实问询中，type 关键词
+ * 来自实体名本体（"公园/文化广场"）而目标文档 type 常相反（V057/V085/V101 实锚 MISS 全因），
+ * 硬过滤必排除正确目标。回滚键 {@code travel.rag.type-filter.name-query-soft}
+ * （默认 false=现行为硬过滤；true=名称型查询 ES 面 type 降 should（不排除仅加分，msm(1) 由
+ * city-should 承载）+ Milvus 面 type 从 expr 移除）。</p>
  */
 @Component
 @RequiredArgsConstructor
 public class RagFilterBuilder {
 
     private final RagRetrievalProperties retrievalProperties;
+
+    /** CG-A4：名称型查询 type 软过滤回滚键；false=现行为（E-33 缺省字节等价） */
+    @Value("${travel.rag.type-filter.name-query-soft:false}")
+    private boolean nameQueryTypeSoft;
 
     /** MR-E1：来源权威度注册表（travel.rag.source-registry；空注册表=查询结构零变更，E-33） */
     private SourceAuthorityRegistry sourceAuthorityRegistry;
@@ -62,7 +73,13 @@ public class RagFilterBuilder {
                         .boost((float) retrievalProperties.getCityScoreBoost()));
             }
             if (StringUtils.hasText(intent.type())) {
-                bool.filter(QueryBuilders.termQuery("type", intent.type()));
+                if (nameQueryTypeSoft && isNameQuery(intent.rawQuery())) {
+                    // CG-A4：软模式——type 降 should（不排除仅加分）；既有 msm(1) 由 city-should
+                    // 承载（city filter 硬约束下城内文档恒满足），目标文档不再被 type 排除
+                    bool.should(QueryBuilders.termQuery("type", intent.type()));
+                } else {
+                    bool.filter(QueryBuilders.termQuery("type", intent.type()));
+                }
             }
             if (intent.freeOnly()) {
                 bool.filter(QueryBuilders.termQuery("free_entry", 1));
@@ -98,6 +115,20 @@ public class RagFilterBuilder {
         return t;
     }
 
+    /** CG-A4：名称型查询信号——对命名实体的事实性问询（区划/位置/地址）；contains 语义与
+     *  detectCity 同族，60 条 name_district 金标 100% 含"哪个区"实锚。 */
+    private static boolean isNameQuery(String rawQuery) {
+        if (rawQuery == null) {
+            return false;
+        }
+        for (String marker : List.of("哪个区", "在哪里", "在哪", "位于", "地址")) {
+            if (rawQuery.contains(marker)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * 构建 Milvus search expr；无过滤条件返回 null（不传 withExpr）
      */
@@ -110,7 +141,9 @@ public class RagFilterBuilder {
             // S-E0：参数化构建器（C-08-01 注入清偿）
             parts.add(MilvusExprBuilder.eq("city", intent.city()));
         }
-        if (StringUtils.hasText(intent.type())) {
+        // CG-A4：软模式名称型查询 type 从 expr 移除（Milvus expr 无加权面，方案允许"移除或改加权"）
+        if (StringUtils.hasText(intent.type())
+                && !(nameQueryTypeSoft && isNameQuery(intent.rawQuery()))) {
             parts.add(MilvusExprBuilder.eq("type", intent.type()));
         }
         if (intent.freeOnly()) {

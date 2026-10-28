@@ -70,5 +70,11 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- CG-D1：取消广播/订阅面自 framework-workflow 迁入（Redis pubsub StringRedisTemplate
+             编译依赖；既有族内坐标随父 BOM 管版本，knowledge/planning 传递面已有=零新三方） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
     </dependencies>
 </project>

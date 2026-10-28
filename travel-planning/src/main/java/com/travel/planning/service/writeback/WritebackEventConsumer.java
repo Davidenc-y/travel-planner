@@ -1,7 +1,7 @@
 package com.travel.planning.service.writeback;
 
 import com.travel.common.config.GrayReleaseManager;
-import com.travel.common.event.EventConsumerRegistry;
+import com.agentic.framework.etl.event.EventConsumerRegistry;
 import com.travel.planning.service.ItineraryDetailCache;
 import com.travel.planning.service.itinerary.ItinerarySliceWriter;
 import jakarta.annotation.PostConstruct;
@@ -41,8 +41,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class WritebackEventConsumer {
 
-    /** writeback 事件 Stream key（生产端见 WritebackEventPublisher.STREAM_KEY） */
-    public static final String STREAM_KEY = WritebackEventPublisher.STREAM_KEY;
+    /**
+     * writeback 事件 Stream key。CG-D2：生产端迁 framework-etl 后键域单源=
+     * RedisStreamEventBus.streamKeyOf（E-96 ns 派生）；业务面字面在 ns=travel
+     * 宿主与派生值逐字节同源（BL-3a 红线），本常量保持业务面字面合法（E-100 只扫框架侧）。
+     */
+    public static final String STREAM_KEY = "travel:chat:writeback";
     /** 消费组名 */
     public static final String GROUP = "writeback-worker";
     /** CA-4c②：空闲回收阈值（idle>60s 领回重处理；R2-1 定值） */
@@ -80,7 +84,7 @@ public class WritebackEventConsumer {
     /** AK-1b：消费者注册中心（统一观测面，行为等价挂接） */
     private final EventConsumerRegistry consumerRegistry;
     /** CA-4c③：死信队列读写（达限死信从日志升格入队） */
-    private final com.travel.common.event.WritebackDlqStore dlqStore;
+    private final com.agentic.framework.etl.event.WritebackDlqStore dlqStore;
     /** CC-3a：消费循环骨架（框架编排面：read/ACK/两步建组/XCLAIM 回收收敛；键/组/消费者名/
      * 回收参数经 Spec 传入，单条业务语义——eventId 去重/死信/切片写回——经 handler 留本类） */
     private final com.agentic.framework.etl.core.StreamConsumerSkeleton skeleton;
