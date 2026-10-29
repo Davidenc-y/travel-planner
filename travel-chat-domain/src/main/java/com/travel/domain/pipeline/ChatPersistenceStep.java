@@ -13,7 +13,7 @@ import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.enums.ChatRole;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.util.TextTokens;
-import com.agentic.framework.stream.service.cancellation.TurnGate;
+import com.agentic.framework.stream.cancellation.TurnGate;
 import com.agentic.framework.stream.turn.state.TurnAdmission;
 import com.agentic.framework.stream.turn.state.TurnState;
 import com.agentic.framework.stream.turn.state.TurnStateMachine;

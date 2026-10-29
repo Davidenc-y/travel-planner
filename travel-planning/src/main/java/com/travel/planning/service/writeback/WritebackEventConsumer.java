@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 
 /**
- * HC-5：writeback ETL 类副作用的异步消费组（Stream {@link #STREAM_KEY}，E-15 选型）。
+ * HC-5：writeback ETL 类副作用的异步消费组（Stream {@link #streamKey()}，E-15 选型）。
  *
  * <p>消费语义：每条事件执行 会话知识切片写回（writeAfterGenerated）+ 行程详情缓存失效（evict）
  * 后 XACK；<b>消费失败不 ACK 留待重投</b>；同一事件累计消费失败 ≥{@link #DLQ_AFTER_DELIVERIES}
@@ -41,12 +41,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class WritebackEventConsumer {
 
-    /**
-     * writeback 事件 Stream key。CG-D2：生产端迁 framework-etl 后键域单源=
-     * RedisStreamEventBus.streamKeyOf（E-96 ns 派生）；业务面字面在 ns=travel
-     * 宿主与派生值逐字节同源（BL-3a 红线），本常量保持业务面字面合法（E-100 只扫框架侧）。
-     */
-    public static final String STREAM_KEY = "travel:chat:writeback";
     /** 消费组名 */
     public static final String GROUP = "writeback-worker";
     /** CA-4c②：空闲回收阈值（idle>60s 领回重处理；R2-1 定值） */
@@ -88,11 +82,13 @@ public class WritebackEventConsumer {
     /** CC-3a：消费循环骨架（框架编排面：read/ACK/两步建组/XCLAIM 回收收敛；键/组/消费者名/
      * 回收参数经 Spec 传入，单条业务语义——eventId 去重/死信/切片写回——经 handler 留本类） */
     private final com.agentic.framework.etl.core.StreamConsumerSkeleton skeleton;
+    /** CH-C1②：stream 键经 RedisStreamEventBus.streamKeyOf 单源派生（ns=travel 宿主逐字节=旧字面） */
+    private final org.springframework.core.env.Environment environment;
 
     /** CC-3a：消费规格（流键/组/消费者名常量面 + CA-4c 回收参数）。 */
     private com.agentic.framework.etl.core.StreamConsumerSkeleton.Spec spec() {
         return new com.agentic.framework.etl.core.StreamConsumerSkeleton.Spec(
-                STREAM_KEY, GROUP, CONSUMER_NAME, RECLAIM_IDLE_MS, RECLAIM_BATCH);
+                streamKey(), GROUP, CONSUMER_NAME, RECLAIM_IDLE_MS, RECLAIM_BATCH);
     }
 
     /** AK-1b：启动时注册至 EventConsumerRegistry（观测面挂接；触发逻辑零改动=P0⑲）。 */
@@ -144,7 +140,7 @@ public class WritebackEventConsumer {
         // 消息缺 eventId 字段=跳过去重天然兼容；重复事件 ACK 计已处理=幂等重放面）
         String eventId = fields.get("eventId") == null ? null : String.valueOf(fields.get("eventId"));
         if (eventId != null && !eventId.isBlank()) {
-            Boolean alreadyConsumed = redisTemplate.hasKey(STREAM_KEY + ":consumed:" + eventId);
+            Boolean alreadyConsumed = redisTemplate.hasKey(streamKey() + ":consumed:" + eventId);
             if (Boolean.TRUE.equals(alreadyConsumed)) {
                 log.info("[WritebackConsumer] eventId 重复消费去重 ACK: record={}, eventId={}",
                         record.getId(), eventId);
@@ -183,7 +179,7 @@ public class WritebackEventConsumer {
         if (eventId == null || eventId.isBlank()) {
             return;
         }
-        redisTemplate.opsForValue().setIfAbsent(STREAM_KEY + ":consumed:" + eventId, "1", CONSUMED_TTL);
+        redisTemplate.opsForValue().setIfAbsent(streamKey() + ":consumed:" + eventId, "1", CONSUMED_TTL);
     }
 
     /**
@@ -205,7 +201,7 @@ public class WritebackEventConsumer {
     private long deliveryCount(RecordId id) {
         try {
             PendingMessages pending = redisTemplate.opsForStream().pending(
-                    STREAM_KEY, GROUP, Range.closed(id.getValue(), id.getValue()), 10);
+                    streamKey(), GROUP, Range.closed(id.getValue(), id.getValue()), 10);
             if (pending != null) {
                 for (PendingMessage pm : pending) {
                     if (id.equals(pm.getId())) {
@@ -222,5 +218,10 @@ public class WritebackEventConsumer {
     /** 幂等建组（CC-3a 委托框架骨架两步验证；包内可见=单测直调 seam，生产链路经骨架 consumeOnce 内建组）。 */
     void ensureGroup() {
         skeleton.ensureGroup(spec());
+    }
+
+    /** CH-C1②：键域单源派生（显式 agentic.eventbus.redis.stream-key 优先，ns 缺省 travel）。 */
+    private String streamKey() {
+        return com.agentic.framework.etl.event.RedisStreamEventBus.streamKeyOf(environment);
     }
 }

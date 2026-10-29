@@ -2,7 +2,7 @@ package com.travel.common.web.exception;
 
 import com.agentic.framework.core.exception.AgenticCodedException;
 import com.agentic.framework.lock.core.LockFailureException;
-import com.agentic.framework.stream.service.cancellation.AgenticTurnInterruptSignal;
+import com.agentic.framework.stream.cancellation.AgenticTurnInterruptSignal;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ControlFlowException;
 import com.travel.common.exception.ErrorCode;

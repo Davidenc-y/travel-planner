@@ -248,7 +248,7 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
                 detectCity(query),
                 detectType(query),
                 List.of(),
-                containsAny(query, "免费", "免票", "不花钱", "无门票"),
+                containsAny(query, properties.getFreeTicketKeywords().toArray(new String[0])),
                 query);
     }
 

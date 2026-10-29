@@ -1,4 +1,4 @@
-package com.agentic.framework.stream.service.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 import reactor.core.Disposable;
 

@@ -44,7 +44,7 @@ import org.mybatis.spring.annotation.MapperScan;
         FrameworkMemoryMarker.class,        // agentic-framework-memory（BE-10b，com.agentic.framework.memory）        // agentic-framework-workflow（BE-9b，com.agentic.framework.trace）
         // CG-D2：event bus 家族 @Component 三件（RedisStreamEventBus/EventConsumerRegistry/
         // WritebackDlqStore）迁 com.agentic.framework.etl.event 后窄包扫描锚（boot 冒烟拦截注册面缺口）
-}, scanBasePackages = "com.agentic.framework.etl.event")
+})
 // BR-5（R4）：残留三字符串扫描面（async/cache/lock "belt-and-braces"）删除——R4 四核实锚
 // 三包 0 实体 @Component（AutoConfig imports 主通道唯一注册面，BF 时代双注册卫生清零）。
 // E-2fix（二次审批 2026-09-18）：E-1a 三 mapper 迁 com.travel.memory.repository 后超出 MyBatis-Plus

@@ -1,6 +1,5 @@
 package com.travel.planning.event;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.agentic.framework.etl.event.EventBusPort;
 import com.agentic.framework.etl.event.EventEnvelope;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +33,8 @@ public class RabbitEventBusConfig {
     /** rabbit 通道名（StreamBridge 目标 binding；队列拓扑与实弹归审计，见 RabbitMQ实弹手册） */
     public static final String TRAVEL_EVENT_CHANNEL = "travel-event";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    // CH-C1③: shared mapper from JsonUtils (bare new ObjectMapper retired)
+    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = com.travel.common.util.JsonUtils.getMapper();
 
     /**
      * Y-3c：type 路由消解——type=rabbit 时 RedisStreamEventBus（@Component 无条件）与本 Bean

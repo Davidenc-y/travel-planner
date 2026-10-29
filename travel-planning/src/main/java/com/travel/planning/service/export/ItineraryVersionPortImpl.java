@@ -17,7 +17,7 @@ import com.travel.common.util.JsonUtils;
 import com.agentic.framework.workflow.support.ArtifactSyncPort;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.service.writeback.ExplicitInputParser;
-import com.agentic.framework.etl.event.WritebackEventPublisher;
+import com.travel.planning.event.WritebackEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -105,14 +105,15 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
                                     ItinerarySliceWriter sliceWriter,
                                     MindmapGenerator mindmapGenerator,
                                     ItineraryWritebackProperties parseProps,
-                                    com.travel.memory.facade.MemoryFacade memoryFacade) {
+                                    com.travel.memory.facade.MemoryFacade memoryFacade,
+                                    com.travel.common.config.ChatWordLists chatWordLists) {
         this.itineraryMapper = itineraryMapper;
         this.persistenceService = persistenceService;
         this.sliceWriter = sliceWriter;
         this.mindmapGenerator = mindmapGenerator;
         this.parseProps = parseProps;
         this.memoryFacade = memoryFacade;
-        this.explicitInputParser = new ExplicitInputParser(parseProps);
+        this.explicitInputParser = new ExplicitInputParser(parseProps, chatWordLists);
     }
 
     /**
@@ -479,12 +480,13 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
         return ExplicitInputParser.extractExplicitInput(composed);
     }
 
-    public static String parseParty(String input) {
-        return ExplicitInputParser.parseParty(input);
-    }
-
     public static List<String> parseInterests(String input) {
         return ExplicitInputParser.parseInterests(input);
+    }
+
+    /** CH-A3：party 规范值解析实例委托（ChatWordLists yml 单源；原静态 shim 零消费退役）。 */
+    public String parseParty(String input) {
+        return explicitInputParser.parseParty(input);
     }
 
     public Integer parseDays(String input) {

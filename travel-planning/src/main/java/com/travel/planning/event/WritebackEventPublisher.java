@@ -1,9 +1,9 @@
-package com.agentic.framework.etl.event;
+package com.travel.planning.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.agentic.framework.etl.event.EventBusPort;
 import com.agentic.framework.etl.event.EventEnvelope;
+import com.travel.common.util.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -12,7 +12,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * HC-5：writeback 异步削峰事件发布器（Y-3a 起经 {@link EventBusPort} 发布）。
+ * HC-5：writeback 异步削峰事件发布器（Y-3a 起经 {@link com.agentic.framework.etl.event.EventBusPort} 发布）。
+ *
+ * <p>CH-C1①（E-63 中性化收尾）：业务语义类（writeback/REFINE 载荷形）自 framework-etl
+ * 回迁业务侧 travel-planning.event——框架事件家族仅存中立件
+ * （EventBusPort/RedisStreamEventBus/WritebackDlqStore/EventConsumerRegistry/EventEnvelope）。
  *
  * <p>选型辩证（方案 §六 HC-5）：<b>RabbitMQ 弃</b>——新增中间件运维面；
  * <b>canal 弃</b>——binlog 权限+部署面，且本场景是应用级事件而非数据复制；
@@ -35,9 +39,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class WritebackEventPublisher {
 
-    /** writeback 事件 Stream key（消费组见 WritebackEventConsumer） */
-
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    // CH-C1③: shared mapper from JsonUtils (bare new ObjectMapper retired)
+    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = com.travel.common.util.JsonUtils.getMapper();
 
     private final EventBusPort eventBus;
 

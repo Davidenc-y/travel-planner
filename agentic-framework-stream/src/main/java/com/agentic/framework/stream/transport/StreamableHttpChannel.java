@@ -1,7 +1,7 @@
 package com.agentic.framework.stream.transport;
 
 import com.agentic.framework.stream.config.AgenticStreamProperties;
-import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
+import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 

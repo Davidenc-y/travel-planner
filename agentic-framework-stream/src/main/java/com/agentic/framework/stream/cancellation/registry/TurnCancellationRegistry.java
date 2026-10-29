@@ -1,6 +1,7 @@
-package com.agentic.framework.stream.service.cancellation;
+package com.agentic.framework.stream.cancellation.registry;
 
 import org.springframework.stereotype.Component;
+import com.agentic.framework.stream.cancellation.TurnCancellation;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;

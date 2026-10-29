@@ -40,6 +40,9 @@ public class RagFilterBuilder {
 
     private final RagRetrievalProperties retrievalProperties;
 
+    /** CH-A5⑤：免票词经 QU 配置单源读取（原 stripFreeWords 内联字面量已删） */
+    private final com.travel.knowledge.rag.config.QueryUnderstandingProperties queryUnderstandingProperties;
+
     /** CG-A4：名称型查询 type 软过滤回滚键；false=现行为（E-33 缺省字节等价） */
     @Value("${travel.rag.type-filter.name-query-soft:false}")
     private boolean nameQueryTypeSoft;
@@ -107,9 +110,9 @@ public class RagFilterBuilder {
         return bool;
     }
 
-    private static String stripFreeWords(String text) {
+    private String stripFreeWords(String text) {
         String t = text;
-        for (String w : List.of("免费", "免票", "不花钱", "无门票")) {
+        for (String w : queryUnderstandingProperties.getFreeTicketKeywords()) {
             t = t.replace(w, "").trim();
         }
         return t;

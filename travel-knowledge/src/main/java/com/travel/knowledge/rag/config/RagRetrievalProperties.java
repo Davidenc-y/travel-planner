@@ -1,8 +1,10 @@
 package com.travel.knowledge.rag.config;
 
+import jakarta.validation.constraints.NotEmpty;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
@@ -17,6 +19,7 @@ import java.util.List;
  * #EnableConfigurationProperties 通道（原 @Component 退役防双注册——E-63）。</p>
  */
 @Data
+@Validated
 @Component
 @ConfigurationProperties(prefix = "travel.rag.retrieval")
 public class RagRetrievalProperties {
@@ -27,11 +30,12 @@ public class RagRetrievalProperties {
     /** 规则化意图扩展总开关（生产默认关，local 灰度开） */
     private boolean planningExpansionEnabled = false;
 
-    /** 触发扩展的规划类关键词（命中任一且 city 非空、type 为空才扩展） */
-    private List<String> planningTriggerKeywords = List.of(
-            "规划", "安排", "行程", "攻略", "几日游", "一日游", "两日游", "三日游",
-            "旅游", "路线", "推荐");
+    /** 触发扩展的规划类关键词（命中任一且 city 非空、type 为空才扩展）——
+     * E-148（CH-A5④）：yml 单源（planning-trigger-keywords），码内默认已删+fail-fast。 */
+    @NotEmpty(message = "travel.rag.retrieval.planning-trigger-keywords must be configured in yml (E-148)")
+    private List<String> planningTriggerKeywords = new java.util.ArrayList<>();
 
-    /** 追加到检索文本的扩展词（已包含的词不重复追加） */
-    private List<String> planningExpansionWords = List.of("旅游", "景点", "推荐", "攻略");
+    /** 追加到检索文本的扩展词（已包含的词不重复追加）——E-148（CH-A5④）同上 */
+    @NotEmpty(message = "travel.rag.retrieval.planning-expansion-words must be configured in yml (E-148)")
+    private List<String> planningExpansionWords = new java.util.ArrayList<>();
 }

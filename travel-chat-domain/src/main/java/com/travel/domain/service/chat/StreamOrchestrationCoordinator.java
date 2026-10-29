@@ -1,10 +1,10 @@
 package com.travel.domain.service.chat;
 
-import com.agentic.framework.stream.service.cancellation.TurnCancellation;
-import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
+import com.agentic.framework.stream.cancellation.TurnCancellation;
+import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry;
 import com.agentic.framework.stream.cancellation.CancellationTurnStateMachine;
 import com.agentic.framework.stream.cancellation.CancellationState;
-import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
+import com.agentic.framework.stream.cancellation.TurnInterruptedException;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.common.config.ChatIntent;

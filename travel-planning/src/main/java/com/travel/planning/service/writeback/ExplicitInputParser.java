@@ -25,11 +25,16 @@ public class ExplicitInputParser {
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper =
             new com.fasterxml.jackson.databind.ObjectMapper();
 
-    /** M18-2：解析词表/算法迁 ItineraryWritebackProperties（默认值=原字面量，可 yml 覆盖） */
+    /** M18-2：解析词表/算法迁 ItineraryWritebackProperties（CH-A3 起 yml 单源，码内默认已删） */
     private final ItineraryWritebackProperties parseProps;
 
-    public ExplicitInputParser(ItineraryWritebackProperties parseProps) {
+    /** CH-A3（H6/E-148）：party 规范值映射经 ChatWordLists 注入读取（原 PreferenceVocabulary.PARTY_CANONICAL 已删） */
+    private final com.travel.common.config.ChatWordLists chatWordLists;
+
+    public ExplicitInputParser(ItineraryWritebackProperties parseProps,
+                               com.travel.common.config.ChatWordLists chatWordLists) {
         this.parseProps = parseProps;
+        this.chatWordLists = chatWordLists;
     }
 
     /**
@@ -69,18 +74,18 @@ public class ExplicitInputParser {
     }
 
     /**
-     * M28-9：从用户输入解析同行人（与 chat-domain party-patterns 同语义词表，
-     * 本地独立实现避免 planning→chat-domain 反向依赖）。未提及返回 null（不臆造）。
+     * M28-9：从用户输入解析同行人（CH-A3：词表经 ChatWordLists 读 application-chat.yml
+     * fact.party-canonical 单源——planning 依赖 chat-domain jar，无反向依赖）。未提及返回 null（不臆造）。
      * M28-11：多词命中取<b>位置最靠后</b>者=最新口径（同 budgetNumberOf 思路，
      * "之前是家庭，现在改成情侣"→情侣；旧实现按词表顺序家庭恒先命中）。
      */
-    public static String parseParty(String input) {
+    public String parseParty(String input) {
         if (input == null || input.isBlank()) {
             return null;
         }
         String best = null;
         int bestEnd = -1;
-        for (Map.Entry<String, String> e : PARTY_CANONICAL_WORDS.entrySet()) {
+        for (Map.Entry<String, String> e : chatWordLists.getFact().getPartyCanonical().entrySet()) {
             int idx = input.indexOf(e.getKey());
             if (idx >= 0) {
                 int end = idx + e.getKey().length();
@@ -92,9 +97,6 @@ public class ExplicitInputParser {
         }
         return best;
     }
-
-    /** M28-11：party 词→规范值（与 SessionFactConsolidator.PARTY_CANONICAL 同口径）。 */
-    private static final Map<String, String> PARTY_CANONICAL_WORDS = PreferenceVocabulary.PARTY_CANONICAL;
 
     /**
      * M28-12：从用户显式输入解析兴趣（词表与前端 INTEREST_OPTIONS 同款：文化/自然/

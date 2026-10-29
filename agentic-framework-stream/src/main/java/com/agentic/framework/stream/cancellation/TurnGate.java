@@ -1,4 +1,4 @@
-package com.agentic.framework.stream.service.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 /**
  * M6-6-R1 Step 0：聊天轮次幂等门禁结果（自宿主规划模块 ChatPersistenceStep 下沉，

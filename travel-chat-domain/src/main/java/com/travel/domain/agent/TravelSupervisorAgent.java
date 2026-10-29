@@ -23,7 +23,7 @@ import com.travel.domain.agent.budget.BudgetEstimationAgent;
 import com.travel.domain.agent.preference.PreferenceAnalysisAgent;
 import com.travel.domain.agent.route.RouteArrangementAgent;
 import com.travel.memory.prompt.PromptTemplates;
-import com.agentic.framework.stream.service.cancellation.TurnCancellation;
+import com.agentic.framework.stream.cancellation.TurnCancellation;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;

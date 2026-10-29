@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,7 +22,6 @@ import java.util.Map;
  * @since 1.0-SNAPSHOT
  */
 @Slf4j
-@Component
 public class RedisStreamEventBus implements EventBusPort {
 
     /** CG-D2/E-96：业务字面量清偿——键域经 AgenticNamespace 派生（ns=travel 时逐字节=

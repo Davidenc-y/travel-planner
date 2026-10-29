@@ -1,7 +1,9 @@
 package com.travel.knowledge.rag.config;
 
 import org.springframework.validation.annotation.Validated;
+import jakarta.annotation.PostConstruct;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -23,6 +25,10 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "travel.rag.query-understanding")
 public class QueryUnderstandingProperties {
 
+    /** E-148：六核心型固定序（CH-A5 词表扩展只增 yml 词面，型集合扩展须同步本清单） */
+    private static final List<String> REQUIRED_TYPES =
+            List.of("CULTURE", "NATURE", "FOOD", "SHOPPING", "FAMILY", "LEISURE");
+
     /** LLM 结构化抽取开关；false 时仅用启发式（零 LLM 成本） */
     private boolean enabled = true;
 
@@ -38,37 +44,43 @@ public class QueryUnderstandingProperties {
     @Min(0)
     private int llmTimeoutMs = 0;
 
-    /** 城市清单（启发式兜底与过滤使用）——BW-10④：默认引用 common 单源（原 18 城字面量内联已删） */
-    private List<String> cities = new ArrayList<>(
-            com.travel.common.text.CityNames.CITIES);
+    /**
+     * 城市清单（启发式兜底与过滤使用）——E-148（CH-A1/v2.0.9.30）：yml 单源
+     * （application.yml {@code travel.rag.query-understanding.cities}，341 全国地级行政区）；
+     * 码内默认空化+fail-fast（原 BW-10④ 代码侧单源 text.CityNames 已删除，禁双源维护）。
+     */
+    @NotEmpty(message = "travel.rag.query-understanding.cities must be configured in yml (E-148 single-source)")
+    private List<String> cities = new ArrayList<>();
 
-    /** 类型 → 触发关键词（启发式兜底） */
+    /**
+     * 免票词（freeOnly 启发式 + RagFilterBuilder.stripFreeWords 共用）——E-148（CH-A5⑤）：
+     * yml 单源（free-ticket-keywords），原 QU/RFB 双写硬编码删除。
+     */
+    @NotEmpty(message = "travel.rag.query-understanding.free-ticket-keywords must be configured in yml (E-148)")
+    private List<String> freeTicketKeywords = new ArrayList<>();
+
+    /** 类型 → 触发关键词（启发式兜底）——E-148（CH-A2）：yml 单源（type-keywords），码内初始化块已删 */
     private Map<String, List<String>> typeKeywords = new LinkedHashMap<>();
-
-    {
-        typeKeywords.put("CULTURE", List.of("文化", "博物馆", "古迹", "历史"));
-        typeKeywords.put("NATURE", List.of("自然", "山水", "公园", "湖泊"));
-        typeKeywords.put("FOOD", List.of("美食", "小吃", "餐厅"));
-        typeKeywords.put("SHOPPING", List.of("购物", "逛街", "商场"));
-        typeKeywords.put("FAMILY", List.of("亲子", "家庭", "乐园", "儿童"));
-        typeKeywords.put("LEISURE", List.of("休闲", "度假", "放松"));
-    }
 
     /**
      * M8-2：type 同义词表（M7-8 幻觉校验用，与 typeKeywords 单源合并）。
      *
      * <p>消除「配置 + 代码硬编码」双源词表：原 QueryUnderstandingService.TYPE_SYNONYMS
-     * 静态 Map 迁入本配置（默认值与迁移前逐字一致），yml 可覆盖扩展。
-     * 仅用于「LLM 抽取的 type 是否被原始查询支撑」的校验，防止 qwen-turbo 幻觉。</p>
+     * 静态 Map 迁 yml（CH-A2 起 application.yml type-synonyms 为唯一源），码内初始化块已删。</p>
      */
     private Map<String, List<String>> typeSynonyms = new LinkedHashMap<>();
 
-    {
-        typeSynonyms.put("CULTURE", List.of("文物", "遗址", "民俗", "展览", "古迹", "博物馆"));
-        typeSynonyms.put("NATURE", List.of("爬山", "风景", "森林", "海边", "湖泊"));
-        typeSynonyms.put("FOOD", List.of("好吃", "火锅", "烧烤", "美食街", "小吃街", "吃", "菜"));
-        typeSynonyms.put("SHOPPING", List.of("购物街", "买"));
-        typeSynonyms.put("FAMILY", List.of("孩子", "带娃", "儿童"));
-        typeSynonyms.put("LEISURE", List.of("温泉", "慢生活"));
+    /** E-148（CH-A2）fail-fast：六型词表必配且非空（yml 缺失/删词即启动失败，禁静默空词表面） */
+    @PostConstruct
+    void validateSixTypesNonEmpty() {
+        List<String> missing = REQUIRED_TYPES.stream()
+                .filter(t -> typeKeywords.get(t) == null || typeKeywords.get(t).isEmpty()
+                        || typeSynonyms.get(t) == null || typeSynonyms.get(t).isEmpty())
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.rag.query-understanding type-keywords/type-synonyms missing or empty for types: "
+                            + missing + " (E-148 single-source)");
+        }
     }
 }

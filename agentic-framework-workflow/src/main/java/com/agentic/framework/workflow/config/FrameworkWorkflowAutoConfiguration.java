@@ -1,6 +1,5 @@
 package com.agentic.framework.workflow.config;
 
-import com.agentic.framework.stream.cancellation.ChatCancellationPubSubProperties;
 import com.agentic.framework.trace.config.AgenticTraceProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -13,7 +12,8 @@ import org.springframework.context.annotation.Configuration;
  * 框架工作流装配（BE-9b 壳，BF-9 实质化，BG-4a 条件化；E-68/E-70）。
  *
  * <p>Properties 通道：{@code travel.trace.*} 旧键经桥接投影（BO-2b legacy 类已删）+
- * ChatCancellationPubSubProperties（{@code agentic.chat.cancellation.*}，BT-1 迁移定版；业务旧键 travel.chat.cancellation.* 经桥接承接零触碰）键绑定，
+ * // CH-C2①：ChatCancellationPubSubProperties（agentic.chat.cancellation.*）键绑定注册迁
+ * framework-stream 模块 FrameworkStreamAutoConfiguration（CG-D1 合流后类居所=同模块注册）。
  * 注册迁至本类 @EnableConfigurationProperties（原 @Component 走三扫描锚退役）。
  * 零 @Bean 维持：拦截器族（TokenUsage/ModelRoute/QuotaShortCircuit）需 ChatModel/网关上下文，
  * WorkflowNode SPI 实现滞留业务侧（BF-7b 四节点）——在无模型上下文的应用强注册=启动风险，
@@ -26,7 +26,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @AutoConfiguration
 @ConditionalOnAgenticWorkflow
-@EnableConfigurationProperties({ChatCancellationPubSubProperties.class, AgenticTraceProperties.class,
+@EnableConfigurationProperties({AgenticTraceProperties.class,
         AgenticWorkflowProperties.class})
 public class FrameworkWorkflowAutoConfiguration {
 

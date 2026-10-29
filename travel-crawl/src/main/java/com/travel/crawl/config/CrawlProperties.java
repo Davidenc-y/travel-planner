@@ -1,7 +1,9 @@
 package com.travel.crawl.config;
 
 import org.springframework.validation.annotation.Validated;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -101,7 +103,8 @@ public class CrawlProperties {
     /** 配额类型（local=内存；redis=Redis 持久） */
     private String quotaType = "local";
 
-    /** 官方 API 配置（高德） */
+    /** 官方 API 配置（高德）；@Valid 级联校验嵌套约束（E-148 fail-fast 面） */
+    @Valid
     private Amap amap = new Amap();
 
     /** User-Agent 轮换池 */
@@ -115,8 +118,13 @@ public class CrawlProperties {
         /** 高德地点搜索 API 地址 */
         private String baseUrl = "https://restapi.amap.com/v5/place/text";
 
-        /** 抓取城市清单 */
-        private List<String> cities = List.of("北京", "上海", "广州", "深圳", "杭州", "成都", "西安", "厦门");
+        /**
+         * 抓取城市清单——E-148（CH-A1/v2.0.9.30）：yml 单源（application.yml
+         * {@code travel.crawl.amap.cities}，341 全国地级行政区=覆盖面配置先行）；
+         * 码内 8 城默认已删+fail-fast（禁双源维护）。Nacos 面扩展=审计段代行。
+         */
+        @NotEmpty(message = "travel.crawl.amap.cities must be configured in yml (E-148 single-source)")
+        private List<String> cities = new ArrayList<>();
 
         /** POI 类型（景点） */
         private String types = "110000";

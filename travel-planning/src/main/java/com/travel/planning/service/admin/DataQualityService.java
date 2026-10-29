@@ -4,7 +4,7 @@ import com.rabbitmq.client.AMQP;
 import com.travel.planning.repository.DataQualityMapper;
 import com.travel.planning.service.writeback.RabbitWritebackConfig;
 import com.travel.planning.service.writeback.WritebackEventConsumer;
-import com.agentic.framework.etl.event.WritebackEventPublisher;
+import com.travel.planning.event.WritebackEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;

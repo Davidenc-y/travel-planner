@@ -24,7 +24,7 @@ import com.travel.planning.repository.ItineraryVersionMapper;
 import com.travel.planning.service.ItineraryDetailCache;
 import com.travel.planning.service.export.MindmapGenerator;
 import com.travel.planning.service.itinerary.ItineraryPersistenceService;
-import com.agentic.framework.etl.event.WritebackEventPublisher;
+import com.travel.planning.event.WritebackEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

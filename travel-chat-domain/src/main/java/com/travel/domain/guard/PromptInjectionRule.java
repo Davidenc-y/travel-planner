@@ -70,12 +70,10 @@ public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
         if (input == null || input.isBlank()) {
             return GuardResult.allow();
         }
-        // BZ-3b（R1-7 范围收窄+R4-3 check-copy 语义）：NFKC 归一仅作用于匹配副本——
-        // 全角伪装（ｂｙｐａｓｓ 等）折叠为半角参与词表匹配；原始 input 原样继续下游流转。
-        // CG-B2：归一管线补 zero-width strip（U+200B~U+200D/U+FEFF 零宽插入可拆断词表
-        // 字面命中；仅作用匹配副本，原始 input 原样继续下游）
-        String lower = Normalizer.normalize(input, Normalizer.Form.NFKC)
-                .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
+        // BZ-3b/CG-B2 语义承继：NFKC 折叠+零宽剥离仅作用于匹配副本（CH-B3 起经框架
+        // GuardTextNormalizer 单源；全角伪装折叠、零宽插入拆除；原始 input 原样继续下游流转）。
+        String lower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalize(input)
                 .toLowerCase();
         for (String kw : blockKeywords) {
             if (lower.contains(kw.toLowerCase())) {

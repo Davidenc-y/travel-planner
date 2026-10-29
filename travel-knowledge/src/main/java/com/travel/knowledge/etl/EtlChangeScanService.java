@@ -152,44 +152,20 @@ public class EtlChangeScanService {
      * SDK 形态不符/失败 fail-open WARN（R2-3 判例沿用），禁卡死对账主链路。
      */
     private void reconcileMilvusIds(List<com.travel.knowledge.view.AttractionView> attractions) {
-        // CG-D3：语料>16384 后单页截断空转收敛——offset 分页迭代全量收集
-        //（Agent D P3；每页 16384，页小=耗尽；失败页 fail-open 保留已收面）
+        // CH-C3：offset 分页退役——Milvus 服务端 offset 窗口帽 16384（Agent C：CG-D3 offset
+        // 分页对 >16384 语料第二页即失效=静默截断；SDK 2.3.4 无 QueryIterator，升 SDK 违反
+        // 零新依赖红线）——改 expr 分桶枚举：id 首字符前缀十桶（0-9，doc id 为十进制数字串），
+        // 桶内单页拉满（无 offset=首窗口语义内），桶间不重叠=并集即全量；桶饱和（≥16384）
+        // 告警守卫=语料超帽风险显式化。现状 2740 语料下收集面与旧实现逐字节等价。
         java.util.Set<String> milvusIds = new java.util.HashSet<>();
         try {
-            final long PAGE = 16384L;
-            long offset = 0L;
-            while (true) {
-                io.milvus.param.R<io.milvus.grpc.QueryResults> resp = milvusClient.query(
-                        io.milvus.param.dml.QueryParam.newBuilder()
-                                .withCollectionName(MILVUS_COLLECTION)
-                                .withExpr("id != \"\"")
-                                .withOutFields(java.util.List.of("id"))
-                                .withLimit(PAGE)
-                                .withOffset(offset)
-                                .build());
-                if (resp.getStatus() != io.milvus.param.R.Status.Success.getCode() || resp.getData() == null) {
-                    log.warn("[EtlChangeScan] id 级对账 query 失败（status={}，offset={}），本轮降级仅计数面",
-                            resp.getStatus(), offset);
-                    if (offset == 0L) {
-                        return;
-                    }
-                    break;
-                }
-                int before = milvusIds.size();
-                for (io.milvus.grpc.FieldData field : resp.getData().getFieldsDataList()) {
-                    if ("id".equals(field.getFieldName())
-                            && field.hasScalars() && field.getScalars().hasStringData()) {
-                        milvusIds.addAll(field.getScalars().getStringData().getDataList());
-                    }
-                }
-                int got = milvusIds.size() - before;
-                if (got < PAGE) {
-                    break;
-                }
-                offset += PAGE;
+            int failures = bucketedIdScan(milvusIds);
+            if (failures >= BUCKET_COUNT && milvusIds.isEmpty()) {
+                log.warn("[EtlChangeScan] id 级对账 {} 桶全部失败，本轮降级仅计数面", failures);
+                return;
             }
-            // SDK 形态不符（首页即空集=id 字段名/类型漂移）——降级 WARN，本轮不重灌（CF-D3 语义保留）
-            if (offset == 0L && milvusIds.isEmpty()) {
+            // SDK 形态不符（全桶成功但空集=id 字段名/类型漂移）——降级 WARN，本轮不重灌（CF-D3 语义保留）
+            if (failures == 0 && milvusIds.isEmpty()) {
                 log.warn("[EtlChangeScan] id 级对账 id 字段解析为空集（SDK 形态不符降级），本轮不重灌");
                 return;
             }
@@ -229,4 +205,57 @@ public class EtlChangeScanService {
         log.warn("[EtlChangeScan] id 级对账: mysql={} milvus={} missing={} extra={} 重灌={}（限批 {}，剩余下轮续灌）",
                 mysqlIds.size(), milvusIds.size(), missingTotal, extra, rehydrated, ID_RECONCILE_BUDGET);
     }
+    /** CH-C3：分桶数（doc id 为十进制数字串→首字符 0-9 十桶）。 */
+    static final int BUCKET_COUNT = 10;
+
+    /** CH-C3：Milvus query 单窗口帽（服务端 offset/limit 窗口语义；桶饱和告警阈值）。 */
+    static final long BUCKET_PAGE = 16384L;
+
+    /**
+     * CH-C3：expr 分桶全量 id 收集（可测抽取面——queryFn 由测试注入模拟语料）。
+     * 桶失败/异常 fail-open 计数续扫（保留已收面）；返回失败桶数。
+     */
+    static int bucketedIdScan(java.util.Set<String> milvusIds,
+            java.util.function.Function<String, io.milvus.param.R<io.milvus.grpc.QueryResults>> queryFn,
+            org.slf4j.Logger log) {
+        int failures = 0;
+        for (char c = '0'; c < '0' + BUCKET_COUNT; c++) {
+            String expr = "id like \"" + c + "%\"";
+            try {
+                io.milvus.param.R<io.milvus.grpc.QueryResults> resp = queryFn.apply(expr);
+                if (resp.getStatus() != io.milvus.param.R.Status.Success.getCode() || resp.getData() == null) {
+                    log.warn("[EtlChangeScan] id 级对账桶失败（expr={}，status={}），fail-open 续扫", expr, resp.getStatus());
+                    failures++;
+                    continue;
+                }
+                int before = milvusIds.size();
+                for (io.milvus.grpc.FieldData field : resp.getData().getFieldsDataList()) {
+                    if ("id".equals(field.getFieldName())
+                            && field.hasScalars() && field.getScalars().hasStringData()) {
+                        milvusIds.addAll(field.getScalars().getStringData().getDataList());
+                    }
+                }
+                int got = milvusIds.size() - before;
+                if (got >= BUCKET_PAGE) {
+                    log.warn("[EtlChangeScan] id 级对账桶饱和（expr={}，rows={}≥{}）——语料超帽风险显式化", expr, got, BUCKET_PAGE);
+                }
+            } catch (Exception e) {
+                log.warn("[EtlChangeScan] id 级对账桶异常（expr={}）：{}", expr, e.getMessage());
+                failures++;
+            }
+        }
+        return failures;
+    }
+
+    /** 生产包装：queryFn 绑定 milvusClient（expr 分桶，limit=窗口帽、无 offset）。 */
+    private int bucketedIdScan(java.util.Set<String> milvusIds) {
+        return bucketedIdScan(milvusIds, expr -> milvusClient.query(
+                io.milvus.param.dml.QueryParam.newBuilder()
+                        .withCollectionName(MILVUS_COLLECTION)
+                        .withExpr(expr)
+                        .withOutFields(java.util.List.of("id"))
+                        .withLimit(BUCKET_PAGE)
+                        .build()), log);
+    }
+
 }

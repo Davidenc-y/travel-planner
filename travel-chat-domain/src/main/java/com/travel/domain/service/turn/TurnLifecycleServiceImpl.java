@@ -14,7 +14,7 @@ import com.travel.memory.sessionstore.SessionStorePort;
 import com.agentic.framework.stream.cancellation.TurnCancellationBroadcaster;
 import com.travel.memory.pipeline.ChatBreakpointStore;
 import com.travel.domain.pipeline.ChatPersistenceStep;
-import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
+import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,4 +1,4 @@
-package com.agentic.framework.stream.service.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 /**
  * BR-1（R2 基类形态）：轮次中断信号基类（框架自持，40906 语义载体）——

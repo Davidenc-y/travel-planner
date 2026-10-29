@@ -154,9 +154,12 @@ public class WebEnrichExtractor {
         return s.replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]", " ");
     }
 
-    /** 高危判定（BT-7a 起大小写不敏感+角色伪装行首模式；private→包私有=可见性放宽机械披露）。 */
+    /** 高危判定（BT-7a 起大小写不敏感+角色伪装行首模式；private→包私有=可见性放宽机械披露）。
+     * CH-B3：匹配副本经 GuardTextNormalizer（NFKC 折叠+零宽剥离）——全角/零宽伪装的
+     * 高危词与角色行首模式不再漏拦；判定语义（contains/行首 startsWith）不变。 */
     static boolean containsHighRisk(String value) {
-        String v = value == null ? "" : value.toLowerCase();
+        String v = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalize(value == null ? "" : value).toLowerCase();
         if (HIGH_RISK.stream().anyMatch(v::contains)) {
             return true;
         }

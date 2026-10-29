@@ -1,6 +1,5 @@
 package com.travel.domain.memory;
 
-import com.travel.common.dto.PreferenceVocabulary;
 import com.travel.memory.knowledge.FactConsolidatorPort;
 import com.travel.memory.knowledge.dto.ConsensusEntry;
 import com.travel.memory.knowledge.dto.Topic;
@@ -34,11 +33,8 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
     // E-2b：Topic/ConsensusEntry 嵌套类型提升至 com.travel.memory.knowledge.dto（C 案，原语义逐字迁移），
     // 本留驻类改产出 memory 契约 DTO；E-30 授权 Facade 签名同步。
 
-    /**
-     * M28-10：同行人规范值映射（与 PreferenceVocabulary 同口径）。
-     * 词表未覆盖的写法（如“2人/3人”）返回命中词本身，保守不臆造。
-     */
-    private static final Map<String, String> PARTY_CANONICAL = PreferenceVocabulary.PARTY_CANONICAL;
+    // CH-A3（H6/E-148）：party 规范值映射经 wordLists.getFact().getPartyCanonical() 读 yml 单源
+    // （原 PreferenceVocabulary.PARTY_CANONICAL 常量引用已删；词表未覆盖的写法仍保守返回命中词本身）
 
     /** CG-B3①："2人/3人"数字通道（自 yml party-patterns 迁出——词表保持自然语言词，数字写法走 regex） */
     private static final Pattern PARTY_NUMERIC = Pattern.compile("\\d+\\s*人");
@@ -246,7 +242,7 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
         if (topic == Topic.PARTY) {
             for (String p : wordLists.getFact().getPartyPatterns()) {
                 if (content.contains(p)) {
-                    return PARTY_CANONICAL.getOrDefault(p, p);
+                    return wordLists.getFact().getPartyCanonical().getOrDefault(p, p);
                 }
             }
             // CG-B3①：数字通道取值（"我们2个人去"→"2人"；命中串归一空白后原样保守返回）

@@ -1,7 +1,6 @@
 package com.agentic.framework.etl.event;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +27,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * @since 1.0-SNAPSHOT
  */
 @Slf4j
-@Component
 public class EventConsumerRegistry {
 
     private final Map<String, ConsumerEntry> consumers = new ConcurrentHashMap<>();

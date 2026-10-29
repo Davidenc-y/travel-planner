@@ -1,6 +1,6 @@
 package com.travel.domain.trace;
 
-import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
+import com.agentic.framework.stream.cancellation.TurnInterruptedException;
 
 import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.trace.core.TraceGateway;
@@ -34,8 +34,9 @@ public class TraceAspect {
     /** M3-9：请求内消息快照生命周期（与 TraceContext 同生命周期，finally 必清理） */
     private final MemoryFacade memoryFacade;
 
-    /** M3-1：模型名从配置读取（travel.ai.models.main），不再硬编码 */
-    @Value("${travel.ai.models.main:qwen3.8-max}")
+    /** M3-1：模型名从配置读取（travel.ai.models.main）——E-148（CH-A4）：码内陈旧默认
+     * qwen3.8-max 已删（Nacos 注册表真值承接），缺键=placeholder 解析失败拒启。 */
+    @Value("${travel.ai.models.main}")
     private String modelName;
 
     // M7-8：ItineraryService 位于 travel-planning 模块，travel-chat-domain 不依赖它，
@@ -82,7 +83,7 @@ public class TraceAspect {
         } catch (Throwable e) {
             // M7-8：轮次中断（TurnInterruptedException）不记 FAILED trace——
             // 与“中断不落库”语义一致；成功/其他异常照常记录
-            if (!(e instanceof com.agentic.framework.stream.service.cancellation.TurnInterruptedException)) {
+            if (!(e instanceof com.agentic.framework.stream.cancellation.TurnInterruptedException)) {
                 traceGateway.end(holder, statusOf(e), e.getMessage() == null
                         ? e.getClass().getSimpleName() : e.getMessage().substring(0,
                         Math.min(500, e.getMessage().length())));

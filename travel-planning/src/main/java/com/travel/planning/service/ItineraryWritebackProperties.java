@@ -4,6 +4,7 @@ import org.springframework.validation.annotation.Validated;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 
@@ -28,31 +29,40 @@ import java.util.List;
 @Validated
 public class ItineraryWritebackProperties {
 
+    /**
+     * M18-2：解析词表六正则+脏词黑名单——E-148（CH-A3/v2.0.9.30）：yml 单源
+     * （planning application.yml {@code travel.itinerary-writeback.parse.*}），
+     * 码内默认已删+@NotBlank/@NotEmpty fail-fast（缺键启动即断，禁静默空词表面）。
+     * 值与原代码字面量逐字一致（行为等价红线）。
+     */
+
     /** 天数（数字）：(\d{1,2})\s*(?:日游|天) */
-    private String daysDigit = "(\\d{1,2})\\s*(?:日游|天)";
+    @NotBlank
+    private String daysDigit;
 
     /** 天数（中文数字） */
-    private String daysCn = "(?<![第])([一二两三四五六七八九十]+)\\s*(?:日游|天)";
+    @NotBlank
+    private String daysCn;
 
     /** 目的地：规划式（规划/安排/推荐/设计…N日游）；可选消耗"修饰语+的"（如"轻松休闲的北京"），捕获组只取纯城市名（实弹 2026-09-10：7 字捕获被 cityNameMaxLen=4 拒绝致行程创建被跳过） */
-    private String destPlan = "(?:规划|安排|推荐|设计)(?:一下|一个|一次)?\\s*(?:[\\u4e00-\\u9fa5]{1,8}的)?\\s*([\\u4e00-\\u9fa5]{2,10}?)"
-            + "\\s*(?:的)?(?:\\d{1,2}|[一二两三四五六七八九十]+)\\s*(?:日游|天)";
+    @NotBlank
+    private String destPlan;
 
     /** 目的地：去向式（去/到…玩/旅游…） */
-    private String destGo = "(?:去|到)([\\u4e00-\\u9fa5]{2,10}?)"
-            + "(?:玩|旅游|旅行|游玩|度假|，|,|\\s|\\d)";
+    @NotBlank
+    private String destGo;
 
     /** 目的地：句首式（成都3日游；含"修饰语+的"前缀消耗，与 destPlan 同口径） */
-    private String destLeading = "^(?:[\\u4e00-\\u9fa5]{1,8}的)?([\\u4e00-\\u9fa5]{2,10}?)\\s*(?:的)?"
-            + "(?:\\d{1,2}|[一二两三四五六七八九十]+)\\s*(?:日游|天)";
+    @NotBlank
+    private String destLeading;
 
     /** 预算 */
-    private String budget = "预算\\s*(?:约)?\\s*(\\d+(?:\\.\\d+)?)";
+    @NotBlank
+    private String budget;
 
-    /** 城市名脏词黑名单（normalizeCity 过滤补丁词表） */
-    private List<String> cityBlocklist = List.of(
-            "避开人流", "宽窄巷子", "第一天", "第二天", "改到", "游玩",
-            "把", "第", "到", "改", "的");
+    /** 城市名脏词黑名单（normalizeCity 过滤补丁词表；11 脏词） */
+    @NotEmpty
+    private List<String> cityBlocklist;
 
     /** 城市名长度区间（含） */
     @Min(1) private int cityNameMinLen = 2;

@@ -15,7 +15,7 @@ import com.agentic.framework.stream.service.executor.ChatTransportAttrs;
 import com.travel.memory.sessionstore.SessionStorePort;
 
 import com.travel.planning.service.ChatTurnPrewriteService;
-import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
+import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry;
 import com.agentic.framework.stream.config.AgenticStreamProperties;
 import com.travel.common.exception.BusinessException;
 import com.agentic.framework.stream.service.SseStreamAdapter;

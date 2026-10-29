@@ -1,4 +1,4 @@
-package com.agentic.framework.stream.service.cancellation;
+package com.agentic.framework.stream.cancellation;
 
 /**
  * M6-36：轮次被用户中断（执行已中断）。

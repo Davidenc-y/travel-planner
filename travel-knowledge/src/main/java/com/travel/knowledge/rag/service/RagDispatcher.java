@@ -71,15 +71,18 @@ public class RagDispatcher {
     /** BV-6：auto heuristic decider (business vocabulary injected; framework stays neutral). */
     private final com.agentic.framework.rag.route.RagRouteDecider routeDecider;
 
-    /** P3：auto 复杂查询首选路由（supervisor / agent / heuristic），A/B 用 */
-    @Value("${travel.rag.auto-router:supervisor}")
+    /** P3：auto 复杂查询首选路由（supervisor / agent / heuristic），A/B 用——
+     * E-148（CH-A4）：码内默认 supervisor 已删（CF-C4 起 Nacos 真值=agent），缺键=placeholder
+     * 解析失败拒启（L359 的 null 防御保留为防御面）。 */
+    @Value("${travel.rag.auto-router}")
     private String autoRouterMode;
 
     /** S-B2b（L1c）：对冲单飞注册表（optional 注入，bean 缺省=预启关闭，构造签名零变更——MR-D2 先例；BN-1 定界实例=RetrievedSearchDoc） */
     private HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry;
 
-    /** S-B2b：hedge-enabled 默认 false=预启关闭（关闭态逐字节等价，E-33） */
-    @Value("${" + TravelConfigKeys.RAG_HEDGE_ENABLED + ":false}")
+    /** S-B2b：hedge-enabled——E-148（CH-A4）：码内默认 false 已删（CF-C4 起 Nacos 真值=true），
+     * 缺键=placeholder 解析失败拒启。 */
+    @Value("${" + TravelConfigKeys.RAG_HEDGE_ENABLED + "}")
     private boolean hedgeEnabled;
 
     /** S-B2b：预启专用虚拟线程池（F46：与两 router 同 idiom，每类自有池，不共用公共 ForkJoinPool） */

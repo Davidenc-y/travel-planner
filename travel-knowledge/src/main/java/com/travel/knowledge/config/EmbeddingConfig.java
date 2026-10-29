@@ -31,9 +31,10 @@ import org.springframework.core.env.Environment;
 @Configuration
 public class EmbeddingConfig {
 
-    /** MM-7/BX-4c：模型键配置化——默认值换装 qwen3.7-text-embedding（闸门 B 冒烟经
-     * AI_EMBEDDING_MODEL 环境变量覆盖回旧值；Nacos 注册表由附录 B 人工录入承接）。 */
-    @Value("${travel.ai.embedding.model:qwen3.7-text-embedding}")
+    /** MM-7/BX-4c：模型键配置化——E-148（CH-A4）：码内陈旧默认 qwen3.7-text-embedding 已删
+     * （与 committed yml 面 ${AI_EMBEDDING_MODEL:text-embedding-v2} 的 BX-3 配额回退值已分叉=
+     * 静默换装隐患）；缺键/空值由 modelRegistry.get().orElseThrow 在 bean 创建期 fail-fast。 */
+    @Value("${travel.ai.embedding.model:}")
     private String embeddingModelKey;
 
     private final ModelRegistry modelRegistry;

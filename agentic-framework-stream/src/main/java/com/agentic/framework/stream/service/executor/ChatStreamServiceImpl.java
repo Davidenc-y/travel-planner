@@ -1,7 +1,7 @@
 package com.agentic.framework.stream.service.executor;
 
-import com.agentic.framework.stream.service.cancellation.TurnCancellationRegistry;
-import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
+import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry;
+import com.agentic.framework.stream.cancellation.TurnInterruptedException;
 
 import com.agentic.framework.core.exception.AgenticCodedException;
 import com.agentic.framework.stream.core.AbstractStreamingPipeline;

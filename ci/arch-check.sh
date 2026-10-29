@@ -87,8 +87,18 @@ done
 #    强加 MissingBean=改语义违功能不变红线——不入本门）
 for m in agentic-framework-*; do
   case "$INITIALIZER_ONLY_MODULES" in *" $m "*) echo "E-73 gate: $m initializer-only (exempt)"; continue;; esac
-  ac=$(find "$m/src/main" -name "*AutoConfiguration.java" 2>/dev/null | head -1 || true)
+  # CH-audit1: Properties-only AutoConfig（零 @Bean）无条件=Spring Boot 标准模式（@EnableConfigurationProperties 不需条件）——豁免
+  ac=$(find "$m/src/main" -name "*AutoConfiguration.java" 2>/dev/null | while read f; do
+    beans=$(grep -c "@Bean" "$f" 2>/dev/null || true)
+    if [ "$beans" -ge 1 ]; then echo "$f"; break; fi
+  done | head -1)
   if [ -z "$ac" ]; then
+    # 所有 AutoConfig 均 Properties-only → 取第一个做 head 检查但不设 FAIL（无 @Bean=无需条件）
+    ac=$(find "$m/src/main" -name "*AutoConfiguration.java" 2>/dev/null | head -1 || true)
+    if [ -n "$ac" ]; then
+      echo "E-73 gate: $m Properties-only AutoConfig (exempt: no @Bean methods)"
+      continue
+    fi
     echo "E-73 violation in $m: no AutoConfiguration class"; FAIL=1; continue
   fi
   comp=$(grep -c "@ConditionalOnAgentic" "$ac" 2>/dev/null || true)

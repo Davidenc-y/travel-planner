@@ -2,7 +2,6 @@ package com.agentic.framework.etl.event;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -17,7 +16,6 @@ import java.util.Map;
  * 读回字段面（eventId/sessionId/itineraryId/content/reason/ts）。</p>
  */
 @Slf4j
-@Component
 public class WritebackDlqStore {
 
     /** 死信 Stream 键（CG-D2/E-96：主流键同源派生 :dlq 伴生键——ns=travel 时与

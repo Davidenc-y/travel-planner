@@ -4,7 +4,7 @@ import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.trace.core.TraceContext;
-import com.agentic.framework.stream.service.cancellation.TurnCancellation;
+import com.agentic.framework.stream.cancellation.TurnCancellation;
 
 /**
  * Z-4d：Supervisor 双执行器模板基类（预算七件单点化）。

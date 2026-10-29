@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import com.agentic.framework.stream.service.cancellation.TurnCancellation;
+import com.agentic.framework.stream.cancellation.TurnCancellation;
 
 /**
  * BJ-12：意图路由上下文（R7：ctx 含 sinks/cancellation；resumeSeed=T-5c 同键重试）。

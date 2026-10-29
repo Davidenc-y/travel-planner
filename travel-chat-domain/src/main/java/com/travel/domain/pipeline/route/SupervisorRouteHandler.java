@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import com.agentic.framework.stream.service.cancellation.TurnInterruptedException;
+import com.agentic.framework.stream.cancellation.TurnInterruptedException;
 import com.agentic.framework.workflow.support.GroundingChecker;
 import com.agentic.framework.workflow.support.ContextEnrichmentPort;
 import com.agentic.framework.workflow.support.ArtifactConflictPort;

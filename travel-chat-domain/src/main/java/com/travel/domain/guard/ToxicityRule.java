@@ -71,9 +71,10 @@ public class ToxicityRule implements GuardRule {
         if (input == null || input.isBlank()) {
             return GuardResult.allow();
         }
-        // NFKC+lower 匹配副本（与 PromptInjectionRule BZ-3b 同构）：全角/兼容伪装折叠
-        // 参与词表比对；原始 input 原样继续下游流转
-        String normalized = Normalizer.normalize(input, Normalizer.Form.NFKC).toLowerCase();
+        // CH-B3：GuardTextNormalizer 单源（NFKC 折叠+零宽剥离，原 Normalizer 直调退役）——
+        // 匹配副本参与词表比对；原始 input 原样继续下游流转
+        String normalized = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalize(input).toLowerCase();
         for (String kw : blockKeywords) {
             if (normalized.contains(kw.toLowerCase())) {
                 // 命中词只进服务端日志不回显（防词表探测面，PromptInjectionRule 同规）

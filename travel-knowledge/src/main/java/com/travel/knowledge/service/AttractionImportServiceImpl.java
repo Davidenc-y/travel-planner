@@ -93,7 +93,12 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         List<MetricSeed> metricSeeds = new ArrayList<>();
         for (Map<String, Object> rawItem : rawMaps) {
             attractions.add(JsonUtils.getMapper().convertValue(rawItem, Attraction.class));
-            metricSeeds.add(new MetricSeed(extractMetricOpenHours(rawItem), extractMetricRating(rawItem)));
+            // CH-B4: metric seed passes the external-text single entry point checkExternalText
+            // (sanitize + high-risk determination): clean value stores the sanitized form; high-risk seed -> null
+            // fail-closed (BT-7a same semantics, metric table does not absorb the injection surface)
+            String seedOpenHours = com.travel.knowledge.rag.support.WebEnrichExtractor
+                    .checkExternalText(extractMetricOpenHours(rawItem));
+            metricSeeds.add(new MetricSeed(seedOpenHours, extractMetricRating(rawItem)));
         }
 
         int success = 0;
@@ -269,8 +274,13 @@ public class AttractionImportServiceImpl implements AttractionImportService {
     static String extractMetricOpenHours(Map<String, Object> raw) {
         for (String key : new String[]{"opentime_week", "opentime_today", "openHours"}) {
             Object v = raw.get(key);
-            if (v != null && !String.valueOf(v).isBlank()) {
-                return String.valueOf(v);
+            // CH-B4: scalar guard - when non-scalar shapes like Map/List sneak in (poisoned Raw), String.valueOf
+            // would produce a "{...}" garbage string stored directly; null is returned here (fail-closed)
+            if (v instanceof String s && !s.isBlank()) {
+                // CH-B3: seed passes GuardTextNormalizer before storage (zero-width strip +
+                // NFKC fold, fullwidth clock "09:00" aligns with OpenHoursParser).
+                return com.agentic.framework.core.content.GuardTextNormalizer
+                        .normalize(String.valueOf(v));
             }
         }
         return null;

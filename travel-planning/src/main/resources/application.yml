@@ -147,6 +147,19 @@ feign:
 
 # ============ 应用专属配置（进程独有） ============
 travel:
+  # CH-A3（H8）：回写确定性解析词表 yml 单源（E-148：ItineraryWritebackProperties 码内默认已删
+  # +@NotBlank/@NotEmpty fail-fast；值与原代码字面量逐字一致=行为等价红线；单引号 yml=反斜杠字面）
+  itinerary-writeback:
+    parse:
+      days-digit: '(\d{1,2})\s*(?:日游|天)'
+      days-cn: '(?<![第])([一二两三四五六七八九十]+)\s*(?:日游|天)'
+      dest-plan: '(?:规划|安排|推荐|设计)(?:一下|一个|一次)?\s*(?:[\u4e00-\u9fa5]{1,8}的)?\s*([\u4e00-\u9fa5]{2,10}?)\s*(?:的)?(?:\d{1,2}|[一二两三四五六七八九十]+)\s*(?:日游|天)'
+      dest-go: '(?:去|到)([\u4e00-\u9fa5]{2,10}?)(?:玩|旅游|旅行|游玩|度假|，|,|\s|\d)'
+      dest-leading: '^(?:[\u4e00-\u9fa5]{1,8}的)?([\u4e00-\u9fa5]{2,10}?)\s*(?:的)?(?:\d{1,2}|[一二两三四五六七八九十]+)\s*(?:日游|天)'
+      budget: '预算\s*(?:约)?\s*(\d+(?:\.\d+)?)'
+      city-blocklist: [避开人流, 宽窄巷子, 第一天, 第二天, 改到, 游玩, 把, 第, 到, 改, 的]
+      city-name-min-len: 2
+      city-name-max-len: 4
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
     startup-probe:

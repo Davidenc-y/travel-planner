@@ -1,7 +1,7 @@
 package com.agentic.framework.stream.service.executor;
 
 import com.agentic.framework.stream.core.StreamPreflightContext;
-import com.agentic.framework.stream.service.cancellation.TurnGate;
+import com.agentic.framework.stream.cancellation.TurnGate;
 
 /**
  * M6-6-R1 Step 0：聊天流执行端口——由宿主规划模块的 {@code ChatService}

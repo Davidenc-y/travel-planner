@@ -57,7 +57,7 @@ public class ChatWordLists {
     /** 组3：会话知识切片词表 */
     private Chunker chunker = new Chunker();
 
-    /** 组4：会话事实共识主题词（cities 与 knowledge 侧 18 城对齐——H5 决策） */
+    /** 组4：会话事实共识主题词（CH-A1：cities=341 全国地级行政区 yml 单源——H5 决策承继） */
     private FactConsolidator fact = new FactConsolidator();
 
     /** 组5：偏好陈述触发词 + 消费风格映射词 */
@@ -87,6 +87,8 @@ public class ChatWordLists {
         private List<String> cities = new ArrayList<>();
         private List<String> partyPatterns = new ArrayList<>();
         private List<String> stylePatterns = new ArrayList<>();
+        /** CH-A3（H6/E-148）：party 词→规范值映射 yml 单源（原 PreferenceVocabulary.PARTY_CANONICAL 已删） */
+        private Map<String, String> partyCanonical = new LinkedHashMap<>();
     }
 
     @Data
@@ -120,6 +122,10 @@ public class ChatWordLists {
         requireGroup(fact.getCities(), "travel.chat.word-lists.fact.cities");
         requireGroup(fact.getPartyPatterns(), "travel.chat.word-lists.fact.party-patterns");
         requireGroup(fact.getStylePatterns(), "travel.chat.word-lists.fact.style-patterns");
+        if (fact.getPartyCanonical() == null || fact.getPartyCanonical().isEmpty()) {
+            throw new IllegalStateException("词表缺失: travel.chat.word-lists.fact.party-canonical"
+                    + " ——五组词表已收敛为配置单源（classpath:application-chat.yml），拒绝以空词表运行");
+        }
         requireGroup(preference.getStatementKeywords(), "travel.chat.word-lists.preference.statement-keywords");
         // M23b（E3）：detour 组允许为空（空=判定器全部按主线处理，等价关闭）——不强制 fail-fast
         if (detour == null) {

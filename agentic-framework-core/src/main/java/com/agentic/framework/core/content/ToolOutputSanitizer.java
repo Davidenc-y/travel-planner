@@ -17,11 +17,13 @@ public class ToolOutputSanitizer {
         this.patterns = patterns;
     }
 
-    /** 移除面消毒（never ADD）；null/空原样返回。 */
+    /** 移除面消毒（never ADD）；null/空原样返回。
+     * CH-B3：零宽剥离前置（U+200B~D/FEFF 不再流入 prompt 绑定输出）；危险短语匹配
+     * 仍由 {@link PromptSanitizers} 的 NFKC 匹配副本承担（CA-1a 语义不变）。 */
     public String sanitize(String raw) {
         if (raw == null || raw.isEmpty()) {
             return raw;
         }
-        return PromptSanitizers.sanitize(raw, patterns.injectionPatterns());
+        return PromptSanitizers.sanitize(GuardTextNormalizer.normalize(raw), patterns.injectionPatterns());
     }
 }

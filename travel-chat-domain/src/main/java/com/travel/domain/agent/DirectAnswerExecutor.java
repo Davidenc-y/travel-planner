@@ -6,7 +6,7 @@ import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.travel.common.prompt.Markers;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.travel.memory.prompt.PromptTemplates;
-import com.agentic.framework.stream.service.cancellation.TurnCancellation;
+import com.agentic.framework.stream.cancellation.TurnCancellation;
 import com.agentic.framework.trace.core.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.SystemMessage;

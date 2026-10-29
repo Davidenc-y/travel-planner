@@ -1,8 +1,9 @@
-package com.agentic.framework.stream.service.cancellation;
+package com.agentic.framework.stream.cancellation.registry;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
+import com.agentic.framework.stream.cancellation.TurnCancellation;
 
 import com.agentic.framework.async.core.AgenticExecutors;
 import com.agentic.framework.stream.config.AgenticStreamProperties;
