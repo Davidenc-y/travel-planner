@@ -22,7 +22,9 @@ public final class ChatTransportAttrs {
 
     /** E-86③（BJ-1 2026-10-10）：类级 static final 单例披露——框架静态工具形态，
      * 方法内散装 new 收敛至此；裸配置保持不变（convertValue Map→DTO 与原行为等价）。 */
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    // CI-D3：裸 mapper 收敛 JsonOps 单源（getMapper 复杂场景面；加配置披露同②——
+    // 读写同走新单源 round-trip 不变，序列化字节语义保持变化，禁字节断言）
+    private static final ObjectMapper MAPPER = com.agentic.framework.core.util.JsonOps.getMapper();
 
     private ChatTransportAttrs() {
     }

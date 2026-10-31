@@ -475,14 +475,7 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
         }
     }
 
-    // R1.1：既有测试的包级签名兼容 shim（方法体已原样迁出 writeback/ExplicitInputParser，行为与文案零变更）
-    public static String extractExplicitInput(String composed) {
-        return ExplicitInputParser.extractExplicitInput(composed);
-    }
-
-    public static List<String> parseInterests(String input) {
-        return ExplicitInputParser.parseInterests(input);
-    }
+    // CI-D6：extractExplicitInput/parseInterests 静态 shim 退役——测试引用迁 writeback/ExplicitInputParser 真宿主。
 
     /** CH-A3：party 规范值解析实例委托（ChatWordLists yml 单源；原静态 shim 零消费退役）。 */
     public String parseParty(String input) {

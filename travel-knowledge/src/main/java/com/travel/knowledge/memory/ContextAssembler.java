@@ -1,6 +1,7 @@
 package com.travel.knowledge.memory;
 
 import com.travel.knowledge.store.MilvusVectorStore;
+import com.agentic.framework.rag.support.query.MilvusExprBuilder;
 import io.milvus.client.MilvusServiceClient;
 import io.milvus.param.dml.DeleteParam;
 import io.milvus.param.dml.InsertParam;
@@ -98,7 +99,8 @@ public class ContextAssembler {
         try {
             milvusClient.delete(DeleteParam.newBuilder()
                     .withCollectionName(MILVUS_COLLECTION)
-                    .withExpr("id in [\"" + chunk.chunkId() + "\"]")
+                    // CI-A2/E-150：裸拼 expr 收口经 builder（chunkId 含冒号在 SAFE 白名单；id in ["x"] ≡ id == "x"）
+                    .withExpr(MilvusExprBuilder.eq("id", chunk.chunkId()))
                     .build());
         } catch (Exception ignored) {
             // 删除失败不阻断插入（幂等主要依赖 ES docId 覆盖）

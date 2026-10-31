@@ -37,6 +37,37 @@ public class AgenticWorkflowProperties {
 
 
 
+    /** CI-E3：图外组合面三新语义键（默认关=现行为逐字节；字节等价接线律 R3）。 */
+    private final Task task = new Task();
+
+    public Task getTask() {
+        return task;
+    }
+
+    /** CI-E3：task 嵌套段（cancel-on-interrupt 默认 false / unit-deadline-ms 默认 0=关）。 */
+    public static class Task {
+        /** true=TurnCancellation 检查点检出中断后对组合面注册的单元 future 全量 cancel(true)。 */
+        private boolean cancelOnInterrupt = false;
+        /** 0=关；&gt;0=组合面单元 deadline（ms，取 min(键值, 墙钟余量) 语义由消费方落实）。 */
+        private long unitDeadlineMs = 0;
+
+        public boolean isCancelOnInterrupt() {
+            return cancelOnInterrupt;
+        }
+
+        public void setCancelOnInterrupt(boolean cancelOnInterrupt) {
+            this.cancelOnInterrupt = cancelOnInterrupt;
+        }
+
+        public long getUnitDeadlineMs() {
+            return unitDeadlineMs;
+        }
+
+        public void setUnitDeadlineMs(long unitDeadlineMs) {
+            this.unitDeadlineMs = unitDeadlineMs;
+        }
+    }
+
     /** BU-13①：子代理规范序（泛化 List——{@code agentic.workflow.subagent-order}，宿主
      * 显式配置业务名；缺省空=回落消费方静态规范序[M20-2 基线]）。 */
     private final java.util.List<String> subagentOrder = new java.util.ArrayList<>();

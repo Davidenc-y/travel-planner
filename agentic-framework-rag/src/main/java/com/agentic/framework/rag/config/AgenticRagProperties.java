@@ -281,8 +281,8 @@ public class AgenticRagProperties {
             this.circuitOpenMs = circuitOpenMs;
         }
 
-        /** 触发补全的字段（openHours/ticketPrice） */
-        private java.util.List<String> enrichFields = new java.util.ArrayList<>(java.util.List.of("openHours", "ticketPrice"));
+        /** 触发补全的字段（CI-D5：默认去业务化=空默认；业务正源=knowledge local.example enrich-fields 三字段） */
+        private java.util.List<String> enrichFields = new java.util.ArrayList<>();
 
         /** M8-5：回写数据库开关（默认 false，先观测抽取质量再开启） */
         private boolean writebackEnabled = false;
@@ -440,7 +440,7 @@ public class AgenticRagProperties {
          * Linux/macOS 可覆盖为 ["npx", "-y", "duckduckgo-mcp-server"]。
          */
         private java.util.List<String> mcpCommand =
-                new java.util.ArrayList<>(java.util.List.of("cmd", "/c", "npx", "-y", "duckduckgo-mcp-server"));
+                new java.util.ArrayList<>();  // CI-D5：默认去业务化=空默认（消费点 adapter 自有空值回退，Windows 形态值=业务 local.example 持有）
 
         public boolean isEnabled() {
             return enabled;

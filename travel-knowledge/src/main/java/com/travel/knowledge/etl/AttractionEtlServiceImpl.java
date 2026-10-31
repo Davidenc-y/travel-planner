@@ -4,6 +4,7 @@ import com.travel.common.entity.attraction.Attraction;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.core.guard.RateLimiter;
 import com.travel.knowledge.config.EtlProperties;
+import com.travel.knowledge.config.MilvusConfig;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.store.EsDocumentStore;
 import com.travel.knowledge.store.MilvusVectorStore;
@@ -48,7 +49,6 @@ import com.agentic.framework.async.core.AgenticExecutors;
 @SuppressWarnings("deprecation")
 public class AttractionEtlServiceImpl implements AttractionEtlService {
 
-    private static final String MILVUS_COLLECTION = "attraction_vectors";
     private static final String ES_INDEX = "attraction_index";
 
     private final AttractionMapper attractionMapper;
@@ -56,6 +56,8 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     private final MilvusVectorStore milvusStore;
     private final EsDocumentStore esStore;
     private final EtlProperties etlProps;
+    /** CI-A5：集合名经 MilvusConfig 单源（原 private 常量副本退役）。 */
+    private final MilvusConfig milvusConfig;
     private final Semaphore etlGate;
     private final RateLimiter embeddingLimiter;
     private final AtomicLong lastEmbeddingNanos = new AtomicLong();
@@ -67,12 +69,13 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
 
     public AttractionEtlServiceImpl(AttractionMapper attractionMapper, EmbeddingModel embeddingModel,
                                 MilvusVectorStore milvusStore, EsDocumentStore esStore,
-                                EtlProperties etlProps) {
+                                EtlProperties etlProps, MilvusConfig milvusConfig) {
         this.attractionMapper = attractionMapper;
         this.embeddingModel = embeddingModel;
         this.milvusStore = milvusStore;
         this.esStore = esStore;
         this.etlProps = etlProps;
+        this.milvusConfig = milvusConfig;
         this.etlGate = new Semaphore(Math.max(1, Math.min(etlProps.getParallelism(), 8)));
         this.embeddingLimiter = new RateLimiter(Math.max(1, etlProps.getEmbeddingQps() * 60));
     }
@@ -336,7 +339,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
         meta.put("imageUrl", a.getImageUrl() == null ? "" : a.getImageUrl());
         // F-1（P0）：写入 source 权威度标记，与 MR2 重灌脚本口径一致
         meta.put("source", mapSource(a.getSource()));
-        milvusStore.upsert(MILVUS_COLLECTION, docId, MilvusVectorStore.box(vector), meta);
+        milvusStore.upsert(milvusConfig.collectionName(), docId, MilvusVectorStore.box(vector), meta);
         log.debug("Milvus 写入成功: id={}", docId);
     }
 

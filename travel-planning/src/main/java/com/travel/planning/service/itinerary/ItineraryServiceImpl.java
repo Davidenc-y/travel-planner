@@ -254,20 +254,8 @@ public class ItineraryServiceImpl implements ItineraryService {
         }
     }
 
-    /** 兼容既有静态测试：断点解析委托 ResumeCoordinator。 */
-    public static String resolveResumeFrom(Map<String, String> snapshots) {
-        return ItineraryResumeCoordinator.resolveResumeFrom(snapshots);
-    }
-
-    /** 兼容既有静态测试：快照污染过滤委托 ResumeCoordinator。 */
-    public static Map<String, String> sanitizeSnapshots(Map<String, String> snapshots) {
-        return ItineraryResumeCoordinator.sanitizeSnapshots(snapshots);
-    }
-
-    /** 兼容既有静态测试：resume 消息构建委托 ResumeCoordinator。 */
-    public static UserMessage buildResumeMessage(String userInput, Map<String, String> snapshots) {
-        return ItineraryResumeCoordinator.buildResumeMessage(userInput, snapshots);
-    }
+    // CI-D6：三个静态测试兼容 shim（resolveResumeFrom/sanitizeSnapshots/buildResumeMessage）已退役——
+    // 测试引用迁 ItineraryResumeCoordinator 同名静态面（真宿主）。
 
     /** GENERATING 僵尸判定（供 DTO 可续标志） */
     private boolean isZombie(Itinerary task) {

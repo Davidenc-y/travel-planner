@@ -75,7 +75,6 @@ mybatis-plus:
 milvus:
   host: ${MILVUS_HOST:localhost}
   port: ${MILVUS_PORT:19530}
-  collection-name: attraction_vectors
 
 # ============ 应用专属配置 ============
 travel:
@@ -119,8 +118,8 @@ travel:
     query-understanding:
       enabled: true
       cache-size: 256
-      # CG-B1：18→34 城（冀晋 16 城增补；缺省=CityNames.CITIES 代码单源，本行显式对齐同一清单）
-      cities: 北京,上海,广州,深圳,杭州,成都,西安,厦门,南京,天津,重庆,武汉,长沙,苏州,桂林,青岛,大连,三亚,秦皇岛,张家口,承德,大同,太原,石家庄,唐山,保定,邯郸,邢台,沧州,衡水,廊坊,长治,晋城,阳泉
+      # CI-B5：QU cities 样例键删除（原 34 城样例=local 覆盖漂移源；缺省继承 committed 361 城
+      # ——local 覆盖曾致识别城域缩水；真机 application-local.yml 已于 CH-A1 清过此键=现无漂移，仅 example 面）
     # M8-9：灰度开启联网兜底 + 回写闭环（AMap biz_ext 探测为空，见 docs/business-records/M8-9）
     # 仅 local profile 开启；application.yml 生产默认仍为 false。
     web-search:

@@ -46,7 +46,7 @@ public class QueryUnderstandingProperties {
 
     /**
      * 城市清单（启发式兜底与过滤使用）——E-148（CH-A1/v2.0.9.30）：yml 单源
-     * （application.yml {@code travel.rag.query-understanding.cities}，341 全国地级行政区）；
+     * （application.yml {@code travel.rag.query-understanding.cities}，361 识别宇宙 CI-B5）；
      * 码内默认空化+fail-fast（原 BW-10④ 代码侧单源 text.CityNames 已删除，禁双源维护）。
      */
     @NotEmpty(message = "travel.rag.query-understanding.cities must be configured in yml (E-148 single-source)")

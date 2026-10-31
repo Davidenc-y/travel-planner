@@ -4,6 +4,7 @@ import com.travel.memory.knowledge.RagQualityCounters;
 import com.travel.common.util.JsonUtils;
 import com.travel.domain.client.KnowledgeSearchPort;
 import com.travel.domain.client.dto.SearchResultDTO;
+import com.agentic.framework.core.content.ContentSanitizerPort;
 import com.agentic.framework.trace.core.TraceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +46,15 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
 
     /** RK-13/D-5：线上质量计数器（abstain/lowconf/degraded，fail-open） */
     private final RagQualityCounters ragQualityCounters;
+
+    /**
+     * CI-A1/E-151：检索出口消毒端口（P1 安全线）——候选卡片自由文本字段（name/description/
+     * conflictNote）注入 prompt 前统一过 {@link ContentSanitizerPort#sanitize}（removal-only
+     * never-ADD，bean 由 {@link MemorySanitizerWiring} 注册）。结构化短枚举/数值字段
+     * （docId/city/type/dataSource/openHours/recommendedDuration/rating/ticketPrice）
+     * 为指标通道受控面不包装。无开关键：结构性防线与七消毒面同构，回退=revert 单提交。
+     */
+    private final ContentSanitizerPort contentSanitizer;
 
     /** AG-2b：feign 失败话术开关（travel.rag.failure-note-enabled，默认 false=失败裸 "[]" 现状，E-33）；包级 setter 供测试（HybridRagStrategy 可选 setter 先例） */
     @org.springframework.beans.factory.annotation.Value("${travel.rag.failure-note-enabled:false}")
@@ -95,7 +105,8 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 // BS-6a：DTO→本地 Map 转换（title→name 键映射维持）——下游 Map 消费零改动（P0㊿⁺ 中间层隔离）
                 Map<String, Object> c = new LinkedHashMap<>();
                 c.put("docId", item.docId());
-                c.put("name", item.title());
+                // CI-A1/E-151：自由文本经消毒端口（removal-only）
+                c.put("name", contentSanitizer.sanitize(item.title()));
                 // M8-1：结构化事实字段（null 不注入 = 知识库暂无该数据）
                 putIfNotNull(c, "city", item.city());
                 putIfNotNull(c, "type", item.type());
@@ -103,15 +114,16 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 putIfNotNull(c, "recommendedDuration", item.recommendedDuration());
                 putIfNotNull(c, "rating", item.rating());
                 putIfNotNull(c, "dataSource", item.dataSource());
-                // RK-8：冲突标注透传（null=无冲突不注入）
-                putIfNotNull(c, "conflictNote", item.conflictNote());
+                // RK-8：冲突标注透传（null=无冲突不注入；CI-A1/E-151 自由文本经消毒端口）
+                putIfNotNull(c, "conflictNote", contentSanitizer.sanitize(item.conflictNote()));
                 // freeEntry=true 显式计 0 元，避免 LLM 对免费景点编造价格
                 if (Boolean.TRUE.equals(item.freeEntry())) {
                     c.put("ticketPrice", 0);
                 } else {
                     putIfNotNull(c, "ticketPrice", item.ticketPrice());
                 }
-                String snippet = item.snippet() == null ? "" : item.snippet();
+                // CI-A1/E-151：snippet 先消毒后截断（消毒 removal-only，截断仍保证 ≤SNIPPET_MAX）
+                String snippet = contentSanitizer.sanitize(item.snippet() == null ? "" : item.snippet());
                 c.put("description", snippet.length() > SNIPPET_MAX
                         ? snippet.substring(0, SNIPPET_MAX) + "…" : snippet);
                 compact.add(c);
@@ -201,8 +213,8 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
      * SearchResultDTO 18 键对外契约零变，score 取自 DTO 既有字段）；条件不满足返回
      * null=走原拒答路径。卡片构建与主循环同形（有意不复用主循环代码=默认 0 行为面零扰动）。
      */
-    private static List<Map<String, Object>> keptCardsFromDropped(List<SearchResultDTO> dropped,
-                                                                  RagInjectionPolicy policy) {
+    private List<Map<String, Object>> keptCardsFromDropped(List<SearchResultDTO> dropped,
+                                                           RagInjectionPolicy policy) {
         int keepTop = policy.getAllFilteredKeepTop();
         if (keepTop <= 0 || dropped.isEmpty()) {
             return null;
@@ -219,20 +231,21 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         for (SearchResultDTO item : picked) {
             Map<String, Object> c = new LinkedHashMap<>();
             c.put("docId", item.docId());
-            c.put("name", item.title());
+            // CI-A1/E-151：兜底卡片与主循环同形消毒（自由文本三字段）
+            c.put("name", contentSanitizer.sanitize(item.title()));
             putIfNotNull(c, "city", item.city());
             putIfNotNull(c, "type", item.type());
             putIfNotNull(c, "openHours", item.openHours());
             putIfNotNull(c, "recommendedDuration", item.recommendedDuration());
             putIfNotNull(c, "rating", item.rating());
             putIfNotNull(c, "dataSource", item.dataSource());
-            putIfNotNull(c, "conflictNote", item.conflictNote());
+            putIfNotNull(c, "conflictNote", contentSanitizer.sanitize(item.conflictNote()));
             if (Boolean.TRUE.equals(item.freeEntry())) {
                 c.put("ticketPrice", 0);
             } else {
                 putIfNotNull(c, "ticketPrice", item.ticketPrice());
             }
-            String snippet = item.snippet() == null ? "" : item.snippet();
+            String snippet = contentSanitizer.sanitize(item.snippet() == null ? "" : item.snippet());
             c.put("description", snippet.length() > SNIPPET_MAX
                     ? snippet.substring(0, SNIPPET_MAX) + "…" : snippet);
             c.put("lowConfidence", true);

@@ -9,6 +9,7 @@ import io.milvus.param.dml.InsertParam;
 import io.milvus.param.dml.UpsertParam;
 import io.milvus.param.dml.SearchParam;
 import io.milvus.response.SearchResultsWrapper;
+import com.agentic.framework.rag.support.query.MilvusExprBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -70,7 +71,8 @@ public class MilvusVectorStore {
             try {
                 client.delete(DeleteParam.newBuilder()
                         .withCollectionName(collection)
-                        .withExpr("id in [\"" + docId + "\"]")
+                        // CI-A2/E-150：裸拼 expr 收口经 builder（id in ["x"] ≡ id == "x" 单元素语义等价）
+                        .withExpr(MilvusExprBuilder.eq("id", docId))
                         .build());
             } catch (Exception de) {
                 log.warn("[MilvusStore] 回退 delete 失败（继续尝试 insert）: {}", de.getMessage());

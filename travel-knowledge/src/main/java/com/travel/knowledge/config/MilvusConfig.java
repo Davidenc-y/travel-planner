@@ -18,7 +18,18 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class MilvusConfig {
 
-    private static final String COLLECTION = "attraction_vectors";
+    /**
+     * CI-A5：集合名单单一源（原静态常量 + EtlChangeScanService/AttractionEtlServiceImpl/
+     * HybridRagStrategy 三处 private 常量副本 + example 死键收敛至 yml travel.milvus
+     * .collection-name；@Value 缺省即原值兜底，Spring 注入 yml 值优先。
+     */
+    @Value("${travel.milvus.collection-name:attraction_vectors}")
+    private String collectionName;
+
+    /** CI-A5：三消费方经本 bean 读取集合名（禁再落常量副本，E-148 单源）。 */
+    public String collectionName() {
+        return collectionName;
+    }
 
     @Value("${milvus.host:localhost}")
     private String host;
@@ -43,12 +54,12 @@ public class MilvusConfig {
             try {
                 var resp = client.hasCollection(
                         io.milvus.param.collection.HasCollectionParam.newBuilder()
-                                .withCollectionName(COLLECTION).build());
+                                .withCollectionName(collectionName).build());
                 boolean exists = Boolean.TRUE.equals(resp.getData());
                 if (exists) {
-                    log.info("Milvus Collection {} 就绪", COLLECTION);
+                    log.info("Milvus Collection {} 就绪", collectionName);
                 } else {
-                    log.warn("Milvus Collection {} 不存在，请运行 scripts/init_milvus.py 创建", COLLECTION);
+                    log.warn("Milvus Collection {} 不存在，请运行 scripts/init_milvus.py 创建", collectionName);
                 }
             } catch (Exception e) {
                 log.warn("Milvus 连接失败（服务仍可启动）: {}", e.getMessage());

@@ -65,6 +65,10 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     @Value("${travel.chat.supervisor.conflict-observe.enabled:true}")
     private boolean conflictObserveEnabled = true;
 
+    /** CI-B4（CH E2E D2）：冲突软披露开关（默认 false=现行为逐字节等价；回退键）。 */
+    @Value("${travel.chat.supervisor.conflict-observe.disclose:false}")
+    private boolean conflictDiscloseEnabled = false;
+
     @Value("${travel.chat.supervisor.itinerary-writeback.enabled:true}")
     private boolean itineraryWritebackEnabled = true;
 
@@ -181,7 +185,8 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                         groundingChecker, sessionHits, response);
             }
             // M8-9：行程生成后写入 itinerary_day 切片（REFINE 覆盖旧版本）
-            observeConflictIfEnabled(composed, result.routePlanJson());
+            // CI-B4：消费返回值——disclose=true 时最终响应尾部追加冲突软提示（false=原样）
+            response = observeConflictIfEnabled(composed, response, result.routePlanJson());
             writeItineraryChunks(sessionId, result.routePlanJson());
             writtenItineraryId = writebackIfEnabled(intent, userId, sessionId, composed,
                     result.routePlanJson(), result.budgetJson());
@@ -237,7 +242,8 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 // AA-7：引用校验+标注+计数共用段收敛 StreamRouteSupport（逐字搬运）
                 String annotatedAnswer = com.travel.domain.agent.StreamRouteSupport.annotateGroundingWithCount(
                         groundingChecker, composed, r.answer(), ragQualityCounters);
-                observeConflictIfEnabled(composed, r.routePlanJson());
+                // CI-B4：消费返回值——disclose=true 时最终全文尾部追加冲突软提示（false=原样）
+                annotatedAnswer = observeConflictIfEnabled(composed, annotatedAnswer, r.routePlanJson());
                 writeItineraryChunks(sessionId, r.routePlanJson());
                 Long writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
                         r.routePlanJson(), r.budgetJson());
@@ -343,11 +349,11 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
 
     /**
      * M9-4：规划成功后做观测级冲突校验（AA-7：方法体迁 StreamRouteSupport
-     * 逐字搬运，本委托行为零变）。
+     * 逐字搬运，本委托行为零变）。CI-B4：改返 responseText（disclose 时可能附加提示行）。
      */
-    private void observeConflictIfEnabled(String composed, String routePlanJson) {
-        com.travel.domain.agent.StreamRouteSupport.observeConflictIfEnabled(conflictObserveEnabled,
-                itineraryConflictPort, composed, routePlanJson);
+    private String observeConflictIfEnabled(String composed, String responseText, String routePlanJson) {
+        return com.travel.domain.agent.StreamRouteSupport.observeConflictIfEnabled(conflictObserveEnabled,
+                itineraryConflictPort, composed, routePlanJson, responseText, conflictDiscloseEnabled);
     }
 
     /** BW-4b：优雅失败轮异常——50000 稳定文案（BusinessException=AgenticCodedException，BR-1 通道）。 */

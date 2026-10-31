@@ -36,8 +36,10 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
     // CH-A3（H6/E-148）：party 规范值映射经 wordLists.getFact().getPartyCanonical() 读 yml 单源
     // （原 PreferenceVocabulary.PARTY_CANONICAL 常量引用已删；词表未覆盖的写法仍保守返回命中词本身）
 
-    /** CG-B3①："2人/3人"数字通道（自 yml party-patterns 迁出——词表保持自然语言词，数字写法走 regex） */
-    private static final Pattern PARTY_NUMERIC = Pattern.compile("\\d+\\s*人");
+    /** CG-B3①："2人/3人"数字通道（自 yml party-patterns 迁出——词表保持自然语言词，数字写法走 regex）。
+     * CI-B7 修复：① 中文数字族并入（"四个人"全漏缺陷）② 可选"个"字（"3个人"个字阻断缺陷）；
+     * 命中串归一空白逻辑不变（原 :254 语义）。 */
+    private static final Pattern PARTY_NUMERIC = Pattern.compile("[0-9一二两三四五六七八九十]+\\s*个?\\s*人");
 
     // 兼容："预算3000元" / "预算3000" / "改成3000" / "预算是3000" / "3000元"
     // 数字部分兼容千分位（3,000）：[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?

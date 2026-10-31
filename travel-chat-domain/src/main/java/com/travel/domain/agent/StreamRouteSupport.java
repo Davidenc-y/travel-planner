@@ -146,14 +146,29 @@ public final class StreamRouteSupport {
         return writtenIdHolder[0];
     }
 
-    /** M9-4：规划成功后做观测级冲突校验（只写 trace，不阻断、不重试）。 */
-    public static void observeConflictIfEnabled(boolean conflictObserveEnabled,
-                                                ArtifactConflictPort itineraryConflictPort,
-                                                String composed, String routePlanJson) {
+    /**
+     * M9-4：规划成功后做观测级冲突校验（只写 trace，不阻断、不重试）。
+     * CI-B4（CH E2E D2）：disclose=true 且违规非空时在 responseText 尾部追加一行冲突软提示
+     * 并返回；false=返回 responseText 原样（逐字节等价，回退键）。
+     * <p>签名适配披露：方案原文假定附加面=composed 本身，代码实况 composed=含候选标注的
+     * 组合输入（校验源，{@link SupervisorResponseSupport#validateConflicts} 从中提取候选），
+     * ≠最终响应文本（附加面），故增参 responseText 分离两文本面；观测语义
+     * （recordChatConflict trace+INFO）不变。</p>
+     */
+    public static String observeConflictIfEnabled(boolean conflictObserveEnabled,
+                                                  ArtifactConflictPort itineraryConflictPort,
+                                                  String composed, String routePlanJson,
+                                                  String responseText, boolean discloseConflicts) {
         if (!conflictObserveEnabled || itineraryConflictPort == null) {
-            return;
+            return responseText;
         }
-        SupervisorResponseSupport.recordChatConflict(
-                itineraryConflictPort, routePlanJson, composed);
+        java.util.List<java.util.Map<String, String>> violations =
+                SupervisorResponseSupport.recordChatConflict(
+                        itineraryConflictPort, routePlanJson, composed);
+        if (violations == null || violations.isEmpty() || !discloseConflicts) {
+            return responseText;
+        }
+        return responseText + "\n\n提示：检测到 " + violations.size()
+                + " 处行程安排冲突（如某天安排过满），建议核实或精简。";
     }
 }

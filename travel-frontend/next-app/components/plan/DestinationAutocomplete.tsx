@@ -6,6 +6,7 @@ import { attractionApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 // M7-1：后端城市列表失败时的降级常量（与景点页 FALLBACK_CITY_OPTIONS 同口径）
+// CI-B5：UX 降级子集非宇宙清单，宇宙单源=application-chat.yml fact.cities（361，CI-B5）
 const FALLBACK_CITY_OPTIONS = ['北京', '上海', '广州', '深圳', '杭州', '成都', '西安', '厦门', '南京', '重庆', '武汉', '长沙'];
 const MAX_OPTIONS = 8;
 

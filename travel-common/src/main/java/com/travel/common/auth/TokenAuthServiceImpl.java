@@ -39,7 +39,9 @@ public class TokenAuthServiceImpl implements TokenAuthService {
             String secret,
             @Value("${jwt.expiration:86400000}") long expiration,
             @Value("${jwt.refresh-expiration:604800000}") long refreshExpiration,
-            @Value("${travel.jwt.enforce-type:true}") boolean enforceType) {
+            // CI-A4：死信前缀对齐——原错挂 travel. 前缀的 enforce-type 键在 yml 顶层 jwt:
+            // 面下无此载体（恒落码默认 true），与同类 jwt.secret/jwt.expiration 前缀对齐后接通 yml 面。
+            @Value("${jwt.enforce-type:true}") boolean enforceType) {
         // M21-1（SEC-01-01/D-04-001）：受控配置不再提供可用默认密钥；
         // secret 为空即启动失败（fail-fast），拒绝"空密钥静默放行"。
         if (secret == null || secret.isBlank()) {

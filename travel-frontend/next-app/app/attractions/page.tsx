@@ -35,6 +35,7 @@ const ragTypes = [
 ];
 
 // M5-1：后端城市列表失败时的降级常量（原 F101/F102 硬编码 12 城）
+// CI-B5：UX 降级子集非宇宙清单，宇宙单源=application-chat.yml fact.cities（361，CI-B5）
 const FALLBACK_CITY_OPTIONS = ['北京', '上海', '广州', '深圳', '杭州', '成都', '西安', '厦门', '南京', '重庆', '武汉', '长沙'];
 const ALL_CITY = '__all__';
 const PAGE_SIZE = 12;

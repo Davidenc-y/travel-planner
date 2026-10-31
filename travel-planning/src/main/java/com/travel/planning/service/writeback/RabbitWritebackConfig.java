@@ -76,7 +76,9 @@ public class RabbitWritebackConfig {
     public static final String DLX = "travel-event.dlx";
     public static final String DLQ = "travel-writeback-rabbit-dlq";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    // CI-D3：裸 mapper 收敛 JsonUtils 单源（getMapper 复杂场景面；加配置披露同②——
+    // 读写同走新单源 round-trip 不变，序列化字节语义保持变化，禁字节断言）
+    private static final ObjectMapper MAPPER = com.travel.common.util.JsonUtils.getMapper();
     private static final TypeReference<Map<String, String>> PAYLOAD_TYPE = new TypeReference<>() {
     };
 

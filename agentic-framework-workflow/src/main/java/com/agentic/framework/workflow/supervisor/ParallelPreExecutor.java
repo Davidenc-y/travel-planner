@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 
 /**
@@ -52,7 +53,8 @@ public final class ParallelPreExecutor {
     /** 预执行产物：values（outputKey→值）/ messages（各单元末条 AssistantMessage，注入时经 APPEND 策略入谱系）/ failures（name→错误摘要）。 */
     public record Outcome(Map<String, Object> values, List<AssistantMessage> messages,
                           Map<String, String> failures) {
-        static final Outcome EMPTY = new Outcome(Map.of(), List.of(), Map.of());
+        /** CI-E1：空产物（task/ 组合面跨包复用；保持不可变零例）。 */
+        public static final Outcome EMPTY = new Outcome(Map.of(), List.of(), Map.of());
     }
 
     /** 直调面（测试可替换缝；生产=agent.invoke）。 */
@@ -83,6 +85,83 @@ public final class ParallelPreExecutor {
         Map<String, String> failures = new HashMap<>();
         for (int i = 0; i < units.size(); i++) {
             Map<String, Object> result = futures.get(i).join();
+            Unit unit = units.get(i);
+            if (result.containsKey("__error__")) {
+                failures.put(unit.name(), String.valueOf(result.get("__error__")));
+                continue;
+            }
+            Object value = result.get("value");
+            if (value != null) {
+                values.put(unit.outputKey(), value);
+            }
+            AssistantMessage message = (AssistantMessage) result.get("message");
+            if (message != null) {
+                messages.add(message);
+            }
+        }
+        log.info("[ParallelPreExec] units={} produced={} messages={} failures={}",
+                units.size(), values.keySet(), messages.size(), failures.keySet());
+        return new Outcome(values, List.copyOf(messages), Map.copyOf(failures));
+    }
+
+    /** CI-E1：deadline+注册表形入口（deadlineMs=0 且 registry=null = 现行为逐字节等价，直接委托既有 run）。
+     * deadlineMs&gt;0：逐单元 future.orTimeout(剩余) 并 handle 包装超时为 __error__("deadline:name")，
+     *   其余单元照常收集（超时不整批失败，沿"自然降级"语义）。
+     * registry!=null：原始 future 全量注册入 registry（List&lt;CompletableFuture&lt;?&gt;&gt; 注入面），
+     *   供外层 TurnCancellation 检出时 cancel(true) 全量（修"取消断链=单元烧到墙钟"现役缺口，
+     *   E-155/四硬规则#1 对齐）；join 抛出（外层中断）时本方法内也先 cancel(true) 全量再传播。 */
+    public static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig,
+                              long deadlineMs, List<CompletableFuture<?>> registry) {
+        if (deadlineMs <= 0 && registry == null) {
+            return run(units, input, parentConfig);
+        }
+        if (units == null || units.isEmpty() || input == null || input.isBlank()) {
+            return Outcome.EMPTY;
+        }
+        Invoker invoker = (unit, cfg) -> invokeSafely(unit, input, cfg);
+        List<CompletableFuture<Map<String, Object>>> futures = units.stream()
+                .map(unit -> CompletableFuture.supplyAsync(
+                        () -> executeUnit(unit, parentConfig, invoker),
+                        ExecutorsHolder.EXECUTOR))
+                .toList();
+        if (registry != null) {
+            registry.addAll(futures);
+        }
+        long deadline = deadlineMs > 0 ? System.currentTimeMillis() + deadlineMs : 0L;
+        List<CompletableFuture<Map<String, Object>>> wrapped = new ArrayList<>(futures.size());
+        for (int i = 0; i < units.size(); i++) {
+            Unit unit = units.get(i);
+            CompletableFuture<Map<String, Object>> f = futures.get(i);
+            if (deadline > 0) {
+                long remaining = Math.max(1, deadline - System.currentTimeMillis());
+                f = f.orTimeout(remaining, TimeUnit.MILLISECONDS).handle((r, ex) -> {
+                    if (ex == null) {
+                        return r;
+                    }
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    Map<String, Object> out = new HashMap<>();
+                    out.put("__error__", cause instanceof java.util.concurrent.TimeoutException
+                            ? "deadline:" + unit.name()
+                            : cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                    return out;
+                });
+            }
+            wrapped.add(f);
+        }
+        try {
+            CompletableFuture.allOf(wrapped.toArray(new CompletableFuture[0])).join();
+        } catch (RuntimeException e) {
+            // 外层中断等 join 抛出：先 cancel(true) 全量原始 future（断链止损）再传播
+            for (CompletableFuture<Map<String, Object>> f : futures) {
+                f.cancel(true);
+            }
+            throw e;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        List<AssistantMessage> messages = new ArrayList<>();
+        Map<String, String> failures = new HashMap<>();
+        for (int i = 0; i < units.size(); i++) {
+            Map<String, Object> result = wrapped.get(i).join();
             Unit unit = units.get(i);
             if (result.containsKey("__error__")) {
                 failures.put(unit.name(), String.valueOf(result.get("__error__")));

@@ -1,6 +1,5 @@
 package com.agentic.framework.workflow.config;
 
-import com.agentic.framework.trace.config.AgenticTraceProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -26,8 +25,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @AutoConfiguration
 @ConditionalOnAgenticWorkflow
-@EnableConfigurationProperties({AgenticTraceProperties.class,
-        AgenticWorkflowProperties.class})
+@EnableConfigurationProperties(AgenticWorkflowProperties.class)  // CI-D7：AgenticTraceProperties 注册迁回 TraceAutoConfiguration（重复注册退役；bean 供给不变）
 public class FrameworkWorkflowAutoConfiguration {
 
     /** BM-3（R17）：Supervisor 渲染中性接口缺省 no-op（业务侧 chat-domain 桥接 bean 声明后让位；

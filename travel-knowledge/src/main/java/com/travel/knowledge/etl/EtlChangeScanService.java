@@ -4,6 +4,7 @@ import com.travel.common.entity.attraction.Attraction;
 import com.agentic.framework.lock.annotation.LockStrategy;
 import com.agentic.framework.lock.annotation.AgenticLock;
 import com.agentic.framework.etl.config.AgenticEtlProperties;
+import com.travel.knowledge.config.MilvusConfig;
 import com.travel.knowledge.repository.AttractionMapper;
 import com.travel.knowledge.store.EsDocumentStore;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +31,6 @@ public class EtlChangeScanService {
     /** 与 AttractionEtlService.ES_INDEX 同值（该常量 private，本类零触碰既有类） */
     private static final String ES_INDEX = "attraction_index";
 
-    /** CE-D3：与 AttractionEtlServiceImpl.MILVUS_COLLECTION 同值（该常量 private，本类零触碰既有类） */
-    private static final String MILVUS_COLLECTION = "attraction_vectors";
 
     private final AttractionEtlService etlService;
     private final AttractionMapper attractionMapper;   // MyBatis-Plus BaseMapper（selectList 现算侧）
@@ -40,6 +39,8 @@ public class EtlChangeScanService {
     private final AgenticEtlProperties properties;
     /** CE-D3：第三对照面（Milvus row_count；MilvusConfig 既有 bean）。 */
     private final io.milvus.client.MilvusServiceClient milvusClient;
+    /** CI-A5：集合名经 MilvusConfig 单源（原 private 常量副本退役）。 */
+    private final MilvusConfig milvusConfig;
 
     /** BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
     static final String LOCK_ETL_SCAN = "job:etl-scan";
@@ -120,7 +121,7 @@ public class EtlChangeScanService {
             io.milvus.param.R<io.milvus.grpc.GetCollectionStatisticsResponse> resp =
                     milvusClient.getCollectionStatistics(
                             io.milvus.param.collection.GetCollectionStatisticsParam.newBuilder()
-                                    .withCollectionName(MILVUS_COLLECTION).build());
+                                    .withCollectionName(milvusConfig.collectionName()).build());
             if (resp.getStatus() != io.milvus.param.R.Status.Success.getCode() || resp.getData() == null) {
                 log.warn("[EtlChangeScan] Milvus row_count 读取失败（status={}），跳过第三对照面", resp.getStatus());
                 return;
@@ -251,7 +252,7 @@ public class EtlChangeScanService {
     private int bucketedIdScan(java.util.Set<String> milvusIds) {
         return bucketedIdScan(milvusIds, expr -> milvusClient.query(
                 io.milvus.param.dml.QueryParam.newBuilder()
-                        .withCollectionName(MILVUS_COLLECTION)
+                        .withCollectionName(milvusConfig.collectionName())
                         .withExpr(expr)
                         .withOutFields(java.util.List.of("id"))
                         .withLimit(BUCKET_PAGE)

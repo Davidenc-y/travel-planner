@@ -6,7 +6,7 @@ import com.travel.common.data.SourceConfidence;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
-import com.travel.crawl.util.LruTtlCache;
+import com.agentic.framework.core.util.LruTtlCache;  // CI-D4：私有副本下沉 fw-core
 import com.agentic.framework.core.guard.RequestThrottle;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

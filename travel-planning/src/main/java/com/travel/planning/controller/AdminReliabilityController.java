@@ -55,7 +55,9 @@ public class AdminReliabilityController {
     private final StringRedisTemplate stringRedisTemplate;
     /** AL-3（GL-3）：事件消费者注册中心（AR-5 计数器的进程内读取面，travel-common @Component 既有装配）。 */
     private final EventConsumerRegistry eventConsumerRegistry;
-    /** AY-2：预算限额展示口径（与 ai-gateway LLMBudgetGuard 同键同默认；行为权威在网关）。 */
+    /** AY-2：预算限额展示口径；CI-A6 起读数改源=框架 AgenticGatewayModelProperties.Budget
+     * （原 travel.ai.budget.* 三键无 yml 面、仅码默认 3000000/600000/true 与框架 Budget
+     * 默认逐值相等=行为字节不变；预算真值执法点 LLMBudgetGuard 本就消费框架面）。 */
     private final long dailyTokens;
     private final long hourlyTokens;
     private final boolean budgetEnabled;
@@ -64,6 +66,7 @@ public class AdminReliabilityController {
      * AY-2（注入形态修正）：@RequiredArgsConstructor 与 @Value 构造器参数不兼容
      * （Lombok 不处理 @Value，直构测试将拿到 0 限额=项目禁的反模式），改显式构造器——
      * 7 个 final 依赖原序成参 + 3 个 @Value 限额参数（AO 批 LLMBudgetGuard 三阈值同款先例）。
+     * CI-A6：三 @Value 字面量退役，改注入框架 AgenticGatewayModelProperties 读 Budget。
      */
     public AdminReliabilityController(ReliabilityStatsService reliabilityStatsService,
                                       AdminAccessService adminAccessService,
@@ -72,9 +75,7 @@ public class AdminReliabilityController {
                                       TurnLatencyService turnLatencyService,
                                       StringRedisTemplate stringRedisTemplate,
                                       EventConsumerRegistry eventConsumerRegistry,
-                                      @Value("${travel.ai.budget.daily-tokens:3000000}") long dailyTokens,
-                                      @Value("${travel.ai.budget.hourly-tokens:600000}") long hourlyTokens,
-                                      @Value("${travel.ai.budget.enabled:true}") boolean budgetEnabled) {
+                                      com.agentic.framework.gateway.config.AgenticGatewayModelProperties gatewayModelProperties) {
         this.reliabilityStatsService = reliabilityStatsService;
         this.adminAccessService = adminAccessService;
         this.grayReleaseManager = grayReleaseManager;
@@ -82,9 +83,11 @@ public class AdminReliabilityController {
         this.turnLatencyService = turnLatencyService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.eventConsumerRegistry = eventConsumerRegistry;
-        this.dailyTokens = dailyTokens;
-        this.hourlyTokens = hourlyTokens;
-        this.budgetEnabled = budgetEnabled;
+        com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget budget =
+                gatewayModelProperties.getBudget();
+        this.dailyTokens = budget.getDailyTokens();
+        this.hourlyTokens = budget.getHourlyTokens();
+        this.budgetEnabled = budget.isEnabled();
     }
 
     @GetMapping("/stats")

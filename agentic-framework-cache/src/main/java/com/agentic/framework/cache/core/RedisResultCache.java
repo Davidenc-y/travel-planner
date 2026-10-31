@@ -27,13 +27,10 @@ public class RedisResultCache {
 
     private static final String EMPTY_MARKER = "{EMPTY}";
     private static final Duration EMPTY_TTL = Duration.ofSeconds(60);
-    /** BB 审计直修：注册 JavaTimeModule——selectTopSlowTurns 等返回含 LocalDateTime 的 Map，
-     * 默认 ObjectMapper 不支持 Java 8 日期类型（writeValueAsString 抛异常被 fail-open 吞掉，
-     * 键静默不写入=turn-latency 缓存从未生效的根因。
-     * E-86 豁免（BJ-1 2026-10-10）：多实例设计红线（无进程内状态、Redis 共享层）+ 已自配
-     * JavaTimeModule，不并入 JsonUtils/Boot mapper 双轨；本类为 arch-check E-86 守卫豁免项。 */
-    private static final ObjectMapper MAPPER = new ObjectMapper()
-            .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
+    /** CI-D3：私有 mapper 收敛 JsonOps 单源（原 BB 直修的 JavaTimeModule 由 JsonOps 同构承载）。
+     * 配置差异披露：JsonOps 另禁 WRITE_DATES_AS_TIMESTAMPS（日期 ISO 字符串非数组）+关
+     * FAIL_ON_UNKNOWN_PROPERTIES——读写同走新单源 round-trip 不变，序列化字节变化属语义保持面
+     * （R3 判例：round-trip 断言禁字节断言）。E-86 豁免注记随私有副本退役。 */
 
     private final StringRedisTemplate redis;
     private final String keyPrefix;
@@ -56,7 +53,7 @@ public class RedisResultCache {
             if (value == null) {
                 redis.opsForValue().set(fullKey, EMPTY_MARKER, EMPTY_TTL);
             } else {
-                redis.opsForValue().set(fullKey, MAPPER.writeValueAsString(value), ttl);
+                redis.opsForValue().set(fullKey, com.agentic.framework.core.util.JsonOps.toJson(value), ttl);
             }
         } catch (Exception e) {
             log.debug("[RedisResultCache] put 降级跳过: key={}, err={}", keyPrefix + key, e.getMessage());
@@ -90,7 +87,7 @@ public class RedisResultCache {
             if (EMPTY_MARKER.equals(json)) {
                 return RawEntry.empty();
             }
-            return RawEntry.value(MAPPER.readValue(json, type));
+            return RawEntry.value(com.agentic.framework.core.util.JsonOps.fromJson(json, type));
         } catch (Exception e) {
             log.debug("[RedisResultCache] get 降级直查: key={}, err={}", keyPrefix + key, e.getMessage());
             return RawEntry.miss();

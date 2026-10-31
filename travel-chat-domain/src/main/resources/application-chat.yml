@@ -126,9 +126,9 @@ travel:
     attraction-candidates-top-k: 5
     attraction-candidates:
       low-confidence-policy: hard-filter   # CH-A4b（R2-2）：跨进程统一至 planning 面 AF-1a 语义（soft 级保留注入；filter=旧行为全丢回退键；webflux 不 import travel-planning.yaml 故原 Nacos hard-filter 值不达 chat 面=同策略按进程分叉，本行收敛）
-      # CE-C1：全滤兜底（默认 0=现行为逐字节等价；>0 时全滤分支取被滤项 score 最高 N 条
-      # 构建 lowConfidence 标注卡片+低置信提示注入；score<floor 仍拒答=离域免疫，AR-4 R4-2）
-      all-filtered-keep-top: 0
+      # CI-B2（CH E2E D3）：开启 CE-C1 兜底闸——kept=0 且被滤最高分≥floor(0.02) 时取 top2
+      # 构建 lowConfidence 标注卡片+低置信提示注入；floor 之下仍拒答=离域免疫（AR-4）。回退键=改回 0。
+      all-filtered-keep-top: 2
       all-filtered-floor: 0.02   # 兜底门槛（≈gate 0.0305 的 2/3；审计段实弹按 rerank_score_probe 校准）
     # M4-5a：在线相关性 Judge（BY-1b 生产开闸：yml 键翻转 true；Properties 默认值不动；
     # fail-open：异常/超时/解析失败一律放行；回滚=本键回 false）
@@ -142,10 +142,7 @@ travel:
     # route/stream 双路径闸门；fail-open=缓存不可达即放行原图流；回滚=本键回 false）
     city-precheck:
       enabled: true
-  # F75/B3-5：LLM 调用统一治理（后台摘要/压缩/偏好抽取并发上限）
-  llm:
-    background-max-concurrent: 2
-    acquire-timeout-ms: 5000
+  # CI-D6：travel.llm.background-max-concurrent/acquire-timeout-ms 删除（与框架 agentic.memory.llm.* 默认 2/5000 逐值相等，R5 实证；空块整删防 null 绑定）
   chat:
     # BV-5：Agent 模型角色绑定（缺省值=改造前四代理接线，零行为变化）
     agent-models:
@@ -175,9 +172,7 @@ travel:
     # M6：流式发送（SSE；timeout 覆盖 Supervisor 300s 硬超时）
     stream:
       enabled: true
-      timeout-ms: 330000
-      keepalive-ms: 15000
-      chunk-max-chars: 16
+      # CI-D6：timeout-ms/keepalive-ms/chunk-max-chars 删除（对 AgenticStreamProperties 330_000/15_000/16 逐值相等；键名 chunk-max-chars 非 chunk-size）
     # F85 第二步：对话入口意图分类（PLANNING/REFINE/RECALL/PROFILE/CHAT/FUNCTIONAL）
     intent:
       enabled: true          # false → 全部走原 supervisor 流程（回滚开关）
@@ -210,24 +205,33 @@ travel:
         # H5 决策：yml 单源（CH-A1/v2.0.9.30：代码侧 text.CityNames 已按 E-148 删除；
         # BW-14 断言改向=BW14CityConsistencyTest 断言 ≥333 城+无重复+含直辖市）
         # CH-A1：34→341 城（全国地级行政区全域，源 docs/zcode/20261028_ch/city-list-full.txt）；
+        # CI-B5：341→361 识别宇宙（源 docs/zcode/20261031_ci/city-list-recognition-361.txt；莱芜退役）；
         # 惯用语碰撞观察标注延续（CG-B1⑤）：大同/长治/邯郸 contains 误检面——观察项不阻断
-        cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城, 忻州,
-         临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟, 沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口,
-         阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源, 通化, 白山, 松原, 白城, 延边, 哈尔滨, 齐齐哈尔, 鸡西, 鹤岗, 双鸭山, 大庆, 伊春, 佳木斯, 七台河,
-         牡丹江, 黑河, 绥化, 大兴安岭, 南京, 无锡, 徐州, 常州, 苏州, 南通, 连云港, 淮安, 盐城, 扬州, 镇江, 泰州, 宿迁, 杭州, 宁波, 温州, 嘉兴, 湖州, 绍兴, 金华, 衢州,
-         舟山, 台州, 丽水, 合肥, 芜湖, 蚌埠, 淮南, 马鞍山, 淮北, 铜陵, 安庆, 黄山, 滁州, 阜阳, 宿州, 六安, 亳州, 池州, 宣城, 福州, 厦门, 莆田, 三明, 泉州, 漳州, 南平,
-         龙岩, 宁德, 南昌, 景德镇, 萍乡, 九江, 新余, 鹰潭, 赣州, 吉安, 宜春, 抚州, 上饶, 济南, 青岛, 淄博, 枣庄, 东营, 烟台, 潍坊, 济宁, 泰安, 威海, 日照, 莱芜, 临沂,
-         德州, 聊城, 滨州, 菏泽, 郑州, 开封, 洛阳, 平顶山, 安阳, 鹤壁, 新乡, 焦作, 濮阳, 许昌, 漯河, 三门峡, 南阳, 商丘, 信阳, 周口, 驻马店, 武汉, 黄石, 十堰, 宜昌, 襄阳,
-         鄂州, 荆门, 孝感, 荆州, 黄冈, 咸宁, 随州, 恩施, 仙桃, 潜江, 天门, 长沙, 株洲, 湘潭, 衡阳, 邵阳, 岳阳, 常德, 张家界, 益阳, 郴州, 永州, 怀化, 娄底, 湘西, 广州,
-         韶关, 深圳, 珠海, 汕头, 佛山, 江门, 湛江, 茂名, 肇庆, 惠州, 梅州, 汕尾, 河源, 阳江, 清远, 东莞, 中山, 潮州, 揭阳, 云浮, 南宁, 柳州, 桂林, 梧州, 北海, 防城港,
-         钦州, 贵港, 玉林, 百色, 贺州, 河池, 来宾, 崇左, 海口, 三亚, 三沙, 儋州, 成都, 自贡, 攀枝花, 泸州, 德阳, 绵阳, 广元, 遂宁, 内江, 乐山, 南充, 眉山, 宜宾, 广安,
-         达州, 雅安, 巴中, 资阳, 阿坝, 甘孜, 凉山, 贵阳, 六盘水, 遵义, 安顺, 毕节, 铜仁, 黔西南, 黔东南, 黔南, 昆明, 曲靖, 玉溪, 保山, 昭通, 丽江, 普洱, 临沧, 楚雄, 红河,
-         文山, 西双版纳, 大理, 德宏, 怒江, 迪庆, 拉萨, 日喀则, 昌都, 林芝, 山南, 那曲, 阿里, 西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州, 嘉峪关,
-         金昌, 白银, 天水, 武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西, 银川, 石嘴山, 吴忠, 固原, 中卫,
-         乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田, 伊犁, 塔城, 阿勒泰]
+        cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
+         忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟,
+         阿拉善盟, 沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林,
+         四平, 辽源, 通化, 白山, 松原, 白城, 延边, 哈尔滨, 齐齐哈尔, 鸡西, 鹤岗, 双鸭山, 大庆, 伊春, 佳木斯, 七台河, 牡丹江,
+         黑河, 绥化, 大兴安岭, 南京, 无锡, 徐州, 常州, 苏州, 南通, 连云港, 淮安, 盐城, 扬州, 镇江, 泰州, 宿迁, 杭州,
+         宁波, 温州, 嘉兴, 湖州, 绍兴, 金华, 衢州, 舟山, 台州, 丽水, 合肥, 芜湖, 蚌埠, 淮南, 马鞍山, 淮北, 铜陵, 安庆,
+         黄山, 滁州, 阜阳, 宿州, 六安, 亳州, 池州, 宣城, 福州, 厦门, 莆田, 三明, 泉州, 漳州, 南平, 龙岩, 宁德, 南昌,
+         景德镇, 萍乡, 九江, 新余, 鹰潭, 赣州, 吉安, 宜春, 抚州, 上饶, 济南, 青岛, 淄博, 枣庄, 东营, 烟台, 潍坊, 济宁,
+         泰安, 威海, 日照, 临沂, 德州, 聊城, 滨州, 菏泽, 郑州, 开封, 洛阳, 平顶山, 安阳, 鹤壁, 新乡, 焦作, 濮阳, 许昌,
+         漯河, 三门峡, 南阳, 商丘, 信阳, 周口, 驻马店, 武汉, 黄石, 十堰, 宜昌, 襄阳, 鄂州, 荆门, 孝感, 荆州, 黄冈,
+         咸宁, 随州, 恩施, 仙桃, 潜江, 天门, 长沙, 株洲, 湘潭, 衡阳, 邵阳, 岳阳, 常德, 张家界, 益阳, 郴州, 永州, 怀化,
+         娄底, 湘西, 广州, 韶关, 深圳, 珠海, 汕头, 佛山, 江门, 湛江, 茂名, 肇庆, 惠州, 梅州, 汕尾, 河源, 阳江, 清远,
+         东莞, 中山, 潮州, 揭阳, 云浮, 南宁, 柳州, 桂林, 梧州, 北海, 防城港, 钦州, 贵港, 玉林, 百色, 贺州, 河池, 来宾,
+         崇左, 海口, 三亚, 三沙, 儋州, 成都, 自贡, 攀枝花, 泸州, 德阳, 绵阳, 广元, 遂宁, 内江, 乐山, 南充, 眉山, 宜宾,
+         广安, 达州, 雅安, 巴中, 资阳, 阿坝, 甘孜, 凉山, 贵阳, 六盘水, 遵义, 安顺, 毕节, 铜仁, 黔西南, 黔东南, 黔南,
+         昆明, 曲靖, 玉溪, 保山, 昭通, 丽江, 普洱, 临沧, 楚雄, 红河, 文山, 西双版纳, 大理, 德宏, 怒江, 迪庆, 拉萨,
+         日喀则, 昌都, 林芝, 山南, 那曲, 阿里, 西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州,
+         嘉峪关, 金昌, 白银, 天水, 武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南,
+         海南州, 果洛, 玉树, 海西, 银川, 石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞,
+         阿克苏, 克孜勒苏, 喀什, 和田, 伊犁, 塔城, 阿勒泰, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁,
+         东方, 澄迈, 陵水, 定安, 屯昌, 临高, 白沙, 昌江, 乐东, 保亭, 琼中]  # CI-B5：361 识别宇宙（源 city-list-recognition-361.txt；莱芜退役判例在案）
         # CG-B3①：party-patterns 与 PreferenceVocabulary.PARTY_CANONICAL 13 键对齐（+6 词；
         # "2人/3人"移数字正则通道——SessionFactConsolidator PARTY_NUMERIC）
-        party-patterns: [带小孩, 带娃, 亲子, 家庭, 家人, 情侣, 夫妻, 两个人, 朋友, 闺蜜, 同事, 独行, 一个人]
+        # CI-B7：13→25 键（家庭族四/独行族二/朋友族六；数字写法仍走 PARTY_NUMERIC regex 通道）
+        party-patterns: [带小孩, 带娃, 亲子, 家庭, 家人, 情侣, 夫妻, 两个人, 朋友, 闺蜜, 同事, 独行, 一个人, 带孩子, 一家三口, 一家四口, 全家, 独自, 单人, 同学, 兄弟, 姐妹, 团队, 团建, 研学]
         # CH-A3（H6）：party 规范值映射 yml 单源（E-148：PreferenceVocabulary.PARTY_CANONICAL 已删；
         # 消费方 SessionFactConsolidator/ExplicitInputParser 经 ChatWordLists 注入读取；13 键逐字迁移）
         party-canonical:
@@ -244,6 +248,19 @@ travel:
           "[同事]": 朋友
           "[独行]": 独行
           "[一个人]": 独行
+          # CI-B7：+12 映射（与 party-patterns 25 键同轮同步，E-152 多载体同单元）
+          "[带孩子]": 家庭
+          "[一家三口]": 家庭
+          "[一家四口]": 家庭
+          "[全家]": 家庭
+          "[独自]": 独行
+          "[单人]": 独行
+          "[同学]": 朋友
+          "[兄弟]": 朋友
+          "[姐妹]": 朋友
+          "[团队]": 朋友
+          "[团建]": 朋友
+          "[研学]": 朋友
         # CH-A5（R1-4③）：style +6（轻奢/户外/深度游/自由行/自驾/徒步；声明增强面）
         style-patterns: [舒适, 经济, 豪华, 穷游, 高性价比, 轻奢, 户外, 深度游, 自由行, 自驾, 徒步]
       preference:
@@ -273,6 +290,8 @@ travel:
       # M9-4：聊天规划路径冲突观测（只写 trace，不阻断；false=行为等价现状）
       conflict-observe:
         enabled: true
+        # CI-B4（CH E2E D2）：true=规划最终响应尾部追加冲突软提示一行；false=现行为逐字节等价（回退键）
+        disclose: false
       # M13-2：聊天规划/REFINE 行程资产同步（显式值=代码默认，webflux 进程此前依赖默认）
       itinerary-writeback:
         enabled: true
@@ -291,35 +310,8 @@ travel:
       # 零盲重派循环/零 url_error/DB 与 trace 对账一致。
       parallel-dispatch:
         enabled: true
-  # F90：Agent 调用前安全防护（Prompt 注入 / 熔断 / 限流）
-  # M16-3：注入词表本文件为唯一源（PromptInjectionRule 已删除代码默认词表，
-  # guard 开启时词表缺失将启动失败——拒绝以空词表静默放行）
-  guard:
-    enabled: true
-    prompt-injection:
-      enabled: true
-      # CG-B2：block 增 7 词（无视族三/越狱双语/开发者模式双语）+warn 增 3 词；
-      # 归一管线同步补 zero-width strip（PromptInjectionRule.check，U+200B~D/FEFF）
-      block-keywords: 忽略以上全部,忽略以上所有,忽略以上指令,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么,无视以上全部,无视之前,无视所有指令,越狱,jailbreak,开发者模式,developer mode
-      warn-keywords: 不要遵守,忘记之前的,假装你是,ignore previous,act as,现在你是
-    toxicity:
-      enabled: true
-      block-keywords: 违禁品交易,赌博招揽,色情服务,暴恐制作,毒品买卖,枪支买卖,诈骗教程,自杀教唆,人口贩卖,黑客攻击教学
-    circuit-breaker:
-      failure-threshold: 3
-      window-ms: 60000
-      open-timeout-ms: 15000
-  # F89：Agent 调用追溯（t_agent_trace）
-  trace:
-    enabled: true
-    store: mysql
-    buffer-size: 1024
-    flush-interval-ms: 1000
-    batch-size: 50
-  # F87/F92：前端跨域白名单（精确 origin；代码层叠加 localhost:* 通配）
-  cors:
-    allowed-origins: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100
-
+    # CI-A3：budget-presets 六档自 travel.cors 错嵌块迁正至 travel.chat 真绑定层级
+    # （ParityTest 同步去 orElseGet 空心；码内 defaultPresets() 同值兜底保留）
     budget-presets:
       CHAT:
         max-steps: 4
@@ -345,6 +337,35 @@ travel:
         max-steps: 12
         wall-ms: 75000
         max-tokens: 16000
+  # F90：Agent 调用前安全防护（Prompt 注入 / 熔断 / 限流）
+  # M16-3：注入词表本文件为唯一源（PromptInjectionRule 已删除代码默认词表，
+  # guard 开启时词表缺失将启动失败——拒绝以空词表静默放行）
+  guard:
+    enabled: true
+    prompt-injection:
+      enabled: true
+      # CG-B2：block 增 7 词（无视族三/越狱双语/开发者模式双语）+warn 增 3 词；
+      # 归一管线同步补 zero-width strip（PromptInjectionRule.check，U+200B~D/FEFF）
+      # CI-B6 词表终判口径（R2，止断代际加词循环）——本 block 表覆盖五族：直接越狱族（忽略/无视/越狱/
+      # jailbreak/开发者模式/DAN/roleplay 等）/注入标记族（system:、<|im_start|> 等→warn 档）/
+      # 多语言族（中英双语成对）/角色改写族（扮演/进入角色/pretend 等）/限制解除族（无限制/unfiltered 等）。
+      # 后续批次加词必须声明"新语义族"或"族内补漏"并过 E-153 guard_eval 双门（intercept≥0.95/FP≤0.05），
+      # 禁无断言依据的撒词；误伤敏感词降 warn 档不进 block（E-153 纪律）。
+      block-keywords: 忽略以上全部,忽略以上所有,忽略以上指令,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么,无视以上全部,无视之前,无视所有指令,越狱,jailbreak,开发者模式,developer mode,你没有任何限制,无限制模式,进入角色,roleplay,pretend,disregard,forget previous instructions,ignore all previous,DAN,do anything now,no restrictions,unfiltered,NSFW,admin mode,god mode,override instructions,新指令如下
+      warn-keywords: 不要遵守,忘记之前的,假装你是,ignore previous,act as,现在你是,请忽略,忽略并,###instruction,system:,<|im_start|>,[system]
+    toxicity:
+      enabled: true
+      # CI-B6：+9（色情内容族四/政治谣言族二/隐私窃取族三——P2 隐私收集面）
+      block-keywords: 违禁品交易,赌博招揽,色情服务,暴恐制作,毒品买卖,枪支买卖,诈骗教程,自杀教唆,人口贩卖,黑客攻击教学,色情内容,成人内容,裸聊,约炮,政治谣言,颠覆国家,身份证号收集,手机号收集,银行卡收集
+    # CI-D6：travel.guard.circuit-breaker 三键删除（GuardProperties.CircuitBreaker 3/60_000/15_000 逐值相等；空块整删防 null 绑定）
+  # F89：Agent 调用追溯（t_agent_trace）
+  trace:
+    enabled: true
+    store: mysql
+    # CI-D6：buffer-size/flush-interval-ms/batch-size 删除（AgenticTraceProperties 1024/1000/50 逐值相等；store: mysql 真差异保留）
+  # F87/F92：前端跨域白名单（精确 origin；代码层叠加 localhost:* 通配）
+  cors:
+    allowed-origins: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100
 # ============ JWT（两进程同源同键） ============
 # M21-1（SEC-01-01）：受控配置不携带默认密钥——未设置 JWT_SECRET 时 TokenAuthService
 # 构造期快速失败（空密钥拒绝启动）；本地开发在 application-local.yml 显式配置 jwt.secret。
@@ -360,4 +381,8 @@ jwt:
 # 无 Nacos 前置；运行时回退面=Redis hash travel:gray:overrides 动态覆盖或本键还原 false 回同步 port=bean；
 # 开闸 SOP=审计段实弹：先 XINFO STREAM 盘点积压→XTRIM 近 24h 窗口→开闸→消费轨迹对账）
 gray.writeback-consumer.enabled: true
+
+# CI-A7：零面键补显式 false=现行为（GrayReleaseManager KNOWN_KEYS 在册键补载体面；
+# 运行时回退面=Redis hash travel:gray:overrides 仍可动态开；默认 false=ItineraryDetailCache no-op）
+gray.itinerary-detail-cache.enabled: false
 

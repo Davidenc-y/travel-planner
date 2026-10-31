@@ -332,31 +332,46 @@ public final class SupervisorResponseSupport {
      *
      * <p>routePlan 存在且开关开启时经 {@link ArtifactConflictPort} 校验，
      * 违规列表写 TraceContext.chatConflictViolations（随 t_agent_trace 落库）；
-     * 不阻断、不重试。输入缺失/解析失败/端口异常一律静默跳过。</p>
+     * 不阻断、不重试。输入缺失/解析失败/端口异常一律静默跳过。
+     * CI-B4：校验面拆出 {@link #validateConflicts}（纯函数供披露复用），本方法
+     * 保持原语义（trace+INFO）并改返违规列表（null/空=无冲突或跳过）。</p>
      */
-    public static void recordChatConflict(ArtifactConflictPort conflictPort,
-                                          String routePlanJson, String composed) {
+    public static List<Map<String, String>> recordChatConflict(ArtifactConflictPort conflictPort,
+                                                               String routePlanJson, String composed) {
         if (conflictPort == null || !TraceContext.active()) {
-            return;
+            return null;
+        }
+        List<Map<String, String>> violations = validateConflicts(conflictPort, routePlanJson, composed);
+        if (violations == null || violations.isEmpty()) {
+            return violations;
+        }
+        TraceContext.current().chatConflictViolations = JsonOps.toJson(violations);
+        log.info("[ChatConflict] 观测到 {} 条冲突: {}", violations.size(),
+                JsonOps.toJson(violations));
+        return violations;
+    }
+
+    /**
+     * CI-B4：纯校验面（候选提取+端口校验；trace 零触碰）。null=输入缺失/解析失败/
+     * 端口异常；空列表=无冲突。供 {@link #recordChatConflict} 与披露面共用。
+     */
+    public static List<Map<String, String>> validateConflicts(ArtifactConflictPort conflictPort,
+                                                              String routePlanJson, String composed) {
+        if (conflictPort == null) {
+            return null;
         }
         if (routePlanJson == null || routePlanJson.isBlank()) {
-            return;
+            return null;
         }
         String candidatesJson = extractCandidatesJson(composed);
         if (candidatesJson == null || candidatesJson.isBlank()) {
-            return;
+            return null;
         }
         try {
-            List<Map<String, String>> violations =
-                    conflictPort.validate(routePlanJson, candidatesJson);
-            if (violations == null || violations.isEmpty()) {
-                return;
-            }
-            TraceContext.current().chatConflictViolations = JsonOps.toJson(violations);
-            log.info("[ChatConflict] 观测到 {} 条冲突: {}", violations.size(),
-                    JsonOps.toJson(violations));
+            return conflictPort.validate(routePlanJson, candidatesJson);
         } catch (Exception e) {
             log.warn("[ChatConflict] 观测写入失败（不影响回答）: {}", e.getMessage());
+            return null;
         }
     }
 

@@ -206,3 +206,13 @@ body {
 .reveal-line {
   animation: reveal-line-fade var(--dur-reveal) ease-out both;
 }
+/* CI-B1（CH E2E D1）：markmap 0.18 将默认色板以内嵌 <style> 注入 SVG（--markmap-text-color:#333），
+   暗色类挂在 <html> 上不被其识别，深底对比度≈2:1。此处以文档级 .dark .markmap 覆盖其 CSS 变量
+   （特异性 0,2,0 > 内嵌 0,1,0，作用域限定暗色，亮色零影响；回退=删除本块）。 */
+.dark .markmap {
+  --markmap-text-color: var(--ink, #f1f5f9);
+  --markmap-code-bg: #1a1b26;
+  --markmap-code-color: #ddd6fe;
+  --markmap-circle-open-bg: #475569;
+  --markmap-highlight-bg: rgba(245, 158, 11, 0.25);
+}

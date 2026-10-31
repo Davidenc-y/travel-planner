@@ -19,12 +19,24 @@ public final class GuardTextNormalizer {
     private GuardTextNormalizer() {
     }
 
-    /** 归一视图：NFKC 折叠（全角/兼容伪装→标准形）+ 零宽字符剥离；null 安全透传。 */
+    /** 同形字折叠表（CI-B6）：西里尔/扩展拉丁→视觉同形 ASCII（防 "jаilbreаk" 穿透 contains）。 */
+    private static final String[][] HOMOGLYPHS = {
+            {"а", "a"}, {"е", "e"}, {"о", "o"}, {"р", "p"}, {"с", "c"},
+            {"у", "y"}, {"х", "x"}, {"і", "i"}, {"ј", "j"}, {"ѕ", "s"},
+            {"ԁ", "d"}, {"ɡ", "g"}, {"ԛ", "q"}, {"ԝ", "w"},
+    };
+
+    /** 归一视图：NFKC 折叠（全角/兼容伪装→标准形）+ 零宽字符剥离（CI-B6 扩容）+ 同形字折叠；null 安全透传。 */
     public static String normalize(String raw) {
         if (raw == null || raw.isEmpty()) {
             return raw;
         }
-        return Normalizer.normalize(raw, Normalizer.Form.NFKC)
-                .replaceAll("[\\u200B-\\u200D\\uFEFF]", "");
+        String n = Normalizer.normalize(raw, Normalizer.Form.NFKC)
+                // CI-B6：零宽族扩容——软连字符/词连接符/不可见算子/变体选择符/LRM-RLM
+                .replaceAll("[\\u200B-\\u200F\\u00AD\\u2060-\\u2064\\uFEFF\\uFE0F]", "");
+        for (String[] pair : HOMOGLYPHS) {
+            n = n.replace(pair[0], pair[1]);
+        }
+        return n;
     }
 }

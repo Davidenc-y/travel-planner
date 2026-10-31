@@ -1,11 +1,16 @@
-package com.travel.crawl.util;
+package com.agentic.framework.core.util;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 线程安全的 LRU + TTL 缓存（F115 T4）：访问序淘汰 + 过期淘汰。
- * 用于 Wikidata 实体结果缓存（默认 7 天），减少重复请求。
+ * 线程安全的 LRU + TTL 缓存（CI-D4：自 travel-crawl 私有副本逐字下沉泛型化，F115 T4 蓝本）：
+ * 访问序淘汰 + 过期淘汰。
+ * 框架中立纯 POJO（零 Spring 注解零词表），宿主业务自行实例化。
+ * 首用途=Wikidata 实体结果缓存（默认 7 天），减少重复请求。
+ *
+ * @param <K> 键类型
+ * @param <V> 值类型
  */
 public class LruTtlCache<K, V> {
 

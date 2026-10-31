@@ -22,6 +22,7 @@ import com.travel.knowledge.rag.support.RagFilterBuilder;
 import com.travel.knowledge.rag.model.RetrievedSearchDoc;
 import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.store.EsDocumentStore;
+import com.travel.knowledge.config.MilvusConfig;
 import com.travel.knowledge.store.MilvusVectorStore;
 import lombok.extern.slf4j.Slf4j;
 import org.elasticsearch.search.SearchHit;
@@ -65,7 +66,6 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         implements RagStrategy {
 
     private static final String ES_INDEX = "attraction_index";
-    private static final String MILVUS_COLLECTION = "attraction_vectors";
 
     /** AJ-2a：并行检索虚拟线程执行器（静态单例，DashScopeReranker:50 先例同款） */
     private static final ExecutorService VIRTUAL_EXECUTOR = AgenticExecutors.createVirtual("knowledge-hybridrag-retrieval");
@@ -83,6 +83,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     private final EsDocumentStore esStore;
     private final EmbeddingModel embeddingModel;
     private final MilvusVectorStore milvusStore;
+    /** CI-A5：集合名经 MilvusConfig 单源（原 private 常量副本退役）；D2 桥接迁移保留本注入。 */
+    private final MilvusConfig milvusConfig;
     private final RagFilterBuilder ragFilterBuilder;
     /** M4-6：Rerank SPI（默认 noop 直通）+ 候选池配置 + 指标 */
     private final Reranker reranker;
@@ -216,7 +218,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                               RerankProperties rerankProperties,
                               RagRoutingMetrics routingMetrics,
                               HydeQueryRewriter hydeQueryRewriter,
-                              AuthorityTieBreaker authorityTieBreaker) {
+                              AuthorityTieBreaker authorityTieBreaker,
+                              MilvusConfig milvusConfig) {
         this.esStore = esStore;
         this.embeddingModel = embeddingModel;
         this.milvusStore = milvusStore;
@@ -227,6 +230,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         this.rerankGate = new RerankGate(rerankProperties);
         this.hydeQueryRewriter = hydeQueryRewriter;
         this.authorityTieBreaker = authorityTieBreaker;
+        this.milvusConfig = milvusConfig;
     }
 
     @Autowired(required = false)
@@ -653,7 +657,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             }
             // M3-3：统一经 MilvusVectorStore 检索（装箱/解析封装）
             List<MilvusVectorStore.SearchRow> rows = milvusStore.search(
-                    MILVUS_COLLECTION, MilvusVectorStore.box(queryVector), expr, topK,
+                    milvusConfig.collectionName(), MilvusVectorStore.box(queryVector), expr, topK,
                     List.of("name", "description", "city", "type", "tags",
                             "rating", "ticketPrice", "createdAt", "imageUrl"),
                     io.milvus.param.MetricType.L2);

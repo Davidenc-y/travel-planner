@@ -31,7 +31,9 @@ public class RedisStreamEventBus implements EventBusPort {
                 com.agentic.framework.core.AgenticNamespace.resolve(env) + ":chat:writeback");
     }
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    // CI-D3：裸 mapper 收敛 JsonOps 单源（加配置=JavaTimeModule/WRITE_DATES 禁用/FAIL_ON 关，
+    // 序列化字节语义保持变化：读写同走新单源 round-trip 不变，R3 判例禁字节断言）
+    private static final ObjectMapper MAPPER = com.agentic.framework.core.util.JsonOps.getMapper();
     private static final TypeReference<Map<String, String>> PAYLOAD_TYPE = new TypeReference<>() {
     };
 
