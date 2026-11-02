@@ -128,9 +128,12 @@ public class WritebackEventConsumer {
             itineraryId = Long.parseLong(String.valueOf(fields.get("itineraryId")));
         } catch (Exception parseError) {
             // 载荷不可解析属不可恢复错误：转死信入队，骨架 ACK（CC-3a），避免永久毒消息
+            // CJ-C2：业务键组装点迁业务侧（WritebackEventFields；信封 schema=宿主定义）
             log.error("[WritebackDLQ] 载荷不可解析，ACK 丢弃: record={}, fields={}", record.getId(), fields);
             dlqStore.enqueue(String.valueOf(fields.get("eventId")), "payload-unparseable",
-                    sessionId, "0", content);
+                    Map.of(WritebackEventFields.SESSION_ID, sessionId,
+                            WritebackEventFields.ITINERARY_ID, "0",
+                            WritebackEventFields.CONTENT, content));
             consumerRegistry.recordRejected(CONSUMER_KEY);
             return true;
         }
@@ -162,7 +165,9 @@ public class WritebackEventConsumer {
                 log.error("[WritebackDLQ] 消费失败已达 {} 次，转死信入队并 ACK: record={}, "
                                 + "itineraryId={}, error={}", attempts, record.getId(), itineraryId, e.getMessage());
                 dlqStore.enqueue(eventId, "deliveries-exhausted:" + e.getMessage(),
-                        sessionId, String.valueOf(itineraryId), content);
+                        Map.of(WritebackEventFields.SESSION_ID, sessionId,
+                                WritebackEventFields.ITINERARY_ID, String.valueOf(itineraryId),
+                                WritebackEventFields.CONTENT, content));
                 markConsumed(eventId);
                 consumerRegistry.recordRejected(CONSUMER_KEY);
                 // 已转死信，骨架 ACK：计为已处理（终止重投循环；死信队列+日志双处置面）

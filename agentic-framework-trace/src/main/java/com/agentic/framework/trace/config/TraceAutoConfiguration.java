@@ -68,5 +68,16 @@ public class TraceAutoConfiguration {
         log.warn("[Trace] TraceStore 未由业务提供，降级 LogTraceStore 自举（BW-8①）");
         return new LogTraceStore();
     }
-
+    /** CJ-C5：Trace 健康指示器装配（actuator optional 缺席=零装配；纯观测类型上报面）。 */
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
+            name = "org.springframework.boot.actuate.health.HealthIndicator")
+    static class TraceHealthConfig {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
+                name = "org.springframework.boot.actuate.health.HealthIndicator")
+        public com.agentic.framework.trace.health.TraceAgenticHealthIndicator traceAgenticHealthIndicator(
+                org.springframework.beans.factory.ObjectProvider<AgenticTraceProperties> propsProvider) {
+            return new com.agentic.framework.trace.health.TraceAgenticHealthIndicator(propsProvider);
+        }
+    }
 }

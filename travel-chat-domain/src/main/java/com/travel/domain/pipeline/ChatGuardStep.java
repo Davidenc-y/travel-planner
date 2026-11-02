@@ -1,6 +1,5 @@
 package com.travel.domain.pipeline;
 
-import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.exception.BusinessException;
 import com.agentic.framework.core.content.GuardService; // BZ-1b: migrated, bean via GuardDomainConfig
 import lombok.RequiredArgsConstructor;
@@ -33,6 +32,23 @@ public class ChatGuardStep implements ChatPipelineStep {
                     com.travel.domain.guard.ToxicityRule.DENY_REASON.equals(guard.reason())
                             ? 40305 : 40302,
                     guard.reason());
+        }
+    }
+
+    /** CJ-B3 试点：管线统一入口——委托 check（CJ-B4 收编锚：原方法保持 public 不降级）。
+     *  Guard 中断路径=先调 ctx.interruptSink（L-1 网关断连统一中断出口汇合点，本批埋点
+     *  不启用）再原样上抛；放行态返回原 ctx（Guard 无产物字段，零 wither）。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        try {
+            check(ctx.userId(), ctx.message());
+            return ctx;
+        } catch (RuntimeException deny) {
+            Runnable sink = ctx.interruptSink();
+            if (sink != null) {
+                sink.run();
+            }
+            throw deny;
         }
     }
 }

@@ -5,6 +5,14 @@
 # 纯传输层：仅 JWT 验证 + SSE 转发 + 限流；业务全在 planning 进程（8081）。
 # 本文件仅保留：接线键 + E 层占位键（planning-base-url/jwt.secret）+ Y 系列契约键。
 spring:
+  # CJ-B6/L-9：Redis committed 默认（环境变量缺省=localhost 行为不变防踩，判例⑨：默认值=现状等价；
+  # 真实地址由 .env/环境面或本地 yml〔gitignored〕覆盖）
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 5000ms
+
   # X-1b：Nacos 配置中心接线（E-33：NACOS_ENABLED=false=整体关闭，禁用解析器跳过 import=零键值变化；
   # optional: 前缀容忍 dataId 缺席；dataId 灌配见 docs/zcode/20260924_review/Nacos部署与灌配手册.md）
   config:

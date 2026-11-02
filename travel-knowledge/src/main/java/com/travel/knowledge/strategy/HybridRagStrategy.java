@@ -45,6 +45,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -63,7 +64,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 @Component("hybridRag")
 @SuppressWarnings("deprecation")
 public class HybridRagStrategy extends com.agentic.framework.rag.strategy.AbstractRagStrategy<SearchResult>
-        implements RagStrategy {
+        implements com.agentic.framework.rag.strategy.RagStrategyPort {
 
     private static final String ES_INDEX = "attraction_index";
 
@@ -100,6 +101,10 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     private QueryVectorCache queryVectorCache;
     /** MR-D2：LLM 多 Query 扩展器（llm-expand.enabled=true 才有 bean；未注入=现状单路） */
     private LlmQueryExpander llmQueryExpander;
+    /** CJ-A5：hyde 掩蔽一次性告警标记（静态 final 键控=JVM 级单次；包内可见=单测复位观测面）。
+     *  CJ-gateA/E-145：hyde 门控镜像 @Value 字段删——改经 hydeQueryRewriter.isHydeEnabled()
+     *  读键（键属主在 E-145 九文件白名单内；策略侧镜像=白名单外 FAIL 实锚）。 */
+    static final AtomicBoolean HYDE_MASKED_WARNED = new AtomicBoolean(false);
     /** S-B2/B-2a（L1c）：对冲单飞注册表（optional 注入，bean 缺省=关闭态零变更，构造签名零变更——MR-D2 先例；BN-1 定界实例=RetrievedSearchDoc，BL-5b Coalescer 同款） */
     private HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry;
     /** S-B2：hedge-enabled 默认 false=关闭态逐字节等价（E-33） */
@@ -262,12 +267,15 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
      * 业务意图面（RagDispatcher 既有调用面）——intent 作为不可变局部经 RagQuery attrs
      * 下传（BV-1：每请求独立快照，异步钩子零单例可变状态）；检索文本扩展同点前移，
      * 扩展器直接消费完整 intent（与原 expandQuery 桥的重建意图逐字段等价）。
+     * CJ-E5 轮二：业务意图面（@Override 移交 Port 面；Dispatcher/ToolProvider 经 Port 桥调用）。
      */
-    @Override
     public List<SearchResult> retrieve(QueryIntent intent, int topK) {
         String raw = queryExpander == null ? intent.rawQuery() : queryExpander.expand(intent);
+        // CJ-E5 轮一：intent 经 port 面 withIntentPayload 挂载（attrs "intentPayload" 键；
+        // 解包 cast 在业务侧 intentFrom——中立性：框架零业务类型 import）
         List<? extends RagResult> out = super.retrieve(
-                new com.agentic.framework.rag.model.RagQuery(raw, java.util.Map.of(ATTR_INTENT, intent)), topK);
+                new com.agentic.framework.rag.model.RagQuery(raw, java.util.Map.of(ATTR_INTENT, intent))
+                        .withIntentPayload(intent), topK);
         @SuppressWarnings("unchecked")
         List<SearchResult> typed = (List<SearchResult>) out;
         return typed;
@@ -275,7 +283,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
 
     /** BV-1：从 RagQuery attrs 取本请求意图快照（无=SPI/直构路径，空意图语义同原 null 分支） */
     private static QueryIntent intentFrom(com.agentic.framework.rag.model.RagQuery query) {
-        Object v = query.attrs().get(ATTR_INTENT);
+        // CJ-E5 轮一：port 面 intentPayload 优先（解包 cast 在业务侧=中立性裁定），attrs 旧键兼容
+        Object v = query.intentPayload() != null ? query.intentPayload() : query.attrs().get(ATTR_INTENT);
         return v instanceof QueryIntent qi ? qi : null;
     }
 
@@ -565,6 +574,20 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     }
 
     /**
+     * CJ-A5：hyde 掩蔽互斥告警（一次性）。hyde.enabled=true 而 LlmQueryExpander 在场时，
+     * knnMultiQuery 仅在 variants 空时兜底走 hyde——掩蔽态下 hyde 永不执行。A/B 实测 FAIL
+     * 维持 llm-expand（CI 审计段）；如需 hyde：置 llm-expand.enabled=false 并重启。
+     * E-158：agentic.rag.query.hyde.enabled 的 Nacos 运行面核对归审计段，本告警零配置动作。
+     */
+    void warnHydeMaskedOnce() {
+        if (!HYDE_MASKED_WARNED.compareAndSet(false, true)) {
+            return;
+        }
+        log.warn("[HybridRagStrategy] agentic.rag.query.hyde.enabled=true 但 LlmQueryExpander 在场，"
+                + "hyde 永不执行（A/B 实测 FAIL 维持 llm-expand；如需 hyde：置 llm-expand.enabled=false 并重启）");
+    }
+
+    /**
      * MR-D2：LLM 多 Query 路——变体各自向量检索，RRFusion 级联合并去重（复用 G11）；
      * 变体数由扩展器决定（fail-open 单变体=退化为单路）。
      */
@@ -578,6 +601,11 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         }
         if (variants == null || variants.isEmpty()) {
             return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+        }
+        // CJ-A5：variants 非空=LlmQueryExpander 在场掩蔽 hyde（上方 if=hyde 兜底唯一入口）；
+        // 门控开时一次性 WARN（E-158：键的 Nacos 运行面核对留审计段，本告警零配置动作）
+        if (hydeQueryRewriter.isHydeEnabled()) {
+            warnHydeMaskedOnce();
         }
         List<RRFusion.ScoredItem> acc = knnSearch(intent, variants.get(0), poolSize);
         for (int i = 1; i < variants.size(); i++) {

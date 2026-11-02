@@ -46,9 +46,9 @@ public class BusinessRedisKeyCatalog implements KeyCatalogContributor {
         new KeyEntry("{ns}:jwt:blacklist:*",       "auth",      "JWT 吊销黑名单",             TtlType.DAY,   Eviction.NATURE_EXPIRE),
         new KeyEntry("{ns}:gray:overrides",        "system",    "灰度开关覆盖层",             TtlType.NONE,  Eviction.MANUAL),
         new KeyEntry("{ns}:etl:changes",           "etl",       "ETL 变更事件 Stream",        TtlType.NONE,  Eviction.MANUAL),
-        new KeyEntry("{ns}:chat:writeback",       "chat",      "writeback 事件 Stream",      TtlType.NONE,  Eviction.MANUAL),
-        new KeyEntry("{ns}:chat:writeback:dlq",   "chat",      "writeback 死信 Stream（CA-4c/R3-3 金序紧随主流键）", TtlType.NONE, Eviction.MANUAL),
-        new KeyEntry("{ns}:chat:writeback:consumed:*", "chat", "writeback 幂等去重 SETNX（24h TTL，CA-4c④）", TtlType.DAY, Eviction.NATURE_EXPIRE));
+        new KeyEntry("{ns}:eventbus:writeback",       "eventbus", "writeback 事件 Stream（CJ-C1 中立化，原 chat 域）", TtlType.NONE,  Eviction.MANUAL),
+        new KeyEntry("{ns}:eventbus:writeback:dlq",   "eventbus", "writeback 死信 Stream（CA-4c/R3-3 金序紧随主流键；CJ-C1 随主流键）", TtlType.NONE, Eviction.MANUAL),
+        new KeyEntry("{ns}:eventbus:writeback:consumed:*", "eventbus", "writeback 幂等去重 SETNX（24h TTL，CA-4c④；CJ-C1 随主流键）", TtlType.DAY, Eviction.NATURE_EXPIRE));
 
     @Override
     public List<KeyEntry> keyEntries() {

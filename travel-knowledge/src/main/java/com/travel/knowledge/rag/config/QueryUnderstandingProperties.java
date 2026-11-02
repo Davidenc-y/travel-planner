@@ -52,6 +52,10 @@ public class QueryUnderstandingProperties {
     @NotEmpty(message = "travel.rag.query-understanding.cities must be configured in yml (E-148 single-source)")
     private List<String> cities = new ArrayList<>();
 
+    /** CJ-D4：名称型查询定位词（yml 单源 travel.rag.query-understanding.locate-words；
+     *  字段默认=迁移前内联 5 词同值——RagFilterBuilder isNameQuery 消费面）。 */
+    private List<String> locateWords = new ArrayList<>(List.of("哪个区", "在哪里", "在哪", "位于", "地址"));
+
     /**
      * 免票词（freeOnly 启发式 + RagFilterBuilder.stripFreeWords 共用）——E-148（CH-A5⑤）：
      * yml 单源（free-ticket-keywords），原 QU/RFB 双写硬编码删除。
@@ -73,6 +77,11 @@ public class QueryUnderstandingProperties {
     /** E-148（CH-A2）fail-fast：六型词表必配且非空（yml 缺失/删词即启动失败，禁静默空词表面） */
     @PostConstruct
     void validateSixTypesNonEmpty() {
+        // CJ-D4：locate-words fail-fast 非空（显式 yml 清空=启动失败；字段默认=迁移前 5 词同值）
+        if (locateWords == null || locateWords.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.rag.query-understanding.locate-words 未配置或为空——名称型查询定位词已收敛为配置单源");
+        }
         List<String> missing = REQUIRED_TYPES.stream()
                 .filter(t -> typeKeywords.get(t) == null || typeKeywords.get(t).isEmpty()
                         || typeSynonyms.get(t) == null || typeSynonyms.get(t).isEmpty())

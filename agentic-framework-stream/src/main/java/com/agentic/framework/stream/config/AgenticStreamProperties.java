@@ -33,8 +33,11 @@ public class AgenticStreamProperties {
     @Min(1)
     private int chunkMaxChars = 16;
 
-    /** BW-10⑩：ping 帧业务域（默认 chat=原硬编码） */
-    private String pingDomain = "chat";
+    /** BW-10⑩ + CJ-C3：ping 帧业务域——默认空串（框架默认不携带业务字面量=中立残留
+     *  三严格面之三收口；domain=StreamMeta 标注标签面非过滤谓词〔R3 判据实锚〕，空串无害）；
+     *  宿主显式覆盖：travel 双面落键 chat yml+knowledge yml {@code agentic.stream.ping-domain: chat}
+     *  （travel 行为字节等价；回滚=revert 框架默认）。 */
+    private String pingDomain = "";
 
     /** BW-10⑩：SSE 重连提示（默认 3000=原硬编码） */
     private long reconnectTimeMs = 3000L;

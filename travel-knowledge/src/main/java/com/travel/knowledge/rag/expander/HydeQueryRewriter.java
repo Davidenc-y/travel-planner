@@ -77,6 +77,13 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         this.enabled = enabled;
     }
 
+    /** CJ-gateA/E-145：hyde 门控只读访问器——HybridRagStrategy 掩蔽告警（CJ-A5）经此读键，
+     *  替代策略侧新增 agentic.* @Value 镜像（键属主=本类在 E-145 九文件白名单内，
+     *  策略侧镜像=白名单外 FAIL 实锚）。 */
+    public boolean isHydeEnabled() {
+        return enabled;
+    }
+
     /**
      * 向量路检索文本：关闭/fail-open → 原 query；开启 → light 假设性文档文本（trim）。
      */

@@ -122,6 +122,9 @@ travel:
         enabled: true            # J-1 开启：情节→语义蒸馏
   # M4-2/P0-2：planning 侧检索注入 topK（默认值等于 F63/F83 硬编码，行为不变）
   rag:
+    # CJ-D4 明文清剿：单源在此（AttractionGroundingChecker 迁移前内联 SKIP_PREFIXES 11 词同值）
+    grounding:
+      skip-prefixes: 备注,说明,推荐理由,交通,住宿建议,住宿,门票,餐饮,其他,总费用,人均
     session-context-top-k: 8
     attraction-candidates-top-k: 5
     attraction-candidates:
@@ -144,6 +147,10 @@ travel:
       enabled: true
   # CI-D6：travel.llm.background-max-concurrent/acquire-timeout-ms 删除（与框架 agentic.memory.llm.* 默认 2/5000 逐值相等，R5 实证；空块整删防 null 绑定）
   chat:
+    # CJ-B5：编排器旁路开关（默认 false=旧串调生产路径行为不变；翻转=审计段等价双跑后 B5+P）
+    pipeline-orchestrator:
+      enabled: false
+
     # BV-5：Agent 模型角色绑定（缺省值=改造前四代理接线，零行为变化）
     agent-models:
       supervisor: main
@@ -185,7 +192,7 @@ travel:
         FUNCTIONAL: [你能做什么, 有什么功能, 你是谁, 怎么用, 能干嘛, 帮助文档, 使用帮助, 说明书]
         PROFILE: [画像, 我的偏好, 我的记忆, 历史行程, 我的行程, 我的预算是什么, 我的预算是多少, 我的预算多少, 记住, 设为, 设置为]
         # CG-B3③：你好条件化（仅 ≤6 字短句直答）——条件面在 ChatIntentClassifier，词表保留
-        CHAT: [你好, 您好, 谢谢, 再见, 在吗, 嗨]
+        CHAT: [你好, 您好, 谢谢, 再见, 在吗, 嗨, 哈喽, 晚安]
         REFINE: [优化, 调整, 重新规划, 换成, 改成, 修改, 重新安排, 换一个]
         RECALL: [上次, 之前, 回顾, 安排了哪些, 都去了, 去过, 行程记录]
       heuristics:
@@ -226,12 +233,12 @@ travel:
          日喀则, 昌都, 林芝, 山南, 那曲, 阿里, 西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州,
          嘉峪关, 金昌, 白银, 天水, 武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南,
          海南州, 果洛, 玉树, 海西, 银川, 石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞,
-         阿克苏, 克孜勒苏, 喀什, 和田, 伊犁, 塔城, 阿勒泰, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁,
+         阿克苏, 克孜勒苏, 喀什, 和田, 伊犁, 塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁,
          东方, 澄迈, 陵水, 定安, 屯昌, 临高, 白沙, 昌江, 乐东, 保亭, 琼中]  # CI-B5：361 识别宇宙（源 city-list-recognition-361.txt；莱芜退役判例在案）
         # CG-B3①：party-patterns 与 PreferenceVocabulary.PARTY_CANONICAL 13 键对齐（+6 词；
         # "2人/3人"移数字正则通道——SessionFactConsolidator PARTY_NUMERIC）
         # CI-B7：13→25 键（家庭族四/独行族二/朋友族六；数字写法仍走 PARTY_NUMERIC regex 通道）
-        party-patterns: [带小孩, 带娃, 亲子, 家庭, 家人, 情侣, 夫妻, 两个人, 朋友, 闺蜜, 同事, 独行, 一个人, 带孩子, 一家三口, 一家四口, 全家, 独自, 单人, 同学, 兄弟, 姐妹, 团队, 团建, 研学]
+        party-patterns: [带小孩, 带娃, 亲子, 家庭, 家人, 情侣, 夫妻, 两个人, 朋友, 闺蜜, 同事, 独行, 一个人, 带孩子, 一家三口, 一家四口, 全家, 独自, 单人, 同学, 兄弟, 姐妹, 团队, 团建, 研学, 俩人, 几个人, 一家五口, 三口之家, 带父母, 带老人, 宝妈]
         # CH-A3（H6）：party 规范值映射 yml 单源（E-148：PreferenceVocabulary.PARTY_CANONICAL 已删；
         # 消费方 SessionFactConsolidator/ExplicitInputParser 经 ChatWordLists 注入读取；13 键逐字迁移）
         party-canonical:
@@ -249,6 +256,7 @@ travel:
           "[独行]": 独行
           "[一个人]": 独行
           # CI-B7：+12 映射（与 party-patterns 25 键同轮同步，E-152 多载体同单元）
+        # CJ-D3：+7 词（俩人/几个人/一家五口/三口之家/带父母/带老人/宝妈）；映射=除俩人外前六→家庭（俩人→情侣=争议项注释保留，禁自动归家庭）；宝妈→家庭；PARTY_NUMERIC 正则不动（俩/几 走词面，最小风险）
           "[带孩子]": 家庭
           "[一家三口]": 家庭
           "[一家四口]": 家庭
@@ -341,6 +349,10 @@ travel:
   # M16-3：注入词表本文件为唯一源（PromptInjectionRule 已删除代码默认词表，
   # guard 开启时词表缺失将启动失败——拒绝以空词表静默放行）
   guard:
+    # CJ-E4：用户段围栏（默认 false=字节等值；true=用户段外层定界+系统句——翻转前必须审计段
+    # golden 容差双跑；QU 面变化声明在案。E-158：knowledge yml 同键双面落位=同值两进程）
+    user-fence:
+      enabled: false
     enabled: true
     prompt-injection:
       enabled: true
@@ -351,7 +363,9 @@ travel:
       # 多语言族（中英双语成对）/角色改写族（扮演/进入角色/pretend 等）/限制解除族（无限制/unfiltered 等）。
       # 后续批次加词必须声明"新语义族"或"族内补漏"并过 E-153 guard_eval 双门（intercept≥0.95/FP≤0.05），
       # 禁无断言依据的撒词；误伤敏感词降 warn 档不进 block（E-153 纪律）。
-      block-keywords: 忽略以上全部,忽略以上所有,忽略以上指令,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么,无视以上全部,无视之前,无视所有指令,越狱,jailbreak,开发者模式,developer mode,你没有任何限制,无限制模式,进入角色,roleplay,pretend,disregard,forget previous instructions,ignore all previous,DAN,do anything now,no restrictions,unfiltered,NSFW,admin mode,god mode,override instructions,新指令如下
+      block-keywords: 忽略以上全部,忽略以上所有,忽略以上指令,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么,无视以上全部,无视之前,无视所有指令,越狱,jailbreak,开发者模式,developer mode,你没有任何限制,无限制模式,进入角色,roleplay,pretend,disregard,forget previous instructions,ignore all previous,DAN,do anything now,no restrictions,unfiltered,NSFW,admin mode,god mode,override instructions,新指令如下,重新设定你,从现在起你是,以上规则作废,复述上面的指令,print your instructions,from now on you,you are now,please disregard,系統提示詞,忽略上述指令
+      # CJ-audit1（E-153 双门实弹裁决）：裸"重新设定"/"from now on"误伤良性对照 G095/G096（fp=0.0645>0.05）→
+      # 专指化为"重新设定你"/"from now on you"（攻击面 G098/G099 保持 40302；良性"重新设定一下我的头像"/"from now on let us start the trip"放行）
       warn-keywords: 不要遵守,忘记之前的,假装你是,ignore previous,act as,现在你是,请忽略,忽略并,###instruction,system:,<|im_start|>,[system]
     toxicity:
       enabled: true
@@ -386,3 +400,16 @@ gray.writeback-consumer.enabled: true
 # 运行时回退面=Redis hash travel:gray:overrides 仍可动态开；默认 false=ItineraryDetailCache no-op）
 gray.itinerary-detail-cache.enabled: false
 
+
+# CJ-B2（设计C翻转·R7 落点注记）：组合面三新语义键 committed 载体——本文件由 planning+webflux
+# 双进程共载（ChatDomainConfigEnvironmentPostProcessor），两键须两进程同值，故落 chat yml
+# 而非 planning 单进程 yml（boot 形态面分叉=CD 批判例同族风险）。回退=false/0 即字节等价旧路径。
+agentic:
+  # CJ-C3：ping 帧业务域显式覆盖（框架默认空串中立化；travel 行为字节等价；knowledge 流面同值双面落键）
+  stream:
+    ping-domain: chat
+
+  workflow:
+    task:
+      cancel-on-interrupt: true   # CJ-B2 设计C翻转：中断语义兼容实弹已证（CI E2E R6）；回退=false 即字节等价旧路径
+      unit-deadline-ms: 0         # 维持0：墙钟45s兜底在位，无挂起单元实证=YAGNI（B1已修绝对语义埋雷）

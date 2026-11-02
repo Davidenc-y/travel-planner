@@ -1,6 +1,5 @@
 package com.travel.domain.pipeline;
 
-import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.domain.memory.SessionContextChunker;
 import com.travel.domain.memory.SessionKnowledgeWriter;
 import lombok.RequiredArgsConstructor;
@@ -31,5 +30,17 @@ public class ChatKnowledgeStep implements ChatPipelineStep {
     public void writeUserMessageAsync(String sessionId, String message) {
         sessionKnowledgeWriter.writeAsync(sessionId,
                 sessionContextChunker.chunkUserMessage(sessionId, message));
+    }
+
+    /** CJ-B4 收编锚（轮一）：管线统一入口——委托 writeUserMessageAsync（原方法保持 public
+     *  不降级，编排器翻 true 后降级=CK）；异步句柄入 attributes("knowledgeWriteHandle")。
+     *  披露：writeAsync 返回 void=fire-and-forget 无真句柄，此处存 dispatch 完成标记
+     *  future 承载键面（真句柄需 writer 面返回 Future=CK 挂账）。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        writeUserMessageAsync(ctx.sessionId(), ctx.message());
+        java.util.Map<String, Object> attrs = new java.util.HashMap<>(ctx.attributes());
+        attrs.put("knowledgeWriteHandle", java.util.concurrent.CompletableFuture.completedFuture(null));
+        return ctx.withAttributes(attrs);
     }
 }

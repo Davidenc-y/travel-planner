@@ -1,6 +1,5 @@
 package com.travel.domain.pipeline;
 
-import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.prompt.Markers;
 import com.travel.memory.facade.MemoryFacade;
 import com.travel.domain.memory.longterm.ProfileContextAssembler;
@@ -196,5 +195,12 @@ public class ChatMemoryStep implements ChatPipelineStep {
                 .filter(behaviorProfileService::isReliable)
                 .map(row -> BehaviorSections.render(row, behaviorProps.getInjectMaxTokens()))
                 .orElse(null);
+    }
+
+    /** CJ-B4 收编锚（轮一）：管线统一入口——委托 assemble（原方法保持 public 不降级，
+     *  编排器翻 true 后降级=CK），产物经 withMemory 回写（wither 链）。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        return ctx.withMemory(assemble(ctx.userId(), ctx.sessionId()));
     }
 }

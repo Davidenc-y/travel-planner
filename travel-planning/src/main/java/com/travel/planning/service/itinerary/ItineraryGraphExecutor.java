@@ -47,7 +47,8 @@ public class ItineraryGraphExecutor {
             new com.travel.domain.config.ChatBudgetPresets();
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setChatBudgetPresets(com.travel.domain.config.ChatBudgetPresets chatBudgetPresets) {
+    // CJ-D5：可见性放宽（包私有→public）机械披露——跨包子包测试 Binder 绑定注入面
+    public void setChatBudgetPresets(com.travel.domain.config.ChatBudgetPresets chatBudgetPresets) {
         this.chatBudgetPresets = chatBudgetPresets;
     }
 

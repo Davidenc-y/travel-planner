@@ -159,8 +159,10 @@ public class WebEnrichExtractor {
      * 高危词与角色行首模式不再漏拦；判定语义（contains/行首 startsWith）不变。 */
     static boolean containsHighRisk(String value) {
         String v = com.agentic.framework.core.content.GuardTextNormalizer
-                .normalize(value == null ? "" : value).toLowerCase();
-        if (HIGH_RISK.stream().anyMatch(v::contains)) {
+                .normalizeForMatch(value == null ? "" : value).toLowerCase(); // CJ-D2/E-159：匹配副本同步切（自声明匹配专用）
+        // CJ-D2/E-159：HIGH_RISK kw 侧对称归一（英文多词含空格，在剥离匹配面上镜像归一）
+        if (HIGH_RISK.stream().anyMatch(k -> v.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForMatch(k).toLowerCase()))) {
             return true;
         }
         for (String line : v.split("\\r?\\n")) {

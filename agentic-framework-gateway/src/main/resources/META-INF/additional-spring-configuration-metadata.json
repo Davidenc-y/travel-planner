@@ -5,6 +5,19 @@
       "type": "java.lang.Boolean",
       "defaultValue": "true",
       "description": "BW-10⑬（RED-12）：新部署声明面（not-yet-wired）——现行运行时总开关仍为 agentic.framework.llm.enabled（AiGatewayAutoConfiguration 条件消费，键零触碰）；本键消费接线随 BI-2 路由 Strategy 注册体统一。"
+    },
+    {
+      "name": "travel.ai.models.main",
+      "type": "java.lang.String",
+      "deprecation": {
+        "reason": "CJ-C5：模型键已归位 agentic.ai.model-registry（CE-E2 键归位面），此键为高频桥接遗留，零读取路径"
+      }
+    },
+    {
+      "name": "agentic.ai.legacy.multimodal-endpoint",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "CJ-C6：legacy 回退路径 multimodal 端点判定开关（默认 true=qwen3.8 前缀行为字节等价；false=回退族一律 text-generation）"
     }
   ]
 }

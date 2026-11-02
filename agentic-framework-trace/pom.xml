@@ -60,5 +60,11 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- CJ-C5：HealthIndicator 编译面（逐字对齐 cache 模块既有模式；optional 不传递=零新增三方依赖口径） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 </project>

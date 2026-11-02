@@ -229,6 +229,8 @@ export interface SearchResult {
   /** F121/P1：检索结果带图（ES/Milvus 返回；无图为空） */
   imageUrl?: string;
   source: string;
+  /** CJ-A3：区/县（判分上下文透出链前端可选面；后端 null=库无此数据，缺席序列化） */
+  district?: string;
 }
 
 // 用户相关

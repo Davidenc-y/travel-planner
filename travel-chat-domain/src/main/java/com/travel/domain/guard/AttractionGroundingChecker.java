@@ -17,14 +17,22 @@ import java.util.Set;
 @Component
 public class AttractionGroundingChecker implements GroundingChecker {
 
-    /** BU-13②：非景点行停用词表（自框架接口常量迁入——业务判断语义留业务侧） */
-    public static final java.util.List<String> SKIP_PREFIXES = java.util.List.of(
+    /** BU-13② + CJ-D4：非景点行停用词——yml 单源 travel.rag.grounding.skip-prefixes
+     *  （chat yml 载体注释"CJ-D4 明文清剿：单源在此"）；字段默认=迁移前 11 词（测试直 new
+     *  零改动面），Spring 装配经 @Value setter 同值覆盖（明文清剿=常量 public static final 删）。 */
+    private java.util.List<String> skipPrefixes = java.util.List.of(
             "备注", "说明", "推荐理由", "交通", "住宿建议", "住宿", "门票",
             "餐饮", "其他", "总费用", "人均");
 
     @Override
     public java.util.List<String> skipPrefixes() {
-        return SKIP_PREFIXES;
+        return skipPrefixes;
+    }
+
+    /** CJ-D4：yml 单源注入面（comma-separated→List；缺键=启动失败 E-148 fail-fast 精神）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.grounding.skip-prefixes}")
+    void setSkipPrefixesConfig(java.util.List<String> configured) {
+        this.skipPrefixes = configured;
     }
 
     /** S-D1：strict-attraction 开关（方案 01 §S-D/D-2；默认 true，回退 false=关闭标注） */
@@ -50,10 +58,10 @@ public class AttractionGroundingChecker implements GroundingChecker {
         for (String line : lines) {
             String trimmed = line.strip();
             boolean skippable = trimmed.isEmpty()
-                    || SKIP_PREFIXES.stream().anyMatch(trimmed::startsWith)
+                    || skipPrefixes.stream().anyMatch(trimmed::startsWith)
                     || trimmed.endsWith("：") || trimmed.endsWith(":");
             List<String> names = skippable ? List.of()
-                    : GroundingChecker.extractAttractionNames(line, SKIP_PREFIXES);
+                    : GroundingChecker.extractAttractionNames(line, skipPrefixes);
             boolean hasUnmatched = names.stream().anyMatch(n -> !matchedAny(candidateNames, n));
             out.append(line);
             if (hasUnmatched && !line.contains(UNKNOW_SOURCE_MARK)) {

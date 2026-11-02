@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.crawl.config.CrawlProperties;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -16,10 +15,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 
-/** 本地直连：调用 knowledge 导入接口（upsert）完成导入+向量化。 */
+/** 本地直连：调用 knowledge 导入接口（upsert）完成导入+向量化。
+ *  CJ-C4/E-141：无条件装配——pipeline-mq-enabled 键族假面清偿（true 分支零实现的历史假面；Phase 2 MQ Publisher 接口位保留）。 */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "travel.crawl.pipeline-mq-enabled", havingValue = "false", matchIfMissing = true)
 public class LocalPipelinePublisher implements PipelinePublisher {
 
     private final CrawlProperties props;

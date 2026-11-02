@@ -1,6 +1,5 @@
 package com.travel.domain.pipeline;
 
-import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.config.ChatIntent;
 import com.travel.domain.memory.chat.ChatIntentClassifier;
 import com.agentic.framework.trace.core.TraceContext;
@@ -38,5 +37,12 @@ public class ChatIntentStep implements ChatPipelineStep {
             h.addPath(intent.name().toLowerCase());
         }
         return intent;
+    }
+
+    /** CJ-B3 试点：管线统一入口——委托 classify（CJ-B4 收编锚：原方法保持 public 不降级），
+     *  产物经 withIntent 回写（wither 链）。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        return ctx.withIntent(classify(ctx.sessionId(), ctx.userId(), ctx.message()));
     }
 }

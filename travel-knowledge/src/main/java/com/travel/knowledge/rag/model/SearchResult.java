@@ -41,6 +41,9 @@ public class SearchResult extends RagResult {
     /** 城市 */
     private String city;
 
+    /** 区/县（CJ-A3：判分上下文 district 端到端透出链第一跳，与 city 同源自 t_attraction；null=库无此数据，M8 null 语义同族） */
+    private String district;
+
     /** 类型：CULTURE/NATURE/FOOD/SHOPPING/FAMILY/LEISURE */
     private String type;
 

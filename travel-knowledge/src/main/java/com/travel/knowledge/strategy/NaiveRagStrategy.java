@@ -52,7 +52,7 @@ import java.util.Map;
 @Component("naiveRag")
 @SuppressWarnings("deprecation")
 public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
-        implements RagStrategy {
+        implements com.agentic.framework.rag.strategy.RagStrategyPort {
 
     private static final String INDEX_NAME = "attraction_index";
 
@@ -115,13 +115,13 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
         }
     }
 
-    /** 业务意图面（RagDispatcher 既有调用面）——每请求意图快照经 attrs 下传。 */
-    @Override
+    /** 业务意图面（CJ-E5 轮二：@Override 移交 Port 面；Dispatcher/ToolProvider 经 Port 桥调用）——每请求意图快照经 attrs 下传。 */
     public List<SearchResult> retrieve(QueryIntent intent, int topK) {
         String raw = queryExpander == null ? intent.rawQuery() : queryExpander.expand(intent);
+        // CJ-E5 轮一：intent 经 port 面 withIntentPayload 挂载（解包在业务侧）
         List<? extends RagResult> out = super.retrieve(
                 new com.agentic.framework.rag.model.RagQuery(
-                        raw, Map.of(ATTR_INTENT, intent)), topK);
+                        raw, Map.of(ATTR_INTENT, intent)).withIntentPayload(intent), topK);
         @SuppressWarnings("unchecked")
         List<SearchResult> typed = (List<SearchResult>) out;
         return typed;
@@ -181,7 +181,8 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
     }
 
     private static QueryIntent intentFrom(com.agentic.framework.rag.model.RagQuery query) {
-        Object value = query.attrs().get(ATTR_INTENT);
+        // CJ-E5 轮一：port 面 intentPayload 优先（业务侧 cast），attrs 旧键兼容（Hybrid 对称）
+        Object value = query.intentPayload() != null ? query.intentPayload() : query.attrs().get(ATTR_INTENT);
         return value instanceof QueryIntent intent ? intent : null;
     }
 

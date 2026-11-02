@@ -1,6 +1,5 @@
 package com.travel.domain.pipeline;
 
-import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.common.config.ChatIntent;
 import lombok.extern.slf4j.Slf4j;
 import com.travel.common.trace.SpanCollector;
@@ -377,5 +376,20 @@ public class ChatBudgetStep implements ChatPipelineStep {
     private static double scoreOf(Map<String, Object> hit) {
         Object v = hit.get("score");
         return v instanceof Number n ? n.doubleValue() : 0.0;
+    }
+
+    /** CJ-B4 收编锚（轮二）：管线统一入口——委托六参 compose 基面（原方法保持 public 不降级，
+     *  编排器翻 true 后降级=CK），画像/历史段读 ctx.memory 产物（wither 链 Memory(6)→Budget(7)），
+     *  BudgetContext 经 withBudget 回写。披露：八参/十参扩展面（anchorSection/anchorIds/
+     *  preferenceSection/querySuffix）为 ChatService 高级场景入参，管线基面走空默认——
+     *  编排器等价双跑后若需扩展字段经 attributes 承载=CK。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        ChatMemoryStep.MemoryContext mem = ctx.memory();
+        ChatBudgetStep.BudgetContext budget = compose(ctx.sessionId(), ctx.userId(), ctx.intent(),
+                ctx.message(),
+                mem == null ? null : mem.profileContext(),
+                mem == null ? null : mem.historySection());
+        return ctx.withBudget(budget);
     }
 }

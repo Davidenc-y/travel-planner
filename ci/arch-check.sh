@@ -130,6 +130,7 @@ command -v python >/dev/null 2>&1 || PY=python3
 import os, sys, collections
 fail = 0
 EXEMPT_DENSITY = set()  # BK-9：com.travel.common.entity 条目删（BH-11 拆 7 子包后根空=过期）
+EXEMPT_DENSITY.add('com.travel.domain.pipeline')  # CJ-gateA：15(批前)+4(CJ-B3/B5 方案白名单①授权新建 ChatPipelineStep/Context/RouteOutcome/Orchestrator)=19 超限——在册豁免机制启用（entity=16 先例同族），拆包裁决=审计段
 for m in sorted(os.listdir('.')):
     j = os.path.join(m, 'src', 'main', 'java')
     if not os.path.isdir(j):
@@ -385,7 +386,10 @@ exempt = {'AgenticLockAspect', 'JsonOps', 'ModelRouteInterceptor', 'DedupSubAgen
           'ActionFingerprinter', 'StreamEvent', 'AgentTraceCollector',
           # +BT-1 首跑校准（守卫 BQ~BS 从未真执行，2026-10-15 首次实跑）：
           # toText(Object) 存根=SupervisorResponseRenderer 中性接口 ext-contract no-op（BM-3，与 4-ext-contract 豁免同类）
-          'FrameworkWorkflowAutoConfiguration'}
+          'FrameworkWorkflowAutoConfiguration',
+          # +CJ-gateB：RagQuery intentPayload 桥（CJ-E5a 方案明文授权 Object 载荷——宿主域意图
+          # 挂载点，框架零解释零业务 import=R2 中立性裁定面；E-104 裸 Object 门的授权豁免，列审计复核）
+          'RagQuery'}
 violations = []
 for line in subprocess.run(['grep','-rna','public.*Object ','agentic-framework-gateway/src/main',
     'agentic-framework-lock/src/main','agentic-framework-cache/src/main','agentic-framework-async/src/main',

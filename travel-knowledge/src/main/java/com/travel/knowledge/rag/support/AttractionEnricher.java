@@ -127,6 +127,9 @@ public class AttractionEnricher implements com.agentic.framework.rag.strategy.Re
                     continue;
                 }
                 r.setCity(a.getCity());
+                // CJ-A3：district 与 city 同源（t_attraction）同序（紧随 setCity）透出；
+                // blankToNull 而非 city 裸传=M8 null 契约（结构化字段禁空字符串，enricher 统一转 null）
+                r.setDistrict(blankToNull(a.getDistrict()));
                 r.setType(a.getType());
                 r.setAddress(blankToNull(a.getAddress()));
                 com.travel.knowledge.entity.AttractionMetric m = metricById.get(id);

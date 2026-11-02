@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * BU-10：图数据存取端口（loadNodes/loadEdges/clearDirty）——业务双 Mapper 适配
- * （实现细节=MyBatis 留业务，与 TurnStateStore 同族形态）。
+ * （实现细节=MyBatis 留业务，与 TurnStateStore〔CJ-C3 已删死 SPI〕同族形态）。
  */
 public interface GraphStorePort {
 

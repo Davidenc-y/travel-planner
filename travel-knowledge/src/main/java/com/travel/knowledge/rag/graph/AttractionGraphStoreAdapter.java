@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * BU-10：GraphStorePort 的 MyBatis 适配器（业务双 Mapper → 框架端口；
- * 实现细节=既有 GraphNode/GraphEdge Mapper 通道，与 TurnStateStore 同族形态）。
+ * 实现细节=既有 GraphNode/GraphEdge Mapper 通道，与 TurnStateStore〔CJ-C3 已删死 SPI〕同族形态）。
  * 脏标记清理=GraphNodeMapper.clearDirty 既有通道（幂等）。
  */
 @Component

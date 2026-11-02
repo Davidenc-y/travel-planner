@@ -35,8 +35,11 @@ public class FileStorageProperties {
     /** 头像桶 */
     private String avatarsBucket = "avatars";
 
-    /** F121：对象访问模式（proxy=应用代理（默认）；presign=签名 URL；direct=公网直连） */
-    @Pattern(regexp = "proxy|direct") private String accessMode = "proxy";
+    /** F121：对象访问模式（proxy=应用代理（默认）；presign=签名 URL；direct=公网直连）。
+     *  CJ-C4/R6 终裁：presign 解封一行——后端实现链已在位（FileAccessController /presign
+     *  →FileStoragePort.presignedGetUrl→MinioFileStorage+前端 image-url.ts 契约闭环），
+     *  原 @Pattern 挡住已实现能力的选择（E-141 家族假面清偿：零代码新增）。 */
+    @Pattern(regexp = "proxy|direct|presign") private String accessMode = "proxy";
 
     /** F121：MinIO 公网可访问端点（direct/presign 模式时前端直连/签名使用；为空则回退 proxy） */
     private String publicEndpoint = "";

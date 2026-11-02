@@ -64,6 +64,12 @@ public class LegacyModelFallbackConfig {
     @Value("${agentic.ai.timeout.seconds:120}")
     private long llmTimeoutSeconds;
 
+    /** CJ-C6：legacy 回退路径 multimodal 端点判定开关——码默认 true=现 qwen3.8 前缀行为
+     *  字节等价；宿主可覆盖 false=回退族一律走 text-generation（厂商族语义上收配置；
+     *  框架域 agentic.ai.legacy.*，业务 yml 无需显式行；框架类读 agentic.* 合规）。 */
+    @Value("${agentic.ai.legacy.multimodal-endpoint:true}")
+    private boolean legacyMultimodalEndpoint;
+
     /** CE-E2②：fail-fast——回退激活时 api-key 空白或模型名未配即明确报错（替代"必然 401 的 bean"）。 */
     @jakarta.annotation.PostConstruct
     void failFastOnMissingConfiguration() {
@@ -91,6 +97,12 @@ public class LegacyModelFallbackConfig {
         return buildModel(lightModel, lightTemperature, lightMaxTokens);
     }
 
+    /** CJ-C6：multimodal 端点判定（包级可见=单测两态直测面）——legacyMultimodalEndpoint
+     *  开且模型名落 qwen3.8 族（audit BX-2 语义保持）。 */
+    static boolean multimodalEndpoint(boolean legacyEnabled, String modelName) {
+        return modelName != null && legacyEnabled && modelName.startsWith("qwen3.8");
+    }
+
     private ChatModel buildModel(String modelName, double temperature, int maxToken) {
         DashScopeApi api = DashScopeApi.builder()
                 .apiKey(apiKey)
@@ -110,7 +122,8 @@ public class LegacyModelFallbackConfig {
                         .enableThinking(false)
                         // audit(BX-2)：主档默认 qwen3.8-max 仅由 multimodal 端点服务——multiModel 缺省 false 走
                         // text-generation 即 400；light 默认 qwen-flash 恰相反。按模型名前缀判定（兜底路径唯一可行面）
-                        .multiModel(modelName != null && modelName.startsWith("qwen3.8"))
+                        // CJ-C6：前缀判定上收配置门（legacyMultimodalEndpoint，默认 true=行为字节等价）
+                        .multiModel(multimodalEndpoint(legacyMultimodalEndpoint, modelName))
                         .build())
                 .build();
     }

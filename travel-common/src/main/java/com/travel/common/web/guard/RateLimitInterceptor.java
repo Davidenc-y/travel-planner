@@ -23,8 +23,19 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
     private final RateLimiter limiter;
 
+    /** CJ-E2：匿名请求 per-IP 分桶开关（默认 false=现行为统一 anonymous 桶；true=桶键改
+     *  anon:{remoteAddr}——直接 request.getRemoteAddr()，X-Forwarded-For 可伪造本批不采信
+     *  〔不加信任开关〕；有身份路径零改动；生产翻转=审计段）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rate-limit.anonymous-per-ip:false}")
+    private boolean anonymousPerIp;
+
     public RateLimitInterceptor(RateLimiter limiter) {
         this.limiter = limiter;
+    }
+
+    /** 开关覆盖面（包级=单测直设；生产由 @Value 绑定）。 */
+    void setAnonymousPerIp(boolean anonymousPerIp) {
+        this.anonymousPerIp = anonymousPerIp;
     }
 
     @Override
@@ -50,6 +61,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             return attr.toString();
         }
         // M16-1：不再采信可伪造的 X-User-Id 头（与鉴权 JWT 单源对齐）；无身份请求共享 anonymous 桶
+        if (anonymousPerIp) {
+            // CJ-E2：per-IP 分桶（直取 remoteAddr；XFF 可伪造不采信——本批不加信任开关）
+            return "anon:" + request.getRemoteAddr();
+        }
         return "anonymous";
     }
 }

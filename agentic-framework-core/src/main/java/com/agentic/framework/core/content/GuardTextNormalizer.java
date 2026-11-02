@@ -39,4 +39,17 @@ public final class GuardTextNormalizer {
         }
         return n;
     }
+
+    /**
+     * CJ-D2/E-159：仅匹配副本专用——normalize 全语义 + 空格族剥离（U+0020/U+00A0/U+3000/U+0009），
+     * 供词表匹配双侧对称归一（规则匹配副本+PatternProvider 关键词编译+WebEnrichExtractor 匹配副本）。
+     * 输出禁止入库/入 prompt——内容面走 normalize 本体（ToolOutputSanitizer 消费面保持不动）。
+     */
+    public static String normalizeForMatch(String raw) {
+        String n = normalize(raw);
+        if (n == null || n.isEmpty()) {
+            return n;
+        }
+        return n.replaceAll("[ \u00A0\u3000\t]", "");
+    }
 }

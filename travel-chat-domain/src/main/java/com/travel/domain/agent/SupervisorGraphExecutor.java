@@ -64,8 +64,9 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** CI-E3：workflow 组合面三新语义键（optional 注入=null 直通=两键关=字节等价，MR-D2 先例）。 */
     private volatile com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties;
 
-    /** CI-E3：本轮组合面取消注册表（cancel-on-interrupt=true 时由 invokeParallel 填充，检查点消费）。 */
-    private volatile java.util.List<java.util.concurrent.CompletableFuture<?>> activeCompositeRegistry;
+    /** CI-E3：本轮组合面上下文（cancel-on-interrupt=true 时由 invokeParallel 填充，检查点消费；
+     *  CJ-B1：字段自裸注册表 List 收敛为 TaskCtx——宿主取消改调 ctx.cancelAll() 唯一入口）。 */
+    private volatile com.agentic.framework.workflow.supervisor.task.TaskCtx activeCompositeCtx;
 
     /** BZ-1：并行预执行单元（闸门开时由 TravelSupervisorAgent 注入；空=纯图内并行回退）。 */
     private volatile List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> parallelPreExecutionUnits = List.of();
@@ -99,15 +100,14 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     }
 
     /** CI-E3：cancel-on-interrupt=true 时于 TurnCancellation 检查点调——检出中断即对组合面
-     * 注册的单元 future 全量 cancel(true)（TaskCtx.cancelAll 同义面；修"取消断链=单元烧到墙钟"）。 */
+     * 注册的单元 future 全量 cancel(true)（TaskCtx.cancelAll 同义面；修"取消断链=单元烧到墙钟"）。
+     *  CJ-B1：内联取消循环收敛为 ctx.cancelAll() 唯一入口（取消语义单源）。 */
     private void cancelActiveComposites(TurnCancellation cancel) {
         if (workflowProperties != null && workflowProperties.getTask().isCancelOnInterrupt()
                 && cancel != null && cancel.isCancelled()) {
-            java.util.List<java.util.concurrent.CompletableFuture<?>> reg = activeCompositeRegistry;
-            if (reg != null) {
-                for (java.util.concurrent.CompletableFuture<?> f : reg) {
-                    f.cancel(true);
-                }
+            com.agentic.framework.workflow.supervisor.task.TaskCtx ctx = activeCompositeCtx;
+            if (ctx != null) {
+                ctx.cancelAll();
             }
         }
     }
@@ -177,7 +177,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             cancelActiveComposites(cancel);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
             cancel.throwIfCancelled();
             String budgetIntent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
-            long wallSeconds = com.travel.domain.config.ChatBudgetPresets.clampWallSeconds(
+            // CJ-D5：静态助手退役→实例注入面（AbstractSupervisorExecutor.budgetPresets，yml 覆盖生效）
+            long wallSeconds = budgetPresets.clampWallSeconds(
                     budgetIntent, TravelSupervisorAgent.MAX_EXECUTION_SECONDS);
             // BZ-audit2：墙钟截止贯穿并行管线（预算重试墙感知守卫；PLANNING 档墙实测 45s）
             final long deadlineMs = System.currentTimeMillis() + wallSeconds * 1000L;
@@ -419,19 +420,22 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         java.util.List<java.util.concurrent.CompletableFuture<?>> compositeRegistry =
                 workflowProperties != null && workflowProperties.getTask().isCancelOnInterrupt()
                         ? new java.util.ArrayList<>() : null;
-        long compositeDeadline = workflowProperties != null
+        long compositeDeadlineAt = workflowProperties != null
                 ? Math.max(0, workflowProperties.getTask().getUnitDeadlineMs()) : 0;
-        if (compositeDeadline > 0) {
+        if (compositeDeadlineAt > 0) {
             // 键值 vs 墙钟余量取小（BZ-audit2 墙感知守卫同族：预算重试预留 20s 不被 deadline 侵蚀）
             long wallRemaining = Math.max(0, deadlineMs - BUDGET_RETRY_RESERVE_MS);
-            compositeDeadline = Math.min(compositeDeadline, wallRemaining);
+            // CJ-B1/E-157：unit-deadline-ms=相对时长语义，TaskCtx.deadlineMs 契约=绝对墙钟
+            // （epoch ms）——余量取小在相对域完成后换算绝对时点（原相对值直传=P1 潜伏：
+            // remainingMs=deadlineMs-now≈负→全单元 1ms 超时静默回退 vendor 图）
+            compositeDeadlineAt = Math.min(compositeDeadlineAt, wallRemaining)
+                    + System.currentTimeMillis();
         }
-        activeCompositeRegistry = compositeRegistry;
         com.agentic.framework.workflow.supervisor.task.TaskCtx compositeCtx =
                 new com.agentic.framework.workflow.supervisor.task.TaskCtx(
-                        userInput, config, compositeDeadline, 1,
-                        com.agentic.framework.workflow.supervisor.task.TaskCtx.BudgetLease.UNLIMITED,
-                        compositeRegistry);
+                        userInput, config, compositeDeadlineAt, 1, compositeRegistry);
+        // CJ-B1：宿主取消面字段自裸注册表 List 收敛为 TaskCtx（cancelAll 唯一入口）
+        activeCompositeCtx = compositeCtx;
         com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome pre =
                 new com.agentic.framework.workflow.supervisor.task.ParallelTask(pair, 1).execute(compositeCtx);
         java.util.Map<String, Object> outputs = new java.util.LinkedHashMap<>(pre.values());
@@ -452,8 +456,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         sections.append(buildContextSections(outputs, pair));
         // 尾链顺序直调（每步以上游产物增强上下文；单步失败=该键缺席，下游继续）。
         // CI-E2 披露：尾链=逐子"增强输入"演进面（sections 随上一步产物增长），SequentialTask
-        // 的共享定输入形状不适配；预算重试环=条件分支层——两者按方案预设出口保留原循环体
-        // （组合面外条件层，禁止为迁就组合面改写重试/增强语义）。
+        // （CJ-B1 已删死面）的共享定输入形状不适配；预算重试环=条件分支层——两者按方案预设
+        // 出口保留原循环体（组合面外条件层，禁止为迁就组合面改写重试/增强语义）。
         for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
             com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
                     com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(

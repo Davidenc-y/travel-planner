@@ -39,6 +39,9 @@ public class PatternProvider {
                 for (String kw : src.split(",")) {
                     if (!kw.isBlank()) {
                         kws.add(kw.trim());
+                        // CJ-D2 裁决：本链关键词侧镜像 normalize（=其唯一消费链 ToolOutputSanitizer 的输入面，
+                        // 方案铁律保持不动）——normalizeForMatch 会使多词关键词在空格保留输入上失配（ZwTest 活体证据）；
+                        // E-159 对称=按链配对，非全局一律
                     }
                 }
             }

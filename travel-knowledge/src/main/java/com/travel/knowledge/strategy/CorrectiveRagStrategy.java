@@ -35,7 +35,7 @@ import java.util.Set;
  */
 @Slf4j
 @Component("correctiveRag")
-public class CorrectiveRagStrategy implements RagStrategy {
+public class CorrectiveRagStrategy implements com.agentic.framework.rag.strategy.RagStrategyPort {
 
     /** 结果质量阈值：最少结果数 */
     private static final int MIN_RESULTS = 3;
@@ -47,23 +47,24 @@ public class CorrectiveRagStrategy implements RagStrategy {
      */
     private static final int MIN_AVG_LENGTH = 15;
 
-    private final RagStrategy baseStrategy;
+    private final com.agentic.framework.rag.strategy.RagStrategyPort baseStrategy;
     private final ChatModel chatModel;
 
     @Autowired
     // M7 Batch 4：查询重写为高频短输出 → light 角色（质量由 RAG 评测门禁守护）
-    public CorrectiveRagStrategy(@Qualifier("hybridRag") RagStrategy baseStrategy,
+    public CorrectiveRagStrategy(@Qualifier("hybridRag") com.agentic.framework.rag.strategy.RagStrategyPort baseStrategy,
                                  @Qualifier("lightModel") ChatModel chatModel) {
         this.baseStrategy = baseStrategy;
         this.chatModel = chatModel;
     }
 
-    @Override
+    /** CJ-E5 轮二：业务意图面（装饰器内部既有调用语义保留；@Override 移交 Port 面）。 */
     public List<SearchResult> retrieve(QueryIntent intent, int topK) {
         log.info("[CorrectiveRAG] query={}, intent={}", intent.rawQuery(), intent);
 
         // Step 1: 原始 query 检索
-        List<SearchResult> initialResults = baseStrategy.retrieve(intent, topK);
+        List<SearchResult> initialResults = (List<SearchResult>) baseStrategy.retrieve(new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
+                java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
         log.info("[CorrectiveRAG] 初始检索 {} 条", initialResults.size());
 
         // Step 2: 检查质量
@@ -86,7 +87,8 @@ public class CorrectiveRagStrategy implements RagStrategy {
         QueryIntent correctedIntent = intent.withRawQuery(reformulatedQuery);
 
         // Step 4: 重写后检索
-        List<SearchResult> correctedResults = baseStrategy.retrieve(correctedIntent, topK);
+        List<SearchResult> correctedResults = (List<SearchResult>) baseStrategy.retrieve(new com.agentic.framework.rag.model.RagQuery(correctedIntent.rawQuery(),
+                java.util.Map.of("intent", correctedIntent)).withIntentPayload(correctedIntent), topK);
         log.info("[CorrectiveRAG] 重写后检索 {} 条", correctedResults.size());
 
         // Step 5: 合并去重
@@ -174,5 +176,18 @@ public class CorrectiveRagStrategy implements RagStrategy {
     @Override
     public String getType() {
         return "corrective_rag";
+    }
+
+    /** CJ-E5 轮二：Port 面（RagStrategyPort）——intentPayload 解包委托业务意图面
+     *  （解包 cast 在业务侧=E5a 中立性裁定延续）。 */
+    @Override
+    public List<SearchResult> retrieve(com.agentic.framework.rag.model.RagQuery query, int topK) {
+        Object payload = query.intentPayload();
+        com.travel.knowledge.rag.model.QueryIntent intent = payload
+                instanceof com.travel.knowledge.rag.model.QueryIntent qi
+                ? qi
+                : new com.travel.knowledge.rag.model.QueryIntent(null, null, java.util.List.of(),
+                        false, query.rawQuery());
+        return retrieve(intent, topK);
     }
 }

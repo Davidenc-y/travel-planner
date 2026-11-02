@@ -6,7 +6,6 @@ import com.travel.domain.service.support.ModelCircuitExceptionSupport;
 import com.travel.domain.service.support.ModelQuotaExceptionSupport;
 import com.travel.domain.service.support.ResponseTexts;
 
-import com.travel.memory.pipeline.ChatPipelineStep;
 
 import com.travel.domain.agent.DestinationContext;
 import com.travel.common.config.ChatIntent;
@@ -83,7 +82,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
      * @param fallback M4-3：true=异常兜底文案（幂等登记 FAILED，重试不重放兜底）
      */
     public record RouteResult(String response, long aiTokens, boolean fallback,
-                              Long writtenItineraryId) {
+                              Long writtenItineraryId) implements RouteOutcome {
         /** M23 前的三参兼容构造。 */
         public RouteResult(String response, long aiTokens, boolean fallback) {
             this(response, aiTokens, fallback, null);
@@ -98,7 +97,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
      *                 onResponse 统一分块输出
      */
     public record StreamRouteResult(String response, long aiTokens, boolean fallback,
-                                    boolean streamed, Long writtenItineraryId) {
+                                    boolean streamed, Long writtenItineraryId) implements RouteOutcome {
         /** M23 前的四参兼容构造。 */
         public StreamRouteResult(String response, long aiTokens, boolean fallback, boolean streamed) {
             this(response, aiTokens, fallback, streamed, null);
@@ -353,5 +352,19 @@ public class ChatRoutingStep implements ChatPipelineStep {
         }
         String extracted = sb.toString().trim();
         return extracted.isEmpty() ? composed : extracted;
+    }
+
+    /** CJ-B4 收编锚（轮二）：管线统一入口——委托 route 规划面（原方法保持 public 不降级，
+     *  编排器翻 true 后降级=CK），composed 读 ctx.composedInput（wither 链 Budget(7)→Routing(8)），
+     *  sessionHits 读 ctx.budget 产物，RouteResult 经 withRouteResult 回写（RouteOutcome 族）。
+     *  披露：routeStream 流式面（tokenSink/cancellation 参数不入 ctx）留 ChatService 直调，
+     *  本面 cancellation 传 null（route javadoc null 兼容 NOOP 语义在位）；流式编排等价=CK。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        ChatRoutingStep.RouteResult out = route(ctx.intent(), ctx.composedInput(), ctx.userId(),
+                ctx.sessionId(),
+                ctx.budget() == null ? null : ctx.budget().sessionHits(),
+                null);
+        return ctx.withRouteResult(out);
     }
 }

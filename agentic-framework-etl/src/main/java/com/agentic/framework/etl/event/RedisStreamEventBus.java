@@ -24,11 +24,14 @@ import java.util.Map;
 @Slf4j
 public class RedisStreamEventBus implements EventBusPort {
 
-    /** CG-D2/E-96：业务字面量清偿——键域经 AgenticNamespace 派生（ns=travel 时逐字节=
-     * 旧缺省 travel:chat:writeback）；显式键 {@code agentic.eventbus.redis.stream-key} 优先。 */
+    /** CG-D2/E-96 + CJ-C1：键域经 AgenticNamespace 派生，默认流键中立化
+     *  {@code ns+":eventbus:writeback"}（原 {ns}:chat:writeback=框架默认携带业务字面量——
+     *  中立残留 3 严格面之一；:dlq/:consumed 派生键自动跟随）；显式键
+     *  {@code agentic.eventbus.redis.stream-key} 优先（回滚=显式配旧值，双侧同配）。
+     *  运维：旧流数据迁移=XTRIM SOP，审计段执行（C1 旧流 XTRIM=待审计清单#10）。 */
     public static String streamKeyOf(org.springframework.core.env.Environment env) {
         return env.getProperty("agentic.eventbus.redis.stream-key",
-                com.agentic.framework.core.AgenticNamespace.resolve(env) + ":chat:writeback");
+                com.agentic.framework.core.AgenticNamespace.resolve(env) + ":eventbus:writeback");
     }
 
     // CI-D3：裸 mapper 收敛 JsonOps 单源（加配置=JavaTimeModule/WRITE_DATES 禁用/FAIL_ON 关，

@@ -120,11 +120,14 @@ public class RagFilterBuilder {
 
     /** CG-A4：名称型查询信号——对命名实体的事实性问询（区划/位置/地址）；contains 语义与
      *  detectCity 同族，60 条 name_district 金标 100% 含"哪个区"实锚。 */
-    private static boolean isNameQuery(String rawQuery) {
+    /** CJ-D4：定位词 yml 单源 travel.rag.query-understanding.locate-words（knowledge yml
+     *  载体注释"CJ-D4 明文清剿：单源在此"）；内联 List.of 删——同值迁移（既有 isNameQuery
+     *  测试零改动应绿）。 */
+    private boolean isNameQuery(String rawQuery) {
         if (rawQuery == null) {
             return false;
         }
-        for (String marker : List.of("哪个区", "在哪里", "在哪", "位于", "地址")) {
+        for (String marker : queryUnderstandingProperties.getLocateWords()) {
             if (rawQuery.contains(marker)) {
                 return true;
             }

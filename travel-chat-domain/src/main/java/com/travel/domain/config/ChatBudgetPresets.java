@@ -24,15 +24,23 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "travel.chat")
 public class ChatBudgetPresets {
 
-    private Map<String, BudgetPreset> budgetPresets = defaultPresets();
+    /** CJ-D5：yml 单源（travel.chat.budget-presets 六档 committed；码内 defaultPresets() 副本删——
+     *  resolve 空= fail-fast 含键路径提示，yml 已 committed 正常启动无感）。 */
+    private Map<String, BudgetPreset> budgetPresets = new LinkedHashMap<>();
 
 
     public void setBudgetPresets(Map<String, BudgetPreset> budgetPresets) {
         this.budgetPresets = budgetPresets;
     }
 
-    /** 解析意图档；null/未知意图回落 PLANNING 标准档（防误配过宽）。 */
+    /** 解析意图档；null/未知意图回落 PLANNING 标准档（防误配过宽）。
+     *  CJ-D5：词表空（yml 未装载/直 new 未绑定）=fail-fast（键路径提示；正常 Spring 启动六档 committed 无感）。 */
     public BudgetPreset resolve(String intent) {
+        if (budgetPresets == null || budgetPresets.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.chat.budget-presets 未绑定（yml 六档 committed 载体在 application-chat.yml；"
+                            + "直构造场景须经 Binder 绑定或注入 bean）");
+        }
         if (intent == null || intent.isBlank()) {
             return standard();
         }
@@ -46,30 +54,19 @@ public class ChatBudgetPresets {
     }
 
     /**
-     * S-C2c：墙钟 clamp 静态助手（无 bean 场景，如 SupervisorGraphExecutor）——使用内置默认档
-     * （yml 覆盖仅 bean 路径可见）。**intent 未分类（null/空）→ 原样返回**（只紧不松，E-33 式）。
+     * S-C2c + CJ-D5：墙钟 clamp 改实例方法（bean 注入面——AbstractSupervisorExecutor.budgetPresets
+     * 已有 @Autowired(required=false) 注入，Graph/Stream 同款；yml 覆盖对实例路径生效）。
+     * **intent 未分类（null/空）→ 原样返回**（只紧不松，E-33 式）。
      */
-    public static long clampWallSeconds(String intent, long existingSeconds) {
+    public long clampWallSeconds(String intent, long existingSeconds) {
         if (intent == null || intent.isBlank()) {
             return existingSeconds;
         }
-        BudgetPreset preset = defaultPresets().get(intent.trim().toUpperCase());
+        BudgetPreset preset = budgetPresets.get(intent.trim().toUpperCase());
         if (preset == null) {
             return existingSeconds;
         }
         return Math.min(preset.getWallMs() / 1000L, existingSeconds);
-    }
-
-    /** 内置默认档（yml 缺省时生效）：紧 4 步/20s/4k，标准 8 步/45s/10k，宽 12 步/75s/16k。 */
-    public static Map<String, BudgetPreset> defaultPresets() {
-        Map<String, BudgetPreset> presets = new LinkedHashMap<>();
-        presets.put("CHAT", new BudgetPreset(4, 20_000L, 4_000));
-        presets.put("PROFILE", new BudgetPreset(4, 20_000L, 4_000));
-        presets.put("FUNCTIONAL", new BudgetPreset(4, 20_000L, 4_000));
-        presets.put("PLANNING", new BudgetPreset(8, 45_000L, 10_000));
-        presets.put("REFINE", new BudgetPreset(8, 45_000L, 10_000));
-        presets.put("RECALL", new BudgetPreset(12, 75_000L, 16_000));
-        return presets;
     }
 
     /** 单意图预算档（maxSteps=图步上限；wallMs=墙钟上限；maxTokens=token 门）。 */

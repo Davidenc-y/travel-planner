@@ -1,7 +1,10 @@
 package com.travel.gateway.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.gateway.security.ReactiveJwtAuthFilter;
 import com.travel.gateway.service.PlanningStreamClient;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
@@ -20,6 +23,9 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.SignalType;
+
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * V-3c：网关流式入口——POST /api/v1/chat/sessions/{sid}/messages/stream。
@@ -28,18 +34,35 @@ import reactor.core.publisher.Mono;
  * 正常路径过滤器已在入口前置拒绝）；请求体按原始字符串透传（不反序列化=P0⑬ 代码面）；
  * 响应 SSE 全元数据透传 + 心跳=planning 原生 keepalive 透传 + 元素间隔超时 + 断连取消
  * （下游取消传播至 WebClient 连接关闭）。</p>
+ *
+ * <p>CJ-B6/L-1：断连取消传播——浏览器断连（响应 body 内层 Flux 的 {@code SignalType.CANCEL}）
+ * 触发轮级显式 DELETE 传播至 planning（复用既有 {@code PlanningStreamClient.cancelStream}）。
+ * 类头注"断连取消=下游取消传播至 WebClient 连接关闭"仍真——连接关闭本就不等价轮取消
+ * （CI E2E 无头 COMPLETED 实证），本单元补的是轮级显式 DELETE。开关
+ * {@code travel.gateway.disconnect-cancel.enabled}（默认 true=修复断链缺陷，回退=false 即旧行为）。</p>
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/chat")
 public class ChatStreamGatewayController {
 
+    /** CJ-B6③：断连取消转发去重窗口（同 (sessionId,clientMessageId) 60s 一次；键控
+     *  ConcurrentHashMap=skill 硬规则禁 ThreadLocal； opportunistic 清理防无界增长）。 */
+    private static final ConcurrentHashMap<String, Long> LAST_CANCEL_AT = new ConcurrentHashMap<>();
+    private static final long DEDUP_WINDOW_MS = 60_000L;
+    /** CJ-B6②：rawBody 一次性 JSON 解析器（禁正则盲匹配跨字段=R8 律）。 */
+    private static final ObjectMapper RAW_BODY_MAPPER = new ObjectMapper();
+
     private final PlanningStreamClient planningStreamClient;
     private final long responseTimeoutMs;
+    private final boolean disconnectCancelEnabled;
 
     public ChatStreamGatewayController(PlanningStreamClient planningStreamClient,
-                                       @Value("${travel.gateway.response-timeout-ms:330000}") long responseTimeoutMs) {
+                                       @Value("${travel.gateway.response-timeout-ms:330000}") long responseTimeoutMs,
+                                       @Value("${travel.gateway.disconnect-cancel.enabled:true}") boolean disconnectCancelEnabled) {
         this.planningStreamClient = planningStreamClient;
         this.responseTimeoutMs = responseTimeoutMs;
+        this.disconnectCancelEnabled = disconnectCancelEnabled;
     }
 
     @PostMapping("/sessions/{sessionId}/messages/stream")
@@ -62,8 +85,65 @@ public class ChatStreamGatewayController {
         // BJ-audit2：DataBuffer 字节级透传（contentType 随上游；SSE 帧字节原样直达）；
         // 客户端 Accept 逐字转发（缺省 SSE 单值=BJ-7 前行为；JSON 模式经网关可达）。
         String clientAccept = exchange.getRequest().getHeaders().getFirst(HttpHeaders.ACCEPT);
+        // CJ-B6①：挂点=响应 body 的内层 Flux（外层 Mono 在响应头就绪即完成、不承载断连信号）
+        // ——doFinally 仅 SignalType.CANCEL 转发（R3 律：正常完成零误发）。
+        String clientMessageId = extractClientMessageId(rawBody);
         return planningStreamClient
-                .stream(sessionId, rawBody, authorization, clientRequestId, clientAccept);
+                .stream(sessionId, rawBody, authorization, clientRequestId, clientAccept)
+                .map(resp -> {
+                    Flux<DataBuffer> body = resp.getBody();
+                    if (body != null && disconnectCancelEnabled && clientMessageId != null) {
+                        body = body.doFinally(sig -> {
+                            if (sig == SignalType.CANCEL) {
+                                forwardCancel(sessionId, clientMessageId, authorization);
+                            }
+                        });
+                    }
+                    return ResponseEntity.status(resp.getStatusCode())
+                            .headers(resp.getHeaders()).body(body);
+                });
+    }
+
+    /** CJ-B6②：rawBody 轻量提取 clientMessageId（Jackson 一次解析；失败=跳过转发+DEBUG，
+     *  禁正则盲匹配跨字段=R8 律）。 */
+    private static String extractClientMessageId(String rawBody) {
+        if (rawBody == null || rawBody.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = RAW_BODY_MAPPER.readTree(rawBody);
+            String v = node.path("clientMessageId").asText(null);
+            return (v == null || v.isBlank()) ? null : v;
+        } catch (Exception e) {
+            log.debug("[GatewayCancel] rawBody 解析失败，跳过断连取消转发: {}", e.toString());
+            return null;
+        }
+    }
+
+    /** CJ-B6③：断连取消转发——调 planningStreamClient.cancelStream（既有 DELETE 处理器同款
+     *  委托路径，planning 端点=ChatController DELETE /sessions/{id}/messages/stream）；
+     *  失败仅 WARN 不影响响应面（fire-and-forget subscribe）。 */
+    private void forwardCancel(String sessionId, String clientMessageId, String authorization) {
+        long now = System.currentTimeMillis();
+        String key = sessionId + "|" + clientMessageId;
+        Long last = LAST_CANCEL_AT.get(key);
+        if (last != null && now - last < DEDUP_WINDOW_MS) {
+            return;
+        }
+        if (LAST_CANCEL_AT.size() > 512) {
+            LAST_CANCEL_AT.entrySet().removeIf(e -> now - e.getValue() >= DEDUP_WINDOW_MS);
+        }
+        LAST_CANCEL_AT.put(key, now);
+        try {
+            planningStreamClient.cancelStream(sessionId, clientMessageId, authorization)
+                    .subscribe(r -> log.info("[GatewayCancel] 断连取消已转发: sessionId={} cmid={} planningStatus={}",
+                                    sessionId, clientMessageId, r.getStatusCode()),
+                            e -> log.warn("[GatewayCancel] 断连取消转发失败（不影响响应面）: sessionId={} cmid={} err={}",
+                                    sessionId, clientMessageId, e.toString()));
+        } catch (Exception e) {
+            log.warn("[GatewayCancel] 断连取消转发异常: sessionId={} cmid={} err={}",
+                    sessionId, clientMessageId, e.toString());
+        }
     }
 
     /** CE-C4（D5-Step1）：GET 续连同路径透传（Last-Event-ID 头+Authorization；

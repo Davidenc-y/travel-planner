@@ -312,7 +312,7 @@ public final class SupervisorResponseSupport {
             attractionsText = response;
         }
         List<String> extracted = GroundingChecker.extractAttractionNames(attractionsText,
-                com.travel.domain.guard.AttractionGroundingChecker.SKIP_PREFIXES);
+                new com.travel.domain.guard.AttractionGroundingChecker().skipPrefixes());
         Set<String> newNames = extracted == null ? Set.of() : new LinkedHashSet<>(extracted);
         GroundingChecker.RetentionReport report =
                 checker.checkRetention(previous, newNames);
@@ -443,7 +443,7 @@ public final class SupervisorResponseSupport {
             if (content != null) {
                 names.addAll(GroundingChecker.extractAttractionNames(
                         String.valueOf(content),
-                        com.travel.domain.guard.AttractionGroundingChecker.SKIP_PREFIXES));
+                        new com.travel.domain.guard.AttractionGroundingChecker().skipPrefixes()));
             }
         }
         return names;

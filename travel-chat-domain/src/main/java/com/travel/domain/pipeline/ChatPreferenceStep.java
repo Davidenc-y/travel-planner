@@ -1,6 +1,5 @@
 package com.travel.domain.pipeline;
 
-import com.travel.memory.pipeline.ChatPipelineStep;
 import com.travel.memory.longterm.PreferenceSaveService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,6 +31,15 @@ public class ChatPreferenceStep implements ChatPipelineStep {
      */
     public void saveIfPreference(Long userId, String message) {
         preferenceSaveService.saveIfPreferenceStatement(userId, message);
+    }
+
+    /** CJ-B4 收编锚（轮一）：管线统一入口——委托 saveIfPreference（原方法保持 public
+     *  不降级，编排器翻 true 后降级=CK）；偏好保存无产物分量（服务内部静默语义），
+     *  返回原 ctx。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        saveIfPreference(ctx.userId(), ctx.message());
+        return ctx;
     }
 
     /**

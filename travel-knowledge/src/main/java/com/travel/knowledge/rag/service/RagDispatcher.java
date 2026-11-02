@@ -11,7 +11,7 @@ import com.travel.knowledge.rag.model.RetrievedSearchDoc;
 import com.travel.knowledge.rag.model.SearchResult;
 import com.travel.knowledge.rag.router.AutoRagRouterAgent;
 import com.travel.knowledge.rag.router.RagSupervisorAgent;
-import com.travel.knowledge.strategy.RagStrategy;
+import com.agentic.framework.rag.strategy.RagStrategyPort;
 import com.agentic.framework.rag.support.misc.HedgeInFlightRegistry;
 import com.agentic.framework.rag.core.RetrievedDoc;
 import com.agentic.framework.rag.support.cache.QueryCoalescer;
@@ -56,7 +56,7 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 @Component
 public class RagDispatcher {
 
-    private final Map<String, RagStrategy> strategies;
+    private final Map<String, RagStrategyPort> strategies;
     private final AutoRagRouterAgent autoRagRouterAgent;
     private final RagSupervisorAgent ragSupervisorAgent;
     private final RagRoutingMetrics metrics;
@@ -126,7 +126,7 @@ public class RagDispatcher {
         if (!hedgeEnabled || hedgeRegistry == null) {
             return null;
         }
-        RagStrategy hybrid = strategies.get("hybridRag");
+        com.agentic.framework.rag.strategy.RagStrategyPort hybrid = strategies.get("hybridRag");
         if (hybrid == null) {
             return null;
         }
@@ -134,7 +134,8 @@ public class RagDispatcher {
                 "knowledge-ragdispatcher-hedge", HEDGE_EXECUTOR, HEDGE_BUDGET_SECONDS, TimeUnit.SECONDS,
                 () -> {
                     try {
-                        return hybrid.retrieve(intent, topK);
+                        return (List<SearchResult>) hybrid.retrieve(new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
+                        java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
                     } catch (Exception e) {
                         // 预启失败静默：收割方（B-2a join 失败）自带内联重取兜底
                         return null;
@@ -149,7 +150,7 @@ public class RagDispatcher {
      * <p>Bean 名：naiveRag / hybridRag / selfRag / correctiveRag；
      * dispatch 按显式类型→Bean 名映射路由（F36/K1）。</p>
      */
-    public RagDispatcher(Map<String, RagStrategy> strategies,
+    public RagDispatcher(Map<String, RagStrategyPort> strategies,
                          AutoRagRouterAgent autoRagRouterAgent,
                          RagSupervisorAgent ragSupervisorAgent,
                          RagRoutingMetrics metrics,
@@ -161,7 +162,7 @@ public class RagDispatcher {
 
     /** Spring production constructor: bind the six business route keys. */
     @Autowired
-    public RagDispatcher(Map<String, RagStrategy> strategies,
+    public RagDispatcher(Map<String, RagStrategyPort> strategies,
                          AutoRagRouterAgent autoRagRouterAgent,
                          RagSupervisorAgent ragSupervisorAgent,
                          RagRoutingMetrics metrics,
@@ -416,7 +417,7 @@ public class RagDispatcher {
     private List<SearchResult> dispatchByName(String type, QueryIntent intent, int topK) {
         // F36/K1：显式类型 → Bean 名映射，避免 self_rag → self_ragRag 拼错导致静默回退 hybrid。
         String beanName = toBeanName(type);
-        RagStrategy strategy = strategies.get(beanName);
+        com.agentic.framework.rag.strategy.RagStrategyPort strategy = strategies.get(beanName);
 
         if (strategy == null) {
             log.warn("未找到 RAG 策略: {}, 回退到默认: {}", type, defaultType);
@@ -428,7 +429,10 @@ public class RagDispatcher {
         }
 
         log.info("[RagDispatcher] type={}, strategy={}", type, strategy.getClass().getSimpleName());
-        return strategy.retrieve(intent, topK);
+        // CJ-E5 轮二：Port 面 retrieve(RagQuery)——intent 经 withIntentPayload 挂载（E5a 桥）
+        return (List<SearchResult>) strategy.retrieve(
+                new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
+                        java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
     }
 
     /**

@@ -552,6 +552,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      */
     static Map<String, Object> buildSeededInput(String userInput, Map<String, String> resumeSeed) {
         Map<String, Object> seeded = new java.util.HashMap<>(resumeSeed);
+        // CJ-E4：seeded input 面不围栏——图输入键组装（下游 prompt 组装点在模板面），此面围栏
+        // 会双重包裹；围栏埋点=DirectAnswerExecutor 用户段 prompt 拼装处+QU。
         seeded.put("input", userInput);
         return seeded;
     }

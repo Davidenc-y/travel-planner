@@ -33,7 +33,7 @@ import java.util.List;
  */
 @Slf4j
 @Component("selfRag")
-public class SelfRagStrategy implements RagStrategy {
+public class SelfRagStrategy implements com.agentic.framework.rag.strategy.RagStrategyPort {
 
     /**
      * RRF 得分阈值，低于此值视为低质量（F39/K3 修正）。
@@ -43,18 +43,18 @@ public class SelfRagStrategy implements RagStrategy {
      */
     private static final double SCORE_THRESHOLD = 0.02;
 
-    private final RagStrategy baseStrategy;
+    private final com.agentic.framework.rag.strategy.RagStrategyPort baseStrategy;
     private final ChatModel chatModel;
 
     @Autowired
     // M7 Batch 4：置信度判断为高频短输出 → light 角色（质量由 RAG 评测门禁守护）
-    public SelfRagStrategy(@Qualifier("hybridRag") RagStrategy baseStrategy,
+    public SelfRagStrategy(@Qualifier("hybridRag") com.agentic.framework.rag.strategy.RagStrategyPort baseStrategy,
                            @Qualifier("lightModel") ChatModel chatModel) {
         this.baseStrategy = baseStrategy;
         this.chatModel = chatModel;
     }
 
-    @Override
+    /** CJ-E5 轮二：业务意图面（装饰器内部既有调用语义保留；@Override 移交 Port 面）。 */
     public List<SearchResult> retrieve(QueryIntent intent, int topK) {
         log.info("[SelfRAG] query={}, intent={}", intent.rawQuery(), intent);
 
@@ -65,7 +65,8 @@ public class SelfRagStrategy implements RagStrategy {
         }
 
         // Step 2: 执行混合检索
-        List<SearchResult> results = baseStrategy.retrieve(intent, topK);
+        List<SearchResult> results = (List<SearchResult>) baseStrategy.retrieve(new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
+                java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
 
         // Step 3: 过滤低质量结果
         List<SearchResult> filtered = results.stream()
@@ -107,5 +108,18 @@ public class SelfRagStrategy implements RagStrategy {
     @Override
     public String getType() {
         return "self_rag";
+    }
+
+    /** CJ-E5 轮二：Port 面（RagStrategyPort）——intentPayload 解包委托业务意图面
+     *  （解包 cast 在业务侧=E5a 中立性裁定延续）。 */
+    @Override
+    public List<SearchResult> retrieve(com.agentic.framework.rag.model.RagQuery query, int topK) {
+        Object payload = query.intentPayload();
+        com.travel.knowledge.rag.model.QueryIntent intent = payload
+                instanceof com.travel.knowledge.rag.model.QueryIntent qi
+                ? qi
+                : new com.travel.knowledge.rag.model.QueryIntent(null, null, java.util.List.of(),
+                        false, query.rawQuery());
+        return retrieve(intent, topK);
     }
 }

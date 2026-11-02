@@ -74,9 +74,11 @@ public class ToxicityRule implements GuardRule {
         // CH-B3：GuardTextNormalizer 单源（NFKC 折叠+零宽剥离，原 Normalizer 直调退役）——
         // 匹配副本参与词表比对；原始 input 原样继续下游流转
         String normalized = com.agentic.framework.core.content.GuardTextNormalizer
-                .normalize(input).toLowerCase();
+                .normalizeForMatch(input).toLowerCase(); // CJ-D2/E-159：匹配副本切 normalizeForMatch（空格插字对称）
         for (String kw : blockKeywords) {
-            if (normalized.contains(kw.toLowerCase())) {
+            // CJ-D2/E-159：kw 侧对称归一——yml 多词英文关键词（含空格）在空格剥离匹配面上仍可命中
+            if (normalized.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForMatch(kw).toLowerCase())) {
                 // 命中词只进服务端日志不回显（防词表探测面，PromptInjectionRule 同规）
                 log.warn("[ToxicityGuard] 命中毒性关键词并拦截: userId={}, keyword={}", userId, kw);
                 return GuardResult.deny(DENY_REASON);

@@ -1,7 +1,6 @@
 package com.travel.domain.pipeline;
 
 import com.travel.memory.pipeline.ChatIdempotencyProperties;
-import com.travel.memory.pipeline.ChatPipelineStep;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -412,5 +411,16 @@ public class ChatPersistenceStep implements ChatPipelineStep {
         } catch (Exception e) {
             log.warn("[Anchor] 消息级锚定快照写入失败（不阻断落库主链路）: messageId={}", messageId, e);
         }
+    }
+
+    /** CJ-B4 收编锚（轮一）：管线统一入口——委托 beginTurn（原方法保持 public 不降级，
+     *  编排器翻 true 后降级=CK）；幂等态 TurnGate 入 attributes("turnGate")（方案：幂等态入
+     *  attributes）。时序锁：beginTurn 既有副作用（同事务追加+登记 PENDING）零改动。 */
+    @Override
+    public ChatPipelineContext execute(ChatPipelineContext ctx) {
+        TurnGate gate = beginTurn(ctx.sessionId(), ctx.userId(), ctx.clientMessageId(), ctx.message());
+        java.util.Map<String, Object> attrs = new java.util.HashMap<>(ctx.attributes());
+        attrs.put("turnGate", gate);
+        return ctx.withAttributes(attrs);
     }
 }

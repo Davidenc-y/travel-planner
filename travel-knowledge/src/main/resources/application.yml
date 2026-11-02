@@ -102,6 +102,12 @@ milvus:
 
 # ============ 应用专属配置 ============
 travel:
+  guard:
+    # CJ-E4：用户段围栏（默认 false=字节等值；与 chat yml 双面同值——E-158 双面核键律：
+    # QU 在 knowledge 进程不装载 chat yml，单面=假开关）
+    user-fence:
+      enabled: false
+
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
     startup-probe:
@@ -143,6 +149,10 @@ travel:
     import-base-dir: ${ETL_IMPORT_BASE_DIR:}
   # BV-6：auto RAG heuristic 路由（业务词表留 knowledge；框架只收中立集合）
   rag:
+    # CJ-E1：session_context 保留期清扫开关（P2 空间回收；默认 0=关=回退态；>0 启用每日 03:47
+    # 双侧直删〔ES+Milvus createdAt range，建议 30d〕；实跑=审计段先 dry 统计各龄段条数）
+    session-context:
+      retention-days: 0
     # CI-D5 后续：web-search.enrich-fields 补 committed 载体（框架默认去业务化后的业务正源回填；
     # 值=原框架默认两字段=committed 面行为字节不变；local 面 enrich-fields 三字段含 description 属既有差异保留）
     web-search:
@@ -169,7 +179,7 @@ travel:
        林芝, 山南, 那曲, 阿里, 西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州, 嘉峪关, 金昌, 白银,
        天水, 武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西,
        银川, 石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田,
-       伊犁, 塔城, 阿勒泰, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
+       伊犁, 塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
        临高, 白沙, 昌江, 乐东, 保亭, 琼中]
       naive-friendly-keywords: [在哪, 怎么走, 是什么, 开门, 关门, 几点, 门票]
       self-rag-triggers: [你好, 谢谢, 哈哈, 随便, 介绍一下你自己]
@@ -179,6 +189,8 @@ travel:
     # CI-B5：341→361 识别宇宙（源 docs/zcode/20261031_ci/city-list-recognition-361.txt；莱芜退役）；
     # Nacos travel-knowledge.yaml cities 扩展=审计段代行）
     query-understanding:
+      # CJ-D4 明文清剿：单源在此（RagFilterBuilder isNameQuery 迁移前内联 5 词同值；fail-fast 非空）
+      locate-words: [哪个区, 在哪里, 在哪, 位于, 地址]
       cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
         忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
         沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,
@@ -198,7 +210,7 @@ travel:
         山南, 那曲, 阿里, 西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州, 嘉峪关, 金昌, 白银, 天水,
         武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西, 银川,
         石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田, 伊犁,
-        塔城, 阿勒泰, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
+        塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
         临高, 白沙, 昌江, 乐东, 保亭, 琼中]  # CI-B5：361 识别宇宙（源 city-list-recognition-361.txt；莱芜退役）
       # CH-A2（H4+H4b）：type 词表 yml 单源（E-148：QueryUnderstandingProperties 码内实例
       # 初始化块已删+@PostConstruct fail-fast 非空六型；逐字照抄码内默认=行为等价红线；
@@ -222,10 +234,10 @@ travel:
         # CI-B8：六型 synonyms 扩充（不解封路径照落——数据裁决 2026-10-31 实测 HOTEL/TRANSPORT
         # 语料 0 行，解封会使过滤后空集劣于现 null 降级语义检索；两型保持 CH-A5 现状待爬虫补齐后下批解封）
         CULTURE: [文物, 遗址, 民俗, 展览, 古迹, 博物馆, 寺庙, 古镇, 古城, 教堂, 纪念馆, 非遗, 艺术展]
-        NATURE: [爬山, 风景, 森林, 海边, 湖泊, 登山, 露营, 滑雪, 漂流, 骑行, 潜水, 草原, 瀑布]
-        FOOD: [好吃, 火锅, 烧烤, 美食街, 小吃街, 吃, 菜, 夜市, 海鲜, 老字号, 特色菜, 咖啡, 下午茶]
-        SHOPPING: [购物街, 买, 步行街, 集市, 免税店, 奥特莱斯]
-        FAMILY: [孩子, 带娃, 儿童]
+        NATURE: [爬山, 风景, 森林, 海边, 湖泊, 登山, 露营, 滑雪, 漂流, 骑行, 潜水, 草原, 瀑布, 赏花, 湿地, 观鸟]
+        FOOD: [好吃, 火锅, 烧烤, 美食街, 小吃街, 吃, 菜, 夜市, 海鲜, 老字号, 特色菜, 咖啡, 下午茶, 素食, 自助餐]
+        SHOPPING: [购物街, 买, 步行街, 集市, 免税店, 奥特莱斯, 伴手礼, 免税]
+        FAMILY: [孩子, 带娃, 儿童, 婴儿, 遛娃]
         LEISURE: [温泉, 慢生活, 酒吧, 演出, 演唱会, 剧场]
 
       # CH-A5（H6⑤）：免票词单源上提（原 QU ServiceImpl:251 与 RagFilterBuilder.stripFreeWords
@@ -251,6 +263,12 @@ springdoc:
 # ============ BD-2：SETNX 分布式锁开关（仅 local profile 激活；修订 2026-10-06 四问复审）============
 # 本地开发即真实生效（单实例拿锁必成功=零行为变化，双实例保护到位）；CI/容器形态维持缺省 false，
 # 开启走 env TRAVEL_LOCK_SETNX_ENABLED 等价键（ci/00_env 注释说明）
+# CJ-C3：ping 帧业务域显式覆盖（SSE 心跳 ping 帧 StreamMeta 标注标签；框架默认空串中立化，
+# knowledge 流面〔SseStreamAdapter〕字节等价保持——与 chat yml 双面同值，E-158 双面核键律）
+agentic:
+  stream:
+    ping-domain: chat
+
 ---
 spring:
   config:
@@ -260,3 +278,4 @@ travel:
   lock:
     setnx:
       enabled: true
+

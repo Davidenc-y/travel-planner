@@ -39,6 +39,7 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
     /** CG-B3①："2人/3人"数字通道（自 yml party-patterns 迁出——词表保持自然语言词，数字写法走 regex）。
      * CI-B7 修复：① 中文数字族并入（"四个人"全漏缺陷）② 可选"个"字（"3个人"个字阻断缺陷）；
      * 命中串归一空白逻辑不变（原 :254 语义）。 */
+    // CJ-D3：正则不动裁定——俩/几 走 party-patterns 词面（最小风险）；注释声明语义零改
     private static final Pattern PARTY_NUMERIC = Pattern.compile("[0-9一二两三四五六七八九十]+\\s*个?\\s*人");
 
     // 兼容："预算3000元" / "预算3000" / "改成3000" / "预算是3000" / "3000元"

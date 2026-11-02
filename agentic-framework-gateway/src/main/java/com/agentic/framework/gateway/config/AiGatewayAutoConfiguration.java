@@ -143,4 +143,19 @@ public class AiGatewayAutoConfiguration {
             return ModelProviderType::parse;
         }
     }
+
+    /** CJ-C5：网关健康指示器装配（actuator optional 缺席=零装配；宿主总开关=类级
+     *  agentic.gateway.enabled 条件已覆盖）。 */
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
+            name = "org.springframework.boot.actuate.health.HealthIndicator")
+    static class GatewayHealthConfig {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
+                name = "org.springframework.boot.actuate.health.HealthIndicator")
+        public com.agentic.framework.gateway.health.GatewayAgenticHealthIndicator gatewayAgenticHealthIndicator(
+                org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.ModelRegistry> registryProvider,
+                org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> guardProvider) {
+            return new com.agentic.framework.gateway.health.GatewayAgenticHealthIndicator(registryProvider, guardProvider);
+        }
+    }
 }

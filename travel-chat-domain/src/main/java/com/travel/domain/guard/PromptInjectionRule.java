@@ -73,10 +73,12 @@ public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
         // BZ-3b/CG-B2 语义承继：NFKC 折叠+零宽剥离仅作用于匹配副本（CH-B3 起经框架
         // GuardTextNormalizer 单源；全角伪装折叠、零宽插入拆除；原始 input 原样继续下游流转）。
         String lower = com.agentic.framework.core.content.GuardTextNormalizer
-                .normalize(input)
-                .toLowerCase();
+                .normalizeForMatch(input)
+                .toLowerCase(); // CJ-D2/E-159：匹配副本切 normalizeForMatch
         for (String kw : blockKeywords) {
-            if (lower.contains(kw.toLowerCase())) {
+            // CJ-D2/E-159：kw 侧对称归一（同 ToxicityRule——多词含空格关键词在剥离匹配面上命中）
+            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForMatch(kw).toLowerCase())) {
                 // BV-2：拒绝消息通用化——命中词只进服务端日志，不回显给调用方
                 // （回显=防御词表探测面：调用方可逐词试探勾勒过滤词表）
                 log.warn("[PromptGuard] 命中高危注入关键词并拦截: userId={}, keyword={}", userId, kw);

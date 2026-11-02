@@ -43,6 +43,15 @@ public final class DirectAnswerExecutor {
     /** BM-3（R17）：追溯工具注入（内持 SupervisorResponseRenderer 中性接口） */
     private final com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport;
 
+    /** CJ-E4：用户段围栏开关（默认 false=字节等值；翻转=审计段 golden 容差双跑后）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    private boolean userFenceEnabled;
+
+    /** CJ-E4：开关覆盖面（包级=单测直设）。 */
+    void setUserFenceEnabled(boolean enabled) {
+        this.userFenceEnabled = enabled;
+    }
+
     DirectAnswerExecutor(ChatModel chatModel,
                          PromptTemplates promptTemplates,
                          CircuitBreaker.Registry circuitBreakerRegistry,
@@ -62,7 +71,7 @@ public final class DirectAnswerExecutor {
             TraceContext.current().addPath("direct");
         }
         String system = promptTemplates.directAnswerSystem();
-        ChatResponse direct = callDirect(system, userInput, true);
+        ChatResponse direct = callDirect(system, UserFence.wrap(userFenceEnabled, userInput), true);
         String text = direct.getResult() != null && direct.getResult().getOutput() != null
                 ? direct.getResult().getOutput().getText() : "";
         long tokens = direct.getMetadata() != null && direct.getMetadata().getUsage() != null
@@ -109,7 +118,8 @@ public final class DirectAnswerExecutor {
             return new TravelSupervisorAgent.PlanningResult(fallback, 0);
         }
         String system = promptTemplates.recallSystem();
-        ChatResponse direct = callDirect(system, skeleton + "\n\n用户问题：" + question, true);
+        ChatResponse direct = callDirect(system, skeleton + "\n\n用户问题："
+                + UserFence.wrap(userFenceEnabled, question), true);
         String text = direct.getResult() != null && direct.getResult().getOutput() != null
                 ? direct.getResult().getOutput().getText() : "";
         long tokens = direct.getMetadata() != null && direct.getMetadata().getUsage() != null
@@ -142,7 +152,8 @@ public final class DirectAnswerExecutor {
             return new TravelSupervisorAgent.PlanningResult(fallback, 0);
         }
         String system = promptTemplates.recallSystem();
-        return streamToResult(system, skeleton + "\n\n用户问题：" + question, true,
+        return streamToResult(system, skeleton + "\n\n用户问题："
+                + UserFence.wrap(userFenceEnabled, question), true,
                 tokenSink, "回顾管线", skeleton, cancellation);
     }
 

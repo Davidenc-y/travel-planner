@@ -3,7 +3,6 @@ package com.travel.knowledge.rag.router;
 import com.travel.knowledge.strategy.CorrectiveRagStrategy;
 import com.travel.knowledge.strategy.HybridRagStrategy;
 import com.travel.knowledge.strategy.NaiveRagStrategy;
-import com.travel.knowledge.strategy.RagStrategy;
 import com.travel.knowledge.strategy.SelfRagStrategy;
 
 import com.travel.common.util.JsonUtils;
@@ -73,7 +72,7 @@ public class RagStrategyToolProvider {
                 .orElseThrow(() -> new IllegalArgumentException("未找到 RAG 策略工具: " + name));
     }
 
-    private ToolCallback tool(String name, String description, RagStrategy strategy) {
+    private ToolCallback tool(String name, String description, com.agentic.framework.rag.strategy.RagStrategyPort strategy) {
         return FunctionToolCallback.builder(name, (RagToolRequest req, ToolContext ctx) -> execute(strategy, req))
                 .description(description)
                 .inputType(RagToolRequest.class)
@@ -85,11 +84,14 @@ public class RagStrategyToolProvider {
      * S-C3：异常不再裸抛（框架层无差别失败），改为结构化错误对象
      * {@code {code,type,hint}}——模型可区分限流（重试）与参数错（改参）。
      */
-    private String execute(RagStrategy strategy, RagToolRequest req) {
+    private String execute(com.agentic.framework.rag.strategy.RagStrategyPort strategy, RagToolRequest req) {
         try {
             // F46：透传 keywords，保证 agent/supervisor 路径与启发式路径的意图快照一致。
             QueryIntent intent = new QueryIntent(req.city(), req.type(), req.keywords(), req.freeOnly(), req.query());
-            List<SearchResult> results = strategy.retrieve(intent, req.topK());
+            // CJ-E5 轮二：Port 面 retrieve（intent 经 withIntentPayload 挂载）
+            List<SearchResult> results = (List<SearchResult>) strategy.retrieve(
+                    new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
+                            java.util.Map.of("intent", intent)).withIntentPayload(intent), req.topK());
             return JsonUtils.toJson(results);
         } catch (Exception e) {
             return JsonUtils.toJson(classify(e));

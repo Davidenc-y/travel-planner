@@ -50,9 +50,14 @@ public class FileController {
             ImageValidator.validate(data); // M3-1：魔数校验
             String original = file.getOriginalFilename() == null ? "image.png"
                     : file.getOriginalFilename();
+            // CJ-E3：扩展名白名单（png/jpeg/gif/webp）——不匹配=拒 40302（防任意扩展名落桶）；
+            // 原 fallback ".png" 面撤销（无扩展名=非法，同拒）。
             String ext = original.contains(".")
                     ? original.substring(original.lastIndexOf('.')).toLowerCase()
-                    : ".png";
+                    : "";
+            if (!ext.matches("\\.(png|jpe?g|gif|webp)")) {
+                throw new com.travel.common.exception.BusinessException(40302, "图片扩展名非法: " + ext);
+            }
             String object = UUID.randomUUID().toString().replace("-", "") + ext;
             String url = fileStoragePort.upload(new ByteArrayInputStream(data), data.length,
                     file.getContentType(), bucket, object);
