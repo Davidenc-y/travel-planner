@@ -81,9 +81,35 @@ public class MilvusVectorStore {
         }
     }
 
-    /** 向量检索：返回 id/score/outFields 解析结果 */
+    /**
+     * CK-E4：结构化双参检索面（注入面收口）——filterField/filterValue 经
+     * {@link MilvusExprBuilder#eq} 参数化构建（sanitize+MAX_VALUE_LENGTH 守卫内置）；
+     * null/空白任一=无过滤（与原 expr 空白跳过语义等价）。新调用面禁用裸 expr 重载。
+     */
+    public List<SearchRow> search(String collection, List<Float> queryVector,
+                                  String filterField, String filterValue,
+                                  int topK, List<String> outFields, MetricType metric) {
+        String expr = (filterField == null || filterField.isBlank()
+                || filterValue == null || filterValue.isBlank())
+                ? null : MilvusExprBuilder.eq(filterField, filterValue);
+        return doSearch(collection, queryVector, expr, topK, outFields, metric);
+    }
+
+    /**
+     * @deprecated CK-E4：裸 String expr 面退役中（编译面保留；调用面收敛=新调用点用双参结构化面）。
+     *  既有唯一调用点 HybridRagStrategy:706 传复合合取 expr（city&&type&&free 三条件，非单字段对
+     *  可达）——且其 expr 已由 RagFilterBuilder.milvusExpr 经 MilvusExprBuilder.eq 参数化构建
+     *  （S-E0 注入面已闭），保留至 varargs 多对重载收敛（CL 候选）。
+     */
+    @Deprecated
     public List<SearchRow> search(String collection, List<Float> queryVector, String expr,
                                   int topK, List<String> outFields, MetricType metric) {
+        return doSearch(collection, queryVector, expr, topK, outFields, metric);
+    }
+
+    /** 向量检索核心（CK-E4 收敛点：双参面/裸面/doSearch 单体=装箱/解析逻辑单源） */
+    private List<SearchRow> doSearch(String collection, List<Float> queryVector, String expr,
+                                     int topK, List<String> outFields, MetricType metric) {
         SearchParam.Builder builder = SearchParam.newBuilder()
                 .withCollectionName(collection)
                 .withVectorFieldName("vector")

@@ -43,8 +43,14 @@ export const ERROR_CODE = {
   MESSAGE_PROCESSING: 40904,
   /** 行程生成中（同 clientRequestId） */
   ITINERARY_PROCESSING: 40905,
-  /** 幂等键已绑定其他会话（CF-C3 40302 三用分叉） */
+  /** 幂等键已绑定其他会话（CF-C3 分叉独立码；CK-B3 后 40302 语义唯一化） */
   IDEMPOTENCY_SESSION_BOUND: 40907,
+  /** CK-B4（对齐后端 CK-B3 同名换码）：会话归属拒绝（原 40302 复用面消解） */
+  SESSION_ACCESS_DENIED: 40306,
+  /** CK-B4：管理功能访问拒绝（Admin 控制器收编码） */
+  ADMIN_FORBIDDEN: 40307,
+  /** CK-B4：注入防线阻断（ChatGuardStep 注入分支收编码；40305 毒性不变） */
+  GUARD_INJECTION_BLOCKED: 40308,
 } as const;
 
 /** 景点类型标签（attractions 页与后端枚举对齐） */

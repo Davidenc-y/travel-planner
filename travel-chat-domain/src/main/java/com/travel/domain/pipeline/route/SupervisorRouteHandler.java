@@ -57,7 +57,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     /**
      * R7（BO-2a）：业务侧开关归业务载体（禁入框架镜像，红线㊱）——本类对 legacy
      * ChatStreamProperties 的唯一用途即此开关（M6-18），迁后零 Properties 注入；
-     * 双读缺省 false=原缺省，生产现值由 application-chat.yml（true）经 travel 兜底段承接。
+     * 双读缺省 false=原缺省；三面现值 false（chat yml/local/Nacos 键未开），开启须专页实弹。
      */
     @Value("${agentic.chat.planning-graph-stream:false}")
     private boolean planningGraphStreamEnabled = false;
@@ -124,6 +124,15 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     @Autowired(required = false)
     public void setChatWeatherContextPort(ContextEnrichmentPort chatWeatherContextPort) {
         this.chatWeatherContextPort = chatWeatherContextPort;
+    }
+
+    /** CK-D7: weather segment sanitize port (optional injection = MemorySanitizerWiring
+     * same-source; null = direct-construction original behavior). */
+    private com.agentic.framework.core.content.ContentSanitizerPort weatherSanitizer;
+
+    @Autowired(required = false)
+    public void setWeatherSanitizer(com.agentic.framework.core.content.ContentSanitizerPort weatherSanitizer) {
+        this.weatherSanitizer = weatherSanitizer;
     }
 
     @Autowired(required = false)
@@ -325,9 +334,17 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             return composed;
         }
         String weather = chatWeatherContextPort.build(composed);
-        return weather == null || weather.isBlank() ? composed : weather + "\n\n" + composed;
+        if (weather == null || weather.isBlank()) {
+            return composed;
+        }
+        // CK-D7: weather text sanitization (injection-point verified = routing step 8 runs
+        // AFTER compose-exit = true bypass; splice pre-pass through ContentSanitizerPort
+        // removal-only same-source; null = direct-construction byte-equivalent)
+        if (weatherSanitizer != null) {
+            weather = weatherSanitizer.sanitize(weather);
+        }
+        return weather + "\n\n" + composed;
     }
-
     /**
      * M8-9：把 Supervisor 规划结果按天切片写入当前会话知识（AA-7：方法体迁
      * StreamRouteSupport 逐字搬运，本委托行为零变）。

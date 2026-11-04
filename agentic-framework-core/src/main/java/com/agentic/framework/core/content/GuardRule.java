@@ -15,4 +15,8 @@ public interface GuardRule {
 
     /** 校验输入；allowed=false 时携带拒绝原因 */
     GuardResult check(String userId, String input);
+
+    /** CK-C1：词表热重载可选钩子（框架零词表语义=默认空实现；实现方 volatile 词面交换）。 */
+    default void reload(GuardProperties props) {
+    }
 }

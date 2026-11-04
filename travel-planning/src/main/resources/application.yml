@@ -147,6 +147,22 @@ feign:
 
 # ============ 应用专属配置（进程独有） ============
 travel:
+  # CK-E6（裁决 R-5）：HttpOnly refresh cookie 通道（默认关=零行为；翻 true=审计段浏览器
+  # E2E 实弹后——登录/刷新 Set-Cookie+refreshViaCookie 响应驱动、刷新双读、登出清 cookie）
+  auth:
+    refresh-cookie:
+      enabled: false
+  # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
+  # NACOS_ADDR 通用恒检守卫内置=生效必填集 三键（NACOS+两声明）；仅 prod profile 生效，dev 面零影响）
+  common:
+    prod-required-keys: MYSQL_HOST,REDIS_HOST
+  # CK-D2b：meal-factor 单源（原 ItineraryConflictValidator switch 迁入；枚举→系数；
+  # 空/缺键=沿用代码缺省并 WARN——数值键 fail-fast 影响启动可用性，方案披露取舍）
+  validation:
+    meal-factor:
+      ECONOMICAL: 0.6
+      STANDARD: 1.0
+      COMFORT: 1.8
   # CH-A3（H8）：回写确定性解析词表 yml 单源（E-148：ItineraryWritebackProperties 码内默认已删
   # +@NotBlank/@NotEmpty fail-fast；值与原代码字面量逐字一致=行为等价红线；单引号 yml=反斜杠字面）
   itinerary-writeback:

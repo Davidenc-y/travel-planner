@@ -109,6 +109,12 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 c.put("name", contentSanitizer.sanitize(item.title()));
                 // M8-1：结构化事实字段（null 不注入 = 知识库暂无该数据）
                 putIfNotNull(c, "city", item.city());
+                // CK-A2（G-14）：区/县事实字段注入——CJ-A3 第 19 键端到端链的最后一跳（DTO→卡片）；
+                // V015 幻觉根因=卡片无 district，直答/监督者无从接地。方案同式的 address 注入
+                // 搁置=P0⑩ 锚点冲突：SearchResultDTO 19 键无 address（编译不可达）+索引侧恒 null
+                // （AttractionEnricher:30 javadoc；方案引 SearchResult:44-45 实为 district 注记），
+                // 真注入需 DTO 第 20 键+knowledge 富化链=跨模块契约变更，移交审计裁决（状态文件搁置区）。
+                putIfNotNull(c, "district", item.district());
                 putIfNotNull(c, "type", item.type());
                 putIfNotNull(c, "openHours", item.openHours());
                 putIfNotNull(c, "recommendedDuration", item.recommendedDuration());

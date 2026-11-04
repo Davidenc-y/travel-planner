@@ -181,7 +181,7 @@ export default function ReliabilityPage() {
       .catch((err: unknown) => toast.error(getErrorMessage(err)));
   };
 
-  // M27（S6）：非管理员直访防御（后端 40302 为权威；此处避免无谓请求与闪烁）
+  // M27（S6）：非管理员直访防御（后端 40307 ADMIN_FORBIDDEN 为权威，CK-B3/B4；此处避免无谓请求与闪烁）
   if (mounted && (!isAuthenticated || !isAdmin)) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-16 text-center">

@@ -103,6 +103,28 @@ public class AgenticRagProperties {
     /** BW-10⑨：协衡开关（键 agentic.rag.query-coalesce.enabled） */
     private final QueryCoalesce queryCoalesce = new QueryCoalesce();
 
+    /** CK-C3（G-23 遮蔽语义消灭）：检索增强单选键（键 agentic.rag.query.augmenter；
+     *  技术名枚举 llm-expand|hyde|both|none 中立；默认 llm-expand=现行为；
+     *  业务面写 travel.rag.query.augmenter 经 NamespaceBridge 投影，N-2 Nacos 归审计段）。 */
+    private final QueryAugment queryAugment = new QueryAugment();
+
+    public QueryAugment getQueryAugment() {
+        return queryAugment;
+    }
+
+    /** CK-C3：单选模式承载（@ConfigurationProperties 逐调用读=热更面）。 */
+    public static class QueryAugment {
+        private String mode = "llm-expand";
+
+        public String getMode() {
+            return mode;
+        }
+
+        public void setMode(String mode) {
+            this.mode = mode;
+        }
+    }
+
     /** BW-10⑨：协衡 join 超时（键 agentic.rag.coalesce-join-timeout-ms，顶层=原键路径保持） */
     private long coalesceJoinTimeoutMs = 4000;
 
@@ -239,7 +261,9 @@ public class AgenticRagProperties {
         private int dailyQuota = 100;
 
         /** BW-10⑫：clientInfo 宿主后缀（默认=原硬编码 -knowledge） */
-        private String hostSuffix = "-knowledge";
+        /** CK-C5：默认空（框架业务词残留清偿=pingDomain 双面判例复刻）——knowledge yml
+         *  显式 agentic.rag.web-search.hostSuffix: -knowledge 承接现值（键面回退=删显式行）。 */
+        private String hostSuffix = "";
 
         public String getHostSuffix() {
             return hostSuffix;

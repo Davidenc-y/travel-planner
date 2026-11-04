@@ -45,6 +45,15 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class ItineraryConflictValidator {
 
+    /** CK-D2b：词表单源（optional=直构兼容；null=parsePeople 走代码缺省词组）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.common.config.ChatWordLists wordLists;
+
+    /** CK-D2b：校验属性（optional；null=mealFactor 走代码缺省表）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ItineraryValidationProperties validationProperties;
+
+
     public static final String SEVERITY_ERROR = "ERROR";
     public static final String SEVERITY_WARNING = "WARNING";
 
@@ -389,24 +398,33 @@ public class ItineraryConflictValidator {
 
     // ==================== M14-1b 消费水平餐费规则 ====================
 
-    /** consumeLevel → 餐费倍数（非法/缺失返回 null → 跳过校验） */
-    private static Double mealFactor(String consumeLevel) {
+    /** CK-D2b：consumeLevel → 餐费倍数——properties 逐调用读（空/缺键=代码缺省+WARN，
+     *  数值键 fail-fast 影响启动可用性=方案披露取舍）。 */
+    private Double mealFactor(String consumeLevel) {
         if (consumeLevel == null || consumeLevel.isBlank()) {
             return null;
         }
-        return switch (consumeLevel.trim().toUpperCase()) {
-            case "ECONOMICAL" -> 0.6;
-            case "STANDARD" -> 1.0;
-            case "COMFORT" -> 1.8;
-            default -> null;
-        };
+        String key = consumeLevel.trim().toUpperCase();
+        Double v = validationProperties == null ? null : validationProperties.getMealFactor().get(key);
+        if (v == null) {
+            Double fb = FALLBACK_MEAL_FACTOR.get(key);
+            if (fb != null) {
+                log.warn("[ItineraryConflict] meal-factor 缺键（yml 未配置 {}），沿用代码缺省 {}", key, fb);
+            }
+            return fb;
+        }
+        return v;
     }
+
+    /** CK-D2b：代码缺省表（yml 空回退面）。 */
+    private static final java.util.Map<String, Double> FALLBACK_MEAL_FACTOR =
+            java.util.Map.of("ECONOMICAL", 0.6, "STANDARD", 1.0, "COMFORT", 1.8);
 
     /**
      * 出行人数解析：数字（"2人/3位"）、"2大1小"合计、常见标签；
      * 无法确定返回 0（跳过校验，避免按 1 人误报）。
      */
-    static int parsePeople(String party) {
+    int parsePeople(String party) { // CK-D2b：static→instance（wordLists 穿透；测试直调面保持包级）
         if (party == null || party.isBlank()) {
             return 0;
         }
@@ -421,6 +439,20 @@ public class ItineraryConflictValidator {
         if (m.find()) {
             return parseInt(m.group(1));
         }
+        // CK-D2b：词→人数映射 yml 单源（partySizeMap；空/缺键/未命中=0 跳过校验）
+        if (wordLists != null) {
+            java.util.Map<String, Integer> sizeMap = wordLists.getPartySizeMap();
+            if (sizeMap != null && !sizeMap.isEmpty()) {
+                for (java.util.Map.Entry<String, Integer> e : sizeMap.entrySet()) {
+                    String k = e.getKey() == null ? "" : e.getKey().replace("[", "").replace("]", "");
+                    if (!k.isBlank() && text.contains(k)) {
+                        return e.getValue() == null ? 0 : e.getValue();
+                    }
+                }
+                return 0; // yml 在册=以 yml 为准（未命中=0）
+            }
+        }
+        // yml 空回退面：代码缺省词组（原内联清单逐字保留）
         if (containsAny(text, "独行", "独自", "自己", "单人", "一人")) {
             return 1;
         }

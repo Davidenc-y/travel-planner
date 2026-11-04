@@ -29,6 +29,29 @@ public class AttractionGroundingChecker implements GroundingChecker {
         return skipPrefixes;
     }
 
+    /** CK-C5：后缀表承接（原框架 SUFFIXES 7 词迁入；yml 键 travel.rag.grounding.name-suffixes）。 */
+    private java.util.List<String> nameSuffixes = java.util.List.of(
+            "博物院", "博物馆", "风景区", "景区", "公园", "寺", "塔");
+
+    @Override
+    public java.util.List<String> nameSuffixes() {
+        return nameSuffixes;
+    }
+
+    /** CK-C5：yml 单源注入面（缺键=启动失败 E-148 精神——chat yml 载体显式值）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.grounding.name-suffixes}")
+    void setNameSuffixesConfig(java.util.List<String> configured) {
+        this.nameSuffixes = configured;
+    }
+
+    /** CK-C5：业务话术承接（原框架常量 UNKNOW_SOURCE_MARK 迁入；ChatRoutingStep 计数口径同源）。 */
+    static final String UNKNOW_SOURCE_MARK = "（非知识库来源，请核实）";
+
+    @Override
+    public String unknownSourceMark() {
+        return UNKNOW_SOURCE_MARK;
+    }
+
     /** CJ-D4：yml 单源注入面（comma-separated→List；缺键=启动失败 E-148 fail-fast 精神）。 */
     @org.springframework.beans.factory.annotation.Value("${travel.rag.grounding.skip-prefixes}")
     void setSkipPrefixesConfig(java.util.List<String> configured) {

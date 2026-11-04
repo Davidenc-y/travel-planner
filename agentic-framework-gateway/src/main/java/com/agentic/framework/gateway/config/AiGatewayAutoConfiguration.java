@@ -152,10 +152,10 @@ public class AiGatewayAutoConfiguration {
         @org.springframework.context.annotation.Bean
         @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
                 name = "org.springframework.boot.actuate.health.HealthIndicator")
-        public com.agentic.framework.gateway.health.GatewayAgenticHealthIndicator gatewayAgenticHealthIndicator(
+        public com.agentic.framework.gateway.health.AgenticGatewayHealthIndicator agenticGatewayHealthIndicator(
                 org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.ModelRegistry> registryProvider,
                 org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> guardProvider) {
-            return new com.agentic.framework.gateway.health.GatewayAgenticHealthIndicator(registryProvider, guardProvider);
+            return new com.agentic.framework.gateway.health.AgenticGatewayHealthIndicator(registryProvider, guardProvider);
         }
     }
 }

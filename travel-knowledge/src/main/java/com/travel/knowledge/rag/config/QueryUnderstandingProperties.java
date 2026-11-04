@@ -46,15 +46,16 @@ public class QueryUnderstandingProperties {
 
     /**
      * 城市清单（启发式兜底与过滤使用）——E-148（CH-A1/v2.0.9.30）：yml 单源
-     * （application.yml {@code travel.rag.query-understanding.cities}，361 识别宇宙 CI-B5）；
+     * （application.yml {@code travel.rag.query-understanding.cities}，361→373 识别宇宙 CI-B5/CJ-audit2）；
      * 码内默认空化+fail-fast（原 BW-10④ 代码侧单源 text.CityNames 已删除，禁双源维护）。
      */
     @NotEmpty(message = "travel.rag.query-understanding.cities must be configured in yml (E-148 single-source)")
     private List<String> cities = new ArrayList<>();
 
-    /** CJ-D4：名称型查询定位词（yml 单源 travel.rag.query-understanding.locate-words；
-     *  字段默认=迁移前内联 5 词同值——RagFilterBuilder isNameQuery 消费面）。 */
-    private List<String> locateWords = new ArrayList<>(List.of("哪个区", "在哪里", "在哪", "位于", "地址"));
+    /** CJ-D4→CK-D2c（G-29）：名称型查询定位词（yml 单源 travel.rag.query-understanding.locate-words；
+     *  码内默认删+@NotEmpty 镜像 cities 模式；显式 yml 清空=启动失败）。 */
+    @NotEmpty(message = "travel.rag.query-understanding.locate-words must be configured in yml (E-148 single-source)")
+    private List<String> locateWords = new ArrayList<>();
 
     /**
      * 免票词（freeOnly 启发式 + RagFilterBuilder.stripFreeWords 共用）——E-148（CH-A5⑤）：

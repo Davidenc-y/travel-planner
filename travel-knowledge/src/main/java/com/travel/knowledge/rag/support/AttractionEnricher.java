@@ -170,6 +170,13 @@ public class AttractionEnricher implements com.agentic.framework.rag.strategy.Re
      * 1) freeEntry=true 且 ticketPrice&gt;0；2) description 含"免费"且 ticketPrice&gt;0；
      * 3) description 含"闭馆/维修/暂停"字样。命中即写 conflictNote（一句话）。
      */
+    /** CK-D2c：闭馆族关键词 yml 单源（travel.rag.enricher.conflict-words；空=跳过冲突标注=降级安全；
+     *  字段初始化缺省=直构零破坏〔R20 判例族〕，Spring @Value 覆盖）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.rag.enricher.conflict-words:闭馆,维修中,暂停开放}")
+    private java.util.List<String> conflictClosedWords =
+            java.util.List.of("闭馆", "维修中", "暂停开放");
+
     private String detectConflict(SearchResult r) {
         String desc = r.getSnippet() == null ? "" : r.getSnippet();
         if (Boolean.TRUE.equals(r.getFreeEntry()) && r.getTicketPrice() != null && r.getTicketPrice() > 0) {
@@ -178,8 +185,10 @@ public class AttractionEnricher implements com.agentic.framework.rag.strategy.Re
         if (desc.contains("免费") && r.getTicketPrice() != null && r.getTicketPrice() > 0) {
             return "描述称免费与票价(" + r.getTicketPrice() + "元)不一致";
         }
-        if (desc.contains("闭馆") || desc.contains("维修中") || desc.contains("暂停开放")) {
-            return "描述含闭馆/维修/暂停开放字样，出行前需核实";
+        for (String w : conflictClosedWords) {
+            if (desc.contains(w)) {
+                return "描述含闭馆/维修/暂停开放字样，出行前需核实";
+            }
         }
         return null;
     }

@@ -49,13 +49,16 @@ public enum ErrorCode {
      *  不被 GlobalExceptionHandler 识别会吞成 50000，改走 BusinessException 通道后 HTTP 405 可达客户端 */
     METHOD_NOT_ALLOWED(40501, 405, "方法不被允许（功能开关未启用）"),
 
-    // ==================== W-4 补缺（码+消息逐字取自 ChatService 既有字面量；同码异文案=既有码位复用实证，禁漂移=P0⑧） ====================
-    /** ChatService 幂等键校验（40001 码位与 BAD_REQUEST 复用，文案逐字保留） */
-    IDEMPOTENCY_KEY_REQUIRED(40001, 400, "幂等键不能为空"),
-    /** ChatService 会话关闭冲突（40902 码位与 SESSION_CLOSED 复用，文案逐字保留） */
-    SESSION_STATE_CONFLICT(40902, 409, "会话状态冲突，请稍后重试"),
-    /** ChatService 会话归属拒绝（40302 码位与 MODEL_UNAVAILABLE 复用，文案逐字保留） */
-    SESSION_ACCESS_DENIED(40302, 403, "无权访问该会话"),
+    /** ChatService 幂等键校验（CK-B3：40001→40006 同名换码，W-4 码位复用消解） */
+    IDEMPOTENCY_KEY_REQUIRED(40006, 400, "幂等键不能为空"),
+    /** ChatService 会话关闭冲突（CK-B3：40902→40914 同名换码；40902 仅 SESSION_CLOSED 本义） */
+    SESSION_STATE_CONFLICT(40914, 409, "会话状态冲突，请稍后重试"),
+    /** ChatService 会话归属拒绝（CK-B3：40302→40306 同名换码；40302 仅 MODEL_UNAVAILABLE 本义） */
+    SESSION_ACCESS_DENIED(40306, 403, "无权访问该会话"),
+    /** CK-B3（W-4 消解）：管理功能访问拒绝（Admin 控制器 40302 字面量收编） */
+    ADMIN_FORBIDDEN(40307, 403, "无权访问管理功能"),
+    /** CK-B3（W-4 消解）：注入防线阻断（ChatGuardStep 40302 字面量收编；40305 毒性不变） */
+    GUARD_INJECTION_BLOCKED(40308, 403, "输入包含不安全指令，请调整后重试"),
 
     // ==================== BX-2b（R2-6）：行程手动编辑四码 ====================
     /** BX-2b：地点未在目的地城市解析到（未命中集合随消息返回） */

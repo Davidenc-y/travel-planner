@@ -23,6 +23,11 @@ public final class StreamErrorMapper {
     private static final Map<Integer, Integer> CODE_TO_HTTP = Map.ofEntries(
             Map.entry(200, 200),
             Map.entry(40001, 400),
+            Map.entry(40006, 400),
+            Map.entry(40306, 403),
+            Map.entry(40307, 403),
+            Map.entry(40308, 403),
+            Map.entry(40914, 409),
             Map.entry(40002, 400),
             Map.entry(40003, 409),
             Map.entry(40004, 409),

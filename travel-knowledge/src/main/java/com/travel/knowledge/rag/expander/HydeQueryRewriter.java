@@ -39,8 +39,14 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
 
     private final ChatModel lightModel;
 
-    @Value("${agentic.rag.query.hyde.enabled:false}")
-    private boolean enabled;
+    /** CK-C3：单选 mode 门（原 @Value hyde.enabled 退役=遮蔽语义消灭）——运行时读同一
+     *  QueryAugment.mode（"hyde"/"both" 两态执行改写；@ConfigurationProperties 逐调用读=热更）。 */
+    private volatile java.util.function.Supplier<String> modeSupplier = () -> "llm-expand";
+
+    /** CK-C3：mode 注入口（HybridRagStrategy 宿主经 ragProperties 传入；单测直设面）。 */
+    public void setModeSupplier(java.util.function.Supplier<String> modeSupplier) {
+        this.modeSupplier = java.util.Objects.requireNonNull(modeSupplier, "modeSupplier");
+    }
 
     /** AO-1c：hyde LRU 缓存容量键（默认 256=缓存默认开=纯读优化（同 key 复用首次成功输出，GO-1b 三级链中间级）；0=关 E-33；包内可见=单测直设面） */
     @Value("${agentic.rag.query.hyde.cache-size:256}")
@@ -73,15 +79,17 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
     }
 
     /** 配置面（单测注入用；生产由 @Value 绑定） */
+    /** CK-C3：测试面兼容——setEnabled 映射为 mode 直设（true→"hyde"；false→"none"）。 */
     void setEnabled(boolean enabled) {
-        this.enabled = enabled;
+        this.modeSupplier = () -> enabled ? "hyde" : "none";
     }
 
     /** CJ-gateA/E-145：hyde 门控只读访问器——HybridRagStrategy 掩蔽告警（CJ-A5）经此读键，
      *  替代策略侧新增 agentic.* @Value 镜像（键属主=本类在 E-145 九文件白名单内，
      *  策略侧镜像=白名单外 FAIL 实锚）。 */
     public boolean isHydeEnabled() {
-        return enabled;
+        String mode = modeSupplier.get();
+        return "hyde".equalsIgnoreCase(mode) || "both".equalsIgnoreCase(mode);
     }
 
     /**
@@ -89,7 +97,7 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
      */
     public String vectorQueryText(QueryIntent intent) {
         String raw = intent == null ? "" : intent.rawQuery();
-        if (!enabled || raw == null || raw.isBlank()) {
+        if (!isHydeEnabled() || raw == null || raw.isBlank()) {
             return raw == null ? "" : raw;
         }
         // AO-1c（GO-1b）：hyde LRU 缓存——命中=零 LLM（三级缓存链 intent→hyde→vector 中间级）；

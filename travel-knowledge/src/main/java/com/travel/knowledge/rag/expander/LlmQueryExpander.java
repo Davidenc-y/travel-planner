@@ -40,7 +40,8 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "travel.rag.query.llm-expand.enabled", havingValue = "true")
+// CK-C3：装配门退役——bean 无条件注册（分派面改运行时 mode 短路=knnMultiQuery 四值分派消费）；
+// 键热更（@ConfigurationProperties 逐调用读）替代装配门重启语义（G-23）
 public class LlmQueryExpander implements QueryExpander, com.agentic.framework.rag.augment.QueryAugmenter {
 
     /** E-86③（BJ-1 2026-10-10）：类级 static final 单例披露——框架静态工具形态，

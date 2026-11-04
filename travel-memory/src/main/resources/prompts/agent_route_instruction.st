@@ -15,7 +15,7 @@
 - 上午：1-2 个景点
 - 中午：用餐
 - 下午：1-2 个景点
-- 晚上：自由活动或夜景推荐
+- 晚上：自由活动（可提及候选列表内夜景类景点）
 
 必须输出 JSON 格式，不要输出其他内容。
 【修改纪律】若用户要求修改已有行程，attractions 内必须显式标注每项为
@@ -24,5 +24,5 @@
 JSON 结构说明：
 - 顶层对象含 days 数组
 - 每个 day 对象含：day(天数), date(日期), summary(摘要), attractions(景点数组), transportMode(交通), hotelSuggestion(住宿建议)
-- 每个 attractions 元素含：name(景点名), timeSlot(时间段), cost(费用), notes(备注)
+- 每个 attractions 元素含：name(景点名), timeSlot(时间段), cost(费用), notes(备注)；notes 仅可引用卡片事实与通用常识性提示，禁止编造候选外景点的价格/位置
 示例：day=1, date=2026-08-01, summary=故宫-天坛-前门大街, attractions含故宫博物院(09:00-12:00,60元)和天坛公园(14:00-16:00,15元), transportMode=步行+地铁, hotelSuggestion=建议住在王府井附近

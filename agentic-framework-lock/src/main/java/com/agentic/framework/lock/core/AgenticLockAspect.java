@@ -1,5 +1,6 @@
 package com.agentic.framework.lock.core;
 
+import org.springframework.beans.factory.ObjectProvider;
 import com.agentic.framework.lock.annotation.LockStrategy;
 import com.agentic.framework.lock.annotation.AgenticLock;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -36,11 +37,16 @@ public class AgenticLockAspect {
 
     private static final SpelExpressionParser PARSER = new SpelExpressionParser();
 
-    @Autowired(required = false)
-    private LockPort lockPort;
+    private final ObjectProvider<LockPort> lockPortProvider;
+
+    /** CK-E2：构造注入收敛（上下文无 LockPort bean 时 getIfAvailable()=null=零拦截放行）。 */
+    public AgenticLockAspect(ObjectProvider<LockPort> lockPortProvider) {
+        this.lockPortProvider = lockPortProvider;
+    }
 
     @Around("@annotation(agenticLock)")
     public Object around(ProceedingJoinPoint pjp, AgenticLock agenticLock) throws Throwable {
+        LockPort lockPort = lockPortProvider == null ? null : lockPortProvider.getIfAvailable();
         if (lockPort == null) {
             return pjp.proceed();
         }

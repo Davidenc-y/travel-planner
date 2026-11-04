@@ -1,5 +1,6 @@
 package com.travel.planning.service.anchor;
 
+import org.springframework.beans.factory.ObjectProvider;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,9 +35,10 @@ public class ItineraryBriefPortImpl implements ItineraryBriefPort {
     private final ItineraryMapper itineraryMapper;
     private final ObjectMapper objectMapper = JsonUtils.getMapper();
 
-    /** B2.1：brief 快照旁路写入器（required=false——测试直构/无 Redis 场景为 null 静默跳过；字段注入保持 @RequiredArgsConstructor 生成构造器签名不变，R4.1 先例） */
-    @Autowired(required = false)
-    private BriefRedisSnapshotWriter snapshotWriter;
+    /** B2.1：brief 快照旁路写入器。CK-E2：Provider 型构造注入（@RequiredArgsConstructor 尾参，
+     *  bean 缺省=getIfAvailable() 返回 null 静默跳过；测试直构传 null provider 同效）——原
+     *  R4.1 字段注入先例升级为构造显式（签名新增尾参=披露面，构造点已同步）。 */
+    private final ObjectProvider<BriefRedisSnapshotWriter> snapshotWriterProvider;
 
     @Override
     public Optional<ItineraryBrief> briefOf(Long userId, Long itineraryId) {
@@ -58,9 +60,11 @@ public class ItineraryBriefPortImpl implements ItineraryBriefPort {
                 parseInterestsColumn(entity.getInterests()),
                 entity.getVersion(),
                 extractAttractionNames(entity.getContent()));
-        if (snapshotWriter != null) {
+        BriefRedisSnapshotWriter writer = snapshotWriterProvider == null
+                ? null : snapshotWriterProvider.getIfAvailable();
+        if (writer != null) {
             // B2.1：组装成功后旁路写 Redis 快照（writer 内部 try-catch，失败仅 log.warn 不影响主流程）
-            snapshotWriter.writeSnapshot(entity.getSessionId(), brief);
+            writer.writeSnapshot(entity.getSessionId(), brief);
         }
         return Optional.of(brief);
     }

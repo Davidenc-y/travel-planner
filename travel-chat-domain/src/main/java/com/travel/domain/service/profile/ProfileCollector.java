@@ -1,5 +1,6 @@
 package com.travel.domain.service.profile;
 
+import org.springframework.beans.factory.ObjectProvider;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import com.travel.memory.longterm.ProfileSlotPort;
 import com.agentic.framework.trace.core.TtftChannel;
@@ -31,19 +32,36 @@ public class ProfileCollector {
     @Value("${travel.profile.slot-enabled:false}")
     private boolean profileSlotEnabled = false;
 
-    /** AB-5c：画像结构化端口（optional 注入；null 或开关关=零采集）。 */
-    @Autowired(required = false)
-    private ProfileSlotPort profileSlotPort;
+    /** AB-5c→CK-E2：画像结构化端口（ObjectProvider 构造注入；测试直设经构造器传 Provider）。 */
+    private ObjectProvider<ProfileSlotPort> profileSlotPortProvider;
 
+    /** AB-5c→CK-E2→CK-audit1：画像结构化端口注入面（原 @Autowired(required=false) 字段注入语义
+     *  经 setter 恢复——E2 改造误删注解致生产 bean 端口恒 null，slot-enabled=true 时
+     *  collectSlotUsage:if 条件求值 NPE→sendMessage 全链 50000〔闸门 boot 冒烟 health-only 盲区，
+     *  审计实弹 2026-11-04 抓获〕；测试直设面保留同签名）。 */
     @Autowired(required = false)
-    void setProfileSlotPort(ProfileSlotPort profileSlotPort) {
-        this.profileSlotPort = profileSlotPort;
+    void setProfileSlotPortProvider(ObjectProvider<ProfileSlotPort> provider) {
+        this.profileSlotPortProvider = provider;
+    }
+
+    void setProfileSlotPort(ProfileSlotPort port) {
+        this.profileSlotPortProvider = new ObjectProvider<>() {
+            @Override
+            public ProfileSlotPort getObject() {
+                return port;
+            }
+        };
     }
 
     /** AB-5c：测试直连（BH-2b 拆包前同包包私有，现 public 供 chat 子包生产调用+测试直连；生产装配走 @Value 字段注入）。 */
     public void setProfileSlotCollector(boolean enabled, ProfileSlotPort port) {
         this.profileSlotEnabled = enabled;
-        this.profileSlotPort = port;
+        this.profileSlotPortProvider = new ObjectProvider<>() {
+            @Override
+            public ProfileSlotPort getObject() {
+                return port;
+            }
+        };
     }
 
     /**
@@ -52,9 +70,12 @@ public class ProfileCollector {
      * =零调用零 DB 写；fail-open（采集异常不阻断主流程，同画像更新降级口径）。
      */
     public void collectSlotUsage(Long userId) {
-        if (profileSlotEnabled && profileSlotPort != null) {
+        // CK-audit1：空守卫（ChatServiceImpl:204 手动 new 兜底路径 provider 恒 null——
+        // “未注入=null 零采集”语义在此收口，禁 NPE 穿透 fail-open 边界）
+        if (profileSlotEnabled && profileSlotPortProvider != null
+                && profileSlotPortProvider.getIfAvailable() != null) {
             try {
-                profileSlotPort.upsertSlotUsage(userId,
+                profileSlotPortProvider.getIfAvailable().upsertSlotUsage(userId,
                         slotOf(LocalDateTime.now()));
             } catch (Exception e) {
                 log.warn("[ProfileSlot] 时段画像采集失败（不影响主流程）: userId={}, err={}",
@@ -81,7 +102,7 @@ public class ProfileCollector {
      */
     public void collectModelUsage(ChatStreamExecutor.ChatStreamPrepared prepared,
                            ChatStreamExecutor.ChatStreamResult result) {
-        if (!profileSlotEnabled || profileSlotPort == null) {
+        if (!profileSlotEnabled || profileSlotPortProvider.getIfAvailable() == null) {
             return;
         }
         try {
@@ -94,11 +115,11 @@ public class ProfileCollector {
                     ? TtftChannel.take(TraceContext.current().requestId) : null;
             Integer ttftMs = ttftRaw == null ? null : ttftRaw.intValue();
             int slotId = slotOf(LocalDateTime.now());
-            profileSlotPort.incrementModelUsage(prepared.userId(), modelKey,
+            profileSlotPortProvider.getIfAvailable().incrementModelUsage(prepared.userId(), modelKey,
                     slotId, result == null ? 0L : result.aiTokens(), ttftMs);
             // AC-1c（L16）：同一模型键并入当前时段 preferred_models 聚合
             // （同 flag 守卫/同 try 吞错面，fail-open 不影响主流程）
-            profileSlotPort.enrichSlotModels(prepared.userId(), slotId, List.of(modelKey));
+            profileSlotPortProvider.getIfAvailable().enrichSlotModels(prepared.userId(), slotId, List.of(modelKey));
         } catch (Exception e) {
             log.warn("[ProfileSlot] 模型使用采集失败（不影响主流程）: userId={}, err={}",
                     prepared.userId(), e.getMessage());

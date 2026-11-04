@@ -41,10 +41,10 @@ public class ChatTurnTitlePolicy {
     public void updateTitle(SessionStorePort sessionStorePort, String sessionId, String title) {
         String normalized = title == null ? "" : title.trim();
         if (normalized.isEmpty()) {
-            throw new BusinessException(40001, "会话标题不能为空");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.BAD_REQUEST.code(), "会话标题不能为空");
         }
         if (normalized.length() > 200) {
-            throw new BusinessException(40001, "会话标题不能超过200个字符");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.BAD_REQUEST.code(), "会话标题不能超过200个字符");
         }
         int updated = sessionStorePort.updateTitle(sessionId, normalized);
         if (updated == 0) {

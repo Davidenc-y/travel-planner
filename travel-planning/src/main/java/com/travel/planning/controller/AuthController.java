@@ -3,8 +3,11 @@ package com.travel.planning.controller;
 import com.travel.common.result.R;
 import com.travel.planning.service.UserService;
 import com.travel.planning.util.AuthUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -25,6 +28,23 @@ public class AuthController {
     private final com.travel.planning.util.AccessTokenBlacklistService accessTokenBlacklistService;
     private final com.travel.common.auth.TokenAuthService tokenAuthService;
 
+    /** CK-E6：HttpOnly refresh cookie 通道开关（默认关=零行为；true=登录/刷新 Set-Cookie+
+     *  响应 refreshViaCookie 驱动、刷新端点 cookie 优先 body 兜底、登出清 cookie。
+     *  E-164 三件套：①开启路径=本类三端点行为测试 ②04 键目录行预置 ③审计段浏览器 E2E
+     *  实弹〔登录/刷新/登出/XSS 取 localStorage 断空〕）。 */
+    @Value("${travel.auth.refresh-cookie.enabled:false}")
+    private boolean refreshCookieEnabled;
+
+    /** CK-E6：Secure 属性 profile 化——prod 面=带 Secure（https），local/http 面=不带。 */
+    @Value("${spring.profiles.active:}")
+    private String activeProfiles;
+
+    /** CK-E6：cookie Max-Age=refresh token 有效期（同源键 jwt.refresh-expiration 毫秒，秒化）。 */
+    @Value("${jwt.refresh-expiration:604800000}")
+    private long refreshExpirationMs;
+
+    private static final String REFRESH_COOKIE = "refresh_token";
+
     /**
      * 注册
      */
@@ -40,10 +60,15 @@ public class AuthController {
      * 登录
      */
     @PostMapping("/login")
-    public R<Map<String, Object>> login(@RequestBody Map<String, String> body) {
+    public R<Map<String, Object>> login(@RequestBody Map<String, String> body,
+                                        HttpServletResponse response) {
         String username = body.get("username");
         String password = body.get("password");
-        return R.ok(userService.login(username, password));
+        Map<String, Object> result = userService.login(username, password);
+        // CK-E6：enabled=Set-Cookie 下发+响应驱动标记（body refreshToken 保留=旧客户端兼容面，
+        // XSS 缓解主体=HttpOnly cookie；前端据此不持久化；CK-audit2=以返回拷贝为准防不可变 UOE）
+        result = applyRefreshCookie(response, result);
+        return R.ok(result);
     }
 
     /**
@@ -52,9 +77,17 @@ public class AuthController {
      * <p>客户端 accessToken 过期后，使用 refreshToken 获取新的 Token 对</p>
      */
     @PostMapping("/refresh")
-    public R<Map<String, Object>> refresh(@RequestBody Map<String, String> body) {
-        String refreshToken = body.get("refreshToken");
-        return R.ok(userService.refreshToken(refreshToken));
+    public R<Map<String, Object>> refresh(@RequestBody Map<String, String> body,
+                                          HttpServletRequest request,
+                                          HttpServletResponse response) {
+        // CK-E6：双读=cookie 优先（HttpOnly 通道）、body 兜底（flag-off 兼容=旧客户端零破坏）
+        String refreshToken = refreshCookieEnabled ? cookieValue(request) : null;
+        if (refreshToken == null || refreshToken.isBlank()) {
+            refreshToken = body.get("refreshToken");
+        }
+        Map<String, Object> result = userService.refreshToken(refreshToken);
+        result = applyRefreshCookie(response, result); // 刷新轮换=新 cookie 下发（CK-audit2 返回拷贝）
+        return R.ok(result);
     }
 
     /**
@@ -63,7 +96,8 @@ public class AuthController {
      * <p>注销 Redis 中的 refreshToken</p>
      */
     @PostMapping("/logout")
-    public R<Void> logout(@RequestHeader(value = "Authorization", required = false) String auth) {
+    public R<Void> logout(@RequestHeader(value = "Authorization", required = false) String auth,
+                          HttpServletResponse response) {
         // M16-1：身份仅认 accessToken（UserContextHolder）
         userService.logout(AuthUtils.resolveUserId());
         // M21-4（SEC-01-03）：吊销当前 access token（jti 黑名单，TTL=剩余有效期）；
@@ -75,6 +109,51 @@ public class AuthController {
                 accessTokenBlacklistService.revoke(tokenAuthService.getJti(token), remaining);
             }
         }
+        // CK-E6：登出清 cookie（Max-Age=0）；flag-off=零 Set-Cookie 面不变
+        if (refreshCookieEnabled) {
+            response.addHeader("Set-Cookie", REFRESH_COOKIE + "=; Path=/; HttpOnly; SameSite=Strict"
+                    + (isProdProfile() ? "; Secure" : "") + "; Max-Age=0");
+        }
         return R.ok(null);
+    }
+
+    /** CK-E6→CK-audit2：登录/刷新共用下发面（enabled 且结果含 refreshToken 才下发+置响应驱动标记）。
+     *  审计实弹修复（2026-11-04）：原实现 result.put 直接改入参——userService 返回 Map.of 不可变
+     *  形态，enabled=true 时登录/刷新全链 UOE→50000（单测 mock 结构未覆盖真实不可变返回体；
+     *  N-5 默认 false 门=生产未伤）。终案=返回可变拷贝，调用方以返回值为准（入参零改动）。 */
+    private Map<String, Object> applyRefreshCookie(HttpServletResponse response, Map<String, Object> result) {
+        if (!refreshCookieEnabled || result == null || result.get("refreshToken") == null) {
+            return result;
+        }
+        long maxAgeSeconds = Math.max(0, refreshExpirationMs / 1000);
+        response.addHeader("Set-Cookie", REFRESH_COOKIE + "=" + result.get("refreshToken")
+                + "; Path=/; HttpOnly; SameSite=Strict"
+                + (isProdProfile() ? "; Secure" : "")
+                + "; Max-Age=" + maxAgeSeconds);
+        Map<String, Object> withFlag = new java.util.LinkedHashMap<>(result);
+        withFlag.put("refreshViaCookie", Boolean.TRUE);
+        return withFlag;
+    }
+
+    /** CK-E6：cookie 原值提取（仅 HttpOnly 通道名；无 cookie/同名缺失=null 走 body 兜底）。 */
+    private String cookieValue(HttpServletRequest request) {
+        if (request == null || request.getCookies() == null) {
+            return null;
+        }
+        for (jakarta.servlet.http.Cookie c : request.getCookies()) {
+            if (REFRESH_COOKIE.equals(c.getName())) {
+                return c.getValue();
+            }
+        }
+        return null;
+    }
+
+    private boolean isProdProfile() {
+        for (String p : activeProfiles.split(",")) {
+            if ("prod".equals(p.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

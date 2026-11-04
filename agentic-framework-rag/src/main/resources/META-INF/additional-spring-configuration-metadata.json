@@ -132,6 +132,12 @@
       "name": "agentic.rag.web-search.providers",
       "type": "java.util.List<com.agentic.framework.rag.config.AgenticRagProperties$WebSearch$ProviderProperties>",
       "description": "R4 镜像（BO-2b 补录）：搜索源注册表（priority 升序）"
+    },
+    {
+      "name": "agentic.rag.query.augmenter.mode",
+      "type": "java.lang.String",
+      "defaultValue": "llm-expand",
+      "description": "CK-C3：检索增强单选（llm-expand|hyde|both|none 中立枚举；业务面=travel.rag.query.augmenter 经 NamespaceBridge 投影）"
     }
   ],
   "hints": []

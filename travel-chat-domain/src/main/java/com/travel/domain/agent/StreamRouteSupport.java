@@ -49,7 +49,7 @@ public final class StreamRouteSupport {
         String annotatedAnswer = SupervisorResponseSupport.annotateGrounding(
                 groundingChecker, composed, answer);
         // S-D2：幻觉标注计数入 Redis metrics 族（RK-13 通道）
-        String mark = GroundingChecker.UNKNOW_SOURCE_MARK;
+        String mark = new com.travel.domain.guard.AttractionGroundingChecker().unknownSourceMark(); // CK-C5：经接口方法取值（框架常量已删）
         int flagged = countOccurrences(annotatedAnswer, mark) - countOccurrences(beforeAnnotate, mark);
         if (flagged > 0 && ragQualityCounters != null) {
             ragQualityCounters.recordHallucinationFlagged(flagged);

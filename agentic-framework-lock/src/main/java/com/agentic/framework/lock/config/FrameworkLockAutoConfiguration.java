@@ -73,8 +73,8 @@ public class FrameworkLockAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(AgenticLockAspect.class)
-    public AgenticLockAspect agenticLockAspect() {
-        return new AgenticLockAspect();
+    public AgenticLockAspect agenticLockAspect(ObjectProvider<LockPort> lockPortProvider) {
+        return new AgenticLockAspect(lockPortProvider);
     }
 
     /**

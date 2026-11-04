@@ -21,12 +21,12 @@ import java.util.Map;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-public class GatewayAgenticHealthIndicator implements HealthIndicator {
+public class AgenticGatewayHealthIndicator implements HealthIndicator {
 
     private final ObjectProvider<ModelRegistry> registryProvider;
     private final ObjectProvider<ModelCircuitGuard> guardProvider;
 
-    public GatewayAgenticHealthIndicator(ObjectProvider<ModelRegistry> registryProvider,
+    public AgenticGatewayHealthIndicator(ObjectProvider<ModelRegistry> registryProvider,
                                          ObjectProvider<ModelCircuitGuard> guardProvider) {
         this.registryProvider = registryProvider;
         this.guardProvider = guardProvider;
@@ -42,6 +42,14 @@ public class GatewayAgenticHealthIndicator implements HealthIndicator {
             List<com.agentic.framework.gateway.core.ModelSummary> models = registry.snapshot();
             if (models == null || models.isEmpty()) {
                 return Health.down().withDetail("reason", "model-registry empty").build();
+            }
+            // CK-E3：非空但 enabled 计数=0（apiKeyEnv 全缺→全 disabled）→ DOWN（不拒启，
+            // 可观测面承载 ModelRegistry 启动 ERROR；disabled+WARN 语义保留）。
+            long enabledCount = models.stream()
+                    .filter(com.agentic.framework.gateway.core.ModelSummary::enabled).count();
+            if (enabledCount == 0) {
+                return Health.down().withDetail("reason", "no enabled models")
+                        .withDetail("models", models.size()).build();
             }
             Health.Builder builder = Health.up().withDetail("models", models.size());
             ModelCircuitGuard guard = guardProvider.getIfAvailable();

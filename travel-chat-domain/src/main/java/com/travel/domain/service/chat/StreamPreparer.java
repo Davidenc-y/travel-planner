@@ -40,6 +40,11 @@ public class StreamPreparer {
     private final TurnCancellationRegistry cancellationRegistry;
     private final TurnCancellationBroadcaster cancellationBroadcaster;
     private final ModelRegistry modelRegistry;
+    /** CK-B2b：编排器双路径（键 false=旧串调分支逐字保留=字节等价；相位切分披露：
+     *  requireOwnedSession/profileCollector 为门面校验件非 Step，夹在步 1/2 之间原位——
+     *  故双路径按相位切分 run(1,1)/run(2,2) 而非单次 run(1,2)，守卫拒绝先于会话查证的
+     *  既有异常优先级保持）。 */
+    private final com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
     private final ChatGateSupport chatGateSupport = new ChatGateSupport();
     private final ChatTurnTitlePolicy chatTurnTitlePolicy = new ChatTurnTitlePolicy();
 
@@ -51,7 +56,8 @@ public class StreamPreparer {
                           ChatBreakpointStore breakpointStore,
                           TurnCancellationRegistry cancellationRegistry,
                           TurnCancellationBroadcaster cancellationBroadcaster,
-                          ModelRegistry modelRegistry) {
+                          ModelRegistry modelRegistry,
+                          com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator) {
         this.chatGuardStep = chatGuardStep;
         this.chatPersistenceStep = chatPersistenceStep;
         this.sessionGuardProps = sessionGuardProps;
@@ -61,6 +67,7 @@ public class StreamPreparer {
         this.cancellationRegistry = cancellationRegistry;
         this.cancellationBroadcaster = cancellationBroadcaster;
         this.modelRegistry = modelRegistry;
+        this.pipelineOrchestrator = pipelineOrchestrator;
     }
 
     /** M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40302）——自门面逐字迁移。 */
@@ -93,8 +100,18 @@ public class StreamPreparer {
         }
         // M7 D6：请求级 model 必须在注册表且 selectable，否则入口快速失败
         chatGateSupport.validateModel(modelRegistry, req.model());
-        // F90：调用前安全防护（Prompt 注入检测）→ MessagePipeline 步骤 1
-        chatGuardStep.check(req.userId(), req.message());
+        // F90：调用前安全防护（Prompt 注入检测）→ MessagePipeline 步骤 1（CK-B2b 双路径）
+        com.travel.domain.pipeline.ChatPipelineContext pctx = new com.travel.domain.pipeline.ChatPipelineContext(
+                req.userId(), req.sessionId(), req.clientMessageId(), req.message(),
+                null, null, null, null, null, null, null,
+                req.anchorIds() == null ? null : req.anchorIds(), null, null, null);
+        if (pipelineOrchestrator != null && pipelineOrchestrator.isEnabled()) {
+            pctx = pipelineOrchestrator.run(pctx, 1, 1);
+        } else {
+            // CK-B2c：check 降包级私有后唯一面=execute（委托面；seed interruptSink=null=
+            // deny 行为逐字等价）
+            pctx = chatGuardStep.execute(pctx);
+        }
         // M3-11：步骤 2 持久化（会话校验 + 用户消息落库）
         ChatSession session = requireOwnedSession(req.userId(), req.sessionId());
         // AB-5c/AC-3a：时段画像采集委托 ProfileCollector（sendMessage/prepareStream 全重载
@@ -103,8 +120,17 @@ public class StreamPreparer {
             profileCollector.collectSlotUsage(req.userId());
         }
         // M4-3：幂等门禁（在用户消息落库之前；未命中时用户消息已在门禁事务内追加）
-        TurnGate gate = chatPersistenceStep.beginTurn(
-                req.sessionId(), req.userId(), req.clientMessageId(), req.message());
+        // M4-3 幂等门禁（CK-B2b 双路径）：orchestrator 分支 gate 自 attributes("turnGate") 回读
+        // （ChatPersistenceStep.execute 既有回写面，CJ-B4 落形）；旧分支原语句逐字保留
+        TurnGate gate;
+        if (pipelineOrchestrator != null && pipelineOrchestrator.isEnabled()) {
+            pctx = pipelineOrchestrator.run(pctx, 2, 2);
+            gate = (TurnGate) pctx.attributes().get("turnGate");
+        } else {
+            // CK-B2c：beginTurn 降包级私有后唯一面=execute（attrs("turnGate") 回读同编排分支）
+            pctx = chatPersistenceStep.execute(pctx);
+            gate = (TurnGate) pctx.attributes().get("turnGate");
+        }
         String updatedSessionTitle = null;
         if (gate.proceed()) {
             chatGateSupport.enforceTurnEntry(sessionGuardProps, session, gate,

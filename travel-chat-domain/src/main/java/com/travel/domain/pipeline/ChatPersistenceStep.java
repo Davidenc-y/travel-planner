@@ -107,7 +107,7 @@ public class ChatPersistenceStep implements ChatPipelineStep {
      * 幂等键为空或开关关 → 全新执行（原路径）。</p>
      */
     @Transactional
-    public TurnGate beginTurn(String sessionId, Long userId, String clientMessageId, String message) {
+    TurnGate beginTurn(String sessionId, Long userId, String clientMessageId, String message) {
         if (clientMessageId == null || clientMessageId.isBlank() || !idemProps.isEnabled()) {
             return TurnGate.fresh();
         }

@@ -19,15 +19,37 @@ spring:
       timeout: 5000ms
 
 travel:
+  # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
+  # NACOS_ADDR 通用恒检守卫内置=生效必填集 两键（NACOS+CRAWL_REDIS_HOST；04 目录 REDIS_HOST 示例按 crawl yml 实占位符名修正）；仅 prod profile 生效，dev 面零影响）
+  common:
+    prod-required-keys: CRAWL_REDIS_HOST
   crawl:
+    # CK-E7（04 键目录 34 行预置）：DNS rebinding 固定解析——解析一次 IP 绑定连接+SSRF 判定
+    # 同源闭 TOCTOU 主窗；pinned 失败回退域名直连+WARN（回退面=BY-4d 在册残余窗）；false=回现行为
+    image:
+      pin-dns:
+        enabled: true
     # M21-3（SEC-02-04）：knowledge 管理面共享密钥（空缺省=请求不带令牌，将被 knowledge 拒绝；
     # 生产用环境变量 TRAVEL_INTERNAL_TOKEN，本地在 application-local.yml 配置）
     internal-token: ${TRAVEL_INTERNAL_TOKEN:}
     # CH-A1（v2.0.9.30）：爬虫城市清单 yml 单源（E-148：CrawlProperties 码内 8 城默认已删
     # 并 fail-fast；341 全国地级行政区=爬虫覆盖面配置先行；
-    # CI-B5：341→357 爬取宇宙=识别宇宙∩Amap 覆盖域（源 city-list-crawl-357.txt）；city-adcodes 映射由
+    # CI-B5：341→357 爬取宇宙=识别宇宙∩Amap 覆盖域（源 city-list-crawl-357.txt）；
+    # CJ-audit2：357→371（HK/MO 并入终态）；city-adcodes 映射由
     # generate_city_adcodes.py 按本清单生成=审计段实弹）
     amap:
+      # CK-D2c：分类词/兜底词族 yml 单源（deriveType+deriveTags 兜底；type→[关键词] 有序匹配；
+      # 空=fail-fast ISE——影响入库 type 正确性禁静默，方案回滚面声明）；type-tag-map 同轮自 local 迁 committed 同值
+      type-derive-rules:
+        NATURE: [自然, 公园, 湖泊, 山]
+        FAMILY: [主题, 游乐, 乐园]
+        FOOD: [美食, 餐厅, 小吃]
+        SHOPPING: [购物, 商业]
+        CULTURE: [文化, 博物馆, 展览, 寺庙, 教堂, 道观, 宗教, 地标, 景区, 遗址]
+      type-tag-map:
+        - {type-code: "110100", tags: ["文化", "地标"]}
+        - {type-code: "110200", tags: ["公园", "自然"]}
+        - {type-code: "110300", tags: ["宗教", "文化"]}
       cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
        忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
        沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,

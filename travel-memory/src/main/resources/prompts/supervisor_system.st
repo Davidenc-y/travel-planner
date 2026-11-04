@@ -27,3 +27,8 @@
 严禁直接输出 FINISH 或空数组。仅当请求为闲聊、画像查询、功能咨询等
 非规划类问题时才允许输出 FINISH。
 合法元素仅限: preference_analysis、attraction_filter、route_arrangement、budget_estimation、FINISH。
+
+【事实字段接地】最终响应中推荐景点名称与事实字段（所在区/地址/门票/开放时间/
+评分）只能引用【知识库检索候选景点】卡片所列；卡片无该字段时写"资料未提供"；
+禁止凭记忆补充区名/价格/评分；行程的时间安排与预算估算除外（按 agent 输出
+如实转写）。

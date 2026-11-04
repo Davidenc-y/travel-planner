@@ -38,4 +38,23 @@ public class ChatPipelineOrchestrator {
         }
         return cur;
     }
+
+    /** CK-B2a：相位执行——prepare 相=order∈[fromOrder,toOrderInclusive]（现 1..2），
+     *  stream 相=其余（3..8）。enabled=false（默认）=直通原 ctx（行为不变）。
+     *  步过滤=order 区间交 enabled()；等价律引用同 run()（OrderEquivalenceTest）。 */
+    public ChatPipelineContext run(ChatPipelineContext ctx, int fromOrder, int toOrderInclusive) {
+        if (!enabled) return ctx;
+        ChatPipelineContext cur = ctx;
+        for (ChatPipelineStep s : steps) {
+            if (s.order() < fromOrder || s.order() > toOrderInclusive || !s.enabled()) continue;
+            cur = s.execute(cur);
+        }
+        return cur;
+    }
+
+    /** CK-B2b：编排器只读门面——双路径宿主分支判定（true=orchestrator 相位分支，
+     *  false=旧串调分支逐字保留）。 */
+    public boolean isEnabled() {
+        return enabled;
+    }
 }

@@ -102,11 +102,16 @@ milvus:
 
 # ============ 应用专属配置 ============
 travel:
+  # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
+  # NACOS_ADDR 通用恒检守卫内置=生效必填集 三键（NACOS+两声明）；仅 prod profile 生效，dev 面零影响）
+  common:
+    prod-required-keys: MYSQL_HOST,REDIS_HOST
   guard:
     # CJ-E4：用户段围栏（默认 false=字节等值；与 chat yml 双面同值——E-158 双面核键律：
     # QU 在 knowledge 进程不装载 chat yml，单面=假开关）
     user-fence:
-      enabled: false
+      # CK-D7（裁决 R-3=翻真）：与 chat yml 双面同值（E-158 双面核键律）
+      enabled: true
 
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
@@ -147,8 +152,20 @@ travel:
   etl:
     # M21-3（SEC-02-05）：导入白名单根目录（空缺省=导入功能关闭；本地/回归环境显式配置）
     import-base-dir: ${ETL_IMPORT_BASE_DIR:}
+    # CK-B7b（K-11/G-42）：全量重建后手动压实钩子（仅 /all 端点完成点；fail-soft WARN；
+    # 回退=false 零压实；禁钩 ReindexEtlChannel/EtlChangeScanService 每轮）
+    post-reindex-compaction:
+      enabled: true
   # BV-6：auto RAG heuristic 路由（业务词表留 knowledge；框架只收中立集合）
   rag:
+    # CK-E5：rerank 端点/模型显式载体（默认=原硬编码现值，同值零行为差异；Nacos 现值一致
+    # 核对=审计段 E-158 N 检——committed 面仅在 Nacos 缺席（冷克隆）时承载）
+    rerank:
+      endpoint: "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
+      model: qwen3.7-text-rerank
+    # CK-D2c：矛盾检测闭馆族关键词单源（原 AttractionEnricher detectConflict 内联迁入；空=跳过冲突标注）
+    enricher:
+      conflict-words: [闭馆, 维修中, 暂停开放]
     # CJ-E1：session_context 保留期清扫开关（P2 空间回收；默认 0=关=回退态；>0 启用每日 03:47
     # 双侧直删〔ES+Milvus createdAt range，建议 30d〕；实跑=审计段先 dry 统计各龄段条数）
     session-context:
@@ -156,6 +173,8 @@ travel:
     # CI-D5 后续：web-search.enrich-fields 补 committed 载体（框架默认去业务化后的业务正源回填；
     # 值=原框架默认两字段=committed 面行为字节不变；local 面 enrich-fields 三字段含 description 属既有差异保留）
     web-search:
+      # CK-C5：hostSuffix 业务显式（框架默认空化后现值承接；pingDomain 双面判例复刻）
+      hostSuffix: "-knowledge"
       enrich-fields: [openHours, ticketPrice]
     route:
       mode: keyword_gated
@@ -181,16 +200,17 @@ travel:
        银川, 石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田,
        伊犁, 塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
        临高, 白沙, 昌江, 乐东, 保亭, 琼中]
-      naive-friendly-keywords: [在哪, 怎么走, 是什么, 开门, 关门, 几点, 门票]
-      self-rag-triggers: [你好, 谢谢, 哈哈, 随便, 介绍一下你自己]
-      corrective-triggers: [详细介绍, 更准确, 不够详细, 重新搜]
+      naive-friendly-keywords: [在哪, 怎么走, 是什么, 开门, 关门, 几点, 门票, 多少钱, 营业时间, 开放时间, 怎么买]
+      self-rag-triggers: [你好, 谢谢, 哈哈, 随便, 介绍一下你自己, 嗯嗯, 都行, 无所谓]
+      corrective-triggers: [详细介绍, 更准确, 不够详细, 重新搜, 不对, 错了, 再搜一次, 太简略, 展开讲]
     # CH-A1（v2.0.9.30）：QU 城市清单 yml 单源（E-148：QueryUnderstandingProperties 码内
     # 默认空化+fail-fast；341 全国地级行政区与 application-chat.yml fact.cities 同源派生；
     # CI-B5：341→361 识别宇宙（源 docs/zcode/20261031_ci/city-list-recognition-361.txt；莱芜退役）；
+    # CJ-audit2：361→373（识别 373/爬取 371 终态）；
     # Nacos travel-knowledge.yaml cities 扩展=审计段代行）
     query-understanding:
       # CJ-D4 明文清剿：单源在此（RagFilterBuilder isNameQuery 迁移前内联 5 词同值；fail-fast 非空）
-      locate-words: [哪个区, 在哪里, 在哪, 位于, 地址]
+      locate-words: [哪个区, 在哪里, 在哪, 位于, 地址, 位置, 什么地方, 哪个位置, 怎么去, 怎么到, 如何到达, 门牌, 靠近哪]
       cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
         忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
         沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,
@@ -216,12 +236,12 @@ travel:
       # 初始化块已删+@PostConstruct fail-fast 非空六型；逐字照抄码内默认=行为等价红线；
       # A5 将扩展 HOTEL/TRANSPORT 两型）
       type-keywords:
-        CULTURE: [文化, 博物馆, 古迹, 历史]
-        NATURE: [自然, 山水, 公园, 湖泊]
-        FOOD: [美食, 小吃, 餐厅]
-        SHOPPING: [购物, 逛街, 商场]
-        FAMILY: [亲子, 家庭, 乐园, 儿童]
-        LEISURE: [休闲, 度假, 放松]
+        CULTURE: [文化, 博物馆, 古迹, 历史, 人文, 艺术, 展览, 寺庙, 古镇, 遗址]
+        NATURE: [自然, 山水, 公园, 湖泊, 风景, 山, 海边, 森林]
+        FOOD: [美食, 小吃, 餐厅, 吃, 特产, 夜市]
+        SHOPPING: [购物, 逛街, 商场, 买]
+        FAMILY: [亲子, 家庭, 乐园, 儿童, 带娃, 游乐]
+        LEISURE: [休闲, 度假, 放松, 温泉, 演出]
 
       # CH-A5（R1-4①）：HOTEL/TRANSPORT 扩展型（高德 POI 酒店 100000/交通 150000；
       # DB 当前无此类型 POI 但配置先行=声明增强面；不入 REQUIRED_TYPES 强制序——
@@ -233,22 +253,22 @@ travel:
       type-synonyms:
         # CI-B8：六型 synonyms 扩充（不解封路径照落——数据裁决 2026-10-31 实测 HOTEL/TRANSPORT
         # 语料 0 行，解封会使过滤后空集劣于现 null 降级语义检索；两型保持 CH-A5 现状待爬虫补齐后下批解封）
-        CULTURE: [文物, 遗址, 民俗, 展览, 古迹, 博物馆, 寺庙, 古镇, 古城, 教堂, 纪念馆, 非遗, 艺术展]
-        NATURE: [爬山, 风景, 森林, 海边, 湖泊, 登山, 露营, 滑雪, 漂流, 骑行, 潜水, 草原, 瀑布, 赏花, 湿地, 观鸟]
-        FOOD: [好吃, 火锅, 烧烤, 美食街, 小吃街, 吃, 菜, 夜市, 海鲜, 老字号, 特色菜, 咖啡, 下午茶, 素食, 自助餐]
-        SHOPPING: [购物街, 买, 步行街, 集市, 免税店, 奥特莱斯, 伴手礼, 免税]
-        FAMILY: [孩子, 带娃, 儿童, 婴儿, 遛娃]
-        LEISURE: [温泉, 慢生活, 酒吧, 演出, 演唱会, 剧场]
+        CULTURE: [文物, 遗址, 民俗, 展览, 古迹, 博物馆, 寺庙, 古镇, 古城, 教堂, 纪念馆, 非遗, 艺术展, 人文, 艺术, 书院, 陵, 坛]
+        NATURE: [爬山, 风景, 森林, 海边, 湖泊, 登山, 露营, 滑雪, 漂流, 骑行, 潜水, 草原, 瀑布, 赏花, 湿地, 观鸟, 沙滩, 海岛, 峡谷, 溶洞, 雪山, 日出]
+        FOOD: [好吃, 火锅, 烧烤, 美食街, 小吃街, 吃, 菜, 夜市, 海鲜, 老字号, 特色菜, 咖啡, 下午茶, 素食, 自助餐, 甜品, 川菜, 粤菜, 苍蝇馆子, 地道]
+        SHOPPING: [购物街, 买, 步行街, 集市, 免税店, 奥特莱斯, 伴手礼, 免税, 手信, 特产店, 商圈]
+        FAMILY: [孩子, 带娃, 儿童, 婴儿, 遛娃, 动物园, 海洋馆, 游乐园]
+        LEISURE: [温泉, 慢生活, 酒吧, 演出, 演唱会, 剧场, SPA, 足疗, 音乐节, 市集]
 
       # CH-A5（H6⑤）：免票词单源上提（原 QU ServiceImpl:251 与 RagFilterBuilder.stripFreeWords
       # 双写硬编码；两处消费方改读本键=逐字同值）
-      free-ticket-keywords: [免费, 免票, 不花钱, 无门票]
+      free-ticket-keywords: [免费, 免票, 不花钱, 无门票, 不要钱, 免门票, 门票免费, 无需门票, 零元, 0元]
 
     # CH-A5（R1-4④）：规划触发/扩展词 yml 单源（E-148：RagRetrievalProperties 码内默认已删
     # +@NotEmpty fail-fast；local yml 面已有 city-score-boost/planning-expansion-enabled 两键，
     # 本块补齐 committed 面词表=值与原码内字面量逐字一致）
     retrieval:
-      planning-trigger-keywords: [规划, 安排, 行程, 攻略, 几日游, 一日游, 两日游, 三日游, 旅游, 路线, 推荐]
+      planning-trigger-keywords: [规划, 安排, 行程, 攻略, 几日游, 一日游, 两日游, 三日游, 旅游, 路线, 推荐, 自由行, 游玩, 旅行, 度假]
       planning-expansion-words: [旅游, 景点, 推荐, 攻略]
 
 # ============ OpenAPI 文档（BC-2）============
@@ -266,6 +286,9 @@ springdoc:
 # CJ-C3：ping 帧业务域显式覆盖（SSE 心跳 ping 帧 StreamMeta 标注标签；框架默认空串中立化，
 # knowledge 流面〔SseStreamAdapter〕字节等价保持——与 chat yml 双面同值，E-158 双面核键律）
 agentic:
+  # CK-E5→闸门 C 回退（2026-11-04）：models[] committed 面 boot 实弹=Nacos 双载体交互
+  # 产生 key=null×2 注册（模型注册表 key 重复 ISE）——按 E5 预案回退 Nacos 单载体；
+  # 冷克隆 face 移交审计段（E-158 同值核对后择载体）。rerank endpoint/model 键面不受累。
   stream:
     ping-domain: chat
 

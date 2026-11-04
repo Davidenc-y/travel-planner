@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * RK-10/D-0：SummaryStorePort 的 Redis 适配器——方法体=SummaryAssembler 原调用
  * 原样搬移（E-21 签名提取语义），lua 资源引用不动（save_summary_cas.lua 仍在
- * chat-domain classpath）。暂无消费方（D-1 接线），编译绿即门槛。
+ * chat-domain classpath）。
  *
  * <p>BF-4：装配改由 FrameworkMemoryAutoConfiguration#redisSummaryStoreAdapter @Bean 注册
  * （原 @Component 退役防双注册——E-63）。BK-audit1（2026-10-11）：BK-4b 迁 travel-memory 后

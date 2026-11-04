@@ -51,11 +51,18 @@ public class CrawlImageUploader {
     /** E-144 静默跳过必须计数可观测（B5 接 status 端点累计面；包可见 getter=单测读数面） */
     private final AtomicLong countTransferred = new AtomicLong();
     private final AtomicLong countDownloadFailed = new AtomicLong();
+    /** CK-E7：pinned 下载回退域名直连计数（回退面观测） */
+    private final AtomicLong countPinFallback = new AtomicLong();
     private final AtomicLong countOverLimit = new AtomicLong();
     private final AtomicLong countUnrecognized = new AtomicLong();
 
     public long transferredCount() {
         return countTransferred.get();
+    }
+
+    /** CK-E7：pinned 回退计数（包可见消费面观测；回退=BY-4d 在册残余窗承载） */
+    public long pinFallbackCount() {
+        return countPinFallback.get();
     }
 
     public long downloadFailedCount() {
@@ -233,10 +240,7 @@ public class CrawlImageUploader {
         // knowledge 端 5MB 上限防内存放大；无扩展名非图片资源首 16 字节即断连（风险表缓解面）。
         String extFromUrl = guessExt(imageUrl);
         long maxBytes = props.getImage().getMaxBytes();
-        HttpRequest dl = HttpRequest.newBuilder(URI.create(imageUrl))
-                .timeout(Duration.ofMillis(props.getImage().getTimeoutMs()))
-                .GET().build();
-        HttpResponse<InputStream> dlResp = httpClient.send(dl, HttpResponse.BodyHandlers.ofInputStream());
+        HttpResponse<InputStream> dlResp = openDownload(uri, imageUrl);
         if (dlResp.statusCode() != 200) {
             countDownloadFailed.incrementAndGet();
             log.warn("[ImageUpload] 图片下载失败: http={}", dlResp.statusCode());
@@ -364,6 +368,72 @@ public class CrawlImageUploader {
 
     /** 格式判定三面合成（包可见=单测直验面）：魔数优先（与扩展名冲突以魔数为准）→
      * 扩展名兜底（jpeg/png 遗留口径）→ Content-Type 兜底（E-144 双通道第二面）。 */
+    /**
+     * CK-E7：下载打开面——pin-dns 开启时以 SSRF 判定面的同一解析地址构造 IP-literal URI 直连
+     * （判连原子=TOCTOU 主窗闭合，BY-4d 残余窗收敛至回退面）；pinned 打开失败/非 200=WARN+回退
+     * 域名直连现行为（计数面 pinFallbackCount 承载）；键关=原域名直连面逐字保留。
+     */
+    private HttpResponse<InputStream> openDownload(java.net.URI uri, String imageUrl) throws Exception {
+        if (!props.getImage().isPinDnsEnabled()) {
+            return sendGet(imageUrl);
+        }
+        java.net.URI pinned;
+        try {
+            pinned = pinnedUriOf(uri);
+        } catch (Exception e) {
+            log.warn("[ImageUpload] pin-dns 解析失败，回退域名直连: {}", e.getMessage());
+            countPinFallback.incrementAndGet();
+            return sendGet(imageUrl);
+        }
+        try {
+            HttpResponse<InputStream> pinnedResp = sendGet(pinned.toString());
+            if (pinnedResp.statusCode() != 200) {
+                try (InputStream ignored = pinnedResp.body()) {
+                    // 非 200 即关流（vhost 不匹配等 pinned 面失败形态）
+                }
+                log.warn("[ImageUpload] pin-dns 下载非 200（http={}），回退域名直连", pinnedResp.statusCode());
+                countPinFallback.incrementAndGet();
+                return sendGet(imageUrl);
+            }
+            return pinnedResp;
+        } catch (Exception pinEx) {
+            log.warn("[ImageUpload] pin-dns 下载失败，回退域名直连（残余窗=BY-4d 在册面）: {}", pinEx.getMessage());
+            countPinFallback.incrementAndGet();
+            return sendGet(imageUrl);
+        }
+    }
+
+    /** CK-E7：GET 请求单体（域名/IP-literal 两面共用超时+流式 body 形态）。 */
+    private HttpResponse<InputStream> sendGet(String url) throws Exception {
+        HttpRequest dl = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMillis(props.getImage().getTimeoutMs()))
+                .GET().build();
+        return httpClient.send(dl, HttpResponse.BodyHandlers.ofInputStream());
+    }
+
+    /**
+     * CK-E7：pinned URI 构造（包可见=单测直验面）——SSRF 判定面同源解析
+     * （getAllByName 首地址），scheme/port/path/query 保留、host 换 IP-literal
+     * （IPv6 带方括号）；再经 privateTargetRejectReason 终判（IP 形态私网面同样拦截）。
+     */
+    static java.net.URI pinnedUriOf(java.net.URI uri) throws Exception {
+        String host = uri.getHost();
+        java.net.InetAddress address = java.net.InetAddress.getAllByName(host)[0];
+        String literal = address.getAddress().length == 16
+                ? "[" + address.getHostAddress() + "]"
+                : address.getHostAddress();
+        int port = uri.getPort();
+        String authority = port == -1 ? literal : literal + ":" + port;
+        java.net.URI pinned = new java.net.URI(uri.getScheme(), authority, uri.getPath(),
+                uri.getQuery(), uri.getFragment());
+        // 防御终判：IP-literal 形态复跑 SSRF 四判定（私网面不变式）
+        String reject = privateTargetRejectReason(pinned);
+        if (reject != null) {
+            throw new IllegalStateException("pinned 目标私网判定拒绝: " + reject);
+        }
+        return pinned;
+    }
+
     static String resolveFormat(String extFromUrl, byte[] data, String contentType) {
         String magic = sniffFormat(data);
         if (magic != null) {

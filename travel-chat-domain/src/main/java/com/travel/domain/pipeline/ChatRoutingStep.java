@@ -303,7 +303,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
     /**
      * BX-1b（F-4）：检索本轮城市优先——PLANNING 轮意图感知改写目的地上下文（路由层
      * ThreadLocal 源头，AttractionFilterAgent 零改动）：
-     * ① 本轮显式输入含 fact.cities 清单城（CH-A1 341→CI-B5 361）→ 用本轮城（同城/跨城皆然，本轮意图优先于锚定）；
+     * ① 本轮显式输入含 fact.cities 清单城（CH-A1 341→CI-B5 361→CJ-audit2 373）→ 用本轮城（同城/跨城皆然，本轮意图优先于锚定）；
      * ② 无清单城且锚定城不在本轮输入 → null 不前缀（清单外城如兰州=诚实空检索，
      * 禁锚定前缀串扰）；其余（REFINE/开关关/锚定城在本轮输入）=锚定现状不变。
      * T-1a 契约原样保留：锚定读取失败/无锚定按 null（新逻辑纯字符串运算不抛）。

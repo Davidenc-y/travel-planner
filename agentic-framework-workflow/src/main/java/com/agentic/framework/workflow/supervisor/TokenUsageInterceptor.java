@@ -1,5 +1,6 @@
 package com.agentic.framework.workflow.supervisor;
 
+import org.springframework.beans.factory.ObjectProvider;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelCallHandler;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelRequest;
@@ -85,12 +86,13 @@ public class TokenUsageInterceptor extends ModelInterceptor {
     private final TurnCancellationRegistry cancellationRegistry;
 
     /** S-C2c：预算超限 trip 既有 QuotaShortCircuit wire（optional 注入，null=门关闭） */
-    @Autowired(required = false)
-    private QuotaTripwire quotaTripwire;
+    private final ObjectProvider<QuotaTripwire> quotaTripwireProvider;
 
     /** BM-1b：构造时播种进程内 ns 单源（metadata 四键 ns 拼接的唯一种子点）。 */
-    public TokenUsageInterceptor(TurnCancellationRegistry cancellationRegistry, Environment environment) {
+    public TokenUsageInterceptor(TurnCancellationRegistry cancellationRegistry, Environment environment,
+                                 ObjectProvider<QuotaTripwire> quotaTripwireProvider) {
         this.cancellationRegistry = cancellationRegistry;
+        this.quotaTripwireProvider = quotaTripwireProvider;
         NS_HOLDER.compareAndSet(null, AgenticNamespace.of(AgenticNamespace.resolve(environment)));
     }
 
@@ -194,7 +196,8 @@ public class TokenUsageInterceptor extends ModelInterceptor {
      * 无 tripwire/无上限 一律静默跳过（关闭态等价）。
      */
     private void enforceBudget(ModelRequest request, String requestId) {
-        if (quotaTripwire == null || request.getContext() == null) {
+        QuotaTripwire tripwire = quotaTripwireProvider == null ? null : quotaTripwireProvider.getIfAvailable();
+        if (tripwire == null || request.getContext() == null) {
             return;
         }
         Object cap = request.getContext().get(budgetMaxTokensKey());
@@ -206,7 +209,7 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         if (total > number.longValue()) {
             Object turnKey = request.getContext().get(turnCancellationKey());
             String scope = (turnKey instanceof String s && !s.isBlank()) ? s : requestId;
-            quotaTripwire.trip(scope);
+            tripwire.trip(scope);
         }
     }
 

@@ -86,15 +86,16 @@ public class SelfRagStrategy implements com.agentic.framework.rag.strategy.RagSt
      */
     private boolean shouldRetrieve(String query) {
         try {
+            // CK-D2c：领域规则行外置 self_rag_domain_words.st（PromptFiles 载荷；缺失=快速失败原语义）
+            String domainRules = com.travel.common.util.PromptFiles.get("self_rag_domain_words");
             String prompt = String.format("""
                     判断以下查询是否需要检索旅游知识库（回答 YES 或 NO）：
                     查询：%s
 
                     规则：
-                    - 询问具体景点、路线、酒店、美食 → YES
-                    - 闲聊、打招呼、问天气常识 → NO
+                    %s
                     只回答 YES 或 NO。
-                    """, query);
+                    """, query, domainRules);
             String response = chatModel.call(prompt);
             boolean should = response != null && response.trim().toUpperCase().startsWith("Y");
             log.debug("[SelfRAG] shouldRetrieve={}, response={}", should, response);

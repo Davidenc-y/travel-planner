@@ -34,13 +34,14 @@ public class ChatKnowledgeStep implements ChatPipelineStep {
 
     /** CJ-B4 收编锚（轮一）：管线统一入口——委托 writeUserMessageAsync（原方法保持 public
      *  不降级，编排器翻 true 后降级=CK）；异步句柄入 attributes("knowledgeWriteHandle")。
-     *  披露：writeAsync 返回 void=fire-and-forget 无真句柄，此处存 dispatch 完成标记
-     *  future 承载键面（真句柄需 writer 面返回 Future=CK 挂账）。 */
+     *  CK-B6（K-14 清偿）：真句柄承载——完成=本批切片 ES 写入落定（成功或失败；
+     *  失败已内吞=恒正常完成）。 */
     @Override
     public ChatPipelineContext execute(ChatPipelineContext ctx) {
-        writeUserMessageAsync(ctx.sessionId(), ctx.message());
+        java.util.concurrent.CompletableFuture<?> handle = sessionKnowledgeWriter.writeAsync(
+                ctx.sessionId(), sessionContextChunker.chunkUserMessage(ctx.sessionId(), ctx.message()));
         java.util.Map<String, Object> attrs = new java.util.HashMap<>(ctx.attributes());
-        attrs.put("knowledgeWriteHandle", java.util.concurrent.CompletableFuture.completedFuture(null));
+        attrs.put("knowledgeWriteHandle", handle);
         return ctx.withAttributes(attrs);
     }
 }

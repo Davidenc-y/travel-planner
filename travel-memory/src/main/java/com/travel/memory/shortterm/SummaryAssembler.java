@@ -1,5 +1,6 @@
 package com.travel.memory.shortterm;
 
+import org.springframework.beans.factory.ObjectProvider;
 import com.travel.common.entity.chat.ChatMessage;
 import com.travel.common.util.JsonUtils;
 import com.travel.memory.shortterm.SessionMemoryPort;
@@ -49,8 +50,10 @@ public class SummaryAssembler {
 
     // M24（E3）：DETOUR 摘要过滤（闸门 3）——可选依赖（测试直构时为 null=不过滤）
     // U-3b 审计实施（B 案）：原行内 FQN 双字段改经中立端口注入（DetourSessionFilterAdapter 委托）
+    /** CK-E2：Provider 型收敛（原 @Autowired(required=false) 字段注入；bean 缺省/直构
+     *  未注值=getIfAvailable() 返回 null=不过滤）。@Qualifier 显式构造器签名不变（R4.1 同律）。 */
     @Autowired(required = false)
-    private com.travel.memory.detour.SessionDetourFilterPort detourFilterPort;
+    private ObjectProvider<com.travel.memory.detour.SessionDetourFilterPort> detourFilterPortProvider;
 
     /**
      * CB-2a：统一消毒 Port（框架 ContentSanitizerPort 纯 POJO——业务装配侧
@@ -60,14 +63,16 @@ public class SummaryAssembler {
      * 胁迫源头）+ callLlm 的输出（防模型回声词汇持久化）+校验面（CB-1c）。
      */
     @Autowired(required = false)
-    com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
+    ObjectProvider<com.agentic.framework.core.content.ContentSanitizerPort> contentSanitizerPortProvider; // 包级=同包测试直设面（原字段同形态）
 
     /** CB-2a：消毒入口（包私有=单测执法；Port 缺省=恒等）。 */
     String scrub(String text) {
-        if (text == null || contentSanitizerPort == null) {
+        var sanitizer = contentSanitizerPortProvider == null
+                ? null : contentSanitizerPortProvider.getIfAvailable();
+        if (text == null || sanitizer == null) {
             return text;
         }
-        return contentSanitizerPort.sanitize(text);
+        return sanitizer.sanitize(text);
     }
 
     public SummaryAssembler(@Qualifier("lightModel") ChatModel chatModel,
@@ -114,7 +119,7 @@ public class SummaryAssembler {
 
     /** M24（E3）：闸门 3 生效判定（配置/匹配器缺失 = 不过滤）。 */
     private boolean summaryFilterActive() {
-        return detourFilterPort != null; // U-3b：开关+匹配已封装于 Port 实现（关闭时 Port.shouldFilter 恒 false）
+        return detourFilterPortProvider != null && detourFilterPortProvider.getIfAvailable() != null; // U-3b：开关+匹配已封装于 Port 实现（关闭时 Port.shouldFilter 恒 false）
     }
 
     public SessionMemoryPort.SummaryInfo getSummaryInfo(String sessionId) {
@@ -173,7 +178,8 @@ public class SummaryAssembler {
             // M24（E3）闸门 3：收口摘要同样剔除 DETOUR 轮
             if (summaryFilterActive()) {
                 messages = filterDetourTurns(messages,
-                        content -> detourFilterPort != null && detourFilterPort.shouldFilter(content));
+                        content -> { var f = detourFilterPortProvider == null ? null : detourFilterPortProvider.getIfAvailable();
+                                return f != null && f.shouldFilter(content); });
             }
             String fullText = buildFullText(messages, props.getSummaryMaxChars());
             // CA-3b：收口摘要生成+保真校验循环同样收敛框架骨架（语义逐字节等价；
@@ -237,7 +243,8 @@ public class SummaryAssembler {
             // M24（E3）闸门 3：摘要输入剔除 DETOUR 轮（确定性重评；默认关=零变化）
             if (summaryFilterActive()) {
                 newMessages = filterDetourTurns(newMessages,
-                        content -> detourFilterPort != null && detourFilterPort.shouldFilter(content));
+                        content -> { var f = detourFilterPortProvider == null ? null : detourFilterPortProvider.getIfAvailable();
+                                return f != null && f.shouldFilter(content); });
             }
             String incremental = buildFullText(newMessages, props.getSummaryMaxChars());
             if (incremental.isBlank()) {

@@ -1,5 +1,6 @@
 package com.travel.domain.agent;
 
+import org.springframework.beans.factory.ObjectProvider;
 import com.agentic.framework.workflow.supervisor.DedupSubAgentHook;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
@@ -69,8 +70,10 @@ public abstract class AbstractReactSubAgent {
             }
             // S-B6b：Span 拦截器挂最内层（index 0=最贴 handler）——量纯模型调用耗时；
             // requestId 经 ModelRequest context 显式传递（跨线程合规，见 SpanModelInterceptor）
-            if (spanModelInterceptor != null) {
-                interceptors.add(0, spanModelInterceptor);
+            SpanModelInterceptor spanInterceptor = spanModelInterceptorProvider == null
+                    ? null : spanModelInterceptorProvider.getIfAvailable();
+            if (spanInterceptor != null) {
+                interceptors.add(0, spanInterceptor);
             }
             if (!interceptors.isEmpty()) {
                 builder.interceptors(interceptors.toArray(new ModelInterceptor[0]));
@@ -129,7 +132,9 @@ public abstract class AbstractReactSubAgent {
         return null;
     }
 
-    /** S-B6b：图流子代理 Span 拦截器（optional 字段注入，bean 缺省=不挂载）。 */
+    /** S-B6b：图流子代理 Span 拦截器。CK-E2：Provider 型收敛（bean 缺省/直构未注值=getIfAvailable()
+     *  返回 null=不挂载）。抽象基类无统一构造面（子类构造各异），保持字段注入形态=诚实披露，
+     *  optional null 语义已由 Provider 承载（E2 目标=显式化 optional，非教条构造化）。 */
     @Autowired(required = false)
-    private SpanModelInterceptor spanModelInterceptor;
+    private ObjectProvider<SpanModelInterceptor> spanModelInterceptorProvider;
 }

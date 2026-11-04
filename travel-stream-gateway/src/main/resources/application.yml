@@ -69,6 +69,10 @@ spring:
             data-id: travel-sentinel-system-stream-gateway.json
             rule-type: system
 travel:
+  # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
+  # NACOS_ADDR 通用恒检守卫内置=生效必填集 两键（NACOS+REDIS_HOST）；仅 prod profile 生效，dev 面零影响）
+  common:
+    prod-required-keys: REDIS_HOST
   gateway:
     # planning 基座地址（V-3c PlanningStreamClient WebClient SSE 消费目标）
     planning-base-url: ${PLANNING_BASE_URL:http://localhost:8081}

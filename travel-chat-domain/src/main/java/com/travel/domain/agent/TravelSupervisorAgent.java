@@ -198,6 +198,10 @@ public class TravelSupervisorAgent {
         // Z-4e：SpanCollector 接线迁至 StreamExecutor 构造参数（同实例语义保持）；
         // ChatBudgetPresets 仍经 setter（W-AR-1 原样）。
         this.graphExecutor.setBudgetPresets(chatBudgetPresets);
+        // CK-B1（G-17 一行接线+E-165）：CI-E3 组合面三新语义键真接线——此前
+        // setWorkflowProperties 仅有声明无调用点（断链实锚：cancel-on-interrupt 假翻转
+        // 两批存活），本行即修复；E-165 接线断言测试=常驻回归锁（本地树）
+        this.graphExecutor.setWorkflowProperties(workflowProperties);
         // BZ-1：闸门开时注入并行预执行对（preference∥attraction——双轨 prompt 已解耦，
         // 候选经 Phase A 预注入，两单元无数据依赖；单测/实弹经 executor 注入面）
         if (parallelDispatchEnabled) {

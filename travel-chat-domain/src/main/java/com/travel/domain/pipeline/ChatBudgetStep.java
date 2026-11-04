@@ -80,10 +80,31 @@ public class ChatBudgetStep implements ChatPipelineStep {
     @Value("${travel.memory.recall-semantic-top-k:0}")
     private int recallSemanticTopK;
 
+    /** CK-A3（G-13）：直答检索放行键（04 键目录 A3 两行；committed true，回退 false=旧行为字节等价；
+     *  与 A1 硬路由两闸独立——关此键不影响意图面）。 */
+    @Value("${travel.chat.direct-answer.retrieval.enabled:true}")
+    private boolean directAnswerRetrievalEnabled;
+
+    /** CK-A3：FUNCTIONAL 检索深度（独立于规划面 attraction-candidates-top-k，互不影响）。 */
+    @Value("${travel.chat.direct-answer.retrieval.top-k:3}")
+    private int directAnswerRetrievalTopK;
+
     /** 配置面（单测注入用；生产由 @Value 绑定） */
     void setRecallSemanticTopK(int recallSemanticTopK) {
         this.recallSemanticTopK = recallSemanticTopK;
     }
+
+    void setDirectAnswerRetrievalEnabled(boolean v) {
+        this.directAnswerRetrievalEnabled = v;
+    }
+
+    void setDirectAnswerRetrievalTopK(int v) {
+        this.directAnswerRetrievalTopK = v;
+    }
+
+    /** CK-A3：A1 定位词表复用（可选注入=@ConditionalOnResource 装配面；缺省=旧行为不放行）。 */
+    @Autowired(required = false)
+    com.travel.common.config.ChatWordLists wordLists;
 
     // ============ BT-7b（L2 组装时防御）：compose 出口单点消毒 ============
     // 词表单源=application-chat.yml travel.guard.prompt-injection.*（与 PromptInjectionRule/L3
@@ -171,6 +192,14 @@ public class ChatBudgetStep implements ChatPipelineStep {
         // 上抛类型不得被包装改变）；意图门控语义不变（非检索意图不发起知识库调用，
         // 会话检索本就无条件执行）。
         boolean needRetrieval = needsKnowledgeRetrievalByIntent(intent);
+        // CK-A3（G-13 幻觉断链修复）：直答检索放行——FUNCTIONAL+定位词（A1 词表复用）经既有
+        // 「候选」段通道进组合输入（DirectRouteHandler 直答消费 ctx.composed()=候选随组合文本
+        // 接地；与 PLANNING 同一通道=结构一致；候选处于 UserFence.wrap 包裹内=间接注入安全面，
+        // 设计披露并采纳）。top-k 独立键=规划面 attraction-candidates-top-k 不受影响。
+        boolean directAnswerRetrieval = directAnswerRetrievalEligible(intent, message);
+        if (directAnswerRetrieval) {
+            needRetrieval = true;
+        }
         // CA-3c：裸 supplyAsync 收敛 LlmCallRunner 无超时重载（R14-1——禁 orTimeout(0)；
         // commonPool 显式传递=执行器语义等价，命名观测+异常统一日志）
         java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
@@ -178,7 +207,8 @@ public class ChatBudgetStep implements ChatPipelineStep {
                         java.util.concurrent.ForkJoinPool.commonPool(),
                         () -> knowledgeRetrievalService.retrieveCandidates(
                         message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
-                        ragInjectionProperties.getAttractionCandidatesTopK()))
+                        directAnswerRetrieval ? directAnswerRetrievalTopK
+                                : ragInjectionProperties.getAttractionCandidatesTopK()))
                 : java.util.concurrent.CompletableFuture.completedFuture("[]");
         java.util.concurrent.CompletableFuture<List<Map<String, Object>>> sessionHitsFuture =
                 com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-session-hits",
@@ -291,6 +321,21 @@ public class ChatBudgetStep implements ChatPipelineStep {
     }
 
     /**
+     * CK-A3（G-13）：直答检索放行门控——enabled 键 + intent=FUNCTIONAL + 消息命中 A1
+     * name-query 词表（硬路由词复用：硬路由 FUNCTIONAL 已保证无 guard 词；五类词命中的
+     * FUNCTIONAL 如"你能做什么"不命中定位词=不放行）。wordLists 缺省
+     * （@ConditionalOnResource 装配面缺失）=不放行（旧行为字节等价）。
+     */
+    private boolean directAnswerRetrievalEligible(ChatIntent intent, String message) {
+        if (!directAnswerRetrievalEnabled || intent != ChatIntent.FUNCTIONAL || wordLists == null) {
+            return false;
+        }
+        java.util.List<String> nq = wordLists.getHeuristics().getNameQuery();
+        return nq != null && !nq.isEmpty() && com.travel.common.util.AgentOutputUtils.containsAny(
+                message == null ? "" : message.trim(), nq.toArray(new String[0]));
+    }
+
+    /**
      * M4-5a：Judge 适用条件——开关开启 + 意图 ∈ {PLANNING, REFINE}
      * （RECALL/PROFILE/CHAT/FUNCTIONAL 豁免：回顾类必须消费会话知识）+ 至少一段非空。
      * CA-1c：candidates 空串/空白不再判真（空串=无检索面不应开 Judge；旧判断仅排除
@@ -386,10 +431,15 @@ public class ChatBudgetStep implements ChatPipelineStep {
     @Override
     public ChatPipelineContext execute(ChatPipelineContext ctx) {
         ChatMemoryStep.MemoryContext mem = ctx.memory();
+        // CK-B2a（K-15 Budget 扩展字段清偿）：管线基面读 ctx 四扩展字段调十参面——
+        // 编排器路径与 ChatService 高级场景入参同面（锚定段/锚定集合/偏好段/检索后缀）；
+        // ctx compact 构造器 null 归一（""/List.of()）=六参基面既有默认逐字节（等价律
+        // OrderEquivalenceTest）；键关=本方法不经编排器=零生产行为变化。
         ChatBudgetStep.BudgetContext budget = compose(ctx.sessionId(), ctx.userId(), ctx.intent(),
                 ctx.message(),
                 mem == null ? null : mem.profileContext(),
-                mem == null ? null : mem.historySection());
+                mem == null ? null : mem.historySection(),
+                ctx.anchorSection(), ctx.anchorIds(), ctx.preferenceSection(), ctx.querySuffix());
         return ctx.withBudget(budget);
     }
 }

@@ -11,6 +11,12 @@
       "type": "java.lang.Boolean",
       "description": "会话取消广播开关（BL-2a 条件键迁移；运行时观察键同步面）",
       "defaultValue": "true"
+    },
+    {
+      "name": "agentic.workflow.task.max-depth",
+      "type": "java.lang.Integer",
+      "defaultValue": 2,
+      "description": "CK-B5：组合深度帽（E-155 现行为=2；帽经构造参数注入宿主）"
     }
   ],
   "hints": []

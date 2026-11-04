@@ -77,6 +77,15 @@ function isDedupeEligible(config: InternalAxiosRequestConfig): boolean {
 // ==================== 认证辅助（F87） ====================
 
 /** M5-1：显式登出期间抑制 401 自动跳登录——登出统一回首页，避免被在途 401 覆盖 */
+// CK-E6：HttpOnly refresh cookie 通道模式标记（键定义于 http 层=auth→http 既有依赖方向，
+// 禁 auth 反向 import 成环；auth.ts re-export 同键常量）
+export const REFRESH_VIA_COOKIE_KEY = 'refreshViaCookie';
+
+function refreshViaCookieActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  return localStorage.getItem(REFRESH_VIA_COOKIE_KEY) === 'true';
+}
+
 let suppressAuthRedirect = false;
 
 export function setSuppressAuthRedirect(value: boolean): void {
@@ -102,20 +111,29 @@ function redirectToLogin(): void {
 
 let refreshPromise: Promise<string | null> | null = null;
 
-/** 单飞刷新：并发 401 只触发一次 refresh；成功更新 localStorage 并返回新 token */
+/** 单飞刷新：并发 401 只触发一次 refresh；成功更新 localStorage 并返回新 token。
+ *  CK-E6 双模式：refreshViaCookie 标记=无 body token（HttpOnly cookie 同站携带，
+ *  withCredentials=true）+不持久化 refreshToken（cookie 轮换由后端 Set-Cookie 承载）；
+ *  标记缺省=原 body token 面（flag-off 兼容）。 */
 async function tryRefresh(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
-  const refreshToken = localStorage.getItem('refreshToken');
+  const viaCookie = refreshViaCookieActive();
+  const refreshToken = viaCookie ? 'cookie-channel' : localStorage.getItem('refreshToken');
   if (!refreshToken) return null;
   try {
     const res = await axios.post<R<AuthResponse>>(
       `${PLANNING_BASE}/api/v1/auth/refresh`,
-      { refreshToken },
-      { timeout: 15000 },
+      viaCookie ? {} : { refreshToken },
+      { timeout: 15000, withCredentials: viaCookie || undefined },
     );
     const data = res.data.data;
     localStorage.setItem('accessToken', data.accessToken);
-    localStorage.setItem('refreshToken', data.refreshToken);
+    // CK-E6：cookie 通道=body refreshToken 已抹空（后端 Set-Cookie 轮换承载）→空串守卫跳过
+    // CK-audit3（2026-11-04 浏览器实弹）：后端刷新响应=兼容面仍携带 body refreshToken，
+    // cookie 模式下同样禁持久化（否则 XSS 目标复燃——登录面已抹空、刷新面回写=半实现）
+    if (data.refreshToken && !viaCookie) {
+      localStorage.setItem('refreshToken', data.refreshToken);
+    }
     localStorage.setItem('userId', String(data.userId));
     localStorage.setItem('username', data.username);
     if (typeof document !== 'undefined') {
@@ -284,8 +302,13 @@ export function getErrorMessage(err: unknown): string {
       || '模型额度不足：当前模型不可用，请切换其他可用模型，或在 DashScope 控制台充值/关闭”仅免费额度”后重试';
   }
   // S-A4/A-5（P1-②）：模型不可用/无权限（403 无额度码）——与额度不足区分的独立文案
+  // （CK-B3/B4：40302 语义唯一化后仅剩 MODEL_UNAVAILABLE）
   if (e?.response?.data?.code === 40302) {
     return e?.response?.data?.message || '该模型当前不可用，请切换模型';
+  }
+  // CK-B4：注入防线阻断（40308）——透传后端 message
+  if (e?.response?.data?.code === 40308) {
+    return e?.response?.data?.message || '输入包含不安全指令，请调整后重试';
   }
   // CA-4a：内容安全拦截（40305 毒性防线 deny）——透传后端 message
   if (e?.response?.data?.code === 40305) {

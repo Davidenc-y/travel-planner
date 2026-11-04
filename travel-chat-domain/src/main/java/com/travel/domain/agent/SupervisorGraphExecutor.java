@@ -417,9 +417,12 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         // CI-E3 字节等价接线律：两键全关（cancel-on-interrupt=false 且 unit-deadline-ms=0）
         // ⇒ registry=null 且 deadline=0 ⇒ E1 重载直接委托既有 run()（老代码路径逐字节，
         // "默认关=现行为"从声称变成构造保证）。
+        // CK-B1（G-19）：registry 容器 CopyOnWriteArrayList——填充在虚拟线程、取消方在请求线程，
+        // 裸 ArrayList 无 happens-before（取消方可能读到半构建容器/丢条目）；TaskCtx 构造参数
+        // 类型 List<CompletableFuture<?>> 不变
         java.util.List<java.util.concurrent.CompletableFuture<?>> compositeRegistry =
                 workflowProperties != null && workflowProperties.getTask().isCancelOnInterrupt()
-                        ? new java.util.ArrayList<>() : null;
+                        ? new java.util.concurrent.CopyOnWriteArrayList<>() : null;
         long compositeDeadlineAt = workflowProperties != null
                 ? Math.max(0, workflowProperties.getTask().getUnitDeadlineMs()) : 0;
         if (compositeDeadlineAt > 0) {
@@ -435,74 +438,87 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 new com.agentic.framework.workflow.supervisor.task.TaskCtx(
                         userInput, config, compositeDeadlineAt, 1, compositeRegistry);
         // CJ-B1：宿主取消面字段自裸注册表 List 收敛为 TaskCtx（cancelAll 唯一入口）
-        activeCompositeCtx = compositeCtx;
-        com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome pre =
-                new com.agentic.framework.workflow.supervisor.task.ParallelTask(pair, 1).execute(compositeCtx);
-        java.util.Map<String, Object> outputs = new java.util.LinkedHashMap<>(pre.values());
-        StringBuilder sections = new StringBuilder(userInput);
-        // 缺员补跑（单单元串行）：预执行单侧失败时该节点回到串行直调（零整批失败）
-        for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : pair) {
-            if (outputs.containsKey(unit.outputKey())) {
-                continue;
+        try {
+                activeCompositeCtx = compositeCtx;
+            com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome pre =
+                    // CK-B5（甲案）：真组合结构——叶子叶（扁平等价）；帽经构造参数注入（B1 接线同族）
+                    new com.agentic.framework.workflow.supervisor.task.ParallelTask(
+                            pair.stream().<com.agentic.framework.workflow.supervisor.task.TaskComponent>map(
+                                com.agentic.framework.workflow.supervisor.task.LeafTask::new).toList(),
+                            1,
+                            workflowProperties != null
+                                    ? workflowProperties.getTask().getMaxDepth() : 2)
+                            .execute(compositeCtx);
+            java.util.Map<String, Object> outputs = new java.util.LinkedHashMap<>(pre.values());
+            StringBuilder sections = new StringBuilder(userInput);
+            // 缺员补跑（单单元串行）：预执行单侧失败时该节点回到串行直调（零整批失败）
+            for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : pair) {
+                if (outputs.containsKey(unit.outputKey())) {
+                    continue;
+                }
+                // CI-E2：补跑=LeafTask（units=1 锚与现行单补跑语义一致；E3：复用同 ctx=同 registry/deadline）
+                com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome single =
+                        new com.agentic.framework.workflow.supervisor.task.LeafTask(unit).execute(compositeCtx);
+                outputs.putAll(single.values());
             }
-            // CI-E2：补跑=LeafTask（units=1 锚与现行单补跑语义一致；E3：复用同 ctx=同 registry/deadline）
-            com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome single =
-                    new com.agentic.framework.workflow.supervisor.task.LeafTask(unit).execute(compositeCtx);
-            outputs.putAll(single.values());
-        }
-        if (outputs.isEmpty()) {
-            return invokeVendorGraph(supervisor, userInput, config);
-        }
-        sections.append(buildContextSections(outputs, pair));
-        // 尾链顺序直调（每步以上游产物增强上下文；单步失败=该键缺席，下游继续）。
-        // CI-E2 披露：尾链=逐子"增强输入"演进面（sections 随上一步产物增长），SequentialTask
-        // （CJ-B1 已删死面）的共享定输入形状不适配；预算重试环=条件分支层——两者按方案预设
-        // 出口保留原循环体（组合面外条件层，禁止为迁就组合面改写重试/增强语义）。
-        for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
-            com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
-                    com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
-                            List.of(unit), sections.toString(), config);
-            if (!step.values().isEmpty()) {
-                outputs.putAll(step.values());
-                sections.append(buildContextSections(step.values(), List.of(unit)));
+            if (outputs.isEmpty()) {
+                return invokeVendorGraph(supervisor, userInput, config);
             }
-        }
-        // BZ-2c（R1-1/R11-2）：预算 1.2x 重试环（≤1 次）——超支时追加反馈段仅重跑两尾步
-        // （preference/attractions 不重跑=省 token）；解析失败/budget 缺失=跳过（fail-safe 直通）
-        int overrunState = budgetOverrunState(outputs);
-        // BZ-audit4：重试判定观测（TRIGGERED/SKIP 两态均留原始值截断，判定不可见=不可审计）
-        if (overrunState != BUDGET_RETRY_PASS) {
-            log.info("[ParallelPipeline] budget overrun check: state={}, budgetRaw={}, costRaw={}",
-                    overrunState == BUDGET_RETRY_TRIGGERED ? "TRIGGERED" : "SKIP",
-                    truncateForLog(outputs.get("preference")),
-                    truncateForLog(outputs.get("budgetEstimate")));
-        }
-        if (overrunState == BUDGET_RETRY_TRIGGERED) {
-            double total = numericField(outputs.get("budgetEstimate"), "totalCost");
-            double budget = numericField(outputs.get("preference"), "budget");
-            // BZ-audit2：墙感知守卫——两尾步重跑预留 20s；余量不足跳过重试（保轮次完成优于
-            // 重试触墙整轮超时；PLANNING 档墙 45s 下四节点贴近墙值，无守卫则重试易触墙）
-            if (System.currentTimeMillis() + BUDGET_RETRY_RESERVE_MS > deadlineMs) {
-                log.info("[ParallelPipeline] budget overrun retry skipped: insufficient wall remaining, "
-                        + "total={}, budget={}", total, budget);
-            } else {
-            sections.append(budgetFeedback(total, budget));
+            sections.append(buildContextSections(outputs, pair));
+            // 尾链顺序直调（每步以上游产物增强上下文；单步失败=该键缺席，下游继续）。
+            // CI-E2 披露：尾链=逐子"增强输入"演进面（sections 随上一步产物增长），SequentialTask
+            // （CJ-B1 已删死面）的共享定输入形状不适配；预算重试环=条件分支层——两者按方案预设
+            // 出口保留原循环体（组合面外条件层，禁止为迁就组合面改写重试/增强语义）。
             for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
                 com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
                         com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
-                                List.of(unit), sections.toString(), config);
+                                List.of(unit), sections.toString(), config, 0L, compositeRegistry); // CK-B1：取消穿透补全（5 参，deadline 0=不设单元超时）
                 if (!step.values().isEmpty()) {
                     outputs.putAll(step.values());
                     sections.append(buildContextSections(step.values(), List.of(unit)));
                 }
             }
-            log.info("[ParallelPipeline] budget overrun retry executed: total={}, budget={}", total, budget);
+            // BZ-2c（R1-1/R11-2）：预算 1.2x 重试环（≤1 次）——超支时追加反馈段仅重跑两尾步
+            // （preference/attractions 不重跑=省 token）；解析失败/budget 缺失=跳过（fail-safe 直通）
+            int overrunState = budgetOverrunState(outputs);
+            // BZ-audit4：重试判定观测（TRIGGERED/SKIP 两态均留原始值截断，判定不可见=不可审计）
+            if (overrunState != BUDGET_RETRY_PASS) {
+                log.info("[ParallelPipeline] budget overrun check: state={}, budgetRaw={}, costRaw={}",
+                        overrunState == BUDGET_RETRY_TRIGGERED ? "TRIGGERED" : "SKIP",
+                        truncateForLog(outputs.get("preference")),
+                        truncateForLog(outputs.get("budgetEstimate")));
             }
+            if (overrunState == BUDGET_RETRY_TRIGGERED) {
+                double total = numericField(outputs.get("budgetEstimate"), "totalCost");
+                double budget = numericField(outputs.get("preference"), "budget");
+                // BZ-audit2：墙感知守卫——两尾步重跑预留 20s；余量不足跳过重试（保轮次完成优于
+                // 重试触墙整轮超时；PLANNING 档墙 45s 下四节点贴近墙值，无守卫则重试易触墙）
+                if (System.currentTimeMillis() + BUDGET_RETRY_RESERVE_MS > deadlineMs) {
+                    log.info("[ParallelPipeline] budget overrun retry skipped: insufficient wall remaining, "
+                            + "total={}, budget={}", total, budget);
+                } else {
+                sections.append(budgetFeedback(total, budget, budgetRetryFeedbackTemplate)); // CK-D2a：实例字段穿透 static 面
+                for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
+                    com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
+                            com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
+                                    List.of(unit), sections.toString(), config, 0L, compositeRegistry); // CK-B1：取消穿透补全（5 参，deadline 0=不设单元超时）
+                    if (!step.values().isEmpty()) {
+                        outputs.putAll(step.values());
+                        sections.append(buildContextSections(step.values(), List.of(unit)));
+                    }
+                }
+                log.info("[ParallelPipeline] budget overrun retry executed: total={}, budget={}", total, budget);
+                }
+            }
+            OverAllState state = buildParallelInitialState(userInput);
+            state.updateState(outputs);
+            log.info("[ParallelPipeline] deterministic four-node complete: keys={}", outputs.keySet());
+            return Optional.of(state);
+        } finally {
+            // CK-B1（G-19 轮终残留）：本轮组合面上下文用毕即清（成功/异常双路径）——
+            // 取消窗口只覆盖本轮在飞，防跨轮误取消
+            activeCompositeCtx = null;
         }
-        OverAllState state = buildParallelInitialState(userInput);
-        state.updateState(outputs);
-        log.info("[ParallelPipeline] deterministic four-node complete: keys={}", outputs.keySet());
-        return Optional.of(state);
     }
 
     /** BZ-1：vendor 整图直调（预执行不可行时的完全回退=BY-2a3 原路径）。 */
@@ -546,11 +562,11 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     static final int BUDGET_RETRY_PASS = 0;
     static final int BUDGET_RETRY_SKIP = -1;
 
-    /** BZ-2c（R1-1 ④）：预算重试反馈文案（复用 planning RetryCounterNode 措辞，内联常量不跨模块引字符串）。 */
-    private static final String BUDGET_RETRY_FEEDBACK_TEMPLATE =
-            "【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，超出 %s 元。"
-                    + "请在本轮重新编排路线与估算费用时优先选择免费/低门票景点，并压缩住宿与交通档次，"
-                    + "使新的预估总费用不超过预算上限。";
+    /** BZ-2c（R1-1 ④）：预算重试反馈文案——CK-D2a：yml 单源（travel.chat.supervisor.budget-retry-feedback；
+     *  %s×3 占位；空=代码缺省模板保留回退面）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.chat.supervisor.budget-retry-feedback:【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，超出 %s 元。请在本轮重新编排路线与估算费用时优先选择免费/低门票景点，并压缩住宿与交通档次，使新的预估总费用不超过预算上限。}")
+    private String budgetRetryFeedbackTemplate;
 
     /**
      * BZ-2c（R11-2 可测性抽取，零语义变化）：预算超支三态判定——
@@ -586,10 +602,18 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** BZ-audit2：预算重试两尾步的墙钟预留（ms）——余量不足跳过重试保整轮完成。 */
     static final long BUDGET_RETRY_RESERVE_MS = 20_000L;
 
-    static String budgetFeedback(double total, double budget) {
-        return "\n\n" + BUDGET_RETRY_FEEDBACK_TEMPLATE
+    static String budgetFeedback(double total, double budget, String ymlTemplate) {
+        String template = ymlTemplate == null || ymlTemplate.isBlank()
+                ? BUDGET_RETRY_FEEDBACK_FALLBACK : ymlTemplate; // CK-D2a：yml 单源，空=代码缺省
+                return "\n\n" + template
                 .formatted(money(total), money(budget), money(total - budget)) + "\n";
     }
+
+    /** CK-D2a：代码缺省模板（yml 空回退面）。 */
+    private static final String BUDGET_RETRY_FEEDBACK_FALLBACK =
+            "【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，超出 %s 元。"
+                    + "请在本轮重新编排路线与估算费用时优先选择免费/低门票景点，并压缩住宿与交通档次，"
+                    + "使新的预估总费用不超过预算上限。";
 
     /** BZ-2c（R2-5 零新建）：产物字符串→JSON 数值字段——围栏剥离复用 AgentOutputUtils、
      * 读取复用 JsonUtils.getMapper()；异常/缺字段/非数值回 -1。 */

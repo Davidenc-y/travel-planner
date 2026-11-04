@@ -35,26 +35,36 @@ public class SessionContextRetentionJob {
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     private static final int SINGLE_ROUND_CAP = 5000;
 
+    private SessionContextRetentionProperties retentionProperties;
+
+    /** CK-C4：属性注入（optional=直构路径缺省 0 关闭态）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRetentionProperties(SessionContextRetentionProperties retentionProperties) {
+        this.retentionProperties = retentionProperties;
+    }
+
     private final org.elasticsearch.client.RestHighLevelClient esClient;
     private final io.milvus.client.MilvusServiceClient milvusClient;
 
-    /** 保留天数（默认 0=关；&gt;0 启用清扫；建议 30d）。 */
-    @Value("${travel.rag.session-context.retention-days:0}")
-    private int retentionDays;
+    /** CK-C4：保留天数热更面——@Value 字段退役，读 SessionContextRetentionProperties（逐调用读）。 */
+    private int retentionDays() {
+        return retentionProperties == null ? 0 : retentionProperties.getRetentionDays();
+    }
 
     public SessionContextRetentionJob(org.elasticsearch.client.RestHighLevelClient esClient,
                                       io.milvus.client.MilvusServiceClient milvusClient) {
         this.esClient = esClient;
         this.milvusClient = milvusClient;
+        // 直构路径：字段保持 null→retentionDays()=0 关闭态（Spring 装配经 optional setter 覆盖）
     }
 
     /** 键覆盖面（单测直设）。 */
     void setRetentionDays(int days) {
-        this.retentionDays = days;
-    }
-
-    int retentionDays() {
-        return retentionDays;
+        // CK-C4：单测直设面改经 properties（直构路径惰性兜底=null→新建零破坏，R20 判例族）
+        if (this.retentionProperties == null) {
+            this.retentionProperties = new SessionContextRetentionProperties();
+        }
+        this.retentionProperties.setRetentionDays(days);
     }
 
     /** cutoff 生成（包级可见=单测同构断言面）。 */
@@ -71,14 +81,15 @@ public class SessionContextRetentionJob {
     /** 每日 03:47（避开整点）；retention-days<=0 时零行为（默认关=回退态）。 */
     @Scheduled(cron = "0 47 3 * * ?")
     public void sweep() {
-        if (retentionDays <= 0) {
+        if (retentionDays() <= 0) {
             return;
         }
-        String cutoff = cutoffFor(retentionDays, LocalDateTime.now());
+        int days = retentionDays();
+        String cutoff = cutoffFor(days, LocalDateTime.now());
         long esDeleted = sweepEs(cutoff);
         long milvusDeleted = sweepMilvus(cutoff);
         log.info("[SessionContextRetention] 清扫完成: retentionDays={}, cutoff={}, esDeleted={}, milvusDeleted={}（对账差值=双侧各自审计面）",
-                retentionDays, cutoff, esDeleted, milvusDeleted);
+                days, cutoff, esDeleted, milvusDeleted);
     }
 
     /** ES 面：range createdAt < cutoff，batchSize 500，单轮上限防洪。 */

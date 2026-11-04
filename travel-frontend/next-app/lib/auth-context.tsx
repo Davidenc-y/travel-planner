@@ -22,6 +22,8 @@ function clearLocalAuth() {
   localStorage.removeItem('refreshToken');
   localStorage.removeItem('userId');
   localStorage.removeItem('username');
+  // CK-E6：登出清 cookie 通道模式标记（HttpOnly cookie 本体由后端 Set-Cookie Max-Age=0 清除）
+  localStorage.removeItem('refreshViaCookie');
 }
 
 interface AuthContextType {
@@ -95,7 +97,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = (token: string, refreshToken: string, userId: number, username: string) => {
     localStorage.setItem('accessToken', token);
-    localStorage.setItem('refreshToken', refreshToken);
+    // CK-E6：cookie 通道（applyAuthResponseMode 抹空 refreshToken）→跳过持久化（HttpOnly 承载）
+    if (refreshToken) {
+      localStorage.setItem('refreshToken', refreshToken);
+    }
     localStorage.setItem('userId', String(userId));
     localStorage.setItem('username', username);
     setAuthCookie(token);

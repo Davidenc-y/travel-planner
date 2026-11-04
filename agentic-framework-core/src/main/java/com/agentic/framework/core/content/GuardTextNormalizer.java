@@ -50,6 +50,61 @@ public final class GuardTextNormalizer {
         if (n == null || n.isEmpty()) {
             return n;
         }
-        return n.replaceAll("[ \u00A0\u3000\t]", "");
+        // CK-D6：分隔符剥离前置（match-copy 专用；折叠前=结构标记不影响词面）
+        n = stripDelimiters(n);
+        // CK-D4：匹配视图折叠（CharFolder 静态链；1:1 契约=偏移映射不变）——normalize() 输出面不折
+        for (CharFolder f : FOLDERS) {
+            n = f.fold(n);
+        }
+        // CK-D4：非空白填充字符剥离（travel.guard.guard-text.filler-chars；match-copy 专用；
+        // E-159 对称律由 GTN 单源自动保证）
+        for (String fc : FILLER_CHARS) {
+            n = n.replace(fc, "");
+        }
+        return n.replaceAll("[  　	]", "");
+    }
+
+    /** CK-D6：stripDelimiters——match-copy 专用分隔符剥离（代码围栏```/井号行/尖括号对/
+     *  Markdown 分隔线；零词表纯结构）；normalizeForMatch 前置调用（折叠前=分隔符不影响词面）。 */
+    public static String stripDelimiters(String s) {
+        if (s == null || s.isEmpty()) {
+            return s;
+        }
+        String n = s;
+        // 代码围栏 ```（含语言标注行）
+        n = n.replaceAll("(?m)^```[a-zA-Z]*\s*$", "").replace("```", "");
+        // 井号行首（标题标记；仅行首 1~N 个 # 后随空格）
+        n = n.replaceAll("(?m)^#{1,6}\s+", "");
+        // 尖括号对 <tag>...</tag>（保留内容）
+        n = n.replaceAll("<[^<>]{1,64}>", "");
+        // Markdown 分隔线（--- *** ___ 整行）
+        n = n.replaceAll("(?m)^(?:-{3,}|\\*{3,}|\\_{3,})\\s*$", "");
+        return n;
+    }
+
+    /** CK-D4：匹配视图折叠静态链（volatile 整体替换=线程安全；显式注册的库风格表面）。 */
+    private static volatile java.util.List<CharFolder> FOLDERS = java.util.List.of();
+
+    /** CK-D4：非空白填充字符（业务键 filler-chars；缺省 ·*_-~.、。；置空=零剥离）。 */
+    private static volatile java.util.List<String> FILLER_CHARS =
+            java.util.List.of("·", "*", "_", "-", "~", ".", "、", "。");
+
+    /** CK-D4：显式注册折叠链（业务 @Component 调用）；注册期以样本串校验 1:1 契约，违者拒注册。 */
+    public static void registerFolders(java.util.List<CharFolder> fs) {
+        final String probe = "樣本校驗串abc123";
+        for (CharFolder f : fs) {
+            if (f.fold(probe).length() != probe.length()) {
+                throw new IllegalArgumentException(
+                        "CK-D4: CharFolder must be length-preserving: " + f.getClass().getName());
+            }
+        }
+        FOLDERS = java.util.List.copyOf(fs);
+    }
+
+    /** CK-D4：填充字符显式设置（业务键绑定面；null=保持缺省）。 */
+    public static void setFillerChars(java.util.List<String> fillerChars) {
+        if (fillerChars != null) {
+            FILLER_CHARS = java.util.List.copyOf(fillerChars);
+        }
     }
 }

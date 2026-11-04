@@ -3,24 +3,22 @@ package com.agentic.framework.cache.core;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * BB-4：缓存 TTL 随机化工具（雪崩防护）——批量同时写入的缓存加 ±20% 抖动，
- * 避免同批过期引发雪崩式击穿。纯静态工具零依赖。
+ * BB-4：缓存 TTL 随机化（雪崩防护）——批量同时写入的缓存加抖动，避免同批过期雪崩。
+ * CK-E2：实例 bean 化（FrameworkCacheAutoConfiguration @Bean 注入 percent）。原静态
+ * configure 隐藏注值面退役（BU-12/E2 禁 autoconfig 副作用）；同签名静/实方法不可共存，
+ * 静态面全删，消费方同步实例化迁移（RedisResultCache 默认 20% 构造通道+ItineraryDetailCache
+ * ObjectProvider 注入，两处迁移披露于各自类注）。
  */
-public final class TtlJitter {
+public class TtlJitter {
 
-    private TtlJitter() {
+    private final int jitterPercent;
+
+    public TtlJitter(int jitterPercent) {
+        this.jitterPercent = Math.max(0, jitterPercent);
     }
 
-    /** BU-12 收尾：抖动百分比接线（Properties.ttlJitterPercent 装配期注入；缺省 20=原常量等价）。 */
-    private static volatile int jitterPercent = 20;
-
-    /** AutoConfiguration 装配期单点注入（AgenticCacheProperties.ttlJitterPercent）。 */
-    public static void configure(int percent) {
-        jitterPercent = Math.max(0, percent);
-    }
-
-    /** 在基准 TTL 上加 [0, base*jitterPercent%] 的随机抖动（恒正偏移——只增不减，不缩短有效窗口）。 */
-    public static long jitter(long baseMillis) {
+    /** 实例面：基准 TTL 加 [0, base*percent%] 抖动（恒正偏移）。 */
+    public long jitter(long baseMillis) {
         if (baseMillis <= 0) {
             return baseMillis;
         }
@@ -28,8 +26,12 @@ public final class TtlJitter {
         return baseMillis + ThreadLocalRandom.current().nextLong(0, amp);
     }
 
-    /** Duration 版。 */
-    public static java.time.Duration jitter(java.time.Duration base) {
+    /** 实例面 Duration 重载（RedisResultCache/ItineraryDetailCache 主消费形态）。 */
+    public java.time.Duration jitter(java.time.Duration base) {
+        if (base == null || base.isZero() || base.isNegative()) {
+            return base;
+        }
         return java.time.Duration.ofMillis(jitter(base.toMillis()));
     }
+
 }

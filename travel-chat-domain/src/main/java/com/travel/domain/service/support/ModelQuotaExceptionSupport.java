@@ -31,6 +31,23 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 public final class ModelQuotaExceptionSupport {
 
+    /** CK-E9：403 额度词形单源（ModelErrorWordsProperties 经静态注册面注入——GTN 库风格
+     *  豁免先例；null/空=代码缺省 quota,arrears 同值回退=旧语义）。 */
+    private static volatile java.util.List<String> quotaWords =
+            java.util.List.of("quota", "arrears");
+
+    /** CK-E9：静态注册入口（ModelErrorWordsPropertiesConfig @PostConstruct 调用；public=跨包注册桥）。 */
+    public static void registerQuotaWords(java.util.List<String> words) {
+        if (words != null && !words.isEmpty()) {
+            quotaWords = java.util.List.copyOf(words);
+        }
+    }
+
+    /** CK-E9：词形读面（单测直验面）。 */
+    static java.util.List<String> quotaWords() {
+        return quotaWords;
+    }
+
     /** S 审计修复（T1 实弹）：直答流路径的 403 包装在 NonTransientAiException（body 在 message），
      *  非 RestClient/WebClientResponseException——两 walker 原样漏识别 → 用户见通用兜底而非 40303/40302。 */
     private static boolean aiExClassifies(Throwable cur, boolean quotaMode) {
@@ -86,11 +103,12 @@ public final class ModelQuotaExceptionSupport {
     }
 
     private static boolean isQuotaLike(int status, String body) {
-        // E-111（BU-1 三分）：额度类收窄=403 且错误体含 quota/arrears 字样（free quota
-        // 为 quota 子串不单列）；限流状态级判定已移交 isRateLimited——本方法体禁再现
-        // 限流状态码字面量（arch-check E-111 方法体级守卫执法面，违者 FAIL）。
+        // E-111（BU-1 三分）：额度类收窄=403 且错误体含词形表字样（CK-E9：字面 quota/arrears
+        // 迁 yml 词形表——缺省同值=旧语义回退；free quota 为 quota 子串不单列）；限流状态级
+        // 判定已移交 isRateLimited——本方法体禁再现限流状态码字面量（arch-check E-111
+        // 方法体级守卫执法面，违者 FAIL）。
         String lower = body == null ? "" : body.toLowerCase();
-        return status == 403 && (lower.contains("quota") || lower.contains("arrears"));
+        return status == 403 && quotaWords.stream().anyMatch(lower::contains);
     }
 
     /**

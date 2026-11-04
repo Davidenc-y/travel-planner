@@ -55,6 +55,11 @@ public final class TaskCtx {
         return Math.max(1, deadlineMs - System.currentTimeMillis());
     }
 
+    /** CK-B5（单源复活）：深度读取面——ParallelTask.execute 校验 ctx.depth==myDepth 消费。 */
+    public int depth() {
+        return depth;
+    }
+
     /** E-155：子上下文（depth+1，同注册表同 deadline）。 */
     public TaskCtx child() {
         return new TaskCtx(input, parentConfig, deadlineMs, depth + 1, cancelRegistry);

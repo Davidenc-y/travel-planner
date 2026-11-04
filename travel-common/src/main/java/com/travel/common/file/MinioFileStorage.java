@@ -21,6 +21,12 @@ public class MinioFileStorage implements FileStoragePort {
     private final MinioClient client;
     private final FileStorageProperties props;
 
+    /** CK-B7a（K-13）：presign ttl clamp 上界（travel.file.presign.ttl-seconds.max，
+     *  默认 604800=现硬编码 7 天上界=现行为逐字节；直构零 Spring 面=字段默认值生效）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.file.presign.ttl-seconds.max:604800}")
+    private int presignTtlSecondsMax = 604800;
+
     public MinioFileStorage(MinioClient client, FileStorageProperties props) {
         this.client = client;
         this.props = props;
@@ -43,10 +49,12 @@ public class MinioFileStorage implements FileStoragePort {
 
     @Override
     public String presignedGetUrl(String bucket, String object) {
+        // CK-B7a（K-13）：ttl clamp 至 [1, max]（默认 max=604800=原 7 天=现行为逐字节）
+        int ttlSeconds = Math.max(1, Math.min(7 * 24 * 3600, presignTtlSecondsMax));
         try {
             return client.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET).bucket(bucket).object(object)
-                    .expiry(7, TimeUnit.DAYS).build());
+                    .expiry(ttlSeconds, TimeUnit.SECONDS).build());
         } catch (Exception e) {
             throw new IllegalStateException("MinIO 预签名失败: " + e.getMessage(), e);
         }

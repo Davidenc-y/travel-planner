@@ -42,6 +42,10 @@ import java.util.List;
 @Service
 public class TravelProfileServiceImpl implements TravelProfileService {
 
+    /** CK-D2a：词表单源注入（optional=直构兼容；null=map 空→default COMFORT）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.common.config.ChatWordLists wordLists;
+
     /** 历史行程条目数超阈值触发 LLM 压缩（F64/B2） */
     private static final int HISTORY_COMPACT_THRESHOLD = 10;
     /** 历史行程压缩后文本长度上限 */
@@ -536,15 +540,17 @@ public class TravelProfileServiceImpl implements TravelProfileService {
     /**
      * 出行人员 → 出行风格映射（F53；未识别默认 COMFORT）
      */
+    /** CK-D2a：party→style 映射 yml 单源（wordLists.partyStyleMap；空/缺键/未识别=
+     *  default COMFORT=现状语义，非 fail-fast）。 */
     private String mapTravelStyle(String party) {
         if (party == null) {
             return "COMFORT";
         }
-        return switch (party) {
-            case "独行" -> "ECONOMY";
-            case "情侣", "家庭", "朋友" -> "COMFORT";
-            default -> "COMFORT";
-        };
+        java.util.Map<String, String> map = wordLists == null ? null : wordLists.getPartyStyleMap();
+        if (map == null || map.isEmpty()) {
+            return "COMFORT";
+        }
+        return map.getOrDefault(party, "COMFORT");
     }
 
 }

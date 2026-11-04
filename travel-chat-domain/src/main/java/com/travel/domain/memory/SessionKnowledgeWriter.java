@@ -74,10 +74,11 @@ public class SessionKnowledgeWriter {
     /**
      * 异步写入一批切片（空集合跳过）。
      */
-    public void writeAsync(String sessionId, List<SessionChunk> chunks) {
+    public CompletableFuture<?> writeAsync(String sessionId, List<SessionChunk> chunks) {
         if (chunks == null || chunks.isEmpty() || sessionId == null || sessionId.isBlank()) {
-            return;
+            return CompletableFuture.completedFuture(null);
         }
+        List<CompletableFuture<Void>> handles = new ArrayList<>();
         for (SessionChunk chunk : chunks) {
             if (chunk.content() == null || chunk.content().isBlank()) {
                 continue;
@@ -100,15 +101,20 @@ public class SessionKnowledgeWriter {
             // MR-C1：写入侧留痕挂钩（整合服务台账；门控关=服务内部直接丢弃，零副作用）
             consolidationService.recordChunk(sessionId, chunk.type(), seq, safeContent,
                     String.valueOf(body.get("createdAt")));
-            CompletableFuture.runAsync(() -> {
+            handles.add(CompletableFuture.runAsync(() -> {
                 try {
                     knowledgeClient.writeSessionContext(body);
                 } catch (Exception e) {
                     log.warn("[SessionKnowledge] 切片写入失败（不影响主流程）: chunkId={}, error={}",
                             chunkId, e.getMessage());
                 }
-            }, WRITE_EXECUTOR);
+            }, WRITE_EXECUTOR));
         }
+        // CK-B6（K-14）：真句柄=全部切片 ES 写入落定（写入失败已内吞=句柄恒正常完成，
+        // fire-and-forget 语义保持）；空切片（全滤）=即时完成空句柄
+        return handles.isEmpty()
+                ? CompletableFuture.completedFuture(null)
+                : CompletableFuture.allOf(handles.toArray(new CompletableFuture[0]));
     }
 
     /**

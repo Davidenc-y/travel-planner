@@ -29,12 +29,17 @@ public interface GroundingChecker {
 
     Logger LOG = LoggerFactory.getLogger(GroundingChecker.class);
 
-    /** S-D2：标注后缀常量（ChatRoutingStep 计数口径同源） */
-    String UNKNOW_SOURCE_MARK = "（非知识库来源，请核实）";
+    /** CK-C5：业务话术迁业务——default 空实现（空=不标注），AttractionGroundingChecker
+     *  覆盖返回现文案（框架零业务词；接口消费方经 unknownSourceMark() 取值）。 */
+    default String unknownSourceMark() {
+        return "";
+    }
 
-    /** 归一化时移除的常见后缀（剩余长度 &lt; 2 时不移除，避免“故宫”被误删） */
-    List<String> SUFFIXES = List.of(
-            "博物院", "博物馆", "风景区", "景区", "公园", "寺", "塔");
+    /** CK-C5：后缀表迁业务——default 空表（normalize 语义=无后缀可剥），业务覆盖经
+     *  nameSuffixes()（travel.rag.grounding.name-suffixes yml 键=现 7 词）。 */
+    default java.util.List<String> nameSuffixes() {
+        return java.util.List.of();
+    }
 
     /** M8-7：格式化文本行（编号/圆点列表）提取 */
     Pattern LINE_ITEM = Pattern.compile(
@@ -107,7 +112,7 @@ public interface GroundingChecker {
             return new RetentionReport(List.copyOf(previousNames), previousNames.size(), 0);
         }
         List<String> lost = previousNames.stream()
-                .filter(p -> newNames.stream().noneMatch(n -> matches(p, n)))
+                .filter(p -> newNames.stream().noneMatch(n -> matches(p, n, this.nameSuffixes()))) // CK-C5：业务后缀表经实例覆盖面
                 .toList();
         return new RetentionReport(lost, previousNames.size(), previousNames.size() - lost.size());
     }
@@ -268,11 +273,22 @@ public interface GroundingChecker {
     }
 
     private static boolean matchedAny(Set<String> candidates, String outputName) {
-        return candidates.stream().anyMatch(c -> matches(c, outputName));
+        return matchedAny(candidates, outputName, java.util.List.of());
     }
 
-    /** 双向 contains 或归一化后相等，任一命中即算匹配 */
+    /** CK-C5：后缀表参数化重载（业务 checker 经 nameSuffixes() 传入）。 */
+    private static boolean matchedAny(Set<String> candidates, String outputName,
+                                      java.util.List<String> suffixes) {
+        return candidates.stream().anyMatch(c -> matches(c, outputName, suffixes));
+    }
+
+    /** 双向 contains 或归一化后相等，任一命中即算匹配（二参=空后缀表兼容面）。 */
     static boolean matches(String candidate, String outputName) {
+        return matches(candidate, outputName, java.util.List.of());
+    }
+
+    /** CK-C5：后缀表参数化重载（业务面=attractive checker nameSuffixes()）。 */
+    static boolean matches(String candidate, String outputName, java.util.List<String> suffixes) {
         if (candidate == null || outputName == null) {
             return false;
         }
@@ -284,13 +300,13 @@ public interface GroundingChecker {
         if (c.contains(o) || o.contains(c)) {
             return true;
         }
-        return normalize(c).equals(normalize(o));
+        return normalize(c, suffixes).equals(normalize(o, suffixes));
     }
 
     /** 去常见后缀（剩余长度 ≥2）；"故宫博物院" → "故宫"、"天坛公园" → "天坛" */
-    public static String normalize(String name) {
+    public static String normalize(String name, java.util.List<String> suffixes) {
         String n = name == null ? "" : name.trim();
-        for (String suffix : SUFFIXES) {
+        for (String suffix : suffixes) {
             if (n.length() - suffix.length() >= 2 && n.endsWith(suffix)) {
                 n = n.substring(0, n.length() - suffix.length()).trim();
             }

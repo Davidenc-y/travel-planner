@@ -456,6 +456,42 @@ e145_n=$(printf '%s' "$e145_violations" | grep -c . || true)
 ' "$e145_violations"; FAIL=1; }
 echo "E-145 gate: business agentic.* @Value whitelist=9 frozen files, violations=$e145_n (CF-D4 FAIL-gate)"
 
+
+# CK-C6（K-6 增量面）：属性默认值业务词扫描——仅锚定字段初始化行（禁扫 javadoc/注释行，
+#   白名单豁免测试树）；锚定正则=private (String|List<String>) 字段初始化含业务词。
+python - <<'PYEOF2' || FAIL=1
+import glob, os, re, sys
+pat = re.compile(r'^\s*private\s+(String|List<String>)\s+\w+\s*=\s*".*(travel|attraction|itinerary|knowledge|-knowledge|city)', re.I)
+LEGACY = {'AgenticRagProperties.java'}  # C6 门=增量门：BW-10⑪ 既有 cityAttrKey 豁免（禁追改存量）
+violations = []
+for f in glob.glob('agentic-framework-*/src/main/**/*.java', recursive=True):
+    if '/target/' in f or os.path.basename(f) in LEGACY:
+        continue
+    for i, line in enumerate(open(f, encoding='utf-8', errors='replace'), 1):
+        if pat.match(line):
+            violations.append(f'{f}:{i}:{line.strip()[:90]}')
+print(f"CK-C6 gate1: property-default business-word scan violations={len(violations)} (anchored lines; legacy exempt=1 BW-10⑪ file)")
+for v in violations:
+    print('  ', v)
+sys.exit(1 if violations else 0)
+PYEOF2
+
+# CK-C6 门②：重复错误码扫描（ErrorCode values 无重复 code——反射面=源码正则提取）
+python - <<'PYEOF2' || FAIL=1
+import re, sys
+src = open('travel-common/src/main/java/com/travel/common/exception/ErrorCode.java', encoding='utf-8').read()
+codes = re.findall(r'\((\d{5})\s*,', src)
+seen, dup = set(), []
+for c in codes:
+    if c in seen:
+        dup.append(c)
+    seen.add(c)
+print(f"CK-C6 gate2: ErrorCode codes={len(codes)} duplicates={len(dup)} (B3 no-reuse discipline)")
+if dup:
+    print('  dup:', dup)
+sys.exit(1 if dup else 0)
+PYEOF2
+
 if [ "$FAIL" -eq 0 ]; then
   echo "arch OK"
 else

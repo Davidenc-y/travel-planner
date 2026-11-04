@@ -322,12 +322,78 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
         return false;
     }
 
+    /** CK-D3（G-30）：市/自治区/自治州/地区/盟/林区 后缀归一——LLM 返"济南市"时
+     *  termQuery 字面不等=0 召回（前端有去"市"防御后端无）。二段式：先 contains 命中
+     *  直返；未命中→剥后缀再 contains；仍无→原值（最长相邻后缀优先=自治州先于州族）。 */
     private String normalizeCity(String city) {
         if (city == null || city.isBlank() || "null".equalsIgnoreCase(city) || "无".equals(city)) {
             return null;
         }
-        return city.trim();
+        String trimmed = city.trim();
+        // 段一：全名 equals 清单命中=归一态——但清单另有以 trimmed 为前缀的更长全称条目时
+        // （"延边"+"延边朝鲜族自治州"并存），trimmed 可能是带后缀形态，须先进段二剥
+        if (hitsUniverse(trimmed) && prefixOfUniverse(trimmed) == null) {
+            return trimmed;
+        }
+        // 段二：剥后缀再试（后缀清单按长度降序=最长相邻优先；循环剥≤3 轮=多级
+        // 行政后缀如"朝鲜族自治州"两段；每轮 equals 校验，不再变化即止）
+        String cur = trimmed;
+        for (int round = 0; round < 3; round++) {
+            boolean strippedAny = false;
+            for (String suffix : SUFFIXES_ORDERED) {
+                if (cur.endsWith(suffix) && cur.length() > suffix.length()) {
+                    String stripped = cur.substring(0, cur.length() - suffix.length());
+                    if (hitsUniverse(stripped)) {
+                        return stripped;
+                    }
+                    // CK-D3：剥后仍不命中→清单项前缀校验（"延边朝鲜"startsWith"延边"→返清单项）
+                    String prefixHit = prefixOfUniverse(stripped);
+                    if (prefixHit != null) {
+                        return prefixHit;
+                    }
+                    cur = stripped;
+                    strippedAny = true;
+                    break;
+                }
+            }
+            if (!strippedAny) {
+                break;
+            }
+        }
+        return trimmed;
     }
+
+    /** CK-D3：清单项前缀校验（剥后残余以清单项开头→返回该清单项；多级后缀面）。 */
+    private String prefixOfUniverse(String name) {
+        var cities = properties.getCities();
+        if (cities == null || cities.isEmpty()) {
+            return null;
+        }
+        for (String c : cities) {
+            if (name.startsWith(c)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** CK-D3：清单命中（equals 字面=termQuery 命中判据；段一归一态直返/段二剥离后校验共用）。 */
+    private boolean hitsUniverse(String name) {
+        var cities = properties.getCities();
+        if (cities == null || cities.isEmpty()) {
+            return false;
+        }
+        for (String c : cities) {
+            if (name.equals(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** CK-D3：后缀清单（长度降序=最长相邻优先；"自治区/自治州/地区/盟/林区/市"）。 */
+    private static final java.util.List<String> SUFFIXES_ORDERED =
+            java.util.List.of("自治区", "自治州", "林区", "地区", "盟", "市");
 
     private String normalizeType(String type) {
         if (type == null || type.isBlank() || "null".equalsIgnoreCase(type) || "无".equals(type)) {

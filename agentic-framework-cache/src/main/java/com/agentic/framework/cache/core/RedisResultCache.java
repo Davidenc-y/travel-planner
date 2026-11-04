@@ -14,7 +14,8 @@ import java.util.function.Supplier;
  * <p>设计要点：
  * <ul>
  *   <li><b>fail-open</b>：Redis 异常（get/put 均含）→ 降级直查 supplier（P0-BB⑴）；</li>
- *   <li><b>TTL 随机化</b>：put 时 TtlJitter.jitter(base) 加 ±20% 抖动（P0-BB⑵）；</li>
+ *   <li><b>TTL 随机化</b>：put 时经 TtlJitter 实例加 [0, +percent%] 抖动（P0-BB⑵；
+ *       CK-E2 实例化——默认构造 20%，bean 注入通道随 yml agentic.cache.ttl-jitter-percent）；</li>
  *   <li><b>空值缓存</b>：supplier 返回 null → 存空标记 "{EMPTY}"（短 TTL 60s），下次命中跳过 DB（P0-BB⑶）；</li>
  *   <li><b>线程安全</b>：无进程内状态，全部操作委托 StringRedisTemplate；多实例安全（Redis 为共享层）。</li>
  * </ul>
@@ -34,10 +35,19 @@ public class RedisResultCache {
 
     private final StringRedisTemplate redis;
     private final String keyPrefix;
+    /** CK-E2：TtlJitter 实例化迁移（原静态 TtlJitter.jitter 调用点）——两参构造委托
+     *  默认 20%（=原静态面 legacyPercent 默认，yml 全仓零 ttl-jitter 覆盖实证=行为等价），
+     *  七个既有构造站点零改；新构造通道（3 参）供 bean 化注入迁移。 */
+    private final TtlJitter ttlJitter;
 
     public RedisResultCache(StringRedisTemplate redis, String keyPrefix) {
+        this(redis, keyPrefix, new TtlJitter(20));
+    }
+
+    public RedisResultCache(StringRedisTemplate redis, String keyPrefix, TtlJitter ttlJitter) {
         this.redis = redis;
         this.keyPrefix = keyPrefix;
+        this.ttlJitter = ttlJitter;
     }
 
     /** 读取缓存——命中返回反序列化值（含空标记→null），miss 或异常返回 null（调用方自行直查）。 */
@@ -49,7 +59,7 @@ public class RedisResultCache {
     public <T> void put(String key, T value, Duration baseTtl) {
         try {
             String fullKey = keyPrefix + key;
-            Duration ttl = TtlJitter.jitter(baseTtl);
+            Duration ttl = ttlJitter.jitter(baseTtl);
             if (value == null) {
                 redis.opsForValue().set(fullKey, EMPTY_MARKER, EMPTY_TTL);
             } else {

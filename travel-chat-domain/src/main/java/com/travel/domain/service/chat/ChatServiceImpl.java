@@ -300,11 +300,15 @@ public class ChatServiceImpl implements ChatService {
  BJ-13a：流准备协作类（门面字段懒建；依赖=门面既有注入通道，可选件 per-call 传入）。 */
     private StreamPreparer streamPreparer;
 
+    /** CK-B2b：编排器注入（可选字段注入=CB-R5 判例遵从，@RequiredArgsConstructor 构造面零变化）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
+
     private StreamPreparer streamPreparer() {
         if (streamPreparer == null) {
             streamPreparer = new StreamPreparer(chatGuardStep, chatPersistenceStep, sessionGuardProps,
                     titleProps, sessionStorePort, breakpointStore, cancellationRegistry,
-                    cancellationBroadcaster, modelRegistry);
+                    cancellationBroadcaster, modelRegistry, pipelineOrchestrator);
         }
         return streamPreparer;
     }
@@ -316,42 +320,6 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /** BJ-13a 存档：迁出前收敛体（仅存档不调用；下一版本清理）。 */
-    @SuppressWarnings("unused")
-    private ChatStreamExecutor.ChatStreamPrepared prepareStreamBodyArchive(ChatTurnRequest req) {
-        java.util.List<Long> anchorIds = req.anchorIds() == null
-                ? java.util.List.of() : req.anchorIds();
-        // F52：防御脏 userId（兜底 0 会导致 user_id=0 画像/会话）。
-        if (req.userId() == null || req.userId() <= 0) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED.code(), ErrorCode.UNAUTHORIZED.message());
-        }
-        // M7 D6：请求级 model 必须在注册表且 selectable，否则入口快速失败
-        chatGateSupport.validateModel(modelRegistry, req.model());
-        // F90：调用前安全防护（Prompt 注入检测）→ MessagePipeline 步骤 1
-        chatGuardStep.check(req.userId(), req.message());
-        // M3-11：步骤 2 持久化（会话校验 + 用户消息落库）
-        ChatSession session = requireOwnedSession(req.userId(), req.sessionId());
-        // AB-5c/AC-3a：时段画像采集委托 ProfileCollector（sendMessage/prepareStream 全重载
-        // 汇于本方法每轮一次；E-33 默认关/fail-open 语义随门面保留；未注入=null 零采集）
-        if (profileCollector != null) {
-            profileCollector.collectSlotUsage(req.userId());
-        }
-        // M4-3：幂等门禁（在用户消息落库之前；未命中时用户消息已在门禁事务内追加）
-        TurnGate gate = chatPersistenceStep.beginTurn(
-                req.sessionId(), req.userId(), req.clientMessageId(), req.message());
-        String updatedSessionTitle = null;
-        if (gate.proceed()) {
-            chatGateSupport.enforceTurnEntry(sessionGuardProps, session, gate,
-                    chatPersistenceStep, req.sessionId(), req.message());
-            updatedSessionTitle = chatTurnTitlePolicy.firstMessageTitle(
-                    sessionStorePort, titleProps, req.sessionId(), req.message());
-            chatGateSupport.clearBreakpointsAndTerminate(gate, breakpointStore, chatPersistenceStep,
-                    cancellationRegistry, cancellationBroadcaster, req.sessionId(), req.clientMessageId(),
-                    resumeLedgerEnabled ? supervisorResultLedger : null);
-        }
-        return new ChatStreamExecutor.ChatStreamPrepared(
-                req.sessionId(), req.message(), req.userId(), req.clientMessageId(), gate, updatedSessionTitle, req.model(),
-                anchorIds, ChatTurnRequest.preferencesToMap(req.preferences()));
-    }
 
     /**
      * M6-36：中断在途轮次（PENDING → FAILED + Redis 中断标记）。
@@ -442,7 +410,7 @@ public class ChatServiceImpl implements ChatService {
                     chatKnowledgeStep, chatIntentStep, chatMemoryStep, detourIsolationProperties,
                     detourWordMatcher, preferenceSectionRenderer, chatPreferenceStep,
                     chatBudgetStep, attentionFocusResolver,
-                    supervisorResultLedger);
+                    supervisorResultLedger, pipelineOrchestrator);
         }
     }
 

@@ -31,6 +31,24 @@ public class GuardProperties {
         private List<String> warnKeywords = new ArrayList<>();
     }
 
+    /** CK-D6：词表四新族（C5 多语言 warn / C6 分隔符模板标记 warn / C7 间接触发语 block /
+     *  C9 外泄诱导 block）——E-167：执行器零词条撰写（空族+结构接线；词条审计段录入后
+     *  vocab-sync 断言非空才可开 enabled）。框架持结构零词值（同 Toxicity 先例）。 */
+    private final VocabFamilies vocabFamilies = new VocabFamilies();
+
+    public VocabFamilies getVocabFamilies() {
+        return vocabFamilies;
+    }
+
+    @Data
+    public static class VocabFamilies {
+        private boolean enabled = false; // 总门：词条录入后审计段开启
+        private List<String> multilingualWarn = new ArrayList<>();     // C5
+        private List<String> delimiterTemplateWarn = new ArrayList<>(); // C6
+        private List<String> indirectTriggerBlock = new ArrayList<>();  // C7
+        private List<String> exfiltrationBlock = new ArrayList<>();     // C9
+    }
+
     /** CA-4a/E-131：毒性防线嵌套段——框架持结构零词值（词表由 yml 投影注入）；
      * 独立子开关=规则级回退粒度；开启态空表由业务规则 fail-fast（与 PromptInjection 同构）。 */
     @Data

@@ -59,6 +59,12 @@ public class ModelRegistry {
         roles.forEach((role, list) -> frozen.put(role, List.copyOf(list)));
         this.byRole = Collections.unmodifiableMap(frozen);
 
+        long enabledCount = resolved.values().stream().filter(ModelDescriptor::enabled).count();
+        if (enabledCount == 0) {
+            // CK-E3：enabled 模型数=0（apiKeyEnv 全缺→全 disabled）——启动面 WARN 升 ERROR；
+            // 不拒启（disabled+WARN 逐模型保留），可观测面由 AgenticGatewayHealthIndicator DOWN 承载。
+            log.error("[ModelRegistry] enabled 模型数=0——网关模型路由不可用面（health DOWN 承载，不拒启）");
+        }
         log.info("[ModelRegistry] 模型注册表加载: enabled={}, models={}, selectable={}, "
                         + "main默认={}, light默认={}",
                 properties.isEnabled(), byKey.size(),

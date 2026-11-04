@@ -16,11 +16,11 @@ import org.springframework.boot.actuate.health.HealthIndicator;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-public class TraceAgenticHealthIndicator implements HealthIndicator {
+public class AgenticTraceHealthIndicator implements HealthIndicator {
 
     private final ObjectProvider<AgenticTraceProperties> propsProvider;
 
-    public TraceAgenticHealthIndicator(ObjectProvider<AgenticTraceProperties> propsProvider) {
+    public AgenticTraceHealthIndicator(ObjectProvider<AgenticTraceProperties> propsProvider) {
         this.propsProvider = propsProvider;
     }
 

@@ -17,14 +17,21 @@ public class PatternProvider {
     public static final List<String> ROLE_TOKENS =
             List.of("system:", "assistant:", "user:", "developer:");
 
-    private final String blockKeywordsRaw;
-    private final String warnKeywordsRaw;
+    private String blockKeywordsRaw;
+    private String warnKeywordsRaw;
 
     private volatile List<Pattern> patternCache;
 
     public PatternProvider(String blockKeywordsRaw, String warnKeywordsRaw) {
         this.blockKeywordsRaw = blockKeywordsRaw;
         this.warnKeywordsRaw = warnKeywordsRaw;
+    }
+
+    /** CK-C1：热重载面——synchronized 换 raw 源并失效 volatile 缓存（下次读面重编译）。 */
+    public synchronized void rebuild(String blockKeywordsRaw, String warnKeywordsRaw) {
+        this.blockKeywordsRaw = blockKeywordsRaw;
+        this.warnKeywordsRaw = warnKeywordsRaw;
+        this.patternCache = null;
     }
 
     /** 正则集编译（双读缓存）：block+warn 词表解析合并 ROLE_TOKENS 后统一字面量编译；空缺省=仅角色 token。 */

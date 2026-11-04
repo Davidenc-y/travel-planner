@@ -66,11 +66,29 @@ public class ChatWordLists {
     /** 组6（M23b/E3）：偶然偏移（DETOUR）高频模式——与主线无关的提问主题词（观测期判定用） */
     private List<String> detour = new ArrayList<>();
 
+    /** CK-D2a：问候词单源（键 travel.chat.word-lists.intents.chat-greeting-word；
+     *  yml 缺省值=词面首词语义保底；空/缺键=代码缺省"你好"）。 */
+    private String chatGreetingWord = "你好";
+
+    /** CK-D2a：party→style 映射单源（键 travel.chat.word-lists.fact.party-style-map；
+     *  空/缺键=未识别走 default COMFORT=现状语义，非 fail-fast）。 */
+    private java.util.Map<String, String> partyStyleMap = new java.util.LinkedHashMap<>();
+
+    /** CK-D2b：party→人数映射单源（键 travel.chat.word-lists.fact.party-size-map；
+     *  空/缺键/未命中=0 跳过校验=现状 default 语义，非 fail-fast）。 */
+    private java.util.Map<String, Integer> partySizeMap = new java.util.LinkedHashMap<>();
+
     @Data
     public static class Heuristics {
         private List<String> planning = new ArrayList<>();
         private List<String> recall = new ArrayList<>();
         private List<String> change = new ArrayList<>();
+        /** CK-A1（G-12/P-1b 真案）：定位词硬路由词——命中且无 guard 词 → FUNCTIONAL 直答组。
+         *  空=硬路由关闭（合法态，非 fail-fast：knowledge 进程经 @ConditionalOnResource
+         *  不载 chat yml 该组，且 yml 两键置空即自然回退）。 */
+        private List<String> nameQuery = new ArrayList<>();
+        /** CK-A1：定位词规划守卫词——命中则不走硬路由，交 LLM（行程语义问句保护）。 */
+        private List<String> nameQueryPlanningGuard = new ArrayList<>();
     }
 
     @Data
@@ -79,7 +97,7 @@ public class ChatWordLists {
         private List<String> constraintRegex = new ArrayList<>();
         private List<String> feedbackPatterns = new ArrayList<>();
         /** 编译后的正则缓存（validation 后可用） */
-        private transient List<Pattern> compiledRegex = new ArrayList<>();
+        private transient volatile List<Pattern> compiledRegex = new ArrayList<>();
     }
 
     @Data
@@ -130,6 +148,14 @@ public class ChatWordLists {
         // M23b（E3）：detour 组允许为空（空=判定器全部按主线处理，等价关闭）——不强制 fail-fast
         if (detour == null) {
             detour = new ArrayList<>();
+        }
+        // CK-A1（G-12/P-1b）：name-query 组与 guard 组允许为空（空=定位词硬路由关闭/无守卫）——
+        // 非 fail-fast（同 detour 先例；规格括注裁决：chat yml 有值才生效，置空即自然回退）
+        if (heuristics.getNameQuery() == null) {
+            heuristics.setNameQuery(new ArrayList<>());
+        }
+        if (heuristics.getNameQueryPlanningGuard() == null) {
+            heuristics.setNameQueryPlanningGuard(new ArrayList<>());
         }
 
         // 意图词跨组重复：语义提示（不阻断——优先级靠前的意图生效是既有语义）
@@ -188,6 +214,17 @@ public class ChatWordLists {
         } catch (Exception e) {
             throw new IllegalStateException("加载词表单源失败: " + e.getMessage(), e);
         }
+    }
+
+    /** CK-C2：regex 热重编译——volatile 列表交换（新表编译失败抛出=监听器保留旧面+ERROR；
+     *  @PostConstruct 校验不重跑）。 */
+    public synchronized void recompileRegex() {
+        List<Pattern> fresh = new ArrayList<>();
+        for (String regex : chunker.getConstraintRegex()) {
+            fresh.add(Pattern.compile(regex));
+        }
+        chunker.setCompiledRegex(fresh);
+        log.info("[WordLists] chunker regex 热重编译完成: {} 条", fresh.size());
     }
 
     /** 调试/测试辅助：词表摘要 JSON。 */

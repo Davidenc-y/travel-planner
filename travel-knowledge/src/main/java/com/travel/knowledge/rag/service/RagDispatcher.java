@@ -74,16 +74,21 @@ public class RagDispatcher {
     /** P3：auto 复杂查询首选路由（supervisor / agent / heuristic），A/B 用——
      * E-148（CH-A4）：码内默认 supervisor 已删（CF-C4 起 Nacos 真值=agent），缺键=placeholder
      * 解析失败拒启（L359 的 null 防御保留为防御面）。 */
-    @Value("${travel.rag.auto-router}")
-    private String autoRouterMode;
+    /** CK-C4：auto-router 热更面——@Value 字段退役，读 RouteProperties.autoRouterMode
+     *  （逐调用读=Nacos 改值即时生效；缺省 "supervisor"=原 @Value 缺省语义）。 */
+    private com.travel.knowledge.rag.config.RagRouteProperties routeProperties;
+
+    private String autoRouterMode() {
+        return routeProperties == null ? "supervisor" : routeProperties.getAutoRouterMode();
+    }
 
     /** S-B2b（L1c）：对冲单飞注册表（optional 注入，bean 缺省=预启关闭，构造签名零变更——MR-D2 先例；BN-1 定界实例=RetrievedSearchDoc） */
     private HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry;
 
     /** S-B2b：hedge-enabled——E-148（CH-A4）：码内默认 false 已删（CF-C4 起 Nacos 真值=true），
      * 缺键=placeholder 解析失败拒启。 */
-    @Value("${" + TravelConfigKeys.RAG_HEDGE_ENABLED + "}")
-    private boolean hedgeEnabled;
+    // CK-C4：hedge-enabled @Value 字段退役——读 RouteProperties.hedgeEnabled（逐调用读）；
+    // TravelConfigKeys.RAG_HEDGE_ENABLED 常量保留（键目录/脚本面引用）。
 
     /** S-B2b：预启专用虚拟线程池（F46：与两 router 同 idiom，每类自有池，不共用公共 ForkJoinPool） */
     private static final ExecutorService HEDGE_EXECUTOR = AgenticExecutors.createVirtual("knowledge-ragdispatcher-hedge");
@@ -123,7 +128,7 @@ public class RagDispatcher {
      * @return true=预启已发射（供 router=hedged 标签判定）
      */
     private CompletableFuture<List<SearchResult>> maybePrefetchHedge(QueryIntent intent, int topK) {
-        if (!hedgeEnabled || hedgeRegistry == null) {
+        if (routeProperties == null || !routeProperties.isHedgeEnabled() || hedgeRegistry == null) {
             return null;
         }
         com.agentic.framework.rag.strategy.RagStrategyPort hybrid = strategies.get("hybridRag");
@@ -176,6 +181,7 @@ public class RagDispatcher {
         this.queryTtlCache = queryTtlCache;
         this.gatePoliciesByName = rekeyGatePolicies(gatePoliciesByBeanName == null ? Map.of() : gatePoliciesByBeanName);
         this.routeDecider = toDecider(routeProperties);
+        this.routeProperties = routeProperties; // CK-C4：热更面字段（两 @Value 键退役）
         log.info("RagDispatcher 初始化, 已注册策略: {}, GatePolicy: {}",
                 strategies.keySet(), this.gatePoliciesByName.keySet());
     }
@@ -360,7 +366,7 @@ public class RagDispatcher {
      * P3：auto 复杂查询的尝试顺序（由 travel.rag.auto-router 决定，A/B 用）
      */
     private List<String> attemptOrder() {
-        String mode = autoRouterMode == null ? "supervisor" : autoRouterMode.toLowerCase();
+        String mode = autoRouterMode() == null ? "supervisor" : autoRouterMode().toLowerCase();
         // S 审计修复：单层化——hedge 收割承担兜底（原 agent+supervisor 两层串行 6+8s 超 8s 总预算）
         return switch (mode) {
             case "agent" -> List.of("agent");

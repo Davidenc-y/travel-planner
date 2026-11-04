@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * MI-6：灰度开关单点（只读视图，读 Environment；不含动态写——动态切换留人工批次）。
  *
- * <p>聚合现存灰度键全集（2026-09-14 D-2a 增 {@code gray.itinerary-detail-cache.enabled}、
+ * <p>聚合现存灰度键全集（2026-09-14 D-2a 增 {@code gray.itinerary-detail-cache.enabled}〔CK-B7b 毕业：四点删〕、
  * D-2b 增 {@code gray.writeback-consumer.enabled}；CF-C1 删 {@code gray.stream.webflux-enabled}、
  * {@code gray.brief.redis.enabled} 两零消费死键；
  * 新增灰度键时在此登记 KNOWN_KEYS 即可进快照）。
@@ -51,8 +51,7 @@ public class GrayReleaseManager {
 
     /** 现存灰度键全集（新增灰度键在此登记即进快照）。 */
     public static final List<String> KNOWN_KEYS = List.of(
-            "gray.itinerary-detail-cache.enabled",
-            "gray.writeback-consumer.enabled");
+            "gray.writeback-consumer.enabled"); // CK-B7b：gray.itinerary-detail-cache 毕业（三点门控删）
 
     /** E-32 冻结：覆盖层 Redis hash 键。 */
     static final String OVERRIDE_HASH_KEY = "travel:gray:overrides";

@@ -47,6 +47,12 @@ public class LruTtlCache<K, V> {
         return map.size();
     }
 
+    /** CK-E4：取走即移除（TtftChannel take 语义承载；additive——既有 get/put/size 消费方零影响）。 */
+    public synchronized V remove(K key) {
+        Entry<V> e = map.remove(key);
+        return e == null ? null : e.value;
+    }
+
     private record Entry<V>(V value, long expireAt) {
     }
 }

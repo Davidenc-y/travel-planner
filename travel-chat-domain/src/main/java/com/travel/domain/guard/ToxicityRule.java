@@ -34,7 +34,7 @@ public class ToxicityRule implements GuardRule {
 
     private final GuardProperties properties;
 
-    private List<String> blockKeywords = List.of();
+    private volatile List<String> blockKeywords = List.of();
 
     public ToxicityRule(GuardProperties properties) {
         this.properties = properties;
@@ -47,11 +47,17 @@ public class ToxicityRule implements GuardRule {
      */
     @PostConstruct
     public void refreshKeywords() {
-        if (!properties.isEnabled() || !properties.getToxicity().isEnabled()) {
+        reload(this.properties);
+    }
+
+    /** CK-C1：词表热重载——volatile 词面交换（空词表抛出=监听器保留旧面）。 */
+    @Override
+    public void reload(GuardProperties props) {
+        if (!props.isEnabled() || !props.getToxicity().isEnabled()) {
             log.warn("[ToxicityGuard] 防护已关闭（travel.guard.enabled/toxicity.enabled=false），跳过词表校验");
             return;
         }
-        List<String> block = properties.getToxicity().getBlockKeywords();
+        List<String> block = props.getToxicity().getBlockKeywords();
         if (block == null || block.isEmpty()) {
             throw new IllegalStateException(
                     "travel.guard.toxicity.block-keywords 未配置：毒性防线词表已收敛为配置单源"

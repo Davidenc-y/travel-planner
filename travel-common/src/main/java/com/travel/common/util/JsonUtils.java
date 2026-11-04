@@ -2,10 +2,7 @@ package com.travel.common.util;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import java.util.Collections;
 import java.util.List;
@@ -20,40 +17,25 @@ import java.util.List;
  */
 public final class JsonUtils {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    /** CK-E1（K-2）：MAPPER 收敛单源——委托框架 JsonOps.getMapper()（配置逐字同构：
+     *  JavaTimeModule+WRITE_DATES_AS_TIMESTAMPS disabled+FAIL_ON_UNKNOWN_PROPERTIES false）。 */
+    private static final ObjectMapper MAPPER = com.agentic.framework.core.util.JsonOps.getMapper();
 
     private JsonUtils() {
     }
 
     /**
-     * 对象转 JSON 字符串
+     * 对象转 JSON 字符串（CK-E1：方法体委托 JsonOps.toJson，语义同构预检通过）
      */
     public static String toJson(Object obj) {
-        if (obj == null) {
-            return null;
-        }
-        try {
-            return MAPPER.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON 序列化失败: " + e.getMessage(), e);
-        }
+        return com.agentic.framework.core.util.JsonOps.toJson(obj);
     }
 
     /**
-     * JSON 字符串转对象
+     * JSON 字符串转对象（CK-E1：方法体委托 JsonOps.fromJson，语义同构预检通过）
      */
     public static <T> T fromJson(String json, Class<T> clazz) {
-        if (json == null || json.isEmpty()) {
-            return null;
-        }
-        try {
-            return MAPPER.readValue(json, clazz);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON 反序列化失败: " + e.getMessage(), e);
-        }
+        return com.agentic.framework.core.util.JsonOps.fromJson(json, clazz);
     }
 
     /**

@@ -25,7 +25,7 @@ import java.util.Map;
  * ①零行城市不在 GROUP BY 结果=闸门盲区（苏州/武汉等 7 零城恰是最重空烧源，实测
  * 苏州句 12,988 tokens/轮）；②counts map 迭代序首个文本命中+厚城一票否决——
  * composed 携带会话历史时历史厚城几乎必否决（实测含北京历史的杭州句 30,545 tokens
- * 直漏）。修复语义：以 {@link ChatWordLists#getFact()} 的 QU 城市宇宙（361 城单源，CI-B5）
+ * 直漏）。修复语义：以 {@link ChatWordLists#getFact()} 的 QU 城市宇宙（361→373 城单源，CI-B5/CJ-audit2）
  * 为扫描面——文本提及的宇宙城市中<b>任一厚语料→放行</b>（保多城消息厚城价值）；
  * <b>全部薄或零行→拦</b>（返回首个命中的薄/零城名）。</p>
  *

@@ -23,19 +23,19 @@ public class ChatGuardStep implements ChatPipelineStep {
 
     private final GuardService guardService;
 
-    public void check(Long userId, String message) {
+    void check(Long userId, String message) {
         var guard = guardService.check(String.valueOf(userId), message);
         if (!guard.allowed()) {
             // CA-4a：毒性防线 deny 独立出码 40305（以规则固定 deny 理由判别——
-            // GuardResult 中立 record 不携带码）；注入防线 40302 语义不变
+            // GuardResult 中立 record 不携带码）；CK-B3：注入分支 40302→GUARD_INJECTION_BLOCKED(40308)
             throw new BusinessException(
                     com.travel.domain.guard.ToxicityRule.DENY_REASON.equals(guard.reason())
-                            ? 40305 : 40302,
+                            ? 40305 : com.travel.common.exception.ErrorCode.GUARD_INJECTION_BLOCKED.code(),
                     guard.reason());
         }
     }
 
-    /** CJ-B3 试点：管线统一入口——委托 check（CJ-B4 收编锚：原方法保持 public 不降级）。
+    /** CJ-B3 试点：管线统一入口——委托 check（CK-B2c：check 已降包级私有，本面=唯一公共入口）。
      *  Guard 中断路径=先调 ctx.interruptSink（L-1 网关断连统一中断出口汇合点，本批埋点
      *  不启用）再原样上抛；放行态返回原 ctx（Guard 无产物字段，零 wither）。 */
     @Override

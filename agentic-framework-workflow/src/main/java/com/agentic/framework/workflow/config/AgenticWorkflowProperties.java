@@ -51,6 +51,17 @@ public class AgenticWorkflowProperties {
         /** 0=关；&gt;0=组合面单元 deadline（ms，取 min(键值, 墙钟余量) 语义由消费方落实）。 */
         private long unitDeadlineMs = 0;
 
+        /** CK-B5：组合深度帽（agentic.workflow.task.max-depth，committed 默认 2=现 E-155 行为）。 */
+        private int maxDepth = 2;
+
+        public int getMaxDepth() {
+            return maxDepth;
+        }
+
+        public void setMaxDepth(int maxDepth) {
+            this.maxDepth = maxDepth;
+        }
+
         public boolean isCancelOnInterrupt() {
             return cancelOnInterrupt;
         }

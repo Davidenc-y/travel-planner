@@ -101,6 +101,10 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     private QueryVectorCache queryVectorCache;
     /** MR-D2：LLM 多 Query 扩展器（llm-expand.enabled=true 才有 bean；未注入=现状单路） */
     private LlmQueryExpander llmQueryExpander;
+
+    /** CK-C3：单选 mode 源（optional 注入；null=缺省 llm-expand=现行为）。 */
+    @Autowired(required = false)
+    private com.agentic.framework.rag.config.AgenticRagProperties ragProperties;
     /** CJ-A5：hyde 掩蔽一次性告警标记（静态 final 键控=JVM 级单次；包内可见=单测复位观测面）。
      *  CJ-gateA/E-145：hyde 门控镜像 @Value 字段删——改经 hydeQueryRewriter.isHydeEnabled()
      *  读键（键属主在 E-145 九文件白名单内；策略侧镜像=白名单外 FAIL 实锚）。 */
@@ -592,6 +596,26 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
      * 变体数由扩展器决定（fail-open 单变体=退化为单路）。
      */
     private List<RRFusion.ScoredItem> knnMultiQuery(QueryIntent intent, int poolSize) {
+        // CK-C3（G-23）：四值单选分派——llm-expand=现行为（variants 路径逐字保留）；
+        // hyde=仅 hyde；both=expand 后 hyde 兜底（variants 空→hyde，语义=掩蔽态既有兜底面升格）；
+        // none=原始查询。遮蔽语义消灭：mode 单源（旧双布尔桥接在 ragProperties 读取面）。
+        String mode = ragProperties == null ? "llm-expand"
+                : ragProperties.getQueryAugment().getMode();
+        String m = mode == null ? "llm-expand" : mode.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("none".equals(m)) {
+            return knnSearch(intent, intent.rawQuery(), poolSize);
+        }
+        if ("hyde".equals(m)) {
+            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+        }
+        if ("both".equals(m) && llmQueryExpander == null) {
+            // both=expand 后 hyde 兜底；expander 缺席=hyde 直通（现 llm-expand 缺省态同构）
+            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+        }
+        if (llmQueryExpander == null) {
+            // llm-expand 缺省态（bean 仍注册但分派面不在=旧装配门语义镜像）：hyde 兜底
+            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+        }
         // S-B5b：LLM 多路扩展段 span
         SpanCollector.Span expandSpan = spanCollector.start("expand", "expand");
         List<String> variants = llmQueryExpander.variantsOf(intent);
@@ -601,11 +625,6 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         }
         if (variants == null || variants.isEmpty()) {
             return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
-        }
-        // CJ-A5：variants 非空=LlmQueryExpander 在场掩蔽 hyde（上方 if=hyde 兜底唯一入口）；
-        // 门控开时一次性 WARN（E-158：键的 Nacos 运行面核对留审计段，本告警零配置动作）
-        if (hydeQueryRewriter.isHydeEnabled()) {
-            warnHydeMaskedOnce();
         }
         List<RRFusion.ScoredItem> acc = knnSearch(intent, variants.get(0), poolSize);
         for (int i = 1; i < variants.size(); i++) {

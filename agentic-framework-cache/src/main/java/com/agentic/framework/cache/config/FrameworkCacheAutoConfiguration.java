@@ -16,7 +16,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  * 框架缓存装配（BE-1 壳，BG-1 实质化；装配风格参照
  * spring-boot-autoconfigure:RedisAutoConfiguration——E-70）。
  *
- * <p>容器面盘点（BF-1）：RedisKeyRegistry/TtlJitter 为纯静态工具，RedisResultCache 为按前缀
+ * <p>容器面盘点（BF-1）：RedisKeyRegistry 纯静态工具/TtlJitter 实例 bean（CK-E2），RedisResultCache 为按前缀
  * {@code new} 构造的库类（消费方各自持有 travel:attr:/travel:cache: 等实例）——本模块核心库面
  * 仍无容器 bean；BG-1 起注册声明面（Properties 绑定+健康探针），强注册缓存单例依旧不引入
  * （每前缀多实例语义保持，功能不变红线）。</p>
@@ -30,15 +30,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @EnableConfigurationProperties(AgenticCacheProperties.class)
 public class FrameworkCacheAutoConfiguration {
 
-    /** BU-12 收尾：TtlJitter 抖动百分比装配期接线（Properties→静态工具面单点注入）。 */
-    public FrameworkCacheAutoConfiguration(AgenticCacheProperties properties) {
-        com.agentic.framework.cache.core.TtlJitter.configure(properties.getTtlJitterPercent());
-    }
-
     /** BW-12①：键目录合并视图（框架段 ENTRIES 原序+业务贡献段按 @Order 收集序）——
      *  AdminCacheController 单点消费；业务侧经 KeyCatalogContributor 贡献（E-110）。 */
     @org.springframework.context.annotation.Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+    @ConditionalOnMissingBean
     public com.agentic.framework.cache.core.RedisKeyRegistry.KeyEntry[] redisKeyCatalogView(
             org.springframework.beans.factory.ObjectProvider<com.agentic.framework.cache.core.KeyCatalogContributor> contributors) {
         java.util.List<com.agentic.framework.cache.core.RedisKeyRegistry.KeyEntry> contributed = new java.util.ArrayList<>();
@@ -61,4 +56,13 @@ public class FrameworkCacheAutoConfiguration {
             return new AgenticCacheHealthIndicator(templateProvider);
         }
     }
+    /** CK-E2：TtlJitter 实例 bean 化（原静态 configure 隐藏注值退役——E2 禁 autoconfig
+     *  构造器隐藏注值静态面；消费方改注入实例。库风格静态注册表面豁免见 D4/E2 边界声明）。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public com.agentic.framework.cache.core.TtlJitter ttlJitter(
+            com.agentic.framework.cache.config.AgenticCacheProperties properties) {
+        return new com.agentic.framework.cache.core.TtlJitter(properties.getTtlJitterPercent());
+    }
+
 }

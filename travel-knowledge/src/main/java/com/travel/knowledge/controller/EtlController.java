@@ -38,13 +38,24 @@ public class EtlController {
     private final org.springframework.core.env.Environment environment;
     /** BB-2：attraction 结果缓存（keyPrefix travel:attr:，与 AttractionService 同前缀共享失效链） */
     private final RedisResultCache attractionCache;
+    /** CK-B7b（K-11/G-42）：全量重建后压实钩子依赖（client+集合名单源 CI-A5 bean 面） */
+    private final io.milvus.client.MilvusServiceClient milvusClient;
+    private final com.travel.knowledge.config.MilvusConfig milvusConfig;
+
+    /** CK-B7b：压实开关（travel.etl.post-reindex-compaction.enabled，committed true；
+     *  回退 false=零压实；失败 fail-soft 仅 WARN）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.etl.post-reindex-compaction.enabled:true}")
+    private boolean postReindexCompactionEnabled = true;
 
     public EtlController(AttractionEtlService etlService,
                          AttractionImportService importService,
                          AttractionMapper attractionMapper,
                          AttractionService attractionService,
                          StringRedisTemplate redisTemplate,
-                         org.springframework.core.env.Environment environment) {
+                         org.springframework.core.env.Environment environment,
+                         io.milvus.client.MilvusServiceClient milvusClient,
+                         com.travel.knowledge.config.MilvusConfig milvusConfig) {
         this.etlService = etlService;
         this.importService = importService;
         this.attractionMapper = attractionMapper;
@@ -52,6 +63,8 @@ public class EtlController {
         this.redisTemplate = redisTemplate;
         this.environment = environment;
         this.attractionCache = new RedisResultCache(redisTemplate, com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:");
+        this.milvusClient = milvusClient;
+        this.milvusConfig = milvusConfig;
     }
 
     /**
@@ -63,6 +76,9 @@ public class EtlController {
     public R<Integer> etlAll() {
         log.info("触发全量 ETL");
         int count = etlService.etlAll();
+        // CK-B7b（K-11/G-42）：全量重建完成点压实钩子（仅 /all 端点；禁 ReindexEtlChannel/
+        // EtlChangeScanService 每轮——逐条/每轮压实=浪费且与扫描幂等收敛冲突）；fail-soft
+        manualCompactIfEnabled();
         // AP-A5a（GP-5）：全量导入成功→广播 city-counts 失效（planning CityCorpusCache 即时失效）
         publishCityCountsInvalidation();
         // BB-2：ETL 写点→attraction 缓存失效（追加不替换，P0-⑷）
@@ -80,6 +96,23 @@ public class EtlController {
             log.warn("coords 缓存 SCAN 失效跳过（fail-open）: {}", String.valueOf(e));
         }
         return R.ok(count);
+    }
+
+    /** CK-B7b：全量重建后手动压实（SDK 2.3.4 manualCompact javap 预验；fail-soft WARN）。 */
+    private void manualCompactIfEnabled() {
+        if (!postReindexCompactionEnabled) {
+            return;
+        }
+        try {
+            var resp = milvusClient.manualCompact(
+                    io.milvus.param.control.ManualCompactParam.newBuilder()
+                            .withCollectionName(milvusConfig.collectionName()).build());
+            log.info("[EtlCompact] 全量重建后手动压实触发: collection={}, status={}",
+                    milvusConfig.collectionName(), resp.getStatus());
+        } catch (Exception e) {
+            log.warn("[EtlCompact] 压实失败（fail-soft 仅 WARN，不阻断 ETL 响应）: {}",
+                    String.valueOf(e));
+        }
     }
 
     /**

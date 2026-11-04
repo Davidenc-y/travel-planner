@@ -305,22 +305,20 @@ public class AmapTextSource implements CrawlSource {
                 }
             }
         }
-        String t = typeName == null ? "" : typeName;
+        // CK-D2c：兜底词族 yml 单源（type-derive-rules 同一规则表有序匹配；空=fail-fast 同 deriveType）
         if (tags.isEmpty()) {
-            if (t.contains("自然") || t.contains("公园") || t.contains("湖泊") || t.contains("山")) {
-                tags.add("自然");
+            Map<String, List<String>> rules = props.getAmap().getTypeDeriveRules();
+            if (rules == null || rules.isEmpty()) {
+                throw new IllegalStateException("travel.crawl.amap.type-derive-rules 未配置（CK-D2c fail-fast）");
             }
-            if (t.contains("寺庙") || t.contains("教堂") || t.contains("道观") || t.contains("宗教")) {
-                tags.add("宗教");
-            }
-            if (t.contains("博物馆") || t.contains("展览")) {
-                tags.add("博物馆");
-            }
-            if (t.contains("地标") || t.contains("景区") || t.contains("遗址")) {
-                tags.add("地标");
-            }
-            if (t.contains("主题") || t.contains("乐园") || t.contains("游乐")) {
-                tags.add("亲子");
+            String t = typeName == null ? "" : typeName;
+            for (Map.Entry<String, List<String>> e : rules.entrySet()) {
+                for (String kw : e.getValue()) {
+                    if (t.contains(kw)) {
+                        tags.add(e.getKey());
+                        break;
+                    }
+                }
             }
         }
         if (tags.isEmpty()) {
@@ -333,19 +331,20 @@ public class AmapTextSource implements CrawlSource {
         }
     }
 
-    private static String deriveType(String poiType) {
+    /** CK-D2c：分类词 yml 单源（travel.crawl.amap.type-derive-rules；type→[关键词] 有序匹配；
+     *  空=fail-fast ISE——影响入库 type 正确性禁静默，方案回滚面声明）。 */
+    String deriveType(String poiType) {
         String t = poiType == null ? "" : poiType;
-        if (t.contains("自然") || t.contains("公园") || t.contains("湖泊") || t.contains("山")) {
-            return "NATURE";
+        Map<String, List<String>> rules = props.getAmap().getTypeDeriveRules();
+        if (rules == null || rules.isEmpty()) {
+            throw new IllegalStateException("travel.crawl.amap.type-derive-rules 未配置（CK-D2c fail-fast：影响入库 type 正确性禁静默）");
         }
-        if (t.contains("主题") || t.contains("游乐") || t.contains("乐园")) {
-            return "FAMILY";
-        }
-        if (t.contains("美食") || t.contains("餐厅") || t.contains("小吃")) {
-            return "FOOD";
-        }
-        if (t.contains("购物") || t.contains("商业")) {
-            return "SHOPPING";
+        for (Map.Entry<String, List<String>> e : rules.entrySet()) {
+            for (String kw : e.getValue()) {
+                if (t.contains(kw)) {
+                    return e.getKey();
+                }
+            }
         }
         return "CULTURE";
     }

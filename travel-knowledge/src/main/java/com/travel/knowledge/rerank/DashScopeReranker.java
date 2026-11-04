@@ -45,9 +45,6 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 @ConditionalOnProperty(name = TravelConfigKeys.RAG_RERANK_TYPE, havingValue = "dashscope")
 public class DashScopeReranker implements Reranker {
 
-    private static final String ENDPOINT =
-            "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank";
-
     /** 精排专用虚拟线程池（orTimeout 超时后底层调用可被丢弃） */
     private static final ExecutorService RERANK_EXECUTOR = AgenticExecutors.createVirtual("knowledge-dashscopererank-rerank");
 
@@ -56,18 +53,15 @@ public class DashScopeReranker implements Reranker {
 
     private final RerankProperties properties;
     private final RagRoutingMetrics metrics;
-    /** M7 Batch 4/BX-4d：模型名配置化（travel.rag.rerank.model，默认换装 qwen3.7-text-rerank） */
-    private final String model;
     private final String apiKey;
     private final RestClient restClient;
 
+    /** CK-E5：端点/模型经 RerankProperties 单源（travel.rag.rerank.endpoint/model；默认=原硬编码值）。 */
     public DashScopeReranker(RerankProperties properties,
                              RagRoutingMetrics metrics,
-                             @Value("${travel.rag.rerank.model:qwen3.7-text-rerank}") String model,
                              @Value("${spring.ai.dashscope.api-key:}") String apiKey) {
         this.properties = properties;
         this.metrics = metrics;
-        this.model = model;
         this.apiKey = apiKey;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout((int) properties.getTimeoutMs());
@@ -101,7 +95,7 @@ public class DashScopeReranker implements Reranker {
                 .map(r -> (safe(r.getTitle()) + "\n" + safe(r.getSnippet())).strip())
                 .toList();
         Map<String, Object> body = Map.of(
-                "model", model,
+                "model", properties.getModel(),
                 "input", Map.of("query", query == null ? "" : query, "documents", documents),
                 "parameters", Map.of("return_documents", false, "top_n", documents.size()));
         String response = exchange(JsonUtils.toJson(body));
@@ -134,7 +128,7 @@ public class DashScopeReranker implements Reranker {
     /** HTTP 交换点（protected 便于单测覆写替身，不起真实网络） */
     protected String exchange(String jsonBody) {
         return restClient.post()
-                .uri(ENDPOINT)
+                .uri(properties.getEndpoint())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(jsonBody)

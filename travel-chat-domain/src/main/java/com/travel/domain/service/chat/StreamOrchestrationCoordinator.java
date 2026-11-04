@@ -58,9 +58,14 @@ public class StreamOrchestrationCoordinator {
             ChatPreferenceStep chatPreferenceStep,
             ChatBudgetStep chatBudgetStep,
             com.travel.domain.memory.focus.AttentionFocusResolver attentionFocusResolver,
-            com.travel.domain.memory.SupervisorResultLedger supervisorResultLedger) {
+            com.travel.domain.memory.SupervisorResultLedger supervisorResultLedger,
+            com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator) {
         // BW-audit1：resumeLedgerEnabled 原为 ChatServiceImpl 普通字段（默认 false、全仓零写入）——
         // 搬迁时误升构造参数致 Spring 无法解析 boolean bean（boot-only 装配断裂）；回归字段原语义。
+        // CK-B2b：编排器注入位（本提交=接线位；stream 相 3..7 双路径切换=二期续做——
+        // 步 8 路由流式面（routeStream/tokenSink/resumeSeed 三态）非 ctx.execute 等价面，
+        // 相位界裁定披露见状态文件）
+        this.pipelineOrchestrator = pipelineOrchestrator;
         this.resumeLedgerEnabled = false;
         this.chatPersistenceStep = chatPersistenceStep;
         this.breakpointStore = breakpointStore;
@@ -98,6 +103,9 @@ public class StreamOrchestrationCoordinator {
     private final com.travel.domain.memory.preference.PreferenceSectionRenderer preferenceSectionRenderer;
     private final ChatPreferenceStep chatPreferenceStep;
     private final com.travel.domain.memory.SupervisorResultLedger supervisorResultLedger;
+
+    /** CK-B2b：编排器双路径（二期接线位；键 false=旧串调=字节等价）。 */
+    private final com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
     private boolean resumeLedgerEnabled = false;
 
 
@@ -187,7 +195,7 @@ public class StreamOrchestrationCoordinator {
                 candidates = (String) breakpoint.get("candidates");
             } else {
                 l.onThinking("preference", "正在分析您的偏好…");
-                // M24（E3）：DETOUR 闸门（默认关）——detour 轮跳过偏好落库/会话切片，
+                // M23（E3）：DETOUR 闸门（默认关）——detour 轮跳过偏好落库/会话切片，
                 // 主线记忆不被偶然偏移污染（闸门 1/2；观察日志见 [ChatFocus]）
                 boolean detourSkip = detourIsolationProperties.isEnabled()
                         && detourWordMatcher.isLikelyDetour(message);
@@ -204,6 +212,81 @@ public class StreamOrchestrationCoordinator {
                         traceHolder.detourSkipped = true;
                     }
                 }
+                // CK-B2b 二期：下游产物声明上提（双分支共享；旧分支原声明改赋值=语法适配披露）
+                boolean summaryUsed;
+                boolean summaryTriggered;
+                int turns;
+                int totalHistoryTokens;
+                boolean anchorBasedConflict;
+                if (pipelineOrchestrator != null && pipelineOrchestrator.isEnabled()) {
+                    // CK-B2b 二期：stream 相编排分支——3..7 相位化（步 8 路由流式面非 ctx
+                    // 等价面=宿主串调，相界裁定见状态文件 R8）；detour 门/focus/锚段/偏好段
+                    // 渲染等门面逻辑保持宿主侧逐字镜像（禁内联进 Step）；budget 经 ctx
+                    // B2a 扩展字段（withAnchorSection/withAnchorIds/withPreferenceSection/
+                    // withQuerySuffix）=与旧 compose 十参同面
+                    com.travel.domain.pipeline.ChatPipelineContext sctx =
+                            new com.travel.domain.pipeline.ChatPipelineContext(userId, sessionId,
+                                    clientMessageId, message, null, null, null, null, null, null,
+                                    null, anchorIds, null, null, null);
+                    if (!(detourSkip && detourIsolationProperties.isProfileSkip())) {
+                        sctx = pipelineOrchestrator.run(sctx, 3, 3);
+                    }
+                    l.onThinking("knowledge", "正在整理会话知识…");
+                    if (!(detourSkip && detourIsolationProperties.isSliceSkip())) {
+                        sctx = pipelineOrchestrator.run(sctx, 4, 4);
+                    }
+                    l.onThinking("intent", "正在理解您的意图…");
+                    sctx = pipelineOrchestrator.run(sctx, 5, 6);
+                    intent = sctx.intent();
+                    ChatMemoryStep.MemoryContext memory = sctx.memory();
+                    profileContext = memory.profileContext();
+                    historySection = memory.historySection();
+                    summaryUsed = memory.summaryUsed();
+                    summaryTriggered = memory.summaryTriggered();
+                    turns = memory.turns();
+                    totalHistoryTokens = memory.totalHistoryTokens();
+                    l.onThinking("budget", "正在组装上下文…");
+                    var focus = attentionFocusResolver.resolve(intent, message);
+                    log.info("[ChatFocus] sessionId={}, intent={}, focus={}, anchorCount={}",
+                            sessionId, intent, focus, anchorIds.size());
+                    com.agentic.framework.trace.core.TraceContext.Holder traceHolder =
+                            com.agentic.framework.trace.core.TraceContext.current();
+                    if (traceHolder != null) {
+                        traceHolder.focusKind = focus.name();
+                    }
+                    if (!anchorIds.isEmpty()) {
+                        chatAnchorPolicy.persistAnchors(memoryFacade, userId, sessionId, anchorIds);
+                    }
+                    String anchorSection = memoryFacade.renderAnchorSection(userId, anchorIds);
+                    com.travel.common.dto.PreferenceTagsDTO preferences =
+                            ChatTurnRequest.preferencesFromMap(prepared.preferences());
+                    log.info("[ChatPreference] 本轮偏好标签: {}", chatPreferenceLogSupport.preferenceSummary(preferences));
+                    String preferenceSection = preferenceSectionRenderer.render(
+                            preferences,
+                            anchorBriefsDestination(anchorSection));
+                    if (preferences != null && Boolean.TRUE.equals(preferences.getRemember())) {
+                        chatPreferenceStep.saveStructuredTags(userId, preferences);
+                    }
+                    preferenceConflict = preferenceConflictOf(preferences, anchorSection);
+                    anchorBasedConflict = preferenceConflict != null;
+                    if (preferenceConflict == null && preferences != null
+                            && preferences.getDestination() != null
+                            && !preferences.getDestination().isBlank()) {
+                        preferenceConflict = conflictAgainstSessionItinerary(
+                                userId, sessionId, preferences.getDestination());
+                    }
+                    sctx = sctx.withAnchorSection(anchorSection).withAnchorIds(anchorIds)
+                            .withPreferenceSection(preferenceSection)
+                            .withQuerySuffix(preferenceSectionRenderer.querySuffix(preferences));
+                    sctx = pipelineOrchestrator.run(sctx, 7, 7);
+                    ChatBudgetStep.BudgetContext budget = sctx.budget();
+                    composed = budget.composed();
+                    inputTokens = budget.inputTokens();
+                    profileContext = budget.profileContext();
+                    historySection = budget.historySection();
+                    candidates = budget.candidates();
+                    sessionHits = budget.sessionHits();
+                } else {
                 // M3-12：步骤 3 偏好（确定性偏好保存；语义同 F71）
                 if (!(detourSkip && detourIsolationProperties.isProfileSkip())) {
                     chatPreferenceStep.saveIfPreference(userId, message);
@@ -222,10 +305,10 @@ public class StreamOrchestrationCoordinator {
                 ChatMemoryStep.MemoryContext memory = chatMemoryStep.assemble(userId, sessionId);
                 profileContext = memory.profileContext();
                 historySection = memory.historySection();
-                boolean summaryUsed = memory.summaryUsed();
-                boolean summaryTriggered = memory.summaryTriggered();
-                int turns = memory.turns();
-                int totalHistoryTokens = memory.totalHistoryTokens();
+                summaryUsed = memory.summaryUsed();
+                summaryTriggered = memory.summaryTriggered();
+                turns = memory.turns();
+                totalHistoryTokens = memory.totalHistoryTokens();
                 l.onThinking("budget", "正在组装上下文…");
                 // M3-16：步骤 7 预算（检索注入+组装+四档预算兜底；语义同 F63/F66/F78/F83/F85）
                 // M23b（E3，P-F 第一阶段）：焦点判定（观测模式——仅结构化日志，三闸门隔离待观测期达标）
@@ -260,7 +343,7 @@ public class StreamOrchestrationCoordinator {
                 }
                 // M25（E4 收尾）：目的地冲突确定性信号（渲染器已附提示行；此处结构化供前端卡片）
                 preferenceConflict = preferenceConflictOf(preferences, anchorSection);
-                boolean anchorBasedConflict = preferenceConflict != null;
+                anchorBasedConflict = preferenceConflict != null;
                 // M28-4：无锚定时的回退比对——偏好目的地 vs 会话最新行程目的地
                 // （用户手动改城市后的可见性；仅卡片信号，不注入口径 guidance——
                 //  无锚定场景本轮实际沿用会话行程，"按偏好处理"口径不成立）
@@ -279,6 +362,7 @@ public class StreamOrchestrationCoordinator {
                 historySection = budget.historySection();
                 candidates = budget.candidates();
                 sessionHits = budget.sessionHits();
+                } // CK-B2b 二期：旧串调分支闭合（冲突 guidance/log/snapshot=双分支共享原语句）
 
                 // M28-2：偏好-锚定冲突的"回答可见性"——冲突且本轮是规划/改规划时，
                 // 注入确定性口径说明指令，要求回答开头向用户解释锚定与偏好不一致及处理依据
@@ -475,11 +559,15 @@ public class StreamOrchestrationCoordinator {
                         "itineraryId", suggestion.itineraryId(),
                         "title", suggestion.title() == null ? "" : suggestion.title()));
             }
-            // T-2：JSON 响应 itineraryId 填充（非规划/replay 轮为 null，T-2b 消费；不入 done 帧）
+            // T-2：JSON 响应 itineraryId 填充（CK-C5：框架字段退役→doneExtras 承载；
+            // 非规划/replay 轮 null 不放键；不入 done 帧=SSE 金样字节不变）
+            if (routedItineraryId != null) {
+                doneExtras.put("itineraryId", routedItineraryId);
+            }
             return new ChatStreamExecutor.ChatStreamResult(
                     response, aiTokens, routed.fallback(),
                     assistantMessageId, prepared.sessionTitle(),
-                    doneExtras, routedItineraryId);
+                    doneExtras);
         } catch (TurnInterruptedException e) {
             // M6-36/46：中断终止——不落库 assistant 回答。
             // 幂等状态：PENDING→INTERRUPTED（用户停止可恢复；覆盖 SSE abort 与

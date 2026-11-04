@@ -58,7 +58,13 @@ public class ChatTurnPrewriteService {
         }
         // 与流式 preflight 使用同一安全步骤：sendBeacon 无法展示错误，但至少不得
         // 为必然被拒绝的消息留下幂等占位行。
-        chatGuardStep.check(userId, message);
+        // CK-B2c：check 降包级私有后唯一面=execute（seed interruptSink=null=deny 行为
+        // 逐字等价；跨模块唯一残留调用点=十轮盘点判例：模块群 grep 须全仓递归）
+        com.travel.domain.pipeline.ChatPipelineContext pctx =
+                new com.travel.domain.pipeline.ChatPipelineContext(userId, sessionId,
+                        clientMessageId, message, null, null, null, null, null, null,
+                        null, null, null, null, null);
+        chatGuardStep.execute(pctx);
         if (idemMapper.selectById(clientMessageId) != null) {
             return;
         }

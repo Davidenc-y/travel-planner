@@ -59,10 +59,16 @@ public interface ChatStreamExecutor {
     }
 
     /** 流式执行结果（BW-13：业务载荷外移——doneExtras 由业务侧组装，框架 verbatim 渲染）。
-     *  itineraryId 仅 JSON 路径消费（T-2），不入 done 帧（SSE 金样字节不含该键）。 */
+     *  CK-C5：itineraryId 框架字段退役→doneExtras("itineraryId") 承载（BW-13 通道完索单源）；
+     *  JSON 路径消费键名保持 "itineraryId"（T-2 契约键不变）；不入 done 帧（SSE 金样字节不含）。 */
     record ChatStreamResult(String response, long aiTokens, boolean fallback,
                             Long assistantMessageId, String sessionTitle,
-                            java.util.Map<String, Object> doneExtras,
-                            Long itineraryId) {
+                            java.util.Map<String, Object> doneExtras) {
+
+        /** CK-C5：T-2 消费面（doneExtras 取键；null/缺键=null 兼容）。 */
+        public Long itineraryId() {
+            Object v = doneExtras == null ? null : doneExtras.get("itineraryId");
+            return v instanceof Number n ? n.longValue() : null;
+        }
     }
 }

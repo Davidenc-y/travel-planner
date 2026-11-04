@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -85,8 +86,6 @@ public class CrawlProperties {
     /** 爬取图片入 MinIO（F104 P1 导入联动，默认开启，失败降级保留原 URL） */
     private Image image = new Image();
 
-    /** 流水线 MQ 开关（Phase 2 预留，默认 false 使用本地直连） */
-    private boolean pipelineMqEnabled = false;
 
     /** 源/队列/配额选择（F110-B） */
     private Sources sources = new Sources();
@@ -120,7 +119,7 @@ public class CrawlProperties {
 
         /**
          * 抓取城市清单——E-148（CH-A1/v2.0.9.30）：yml 单源（application.yml
-         * {@code travel.crawl.amap.cities}，341 全国地级行政区=覆盖面配置先行）；
+         * {@code travel.crawl.amap.cities}，341 全国地级行政区=覆盖面配置先行，现值 371）；
          * 码内 8 城默认已删+fail-fast（禁双源维护）。Nacos 面扩展=审计段代行。
          */
         @NotEmpty(message = "travel.crawl.amap.cities must be configured in yml (E-148 single-source)")
@@ -137,6 +136,18 @@ public class CrawlProperties {
 
         /** typecode 前缀→业务标签列表（F110-B tags 推导，可配置覆盖） */
         private List<TypeTag> typeTagMap = new ArrayList<>();
+
+        /** CK-D2c：type→[关键词表] 有序匹配（deriveTags 兜底词族+deriveType 分类词迁入；
+         *  空=fail-fast——影响入库 type 正确性禁静默，方案回滚面声明）。 */
+        private Map<String, List<String>> typeDeriveRules = new LinkedHashMap<>();
+
+        public Map<String, List<String>> getTypeDeriveRules() {
+            return typeDeriveRules;
+        }
+
+        public void setTypeDeriveRules(Map<String, List<String>> typeDeriveRules) {
+            this.typeDeriveRules = typeDeriveRules == null ? new LinkedHashMap<>() : typeDeriveRules;
+        }
 
         /** 周边搜索地址（备胎源） */
         private String aroundBaseUrl = "https://restapi.amap.com/v5/place/around";
@@ -279,6 +290,10 @@ public class CrawlProperties {
 
         /** 图片下载+转存并行度（F119，默认 4，范围 1~8） */
         private int parallelism = 4;
+
+        /** CK-E7：DNS rebinding 固定解析（解析一次 IP→IP 直连，判连原子闭 TOCTOU 主窗；
+         *  pinned 下载失败回退域名直连+WARN=BY-4d 在册残余窗；false=回现行为） */
+        private boolean pinDnsEnabled = true;
     }
 
     @Data

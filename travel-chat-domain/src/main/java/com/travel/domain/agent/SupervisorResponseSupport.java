@@ -303,7 +303,7 @@ public final class SupervisorResponseSupport {
                 || sessionHits == null || sessionHits.isEmpty()) {
             return;
         }
-        Set<String> previous = extractPreviousAttractionNames(sessionHits);
+        Set<String> previous = extractPreviousAttractionNames(checker, sessionHits);
         if (previous.isEmpty()) {
             return;
         }
@@ -312,7 +312,7 @@ public final class SupervisorResponseSupport {
             attractionsText = response;
         }
         List<String> extracted = GroundingChecker.extractAttractionNames(attractionsText,
-                new com.travel.domain.guard.AttractionGroundingChecker().skipPrefixes());
+                checker.skipPrefixes()); // CK-C5：裸构造改注入实例面（G-28；checker 参数已在签名）
         Set<String> newNames = extracted == null ? Set.of() : new LinkedHashSet<>(extracted);
         GroundingChecker.RetentionReport report =
                 checker.checkRetention(previous, newNames);
@@ -431,9 +431,9 @@ public final class SupervisorResponseSupport {
         return null;
     }
 
-    /** 从会话知识切片（type=itinerary_day 的 content）提取原行程景点名 */
+    /** 从会话知识切片（type=itinerary_day 的 content）提取原行程景点名（CK-C5：checker 参数穿透=G-28 注入面）。 */
     private static Set<String> extractPreviousAttractionNames(
-            List<Map<String, Object>> sessionHits) {
+            GroundingChecker checker, List<Map<String, Object>> sessionHits) {
         Set<String> names = new LinkedHashSet<>();
         for (Map<String, Object> hit : sessionHits) {
             if (!"itinerary_day".equals(String.valueOf(hit.getOrDefault("type", "")))) {
@@ -443,7 +443,7 @@ public final class SupervisorResponseSupport {
             if (content != null) {
                 names.addAll(GroundingChecker.extractAttractionNames(
                         String.valueOf(content),
-                        new com.travel.domain.guard.AttractionGroundingChecker().skipPrefixes()));
+                        checker.skipPrefixes())); // CK-C5：裸构造改注入实例面（G-28）
             }
         }
         return names;

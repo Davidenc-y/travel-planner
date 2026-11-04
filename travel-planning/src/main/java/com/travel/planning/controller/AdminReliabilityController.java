@@ -94,7 +94,7 @@ public class AdminReliabilityController {
     public R<Map<String, Object>> stats(@RequestParam(defaultValue = "7") Integer days) {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问可靠性看板");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问可靠性看板");
         }
         return R.ok(reliabilityStatsService.stats(days == null ? 7 : days));
     }
@@ -104,7 +104,7 @@ public class AdminReliabilityController {
     public R<Map<String, Object>> ragQuality() {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问可靠性看板");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问可靠性看板");
         }
         LocalDate today = LocalDate.now();
         List<String> days = new ArrayList<>();
@@ -147,7 +147,7 @@ public class AdminReliabilityController {
     public R<Map<String, Object>> grayReleaseSnapshot() {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问灰度快照");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问灰度快照");
         }
         return R.ok(grayReleaseManager.snapshot());
     }
@@ -161,7 +161,7 @@ public class AdminReliabilityController {
     public R<Map<String, Object>> dataQuality() {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问数据质量看板");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问数据质量看板");
         }
         return R.ok(dataQualityService.dataQualitySnapshot());
     }
@@ -174,7 +174,7 @@ public class AdminReliabilityController {
     public R<Map<String, Object>> turnLatency(@RequestParam(defaultValue = "7") Integer days) {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问慢轮次看板");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问慢轮次看板");
         }
         return R.ok(turnLatencyService.turnLatency(days == null ? 7 : days));
     }
@@ -191,7 +191,7 @@ public class AdminReliabilityController {
                                                       @RequestParam boolean on) {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问灰度动态写");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问灰度动态写");
         }
         if (!grayReleaseManager.isDynamicWriteEnabled()) {
             // MM-8-fix（二次审批）：ResponseStatusException 不被 GlobalExceptionHandler 识别（吞成
@@ -213,7 +213,7 @@ public class AdminReliabilityController {
     public R<List<EventConsumerRegistry.ConsumerStatus>> eventConsumers() {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问消费者注册中心");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问消费者注册中心");
         }
         return R.ok(eventConsumerRegistry.status());
     }
@@ -225,7 +225,7 @@ public class AdminReliabilityController {
     public R<Map<String, Object>> budget() {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问可靠性看板");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问可靠性看板");
         }
         String budgetPrefix = AgenticNamespace.of(namespace).prefix() + "ai:budget:";
         String dayKey = budgetPrefix + "d:" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
@@ -258,7 +258,7 @@ public class AdminReliabilityController {
     public R<Map<String, Object>> executors() {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问可靠性看板");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问可靠性看板");
         }
         Map<String, Object> body = new LinkedHashMap<>();
         boolean degraded = false;

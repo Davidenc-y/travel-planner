@@ -102,15 +102,20 @@ public class ChatIntentClassifier {
             return cached;
         }
         ChatIntent result = ruleBased(q);
+        boolean fromRule = (result != null); // CK-A1（G-12）：规则命中才可落缓存
+        boolean llmJudged = false;
         if (result == null && properties.isLlmFallback() && chatModel != null) {
             ChatIntent llm = extractByLlm(q);
+            llmJudged = (llm != null);
             result = llm != null ? llm : ChatIntent.PLANNING;
             log.info("[ChatIntent] LLM 判定: query={}, intent={}", q.replaceAll("\\p{Cntrl}", ""), result); // BU-14 顺带：日志剥控制字符
         }
         if (result == null) {
             result = ChatIntent.PLANNING;
         }
-        if (properties.getCacheSize() > 0) {
+        // CK-A1（G-12）：缓存条件化——LLM 失败兜底 PLANNING 与 enabled=false 兜底不落缓存
+        // （兜底产物非判定结果，落缓存=同一 query 后续永走 PLANNING，G-12 整批中毒根除）
+        if (properties.getCacheSize() > 0 && (fromRule || llmJudged)) {
             cache.put(cacheKey, result);
         }
         return result;
@@ -140,7 +145,11 @@ public class ChatIntentClassifier {
      * （如"你好帮我规划北京"）不再被 CHAT 短路，继续后续优先级/启发词/回退。
      * 其余 CHAT 词（您好/谢谢/再见/在吗/嗨）语义零变。</p>
      */
-    private static final String CHAT_GREETING_WORD = "你好";
+    /** CK-D2a：问候词 yml 单源（wordLists.chatGreetingWord；缺键=代码缺省保底）。 */
+    private static String greetingWord(ChatWordLists lists) {
+        String w = lists == null ? null : lists.getChatGreetingWord();
+        return w == null || w.isBlank() ? "你好" : w.trim();
+    }
 
     ChatIntent ruleBased(String q) {
         for (ChatIntent intent : RULE_PRIORITY) {
@@ -149,15 +158,23 @@ public class ChatIntentClassifier {
                 continue;
             }
             if (intent == ChatIntent.CHAT && q.length() > 6
-                    && containsAny(q, new String[]{CHAT_GREETING_WORD})
+                    && containsAny(q, new String[]{greetingWord(wordLists)})
                     && !containsAny(q, words.stream()
-                            .filter(w -> !CHAT_GREETING_WORD.equals(w)).toArray(String[]::new))) {
+                            .filter(w -> !greetingWord(wordLists).equals(w)).toArray(String[]::new))) {
                 // 长句且仅"你好"命中 → 不落 CHAT，继续后续优先级
                 continue;
             }
             if (containsAny(q, words.toArray(new String[0]))) {
                 return intent;
             }
+        }
+        // CK-A1（G-12/P-1b 真案）：定位词命中且无强规划词→FUNCTIONAL 直答组硬路由（确定性，
+        // 免 LLM 掷骰；RecallRouteHandler=行程回顾语义，目标组必须是 FUNCTIONAL）。
+        java.util.List<String> nq = wordLists.getHeuristics().getNameQuery();
+        java.util.List<String> guard = wordLists.getHeuristics().getNameQueryPlanningGuard();
+        if (nq != null && !nq.isEmpty() && containsAny(q, nq.toArray(new String[0]))
+                && (guard == null || guard.isEmpty() || !containsAny(q, guard.toArray(new String[0])))) {
+            return ChatIntent.FUNCTIONAL;
         }
         // AL-1（GL-1）：规划启发词正判——五类词表均未命中时，强规划词直接 PLANNING，
         // 免落 LLM 兜底（qwen-turbo 把行程问句判 CHAT 的误判面）。词表单源复用

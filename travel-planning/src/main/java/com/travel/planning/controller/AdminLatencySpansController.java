@@ -61,7 +61,7 @@ public class AdminLatencySpansController {
     public R<Map<String, Object>> latencySpans(@RequestParam(defaultValue = "7") Integer days) {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问可靠性看板");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问可靠性看板");
         }
         int d = days == null ? 7 : Math.min(Math.max(days, 1), 30);
         // BB-1：结果缓存 120s TTL（key travel:cache:latencyspans:{days}），鉴权在缓存外不受缓存影响

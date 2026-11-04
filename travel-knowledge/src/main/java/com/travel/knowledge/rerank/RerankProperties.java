@@ -21,6 +21,14 @@ public class RerankProperties {
     /** rerank 实现类型：none（默认，直通）/ dashscope */
     private String type = "none";
 
+    /** CK-E5：DashScope rerank 端点 URL（原 ENDPOINT 硬编码常量 yml 化；默认=原值逐字节）。 */
+    private String endpoint =
+            "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank";
+
+    /** CK-E5：模型键单源（原 DashScopeReranker 构造器 @Value 直注面收敛——键名不变
+     *  travel.rag.rerank.model，默认=BX-4d 换装值 qwen3.7-text-rerank）。 */
+    private String model = "qwen3.7-text-rerank";
+
     /** 精排前内部候选池大小：检索量放大到 max(topK, candidate-pool)，由 rerank 截回 topK */
     private int candidatePool = 20;
 

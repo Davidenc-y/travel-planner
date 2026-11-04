@@ -30,8 +30,8 @@ public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
 
     private final GuardProperties properties;
 
-    private List<String> blockKeywords = List.of();
-    private List<String> warnKeywords = List.of();
+    private volatile List<String> blockKeywords = List.of();
+    private volatile List<String> warnKeywords = List.of();
 
     public PromptInjectionRule(GuardProperties properties) {
         this.properties = properties;
@@ -43,12 +43,19 @@ public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
      */
     @PostConstruct
     public void refreshKeywords() {
-        if (!properties.isEnabled() || !properties.getPromptInjection().isEnabled()) {
+        reload(this.properties);
+    }
+
+    /** CK-C1：词表热重载——volatile 词面交换（fresh 绑定面由 GuardVocabRefreshListener 传入；
+     *  空词表抛出=监听器保留旧面）。 */
+    @Override
+    public void reload(GuardProperties props) {
+        if (!props.isEnabled() || !props.getPromptInjection().isEnabled()) {
             log.warn("[PromptGuard] 防护已关闭（travel.guard.enabled/prompt-injection.enabled=false），跳过词表校验");
             return;
         }
-        List<String> block = properties.getPromptInjection().getBlockKeywords();
-        List<String> warn = properties.getPromptInjection().getWarnKeywords();
+        List<String> block = props.getPromptInjection().getBlockKeywords();
+        List<String> warn = props.getPromptInjection().getWarnKeywords();
         if (block == null || block.isEmpty()) {
             throw new IllegalStateException(
                     "travel.guard.prompt-injection.block-keywords 未配置：注入防护词表已收敛为配置单源"
