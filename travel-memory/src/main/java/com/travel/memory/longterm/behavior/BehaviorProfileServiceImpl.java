@@ -1,7 +1,5 @@
 package com.travel.memory.longterm.behavior;
 
-import com.agentic.framework.memory.core.MemorySlot;
-import com.agentic.framework.memory.core.SlotSchema;
 import com.travel.common.entity.profile.UserBehaviorProfile;
 import com.travel.common.entity.trace.AgentTrace;
 import com.travel.common.entity.chat.ChatSession;
@@ -44,7 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 @Service
-public class BehaviorProfileServiceImpl implements BehaviorProfileService, MemorySlot {
+public class BehaviorProfileServiceImpl implements BehaviorProfileService {
 
     private final UserBehaviorProfileMapper behaviorMapper;
     private final AgentTraceMapper traceMapper;
@@ -60,31 +58,10 @@ public class BehaviorProfileServiceImpl implements BehaviorProfileService, Memor
     /** BW-4a①：delete+insert 对的编程式事务（E-118 修正：recompute 全内呼，@Transactional 直标=自调用旁路死注解） */
     private final org.springframework.transaction.support.TransactionTemplate writeTx;
 
-    // ===== BF-8：MemorySlot SPI（E-67 生产实现；E-33 语义原样） =====
 
-    /** BF-8（E-67）：槽位名（Map 注入注册键）。 */
-    @Override
-    public String slotName() {
-        return "profile.behavior";
-    }
 
-    /** BF-8（E-67）：最小 schema（BE-10b 附录未定义字段——按 UserBehaviorProfile JSON 载荷声明，单槽位）。 */
-    @Override
-    public SlotSchema schema() {
-        return new SlotSchema(Map.of("behaviorProfile", "object"), 1);
-    }
 
-    /** BF-8（E-67）：读取行为画像 JSON——委托 getBehavior 懒重算语义原样；无行=空对象字面量。 */
-    @Override
-    public String read(long userId) {
-        return getBehavior(userId).map(JsonUtils::toJson).orElse("{}");
-    }
 
-    /** BF-8（E-67）：写=聚合重算（重算自聚合 DB 既有数据，payload 暂不参与=披露；E-33 开关关闭零副作用）。 */
-    @Override
-    public void write(long userId, String payload) {
-        recomputeIfEnabled(userId);
-    }
 
     public BehaviorProfileServiceImpl(UserBehaviorProfileMapper behaviorMapper,
                                    AgentTraceMapper traceMapper,

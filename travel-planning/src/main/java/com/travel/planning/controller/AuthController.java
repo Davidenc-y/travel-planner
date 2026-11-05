@@ -131,6 +131,10 @@ public class AuthController {
                 + (isProdProfile() ? "; Secure" : "")
                 + "; Max-Age=" + maxAgeSeconds);
         Map<String, Object> withFlag = new java.util.LinkedHashMap<>(result);
+        // CL-B6：body 双通道收口——enabled 时 body 不再回真值 refreshToken（掩码"via-cookie"；
+        // HttpOnly cookie 承载真值；前端 applyAuthResponseMode 对 truthy 一律抹空=兼容）。
+        // cookie 下发取原值（上方 Set-Cookie 已用 result 真值），掩码仅落响应体。
+        withFlag.put("refreshToken", "via-cookie");
         withFlag.put("refreshViaCookie", Boolean.TRUE);
         return withFlag;
     }

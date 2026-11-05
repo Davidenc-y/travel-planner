@@ -5,6 +5,7 @@ import com.agentic.framework.gateway.core.ModelDescriptor;
 import com.agentic.framework.gateway.core.ModelRegistry;
 import com.agentic.framework.gateway.guard.LLMBudgetGuard;
 import com.agentic.framework.gateway.guard.ModelCircuitGuard;
+import com.agentic.framework.gateway.spi.RoutingStrategy;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
@@ -32,32 +33,32 @@ public final class RoleRoutingChatModel implements ChatModel {
     private final ModelCircuitGuard circuitGuard;
     /** E-55：LLM token 预算硬闸（null=关闭态直通——旧构造兼容） */
     private final LLMBudgetGuard budgetGuard;
-    /** BI-2：路由决策策略（无状态，可共享；守卫面独立于此——BI-3 迁 guard/ 包） */
-    private final RoleRoutingStrategy routing;
+    /** BI-2/CL-D1：路由决策策略 SPI（无状态可共享；可插拔面=接口类型非具体类）。 */
+    private final RoutingStrategy routing;
 
-    public RoleRoutingChatModel(String role, ModelRegistry registry, ChatModelFactory factory) {
-        this(role, registry, factory, new ModelCircuitGuard(false, 5, 60_000, 60_000), null);
-    }
+/* CL-D1：registry 形态三参/四参旧构造已删（全仓零调用者 grep 实锚；便捷面=RoutingStrategy 三参）。 */
 
-    public RoleRoutingChatModel(String role, ModelRegistry registry, ChatModelFactory factory,
-                                ModelCircuitGuard circuitGuard) {
-        this(role, registry, factory, circuitGuard, null);
-    }
-
-    public RoleRoutingChatModel(String role, ModelRegistry registry, ChatModelFactory factory,
+    /** CL-D1：SPI 可插拔面激活——RoutingStrategy 构造注入（registry 直构移除；
+     *  生产装配=AutoConfig 传 roleRoutingStrategy bean；测试=注入桩/自定义 strategy）。 */
+    public RoleRoutingChatModel(String role, RoutingStrategy routing, ChatModelFactory factory,
                                 ModelCircuitGuard circuitGuard, LLMBudgetGuard budgetGuard) {
-        this(role, new RoleRoutingStrategy(registry), factory, circuitGuard, budgetGuard);
-    }
-
-    /** BI-2 内部装配面：策略注入式构造（同模块门面接线用，不入 public 兼容面）。 */
-    RoleRoutingChatModel(String role, RoleRoutingStrategy routing, ChatModelFactory factory,
-                         ModelCircuitGuard circuitGuard, LLMBudgetGuard budgetGuard) {
         this.role = role;
         this.routing = routing;
         this.factory = factory;
         this.circuitGuard = circuitGuard == null
                 ? new ModelCircuitGuard(false, 5, 60_000, 60_000) : circuitGuard;
         this.budgetGuard = budgetGuard;
+    }
+
+    /** 便捷构造（策略显式传，registry 直构形态退役）。 */
+    public RoleRoutingChatModel(String role, RoutingStrategy routing, ChatModelFactory factory) {
+        this(role, routing, factory, null, null);
+    }
+
+    /** 便捷构造（守卫显式面——CircuitTest 形态）。 */
+    public RoleRoutingChatModel(String role, RoutingStrategy routing, ChatModelFactory factory,
+                                ModelCircuitGuard circuitGuard) {
+        this(role, routing, factory, circuitGuard, null);
     }
 
     @Override

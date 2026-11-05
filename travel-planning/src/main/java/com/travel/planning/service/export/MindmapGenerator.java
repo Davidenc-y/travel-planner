@@ -81,11 +81,11 @@ public class MindmapGenerator {
             Map<String, Object> content = JsonUtils.fromJson(contentJson, Map.class);
             if (content != null && content.containsKey("budgetEstimate")) {
                 Map<String, Object> budgetData = (Map<String, Object>) content.get("budgetEstimate");
-                budgetItems.add("门票：" + budgetData.getOrDefault("ticketCost", "未估算") + " 元");
-                budgetItems.add("餐饮：" + budgetData.getOrDefault("mealCost", "未估算") + " 元");
-                budgetItems.add("交通：" + budgetData.getOrDefault("transportCost", "未估算") + " 元");
-                budgetItems.add("住宿：" + budgetData.getOrDefault("hotelCost", "未估算") + " 元");
-                budgetItems.add("总计：" + budgetData.getOrDefault("totalCost", "未估算") + " 元");
+                budgetItems.add(com.travel.domain.agent.SectionLabels.get("ticket") + "：" + budgetData.getOrDefault("ticketCost", "未估算") + " 元");
+                budgetItems.add(com.travel.domain.agent.SectionLabels.get("meal") + "：" + budgetData.getOrDefault("mealCost", "未估算") + " 元");
+                budgetItems.add(com.travel.domain.agent.SectionLabels.get("transport") + "：" + budgetData.getOrDefault("transportCost", "未估算") + " 元");
+                budgetItems.add(com.travel.domain.agent.SectionLabels.get("hotel") + "：" + budgetData.getOrDefault("hotelCost", "未估算") + " 元");
+                budgetItems.add(com.travel.domain.agent.SectionLabels.get("total") + "：" + budgetData.getOrDefault("totalCost", "未估算") + " 元");
             } else {
                 budgetItems.add("（预算数据未生成）");
             }

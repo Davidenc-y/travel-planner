@@ -1,6 +1,5 @@
 package com.agentic.framework.workflow.supervisor;
 
-import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,7 +23,6 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-@Component
 public class ActionFingerprinter {
 
     /** 方案定值：滑动窗口 10 */

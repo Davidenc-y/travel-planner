@@ -2,7 +2,6 @@ package com.agentic.framework.stream.cancellation.registry;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
-import org.springframework.stereotype.Component;
 import com.agentic.framework.stream.cancellation.TurnCancellation;
 
 import com.agentic.framework.async.core.AgenticExecutors;
@@ -23,7 +22,6 @@ import java.util.concurrent.TimeUnit;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-@Component
 public class TurnCancellationSweeper implements SmartLifecycle, DisposableBean {
 
     private final TurnCancellationRegistry registry;

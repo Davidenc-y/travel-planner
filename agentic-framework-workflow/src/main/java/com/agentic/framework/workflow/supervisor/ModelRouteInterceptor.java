@@ -8,7 +8,6 @@ import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import com.agentic.framework.trace.core.TraceGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import org.springframework.ai.model.tool.DefaultToolCallingChatOptions;
 import reactor.core.publisher.Flux;
 
@@ -30,7 +29,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * 无 MODEL_KEY / 无 requestId 时直通，行为与迁移前逐字节等价。
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class ModelRouteInterceptor extends ModelInterceptor {
 

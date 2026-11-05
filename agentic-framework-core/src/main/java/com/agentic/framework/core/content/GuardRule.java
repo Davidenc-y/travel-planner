@@ -7,6 +7,9 @@ package com.agentic.framework.core.content;
  * 本接口即框架防护扩展边界。</p>
  *
  * <p>中立性：纯接口零 Spring 注解零业务键。</p>
+ *
+ * <p>CL-D2 顺序契约：规则间无序依赖——GuardService 按装配收集序执行；如需确定性顺序，
+ * 在业务装配面（@Bean 声明序/@Order 注解）承载，接口本体不携带序语义。</p>
  */
 public interface GuardRule {
 

@@ -15,6 +15,12 @@ import java.util.List;
  */
 final class SupervisorResponseFormatter {
 
+    /** CL-C4：节标签读取（SectionLabels 静态承载 yml 单源；缺键=ISE fail-fast，禁字面回退）。 */
+    private static String label(String key) {
+        return SectionLabels.get(key);
+    }
+
+
     private SupervisorResponseFormatter() {
     }
 
@@ -100,7 +106,7 @@ final class SupervisorResponseFormatter {
             return json;
         }
         if (node.isEmpty()) {
-            return "暂无推荐景点";
+            return DegradeMarkers.NO_RECOMMENDATION;
         }
         List<String> lines = new ArrayList<>();
         int idx = 1;
@@ -187,18 +193,18 @@ final class SupervisorResponseFormatter {
                     }
                     lines.add(line.toString());
                     if (!notes.isBlank()) {
-                        lines.add("    备注：" + notes);
+                        lines.add("    " + label("notes") + "：" + notes);
                     }
                 }
             }
 
             String transport = safe(day.get("transportMode"));
             if (!transport.isBlank()) {
-                lines.add("  交通：" + transport);
+                lines.add("  " + label("transport") + "：" + transport);
             }
             String hotel = safe(day.get("hotelSuggestion"));
             if (!hotel.isBlank()) {
-                lines.add("  住宿建议：" + hotel);
+                lines.add("  " + label("hotel-suggestion") + "：" + hotel);
             }
         }
         return String.join("\n", lines);
@@ -216,28 +222,28 @@ final class SupervisorResponseFormatter {
         String per = node.hasNonNull("perPersonCost") ? numberText(node.get("perPersonCost")) + "元" : "";
         String currency = node.hasNonNull("currency") ? node.get("currency").asText() : "";
 
-        StringBuilder head = new StringBuilder("总费用：").append(total);
+        StringBuilder head = new StringBuilder(label("total-cost") + "：").append(total);
         List<String> extra = new ArrayList<>();
         if (!currency.isBlank()) {
             extra.add(currency);
         }
         if (!per.isBlank()) {
-            extra.add("人均" + per);
+            extra.add(label("per-person") + per);
         }
         if (!extra.isEmpty()) {
             head.append("（").append(String.join("，", extra)).append("）");
         }
         lines.add(head.toString());
 
-        addBudgetItem(lines, "门票", node.get("ticketCost"));
-        addBudgetItem(lines, "餐饮", node.get("mealCost"));
-        addBudgetItem(lines, "交通", node.get("transportCost"));
-        addBudgetItem(lines, "住宿", node.get("hotelCost"));
-        addBudgetItem(lines, "其他", node.get("otherCost"));
+        addBudgetItem(lines, label("ticket"), node.get("ticketCost"));
+        addBudgetItem(lines, label("meal"), node.get("mealCost"));
+        addBudgetItem(lines, label("transport"), node.get("transportCost"));
+        addBudgetItem(lines, label("hotel"), node.get("hotelCost"));
+        addBudgetItem(lines, label("other"), node.get("otherCost"));
 
         String notes = safe(node.get("notes"));
         if (!notes.isBlank()) {
-            lines.add("说明：" + notes);
+            lines.add(label("note") + "：" + notes);
         }
         return String.join("\n", lines);
     }

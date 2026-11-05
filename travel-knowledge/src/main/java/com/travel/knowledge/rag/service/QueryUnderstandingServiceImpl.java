@@ -325,11 +325,16 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
     /** CK-D3（G-30）：市/自治区/自治州/地区/盟/林区 后缀归一——LLM 返"济南市"时
      *  termQuery 字面不等=0 召回（前端有去"市"防御后端无）。二段式：先 contains 命中
      *  直返；未命中→剥后缀再 contains；仍无→原值（最长相邻后缀优先=自治州先于州族）。 */
-    private String normalizeCity(String city) {
+    String normalizeCity(String city) { // CL-C9：包级可见=单测直连（先例同款）
         if (city == null || city.isBlank() || "null".equalsIgnoreCase(city) || "无".equals(city)) {
             return null;
         }
         String trimmed = city.trim();
+        // CL-C9：别名单源链——命中别名→映射→继续原链（后缀剥离→cities 校验）
+        java.util.Map<String, String> aliases = properties.cityAliasMap();
+        if (aliases != null && aliases.containsKey(trimmed)) {
+            trimmed = aliases.get(trimmed);
+        }
         // 段一：全名 equals 清单命中=归一态——但清单另有以 trimmed 为前缀的更长全称条目时
         // （"延边"+"延边朝鲜族自治州"并存），trimmed 可能是带后缀形态，须先进段二剥
         if (hitsUniverse(trimmed) && prefixOfUniverse(trimmed) == null) {
@@ -340,7 +345,7 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
         String cur = trimmed;
         for (int round = 0; round < 3; round++) {
             boolean strippedAny = false;
-            for (String suffix : SUFFIXES_ORDERED) {
+            for (String suffix : suffixes()) {
                 if (cur.endsWith(suffix) && cur.length() > suffix.length()) {
                     String stripped = cur.substring(0, cur.length() - suffix.length());
                     if (hitsUniverse(stripped)) {
@@ -391,16 +396,26 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
         return false;
     }
 
-    /** CK-D3：后缀清单（长度降序=最长相邻优先；"自治区/自治州/地区/盟/林区/市"）。 */
-    private static final java.util.List<String> SUFFIXES_ORDERED =
-            java.util.List.of("自治区", "自治州", "林区", "地区", "盟", "市");
+    /** CL-C9/E-169：后缀清单 yml 单源（travel.rag.query-understanding.city-suffixes）——
+     *  代码清单已删；消费经 suffixes() 读取（Properties 缺省=同值兜底，yml 显式空表=ISE）。 */
+    private java.util.List<String> suffixes() {
+        java.util.List<String> configured = properties.getCitySuffixes();
+        if (configured == null || configured.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.rag.query-understanding.city-suffixes 未配置或为空（E-148 fail-fast：拒绝空后缀集）");
+        }
+        return configured;
+    }
 
     private String normalizeType(String type) {
         if (type == null || type.isBlank() || "null".equalsIgnoreCase(type) || "无".equals(type)) {
             return null;
         }
         String t = type.trim().toUpperCase();
-        if (t.matches("CULTURE|NATURE|FOOD|SHOPPING|FAMILY|LEISURE")) {
+        // CL-C10：六型 regex 硬编码→typeKeywords.keySet()（词表可扩展唯一阻断点修复——
+        // yml 声明 HOTEL/TRANSPORT 后本分支自动放行；CI 批"零语料封印"裁决背景：
+        // 扩型后 QU 产出空结果集=诚实降级行为面，javadoc 披露在案）
+        if (properties.getTypeKeywords().containsKey(t)) {
             return t;
         }
         return null;

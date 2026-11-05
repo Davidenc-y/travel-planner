@@ -1,7 +1,6 @@
 package com.travel.planning.service.writeback;
 
 
-import com.travel.common.dto.PreferenceVocabulary;
 import com.travel.common.prompt.Markers;
 import com.travel.planning.service.ItineraryWritebackProperties;
 import lombok.extern.slf4j.Slf4j;
@@ -102,12 +101,13 @@ public class ExplicitInputParser {
      * M28-12：从用户显式输入解析兴趣（词表与前端 INTEREST_OPTIONS 同款：文化/自然/
      * 美食/购物/亲子/休闲；"历史/爬山"等画像词不在此列，不臆造映射）。未提及返回 null。
      */
-    public static List<String> parseInterests(String input) {
+    public List<String> parseInterests(String input) { // CL-C3：static→instance（chatWordLists 注入面）
         if (input == null || input.isBlank()) {
             return null;
         }
         List<String> hits = new java.util.ArrayList<>();
-        for (String interest : PreferenceVocabulary.INTEREST_WORDS) {
+        List<String> words = chatWordLists == null ? java.util.List.of() : chatWordLists.getInterestWords();
+        for (String interest : words) {
             if (input.contains(interest) && !hits.contains(interest)) {
                 hits.add(interest);
             }

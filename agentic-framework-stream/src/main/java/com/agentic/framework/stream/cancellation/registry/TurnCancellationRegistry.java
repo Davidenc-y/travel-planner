@@ -1,6 +1,5 @@
 package com.agentic.framework.stream.cancellation.registry;
 
-import org.springframework.stereotype.Component;
 import com.agentic.framework.stream.cancellation.TurnCancellation;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,7 +12,6 @@ import java.util.concurrent.ConcurrentMap;
  * 生命周期：ChatService.runStream 开始 register、结束 remove；
  * 停止/新消息/断连调用 cancel。</p>
  */
-@Component
 public class TurnCancellationRegistry {
 
     private final ConcurrentMap<String, TurnCancellation> cancellations = new ConcurrentHashMap<>();

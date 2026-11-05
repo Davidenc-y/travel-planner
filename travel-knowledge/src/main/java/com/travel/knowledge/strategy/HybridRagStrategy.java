@@ -642,7 +642,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
      * KNN 向量检索（Milvus）— 适配 Milvus Java SDK 2.3.4 API
      */
     private List<RRFusion.ScoredItem> knnSearch(QueryIntent intent, String vectorQueryText, int topK) {        try {
-            String expr = ragFilterBuilder.milvusExpr(intent);
+            List<String> exprParts = ragFilterBuilder.milvusExprParts(intent);
             // MR-D1：向量路文本 = HyDE 假设答案（门控开）或原 query（门控关/fail-open）
             // AO-1a（GO-1）两级顺序 cache→闸→embed：命中直接复用缓存向量，不占信号量（P0⑱）
             float[] queryVector = queryVectorCache == null ? null : queryVectorCache.get(vectorQueryText);
@@ -704,7 +704,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             }
             // M3-3：统一经 MilvusVectorStore 检索（装箱/解析封装）
             List<MilvusVectorStore.SearchRow> rows = milvusStore.search(
-                    milvusConfig.collectionName(), MilvusVectorStore.box(queryVector), expr, topK,
+                    milvusConfig.collectionName(), MilvusVectorStore.box(queryVector), exprParts, topK,
                     List.of("name", "description", "city", "type", "tags",
                             "rating", "ticketPrice", "createdAt", "imageUrl"),
                     io.milvus.param.MetricType.L2);

@@ -69,7 +69,7 @@ public final class SupervisorResponseSupport {
             String filtered = sectionFilter.apply(fallback);
             fallback = filtered == null ? "" : filtered;
         }
-        return fallback.isBlank() ? "抱歉，未能生成行程规划，请稍后重试。" : fallback;
+        return fallback.isBlank() ? DegradeMarkers.PLANNING_FALLBACK : fallback;
     }
 
     /** BZ-1d：段供给——strip→filter→键控 format→空白判 null（原 addSection 管线收敛为 supplier）。 */

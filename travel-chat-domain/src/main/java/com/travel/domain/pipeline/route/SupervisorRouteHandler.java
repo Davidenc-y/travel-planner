@@ -135,6 +135,27 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         this.weatherSanitizer = weatherSanitizer;
     }
 
+    /** CL-B1：输出面外泄扫描 Port（optional 注入=weatherSanitizer 同款；null=直构原行为；
+     *  键控默认 false 时实现侧返回 clean=零行为）。 */
+    private com.agentic.framework.core.content.OutputSanitizerPort outputSanitizer;
+
+    @Autowired(required = false)
+    public void setOutputSanitizer(com.agentic.framework.core.content.OutputSanitizerPort outputSanitizer) {
+        this.outputSanitizer = outputSanitizer;
+    }
+
+    /** CL-B1：compose-exit 扫描（观察期=WARN 标记不截断；hitFragment=词条非原文不回显）。 */
+    private void scanOutput(String response, String face) {
+        if (outputSanitizer == null || response == null || response.isBlank()) {
+            return;
+        }
+        var result = outputSanitizer.scan(response);
+        if (!result.clean()) {
+            log.warn("[OutputScan] {} 输出面命中外泄词族（观察期不截断）: family={}",
+                    face, result.family());
+        }
+    }
+
     @Autowired(required = false)
     @Qualifier("itineraryVersionPortImpl")
     void setItineraryVersionPort(ArtifactSyncPort itineraryVersionPort) {
@@ -200,6 +221,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             writtenItineraryId = writebackIfEnabled(intent, userId, sessionId, composed,
                     result.routePlanJson(), result.budgetJson());
         }
+        scanOutput(response, "compose-exit"); // CL-B1：最终响应组装后单点扫描（观察期）
         return new ChatRoutingStep.RouteResult(response, aiTokens, false, writtenItineraryId);
     }
 
@@ -256,6 +278,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 writeItineraryChunks(sessionId, r.routePlanJson());
                 Long writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
                         r.routePlanJson(), r.budgetJson());
+                scanOutput(annotatedAnswer, "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（观察期）
                 return new ChatRoutingStep.StreamRouteResult(annotatedAnswer, r.totalTokens(),
                         r.fallback(), true, writtenId);
             } catch (InterruptedException e) {

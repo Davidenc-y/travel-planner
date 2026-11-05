@@ -57,10 +57,9 @@ public class AdminReliabilityController {
     private final EventConsumerRegistry eventConsumerRegistry;
     /** AY-2：预算限额展示口径；CI-A6 起读数改源=框架 AgenticGatewayModelProperties.Budget
      * （原 travel.ai.budget.* 三键无 yml 面、仅码默认 3000000/600000/true 与框架 Budget
-     * 默认逐值相等=行为字节不变；预算真值执法点 LLMBudgetGuard 本就消费框架面）。 */
-    private final long dailyTokens;
-    private final long hourlyTokens;
-    private final boolean budgetEnabled;
+     * 默认逐值相等=行为字节不变；预算真值执法点 LLMBudgetGuard 本就消费框架面）。
+     * CL-A2：改持 Properties 引用（不再构造期拷贝三值），budget() 逐调用读=rebind 热更展示同步。 */
+    private final com.agentic.framework.gateway.config.AgenticGatewayModelProperties gatewayModelProperties;
 
     /**
      * AY-2（注入形态修正）：@RequiredArgsConstructor 与 @Value 构造器参数不兼容
@@ -83,11 +82,7 @@ public class AdminReliabilityController {
         this.turnLatencyService = turnLatencyService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.eventConsumerRegistry = eventConsumerRegistry;
-        com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget budget =
-                gatewayModelProperties.getBudget();
-        this.dailyTokens = budget.getDailyTokens();
-        this.hourlyTokens = budget.getHourlyTokens();
-        this.budgetEnabled = budget.isEnabled();
+        this.gatewayModelProperties = gatewayModelProperties;
     }
 
     @GetMapping("/stats")
@@ -240,9 +235,11 @@ public class AdminReliabilityController {
             body.put("dailyUsed", 0L);
             body.put("hourlyUsed", 0L);
         }
-        body.put("dailyLimit", dailyTokens);
-        body.put("hourlyLimit", hourlyTokens);
-        body.put("enabled", budgetEnabled);
+        com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget budget =
+                gatewayModelProperties.getBudget();
+        body.put("dailyLimit", budget.getDailyTokens());
+        body.put("hourlyLimit", budget.getHourlyTokens());
+        body.put("enabled", budget.isEnabled());
         body.put("dayKey", dayKey);
         body.put("hourKey", hourKey);
         body.put("degraded", degraded);

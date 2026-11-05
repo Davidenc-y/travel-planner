@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -58,6 +59,31 @@ public class CircuitBreaker {
             return result;
         } catch (Exception e) {
             onFailure();
+            throw e;
+        } finally {
+            if (probe) {
+                halfOpenProbe.set(false);
+            }
+        }
+    }
+
+    /** CL-A1：带失败谓词的调用保护（predicate 返回 false 的异常不计次——调用方条件性拒绝≠被保护目标故障）。 */
+    public <T> T call(String key, Supplier<T> supplier, Predicate<Throwable> countFailure) {
+        if (isOpen()) {
+            throw new CircuitOpenException("熔断中: " + key);
+        }
+        boolean probe = state.get() == State.HALF_OPEN;
+        if (probe && !halfOpenProbe.compareAndSet(false, true)) {
+            throw new CircuitOpenException("半开探测中，拒绝并发请求: " + key);
+        }
+        try {
+            T result = supplier.get();
+            onSuccess();
+            return result;
+        } catch (Exception e) {
+            if (countFailure == null || countFailure.test(e)) {
+                onFailure();
+            }
             throw e;
         } finally {
             if (probe) {

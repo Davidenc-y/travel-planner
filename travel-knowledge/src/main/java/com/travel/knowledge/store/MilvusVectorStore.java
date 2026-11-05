@@ -95,15 +95,12 @@ public class MilvusVectorStore {
         return doSearch(collection, queryVector, expr, topK, outFields, metric);
     }
 
-    /**
-     * @deprecated CK-E4：裸 String expr 面退役中（编译面保留；调用面收敛=新调用点用双参结构化面）。
-     *  既有唯一调用点 HybridRagStrategy:706 传复合合取 expr（city&&type&&free 三条件，非单字段对
-     *  可达）——且其 expr 已由 RagFilterBuilder.milvusExpr 经 MilvusExprBuilder.eq 参数化构建
-     *  （S-E0 注入面已闭），保留至 varargs 多对重载收敛（CL 候选）。
-     */
-    @Deprecated
-    public List<SearchRow> search(String collection, List<Float> queryVector, String expr,
-                                  int topK, List<String> outFields, MetricType metric) {
+    /** CL-C6-2③：结构化多对面（eq() 产物列表 join 合取；替代 @Deprecated 裸 String expr 面——本批删）。
+     *  null/空列表=无过滤（同裸面 null 语义）。 */
+    public List<SearchRow> search(String collection, List<Float> queryVector,
+                                  List<String> exprParts, int topK, List<String> outFields, MetricType metric) {
+        String expr = (exprParts == null || exprParts.isEmpty())
+                ? null : String.join(" && ", exprParts);
         return doSearch(collection, queryVector, expr, topK, outFields, metric);
     }
 

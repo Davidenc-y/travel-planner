@@ -71,16 +71,16 @@ public class AiGatewayAutoConfiguration {
             return new ChatModelFactory(properties.getModelRegistry(), environment);
         }
 
-        /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）。 */
+        /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）；CL-A2=enabled 逐调用读（rebind 热更），熔断参数保持构造期。 */
         @Bean
         @ConditionalOnMissingBean
         public ModelCircuitGuard modelCircuitGuard(AgenticGatewayModelProperties properties) {
             var circuit = properties.getModelCircuit();
-            return new ModelCircuitGuard(circuit.isEnabled(),
+            return new ModelCircuitGuard(() -> properties.getModelCircuit().isEnabled(),
                     circuit.getFailureThreshold(), circuit.getWindowMs(), circuit.getOpenMs());
         }
 
-        /** E-55：LLM token 预算硬闸（默认 true=用户授权的保护性行为变更）；AI-3a 可选 Redis 共享层。 */
+        /** E-55：LLM token 预算硬闸（默认 true=用户授权的保护性行为变更）；AI-3a 可选 Redis 共享层；CL-A2=开关/限值逐调用读（rebind 热更）。 */
         @Bean
         @ConditionalOnMissingBean
         public LLMBudgetGuard llmBudgetGuard(
@@ -88,31 +88,30 @@ public class AiGatewayAutoConfiguration {
                 Environment environment,
                 ObjectProvider<StringRedisTemplate> redisProvider) {
             var budget = properties.getBudget();
-            return new LLMBudgetGuard(budget.isEnabled(), budget.getDailyTokens(),
-                    budget.getHourlyTokens(), budget.isRedisEnabled(), redisProvider,
+            return new LLMBudgetGuard(properties::getBudget, budget.isRedisEnabled(), redisProvider,
                     AgenticNamespace.resolve(environment));
         }
 
         @Bean
         @Primary
         @ConditionalOnMissingBean(name = "chatModel")
-        public ChatModel chatModel(ModelRegistry registry, ChatModelFactory factory,
+        public ChatModel chatModel(RoutingStrategy routing, ChatModelFactory factory,
                                    ModelCircuitGuard modelCircuitGuard, LLMBudgetGuard budgetGuard) {
-            return new RoleRoutingChatModel("main", registry, factory, modelCircuitGuard, budgetGuard);
+            return new RoleRoutingChatModel("main", routing, factory, modelCircuitGuard, budgetGuard);
         }
 
         @Bean("lightModel")
         @ConditionalOnMissingBean(name = "lightModel")
-        public ChatModel lightModel(ModelRegistry registry, ChatModelFactory factory,
+        public ChatModel lightModel(RoutingStrategy routing, ChatModelFactory factory,
                                     ModelCircuitGuard modelCircuitGuard, LLMBudgetGuard budgetGuard) {
-            return new RoleRoutingChatModel("light", registry, factory, modelCircuitGuard, budgetGuard);
+            return new RoleRoutingChatModel("light", routing, factory, modelCircuitGuard, budgetGuard);
         }
 
         @Bean("midModel")
         @ConditionalOnMissingBean(name = "midModel")
-        public ChatModel midModel(ModelRegistry registry, ChatModelFactory factory,
+        public ChatModel midModel(RoutingStrategy routing, ChatModelFactory factory,
                                   ModelCircuitGuard modelCircuitGuard, LLMBudgetGuard budgetGuard) {
-            return new RoleRoutingChatModel("mid", registry, factory, modelCircuitGuard, budgetGuard);
+            return new RoleRoutingChatModel("mid", routing, factory, modelCircuitGuard, budgetGuard);
         }
 
         /** BI-2：RoutingStrategy 生产 implements 注册（E-81 ≥1 活化）。 */
@@ -124,16 +123,8 @@ public class AiGatewayAutoConfiguration {
             return new RoleRoutingStrategy(registry);
         }
 
-        /** BI-2：路由 SPI 收集点（E-72 两步 re-key；agentic.gateway.enabled 总开关）。 */
-        @Bean
-        @ConditionalOnMissingBean(name = "routingStrategyMap")
-        @ConditionalOnProperty(prefix = "agentic.gateway", name = "enabled",
-                havingValue = "true", matchIfMissing = true)
-        public Map<String, RoutingStrategy> routingStrategyMap(
-                Map<String, RoutingStrategy> strategiesByBeanName) {
-            return strategiesByBeanName.values().stream()
-                    .collect(Collectors.toMap(RoutingStrategy::name, Function.identity()));
-        }
+        /* CL-D1：routingStrategyMap 收集点已删（全仓零消费者 grep 实锚=CB-3d 预留面清偿）；
+         *  SPI 可插拔面由 RoleRoutingChatModel 构造注入承载（本类三 @Bean 传 routing）。 */
 
         /** yml provider 值（dashscope/dashscope-native/openai/openai-compatible）→ 枚举绑定。 */
         @Bean

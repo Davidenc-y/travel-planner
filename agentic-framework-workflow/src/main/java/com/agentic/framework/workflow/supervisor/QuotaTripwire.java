@@ -1,6 +1,5 @@
 package com.agentic.framework.workflow.supervisor;
 
-import org.springframework.stereotype.Component;
 
 import java.util.Iterator;
 import java.util.Map;
@@ -20,7 +19,6 @@ import java.util.concurrent.ConcurrentMap;
  * <p>生命周期：图流执行器 finally 显式 {@link #clear}；即使异常路径遗漏清理，
  * 5 分钟 TTL 也会让条目自然失效，杜绝长期泄漏。</p>
  */
-@Component
 public final class QuotaTripwire {
 
     /** 条目最长存活时间：轮次早已结束，残留状态必须失效。 */

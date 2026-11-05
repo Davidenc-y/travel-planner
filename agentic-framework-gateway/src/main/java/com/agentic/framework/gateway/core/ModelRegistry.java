@@ -30,6 +30,12 @@ public class ModelRegistry {
     public ModelRegistry(AgenticGatewayModelProperties.Registry properties, Environment environment) {
         Map<String, ModelDescriptor> raw = new LinkedHashMap<>();
         for (ModelDescriptor d : properties.getModels()) {
+            // CL-C7：none 哨兵=冷克隆占位（yml ${AI_EMBEDDING_MODEL:none} 缺 env 载体）——
+            // 跳过注册+WARN（非 ISE；EmbeddingConfig 消费侧走降级装配）。
+            if ("none".equals(d.key())) {
+                log.warn("[ModelRegistry] none 哨兵条目跳过注册（冷克隆占位，AI_EMBEDDING_MODEL 未设置）");
+                continue;
+            }
             ModelDescriptor prev = raw.putIfAbsent(d.key(), d);
             if (prev != null) {
                 throw new IllegalArgumentException("模型注册表 key 重复: " + d.key());

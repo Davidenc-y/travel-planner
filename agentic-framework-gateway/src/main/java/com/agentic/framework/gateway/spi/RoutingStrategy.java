@@ -28,4 +28,12 @@ public interface RoutingStrategy {
     default String fallback() {
         return null;
     }
+
+    /** CL-D1：决策+描述符一体面（消费侧 circuitGuard/factory 链需要完整 descriptor；
+     *  缺省委托 {@link #route(String, org.springframework.ai.chat.prompt.Prompt)} 由注册表解析，
+     *  实现方可覆写为直返缓存的 descriptor）。 */
+    default com.agentic.framework.gateway.core.ModelDescriptor resolveDescriptor(String role,
+            org.springframework.ai.chat.prompt.Prompt prompt) {
+        return null;
+    }
 }

@@ -62,6 +62,34 @@ public final class DirectAnswerExecutor {
         this.traceSupport = traceSupport;
     }
 
+    /** CL-B1：输出面外泄扫描 Port（optional setter=weatherSanitizer 同款；null=直构原行为）。 */
+    private com.agentic.framework.core.content.OutputSanitizerPort outputSanitizer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOutputSanitizer(com.agentic.framework.core.content.OutputSanitizerPort outputSanitizer) {
+        this.outputSanitizer = outputSanitizer;
+    }
+
+    /** CL-B7：回顾切片消毒 Port（optional 注入；bean=MemorySanitizerWiring.contentSanitizerPort；null=直构透传旧行为）。 */
+    private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setContentSanitizer(com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer) {
+        this.contentSanitizer = contentSanitizer;
+    }
+
+    /** CL-B1：直答出口扫描（观察期=WARN 标记不截断；文本原样返回=零行为变更）。 */
+    private String scanOutput(String text, String face) {
+        if (outputSanitizer == null || text == null || text.isBlank()) {
+            return text;
+        }
+        var result = outputSanitizer.scan(text);
+        if (!result.clean()) {
+            log.warn("[OutputScan] {} 输出面命中外泄词族（观察期不截断）: family={}", face, result.family());
+        }
+        return text;
+    }
+
     /**
      * F85：PROFILE/CHAT/FUNCTIONAL 意图的入口直答（不触发 supervisor），
      * 使用覆盖优先级 system 指令（会话最新确认/feedback > constraint > 画像）。
@@ -80,7 +108,9 @@ public final class DirectAnswerExecutor {
                 userInput == null ? 0 : userInput.length(), text.length(), tokens);
         applyDirectTokens(direct);
         return new TravelSupervisorAgent.PlanningResult(
-                text.isBlank() ? "抱歉，暂时无法回答，请稍后重试。" : text.trim(), tokens);
+                scanOutput(text.isBlank() ? DegradeMarkers.DIRECT_ANSWER_FALLBACK : text.trim(),
+                        "direct-answer"),
+                tokens);
     }
 
     /**
@@ -98,7 +128,7 @@ public final class DirectAnswerExecutor {
         }
         String system = promptTemplates.directAnswerSystem();
         return streamToResult(system, userInput, true, tokenSink, "入口直答",
-                "抱歉，暂时无法回答，请稍后重试。", cancellation);
+                DegradeMarkers.DIRECT_ANSWER_FALLBACK, cancellation);
     }
 
     /**
@@ -113,7 +143,7 @@ public final class DirectAnswerExecutor {
         String skeleton = buildRecallSkeleton(sessionHits);
         String question = extractCurrentQuestion(userInput);
         if (skeleton.isBlank()) {
-            String fallback = "未找到该行程记录，请确认您是否在本会话中生成过行程。";
+            String fallback = DegradeMarkers.RECALL_NOT_FOUND;
             log.info("[Recall] 无行程切片，直接返回: {}", fallback);
             return new TravelSupervisorAgent.PlanningResult(fallback, 0);
         }
@@ -127,7 +157,8 @@ public final class DirectAnswerExecutor {
         log.info("[Recall] 回顾管线完成: skeletonLen={}, answerLen={}, tokens={}",
                 skeleton.length(), text.length(), tokens);
         applyDirectTokens(direct);
-        return new TravelSupervisorAgent.PlanningResult(text.isBlank() ? skeleton : text.trim(), tokens);
+        return new TravelSupervisorAgent.PlanningResult(
+                scanOutput(text.isBlank() ? skeleton : text.trim(), "recall"), tokens);
     }
 
     /**
@@ -145,7 +176,7 @@ public final class DirectAnswerExecutor {
         String skeleton = buildRecallSkeleton(sessionHits);
         String question = extractCurrentQuestion(userInput);
         if (skeleton.isBlank()) {
-            String fallback = "未找到该行程记录，请确认您是否在本会话中生成过行程。";
+            String fallback = DegradeMarkers.RECALL_NOT_FOUND;
             Consumer<String> sink = tokenSink == null ? t -> { } : tokenSink;
             sink.accept(fallback);
             log.info("[Recall] 无行程切片，直接返回: {}", fallback);
@@ -162,7 +193,8 @@ public final class DirectAnswerExecutor {
     ChatResponse callDirect(String system, String userText, boolean withBreaker) {
         Prompt prompt = new Prompt(List.of(new SystemMessage(system), new UserMessage(userText)));
         if (withBreaker) {
-            return circuitBreakerRegistry.of("chat").call("chat", () -> chatModel.call(prompt));
+            return circuitBreakerRegistry.of("chat").call("chat", () -> chatModel.call(prompt),
+                    e -> !CircuitExemptions.exemptFromCircuit(e));
         }
         return chatModel.call(prompt);
     }
@@ -182,7 +214,8 @@ public final class DirectAnswerExecutor {
         CircuitBreaker breaker = circuitBreakerRegistry.of("chat");
         return Flux.defer(() -> {
             try {
-                return breaker.call("chat", () -> chatModel.stream(prompt));
+                return breaker.call("chat", () -> chatModel.stream(prompt),
+                        e -> !CircuitExemptions.exemptFromCircuit(e));
             } catch (CircuitBreaker.CircuitOpenException e) {
                 return Flux.error(e);
             }
@@ -247,7 +280,8 @@ public final class DirectAnswerExecutor {
         }
         log.info("[{}] 流式输出完成: answerLen={}, tokens={}",
                 label, text.length(), tokens[0]);
-        return new TravelSupervisorAgent.PlanningResult(text, tokens[0]);
+        return new TravelSupervisorAgent.PlanningResult(
+                scanOutput(text, "direct-stream"), tokens[0]);
     }
 
     /** F89：直答/回顾路径的 token 写入追溯上下文（阻塞/图流执行器共用） */
@@ -263,8 +297,11 @@ public final class DirectAnswerExecutor {
         h.totalTokens += u.getTotalTokens() != null ? u.getTotalTokens() : 0;
     }
 
-    /** F85：从结构化切片提取 itinerary_day 骨架（已是最近一次行程过滤后的命中） */
-    private static String buildRecallSkeleton(List<Map<String, Object>> sessionHits) {
+    /** F85：从结构化切片提取 itinerary_day 骨架（已是最近一次行程过滤后的命中）。
+     *  CL-B7：static→instance（消毒 Port 注入面）——历史 content 逐行过
+     *  ContentSanitizerPort（间接注入真实入口 01 §12.1：历史模型输出/用户可影响内容
+     *  原样拼 user message 既有面；removal-only never-ADD=正常内容逐字透传）。 */
+    String buildRecallSkeleton(List<Map<String, Object>> sessionHits) {
         if (sessionHits == null || sessionHits.isEmpty()) {
             return "";
         }
@@ -275,10 +312,15 @@ public final class DirectAnswerExecutor {
             }
             String content = String.valueOf(hit.getOrDefault("content", "")).trim();
             if (!content.isBlank()) {
-                lines.add(content);
+                lines.add(sanitizeRecallContent(content));
             }
         }
         return String.join("\n", lines);
+    }
+
+    /** CL-B7：切片 content 逐行消毒（null Port=透传=直构旧行为；装配面恒有 bean=生产消毒生效）。 */
+    private String sanitizeRecallContent(String content) {
+        return contentSanitizer == null ? content : contentSanitizer.sanitize(content);
     }
 
     private static String extractCurrentQuestion(String userInput) {

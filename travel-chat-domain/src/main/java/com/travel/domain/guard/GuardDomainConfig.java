@@ -65,6 +65,15 @@ public class GuardDomainConfig {
         return new com.agentic.framework.core.content.ToolOutputSanitizer(patternProvider);
     }
 
+    /** CL-B1：输出面外泄扫描 Port（业务实现复用 vocab-families exfiltration-block 词族；
+     *  键控 travel.guard.output-scan.enabled 默认 false=观察期零行为回滚面）。 */
+    @Bean
+    public com.agentic.framework.core.content.OutputSanitizerPort outputSanitizerPort(
+            com.agentic.framework.core.content.GuardProperties guardProperties,
+            @Value("${travel.guard.output-scan.enabled:false}") boolean outputScanEnabled) {
+        return new com.travel.domain.guard.VocabFamilyOutputSanitizer(guardProperties, outputScanEnabled);
+    }
+
     /** BZ-1b（R3-1）：GuardService 装配桥——List&lt;GuardRule&gt; 收集业务规则（组件扫描），
      * 顺序执行+总开关键面与迁移前逐字节等价。 */
     @Bean

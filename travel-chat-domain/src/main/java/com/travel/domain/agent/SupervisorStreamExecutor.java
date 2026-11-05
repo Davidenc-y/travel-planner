@@ -185,7 +185,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             String[] lastNodeLabel = {null};
             Flux<NodeOutput> flux = circuitBreakerRegistry.of("supervisor").call(
                     "supervisor", () -> streamSupervisorSafely(supervisor, userInput,
-                            resumeSeed, config));
+                            resumeSeed, config),
+                    e -> !CircuitExemptions.exemptFromCircuit(e));
             // M9-3c：同节点执行次数观测（图流成本治理第③层）
             Map<String, Integer> nodeExecutionCounts = new ConcurrentHashMap<>();
             long[] firstOutputAt = {0}; // S-B7：首 node 输出事件=图流首 token 等价打点
@@ -286,7 +287,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                     long[] retryNodeTokens = {0};
                     Flux<NodeOutput> retryFlux = circuitBreakerRegistry.of("supervisor").call(
                             "supervisor", () -> streamSupervisorSafely(
-                                    supervisor, userInput, resumeSeed, retryBuilder.build()));
+                                    supervisor, userInput, resumeSeed, retryBuilder.build()),
+                            e -> !CircuitExemptions.exemptFromCircuit(e));
                     ReactiveBlockSupport.blockUntilDone(retryFlux, out -> {
                         if (out.node() != null) {
                             nodeExecutionCounts.merge(out.node(), 1, Integer::sum);

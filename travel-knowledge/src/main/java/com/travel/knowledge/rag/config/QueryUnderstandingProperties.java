@@ -57,6 +57,34 @@ public class QueryUnderstandingProperties {
     @NotEmpty(message = "travel.rag.query-understanding.locate-words must be configured in yml (E-148 single-source)")
     private List<String> locateWords = new ArrayList<>();
 
+    /** CL-C9：后缀单源（键 travel.rag.query-understanding.city-suffixes，committed 显式值=单源载体；
+     *  码内默认=同值兜底〔ChatWordLists 缺省词保底先例同构〕——直构/冷绑定零破坏；
+     *  yml 显式空表绑定覆盖默认→消费面 ISE fail-fast=E-148 抓配置错误面）。 */
+    private List<String> citySuffixes = java.util.List.of("自治区", "自治州", "林区", "地区", "盟", "市");
+
+    /** CL-C9：城市别名 raw 对（键 travel.rag.query-understanding.city-aliases，形态="别名=规范城"数组——
+     *  Map 块绑定=loader 展平 converter 缺失面+k=v 披露；解析视图=cityAliasMap() 懒解析）。 */
+    private List<String> cityAliases = new ArrayList<>();
+
+    private volatile java.util.Map<String, String> cityAliasMapView;
+
+    /** 解析视图（懒解析+k=v 格式容错：无 '=' 项跳过=宽松非 fail；与 Lombok get/setCityAliases 无冲突）。 */
+    public java.util.Map<String, String> cityAliasMap() {
+        java.util.Map<String, String> parsed = cityAliasMapView;
+        if (parsed == null) {
+            java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+            for (String pair : cityAliases) {
+                int idx = pair.indexOf('=');
+                if (idx > 0 && idx < pair.length() - 1) {
+                    m.put(pair.substring(0, idx).trim(), pair.substring(idx + 1).trim());
+                }
+            }
+            parsed = java.util.Collections.unmodifiableMap(m);
+            cityAliasMapView = parsed;
+        }
+        return parsed;
+    }
+
     /**
      * 免票词（freeOnly 启发式 + RagFilterBuilder.stripFreeWords 共用）——E-148（CH-A5⑤）：
      * yml 单源（free-ticket-keywords），原 QU/RFB 双写硬编码删除。

@@ -47,7 +47,7 @@ public class DefaultMemoryFacade implements MemoryFacade {
     /**
      * CA-3c：BG-9 槽位索引段删除（memorySlots 字段+构造器 re-key 块）——BF-8 起零
      * 消费面的冗余收口（键空间规范化无人消费）；BehaviorProfileServiceImpl 的
-     * MemorySlot 实现保留不动。Spring Map 注入随之退位（零行为变化）。
+     * MemorySlot SPI 已退役（CL-C6 用户裁决 2026-11-04：接口+契约测试+implements 面全删）。Spring Map 注入随之退位（零行为变化）。
      */
     public DefaultMemoryFacade(SessionAnchorStore sessionAnchorStore,
                                TravelProfileService travelProfileService,

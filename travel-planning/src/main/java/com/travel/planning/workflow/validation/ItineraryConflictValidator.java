@@ -45,13 +45,25 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class ItineraryConflictValidator {
 
-    /** CK-D2b：词表单源（optional=直构兼容；null=parsePeople 走代码缺省词组）。 */
+    /** CK-D2b：词表单源（CL-C2：null=parsePeople 哨兵 ISE——代码回退词组已删；
+     *  包级 setter=单测直注入面，E-4 禁 ReflectionTestUtils）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.travel.common.config.ChatWordLists wordLists;
 
-    /** CK-D2b：校验属性（optional；null=mealFactor 走代码缺省表）。 */
+    /** CL-C2：单测直注入面（public=跨包测试消费者 TravelWorkflowSubgraphTest 亦需补 yml 载入面；
+     *  生产装配仍走 @Autowired 字段注入，public setter 仅测试面扩展——可见性放宽机械披露）。 */
+    public void setWordLists(com.travel.common.config.ChatWordLists wordLists) {
+        this.wordLists = wordLists;
+    }
+
+    /** CK-D2b：校验属性（optional；CL-C10 FALLBACK 删后 null=该验项跳过）。
+     *  CL-C10：包级 setter=单测直注入（setWordLists 先例）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ItineraryValidationProperties validationProperties;
+
+    public void setValidationProperties(ItineraryValidationProperties props) { // public=跨包测试消费者（C2 setWordLists 同款披露）
+        this.validationProperties = props;
+    }
 
 
     public static final String SEVERITY_ERROR = "ERROR";
@@ -405,20 +417,9 @@ public class ItineraryConflictValidator {
             return null;
         }
         String key = consumeLevel.trim().toUpperCase();
-        Double v = validationProperties == null ? null : validationProperties.getMealFactor().get(key);
-        if (v == null) {
-            Double fb = FALLBACK_MEAL_FACTOR.get(key);
-            if (fb != null) {
-                log.warn("[ItineraryConflict] meal-factor 缺键（yml 未配置 {}），沿用代码缺省 {}", key, fb);
-            }
-            return fb;
-        }
-        return v;
+        // CL-C10/E-169：FALLBACK_MEAL_FACTOR 删——yml 唯一源；null=跳过该校验项（非按缺省误判）
+        return validationProperties == null ? null : validationProperties.getMealFactor().get(key);
     }
-
-    /** CK-D2b：代码缺省表（yml 空回退面）。 */
-    private static final java.util.Map<String, Double> FALLBACK_MEAL_FACTOR =
-            java.util.Map.of("ECONOMICAL", 0.6, "STANDARD", 1.0, "COMFORT", 1.8);
 
     /**
      * 出行人数解析：数字（"2人/3位"）、"2大1小"合计、常见标签；
@@ -439,30 +440,21 @@ public class ItineraryConflictValidator {
         if (m.find()) {
             return parseInt(m.group(1));
         }
-        // CK-D2b：词→人数映射 yml 单源（partySizeMap；空/缺键/未命中=0 跳过校验）
-        if (wordLists != null) {
-            java.util.Map<String, Integer> sizeMap = wordLists.getPartySizeMap();
-            if (sizeMap != null && !sizeMap.isEmpty()) {
-                for (java.util.Map.Entry<String, Integer> e : sizeMap.entrySet()) {
-                    String k = e.getKey() == null ? "" : e.getKey().replace("[", "").replace("]", "");
-                    if (!k.isBlank() && text.contains(k)) {
-                        return e.getValue() == null ? 0 : e.getValue();
-                    }
-                }
-                return 0; // yml 在册=以 yml 为准（未命中=0）
+        // CL-C2/E-148：代码缺省词组（13 词）删除——partySizeMap 哨兵（yml 单源，
+        // 空表/缺失=ISE 指明键名，拒绝代码回退词组；未命中仍=0 跳过校验语义不变）
+        java.util.Map<String, Integer> sizeMap = wordLists == null ? null : wordLists.getPartySizeMap();
+        if (sizeMap == null || sizeMap.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.chat.word-lists.fact.party-size-map 未配置或为空（E-148 fail-fast：词→人数映射 yml 单源，"
+                            + "拒绝以代码回退词组静默兜底）");
+        }
+        for (java.util.Map.Entry<String, Integer> e : sizeMap.entrySet()) {
+            String k = e.getKey() == null ? "" : e.getKey().replace("[", "").replace("]", "");
+            if (!k.isBlank() && text.contains(k)) {
+                return e.getValue() == null ? 0 : e.getValue();
             }
         }
-        // yml 空回退面：代码缺省词组（原内联清单逐字保留）
-        if (containsAny(text, "独行", "独自", "自己", "单人", "一人")) {
-            return 1;
-        }
-        if (containsAny(text, "情侣", "两人", "双人", "亲子", "带娃", "带小孩")) {
-            return 2;
-        }
-        if (containsAny(text, "三口之家", "一家三口")) {
-            return 3;
-        }
-        return 0;
+        return 0; // yml 在册=以 yml 为准（未命中=0）
     }
 
     private static int parseInt(String s) {

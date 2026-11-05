@@ -1,1 +1,2 @@
 com.agentic.framework.workflow.config.FrameworkWorkflowAutoConfiguration
+com.agentic.framework.workflow.config.FrameworkSupervisorPilotAutoConfiguration

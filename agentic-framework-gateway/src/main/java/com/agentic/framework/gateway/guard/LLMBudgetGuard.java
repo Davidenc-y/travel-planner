@@ -4,12 +4,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import com.agentic.framework.core.AgenticNamespace;
+import com.agentic.framework.gateway.config.AgenticGatewayModelProperties;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * E-55（2026-09-29 立规）：LLM token 预算硬闸——跨会话/跨调用方的**代码级**强制层。
@@ -51,6 +53,8 @@ public final class LLMBudgetGuard {
     private final boolean enabled;
     private final long dailyTokens;
     private final long hourlyTokens;
+    /** CL-A2：逐调用读源（非 null=热更面，限值/开关每次调用现读；null=旧构造拷贝语义）。 */
+    private final Supplier<AgenticGatewayModelProperties.Budget> budgetSource;
     /** AI-3a：Redis 共享口径开关（默认 false=E-33 进程内现状零变化；true=多实例共享计数，AK 批开启） */
     private final boolean redisEnabled;
     private final ObjectProvider<StringRedisTemplate> redisProvider;
@@ -92,14 +96,51 @@ public final class LLMBudgetGuard {
         this.hourlyTokens = Math.max(0, hourlyTokens);
         this.redisEnabled = redisEnabled;
         this.redisProvider = redisProvider;
+        this.budgetSource = null;
         String prefix = AgenticNamespace.of(namespace).prefix() + "ai:budget:";
         this.dayKeyPrefix = prefix + "d:";
         this.hourKeyPrefix = prefix + "h:";
     }
 
-    /** 调用前预算检查（超限抛 LLMBudgetExceededException；关=直通；Redis 开=共享口径读数，异常降级进程内） */
+    /**
+     * CL-A2：逐调用读构造（Nacos rebind 热更面）——开关/日/时限值经 budgetSource
+     * 每次调用现读（对齐 ChatBudgetPresets 逐调用读先例 AbstractSupervisorExecutor:53）。
+     *
+     * <p>可见性=最终一致（Properties rebind 反射改字段无 volatile，预算限值非强一致语义）；
+     * E2E-1 语义注记：Redis 日/时键=固定窗 TTL 自清理，限值热更不追溯已计数窗口。</p>
+     */
+    public LLMBudgetGuard(Supplier<AgenticGatewayModelProperties.Budget> budgetSource,
+                          boolean redisEnabled, ObjectProvider<StringRedisTemplate> redisProvider,
+                          String namespace) {
+        this.enabled = false;
+        this.dailyTokens = 0;
+        this.hourlyTokens = 0;
+        this.redisEnabled = redisEnabled;
+        this.redisProvider = redisProvider;
+        this.budgetSource = budgetSource;
+        String prefix = AgenticNamespace.of(namespace).prefix() + "ai:budget:";
+        this.dayKeyPrefix = prefix + "d:";
+        this.hourKeyPrefix = prefix + "h:";
+    }
+
+    /** CL-A2：开关逐调用读（budgetSource 非 null=现读；null=旧拷贝）。 */
+    private boolean budgetEnabled() {
+        return budgetSource != null ? budgetSource.get().isEnabled() : enabled;
+    }
+
+    /** CL-A2：日限额逐调用读（clamp 语义同构造期 Math.max(0,x)）。 */
+    private long dailyTokens() {
+        return budgetSource != null ? Math.max(0, budgetSource.get().getDailyTokens()) : dailyTokens;
+    }
+
+    /** CL-A2：时限额逐调用读。 */
+    private long hourlyTokens() {
+        return budgetSource != null ? Math.max(0, budgetSource.get().getHourlyTokens()) : hourlyTokens;
+    }
+
+    /** 调用前预算检查（超限抛 LLMBudgetExceededException；关=直通；Redis 开=共享口径读数，异常降级进程内；CL-A2=限值逐调用读） */
     public void checkBeforeCall() {
-        if (!enabled) {
+        if (!budgetEnabled()) {
             return;
         }
         checkCount.incrementAndGet();
@@ -107,12 +148,12 @@ public final class LLMBudgetGuard {
         if (redisEnabled) {
             long[] used = redisGetUsed();
             if (used != null) {
-                if (used[0] >= dailyTokens) {
-                    throw reject("LLM daily token budget exceeded (redis): used=" + used[0] + " limit=" + dailyTokens
+                if (used[0] >= dailyTokens()) {
+                    throw reject("LLM daily token budget exceeded (redis): used=" + used[0] + " limit=" + dailyTokens()
                             + " (daily budget; E-55/AR-3)");
                 }
-                if (used[1] >= hourlyTokens) {
-                    throw reject("LLM hourly token budget exceeded (redis): used=" + used[1] + " limit=" + hourlyTokens
+                if (used[1] >= hourlyTokens()) {
+                    throw reject("LLM hourly token budget exceeded (redis): used=" + used[1] + " limit=" + hourlyTokens()
                             + " (hourly budget; E-55/AR-3)");
                 }
                 return;
@@ -121,12 +162,12 @@ public final class LLMBudgetGuard {
         }
         long d = dayUsed.get();
         long h = hourUsed.get();
-        if (d >= dailyTokens) {
-            throw reject("LLM daily token budget exceeded: used=" + d + " limit=" + dailyTokens
+        if (d >= dailyTokens()) {
+            throw reject("LLM daily token budget exceeded: used=" + d + " limit=" + dailyTokens()
                     + " (daily budget; E-55)");
         }
-        if (h >= hourlyTokens) {
-            throw reject("LLM hourly token budget exceeded: used=" + h + " limit=" + hourlyTokens
+        if (h >= hourlyTokens()) {
+            throw reject("LLM hourly token budget exceeded: used=" + h + " limit=" + hourlyTokens()
                     + " (hourly budget; E-55)");
         }
     }
@@ -138,9 +179,9 @@ public final class LLMBudgetGuard {
         return new LLMBudgetExceededException(message);
     }
 
-    /** 调用后按 usage 累计（usage 缺失/异常时按保守估值 4,000 计；Redis 开=INCRBY 共享记账，异常降级进程内） */
+    /** 调用后按 usage 累计（usage 缺失/异常时按保守估值 4,000 计；Redis 开=INCRBY 共享记账，异常降级进程内；CL-A2=开关逐调用读） */
     public void recordAfterCall(Long usageTokens) {
-        if (!enabled) {
+        if (!budgetEnabled()) {
             return;
         }
         rollIfNeeded();
@@ -151,7 +192,7 @@ public final class LLMBudgetGuard {
         dayUsed.addAndGet(add);
         hourUsed.addAndGet(add);
         if (log.isDebugEnabled() && (dayUsed.get() % 100_000) < add) {
-            log.debug("[LLMBudget] day={}/{} hour={}/{}", dayUsed.get(), dailyTokens, hourUsed.get(), hourlyTokens);
+            log.debug("[LLMBudget] day={}/{} hour={}/{}", dayUsed.get(), dailyTokens(), hourUsed.get(), hourlyTokens());
         }
     }
 
@@ -240,7 +281,7 @@ public final class LLMBudgetGuard {
     }
 
     public boolean enabled() {
-        return enabled;
+        return budgetEnabled();
     }
 
     /** AK-3b：进程内检查次数（仅 enabled 态统计；多实例各自计数，共享口径看 Redis 键）。 */

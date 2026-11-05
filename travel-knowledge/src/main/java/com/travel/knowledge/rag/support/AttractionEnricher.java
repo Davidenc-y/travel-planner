@@ -170,12 +170,37 @@ public class AttractionEnricher implements com.agentic.framework.rag.strategy.Re
      * 1) freeEntry=true 且 ticketPrice&gt;0；2) description 含"免费"且 ticketPrice&gt;0；
      * 3) description 含"闭馆/维修/暂停"字样。命中即写 conflictNote（一句话）。
      */
-    /** CK-D2c：闭馆族关键词 yml 单源（travel.rag.enricher.conflict-words；空=跳过冲突标注=降级安全；
-     *  字段初始化缺省=直构零破坏〔R20 判例族〕，Spring @Value 覆盖）。 */
+    /** CK-D2c：闭馆族关键词 yml 单源（travel.rag.enricher.conflict-words，committed 逗号串标量）。
+     *  CL-C10/E-169：@Value 默认删——yml 唯一源；形态判例=数组键在 Environment 为索引键形态
+     *  @Value 不可解析（boot 实弹 Gate-A3 捕获）→committed 改逗号串标量+本类 split。 */
     @org.springframework.beans.factory.annotation.Value(
-            "${travel.rag.enricher.conflict-words:闭馆,维修中,暂停开放}")
-    private java.util.List<String> conflictClosedWords =
-            java.util.List.of("闭馆", "维修中", "暂停开放");
+            "${travel.rag.enricher.conflict-words}")
+    private String conflictClosedWordsRaw;
+
+    private volatile java.util.List<String> conflictClosedWords;
+
+    /** 解析视图（逗号串 split；@Value 注入后可用；空=降级安全跳过面）。 */
+    private java.util.List<String> words() {
+        java.util.List<String> cur = conflictClosedWords;
+        if (cur == null) {
+            java.util.List<String> parsed = new java.util.ArrayList<>();
+            if (conflictClosedWordsRaw != null && !conflictClosedWordsRaw.isBlank()) {
+                for (String w : conflictClosedWordsRaw.split(",")) {
+                    if (!w.isBlank()) {
+                        parsed.add(w.trim());
+                    }
+                }
+            }
+            cur = java.util.Collections.unmodifiableList(parsed);
+            conflictClosedWords = cur;
+        }
+        return cur;
+    }
+
+    /** CL-C10：单测直注入面（包级；E-4 禁 ReflectionTestUtils）。 */
+    void setConflictClosedWords(java.util.List<String> words) {
+        this.conflictClosedWords = words;
+    }
 
     private String detectConflict(SearchResult r) {
         String desc = r.getSnippet() == null ? "" : r.getSnippet();
@@ -185,7 +210,13 @@ public class AttractionEnricher implements com.agentic.framework.rag.strategy.Re
         if (desc.contains("免费") && r.getTicketPrice() != null && r.getTicketPrice() > 0) {
             return "描述称免费与票价(" + r.getTicketPrice() + "元)不一致";
         }
-        for (String w : conflictClosedWords) {
+        // CL-C10：yml 唯一源面——缺键/空（直构/绑定缺失）=跳过闭馆族标注（降级安全语义承继原注释；
+        // 生产装配恒有 committed yml 值）
+        java.util.List<String> words = words();
+        if (words.isEmpty()) {
+            return null;
+        }
+        for (String w : words) {
             if (desc.contains(w)) {
                 return "描述含闭馆/维修/暂停开放字样，出行前需核实";
             }

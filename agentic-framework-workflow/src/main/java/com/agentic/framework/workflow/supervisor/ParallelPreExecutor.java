@@ -62,7 +62,7 @@ public final class ParallelPreExecutor {
     public interface Invoker extends BiFunction<Unit, RunnableConfig, Optional<OverAllState>> {
     }
 
-    /** 生产入口：每单元独立虚拟线程并行直调；config 基于宿主 config 拷贝（metadata 继承：目的地/模型路由等）+ 唯一 threadId。 */
+    /** 生产入口：每单元独立虚拟线程并行直调；config 基于宿主 config 拷贝（metadata 继承：业务上下文元数据）+ 唯一 threadId。 */
     public static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig) {
         return run(units, input, parentConfig,
                 (unit, cfg) -> invokeSafely(unit, input, cfg));

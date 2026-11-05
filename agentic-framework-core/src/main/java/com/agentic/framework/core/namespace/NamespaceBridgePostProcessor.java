@@ -75,9 +75,10 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
             ns = AgenticNamespace.APP_FALLBACK;
         }
 
-        Map<String, Object> bridged = new LinkedHashMap<>();
+        Map<String, String> origins = new LinkedHashMap<>();
+        Map<String, Object> fixedOverrides = new LinkedHashMap<>();
         if (!hasExplicit) {
-            bridged.put(AgenticNamespace.NAMESPACE_KEY, ns);
+            fixedOverrides.put(AgenticNamespace.NAMESPACE_KEY, ns);
         }
         String legacyPrefix = ns + ".";
         for (PropertySource<?> source : sources) {
@@ -87,12 +88,12 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
                         continue;
                     }
                     String target = rewriteTarget("agentic." + key.substring(legacyPrefix.length()));
-                    if (bridged.containsKey(target) || environment.getProperty(target) != null) {
+                    if (origins.containsKey(target) || environment.getProperty(target) != null) {
                         continue;
                     }
                     Object value = source.getProperty(key);
                     if (value != null) {
-                        bridged.put(target, value);
+                        origins.put(target, key);
                     }
                 }
             }
@@ -102,15 +103,17 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
         // [0..n] 投影键=合法绑定面（模型注册表列表恰靠其完成绑定，过滤投影=启动灾难）；
         // 投影行为零变化（影子键仍投影仍可绑定），计数剔除数组索引形态以恢复预算
         // 语义（修正后 ~200）。
-        long counted = bridged.keySet().stream()
+        int projected = origins.size() + fixedOverrides.size();
+        long counted = origins.keySet().stream()
                 .filter(key -> !ARRAY_INDEX_KEY_PATTERN.matcher(key).find())
                 .count();
         if (counted > PROJECTION_WARN_THRESHOLD) {
             log.warn("[AgenticNamespace] 桥接投影键数 {}（数组索引键 {} 不计）超预算阈值 {}，请核查键域膨胀来源",
-                    counted, bridged.size() - counted, PROJECTION_WARN_THRESHOLD);
+                    counted, projected - counted, PROJECTION_WARN_THRESHOLD);
         }
-        if (!bridged.isEmpty()) {
-            MapPropertySource bridgeSource = new MapPropertySource(PROPERTY_SOURCE_NAME, bridged);
+        if (!origins.isEmpty() || !fixedOverrides.isEmpty()) {
+            PropertySource<String> bridgeSource =
+                    new LiveBridgePropertySource(PROPERTY_SOURCE_NAME, environment, legacyPrefix, origins, fixedOverrides);
             Iterator<PropertySource<?>> iterator = sources.iterator();
             if (!iterator.hasNext()) {
                 sources.addFirst(bridgeSource);
@@ -119,9 +122,116 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
             }
         }
         // CB-4c：INFO 拆分计数口径（总数 vs 计数口径=总-数组索引影子）——373 误导消解
-        // （WARN 面已 CA-4e/R3-1 同口径，观测行对齐防误读键域膨胀）
-        log.info("[AgenticNamespace] 桥接生效: ns={} (explicit={}), 投影 {} 个键（计数口径 {} + 数组索引影子 {}）({}* -> agentic.*)",
-                ns, hasExplicit, bridged.size(), counted, bridged.size() - counted, legacyPrefix);
+        // （WARN 面已 CA-4e 同口径，观测行对齐防误读键域膨胀）
+        log.info("[AgenticNamespace] 桥接生效: ns={} (explicit={}), 投影 {} 个键（计数口径 {} + 数组索引影子 {}）({}* -> agentic.*; CL-audit2 动态源)",
+                ns, hasExplicit, projected, counted, projected - counted, legacyPrefix);
+    }
+
+    /**
+     * CL-audit2（2026-11-05 审计实弹修复）：动态桥接源。
+     *
+     * <p><b>缺陷根因（A2/guard 词表 Nacos 推送实弹双证）</b>：原 {@link MapPropertySource}
+     * 启动期一次性快照——Nacos 推送更新的是 travel.* 源，桥内 agentic.* 影子键仍持启动旧值，
+     * 且本源居于第二高位（压过 Nacos 源），ConfigurationPropertiesRebinder 重绑读到的仍是旧值
+     * =一切经桥键的运行时热更盲区（预算限值/词表全中）。GuardVocabRefreshListener 的显式
+     * Binder 重绑同样从本源读旧值（CK-C1 仅合成事件验证、从未 Nacos 实弹——同族盲区）。</p>
+     *
+     * <p><b>形态</b>：值实时解析（{@code getProperty(agentic.X) → env.getProperty(legacyX)} 现值）；
+     * 枚举=启动键集 ∪ 实时扫描 legacy 键（新推送键可发现）；ns 回退键固定（ns 本身不支持热更，
+     * 判定面属启动语义）；"显式 agentic 优先"在实时扫描中以排除自源方式判定（启动期在源加入前
+     * 判定，等价）。环境未变时逐键解析=启动快照值，行为零漂移（等价律）。</p>
+     */
+    static final class LiveBridgePropertySource extends EnumerablePropertySource<String> {
+
+        private final ConfigurableEnvironment liveEnv;
+        private final String legacyPrefix;
+        private final Map<String, String> origins;
+        private final Map<String, Object> fixedOverrides;
+
+        LiveBridgePropertySource(String name, ConfigurableEnvironment env, String legacyPrefix,
+                                 Map<String, String> origins, Map<String, Object> fixedOverrides) {
+            // 自环护栏②（SecondBusinessIsolationTest StackOverflow 实锚）：getSource() 禁止暴露
+            // ConfigurableEnvironment——Spring Boot 适配器会展开"source 为环境"的源成其内部源列表
+            // （含本源=自展开死循环）。env 走私有字段，source 对象=中性标记。
+            super(name, "live-bridge");
+            this.liveEnv = env;
+            this.legacyPrefix = legacyPrefix;
+            this.origins = origins;
+            this.fixedOverrides = fixedOverrides;
+        }
+
+        @Override
+        public Object getProperty(String name) {
+            if (fixedOverrides.containsKey(name)) {
+                return fixedOverrides.get(name);
+            }
+            String legacy = origins.get(name);
+            if (legacy != null) {
+                return liveEnv.getProperty(legacy);
+            }
+            // 启动后新推送的 legacy 键（未入 origin 表）：identity 反推单键解析。
+            // 排他律（老测试 rewrites/strips 两例锁定）：仅当该目标无重写规则
+            // （rewriteTarget(name)==name）时 identity 映射才是合法投影路径——
+            // 否则未重写旧段位（agentic.llm.*/agentic.rag.rag.*）不得经反推复活。
+            if (!name.startsWith("agentic.") || name.length() <= "agentic.".length()
+                    || !rewriteTarget(name).equals(name)) {
+                return null;
+            }
+            if (explicitAgenticPresent(name)) {
+                return null; // 启动语义等价：任一源显式 agentic.* 优先，本源不影子
+            }
+            return liveEnv.getProperty(legacyPrefix + name.substring("agentic.".length()));
+        }
+
+        @Override
+        public String[] getPropertyNames() {
+            Map<String, Boolean> targets = new LinkedHashMap<>();
+            for (String t : origins.keySet()) {
+                targets.put(t, Boolean.FALSE);
+            }
+            for (PropertySource<?> source : liveEnv.getPropertySources()) {
+                if (isSelfOrAttached(source)) {
+                    continue;
+                }
+                if (!(source instanceof EnumerablePropertySource<?> enumerable)) {
+                    continue;
+                }
+                for (String key : enumerable.getPropertyNames()) {
+                    if (!key.startsWith(legacyPrefix)) {
+                        continue;
+                    }
+                    String target = rewriteTarget("agentic." + key.substring(legacyPrefix.length()));
+                    targets.putIfAbsent(target, Boolean.FALSE);
+                }
+            }
+            // 显式 agentic.* 优先：枚举面剔除任何"自源之外存在显式值"的目标键
+            // （启动期等价逻辑的运行时形态；自源已排除，不产生自引用误判）。
+            targets.entrySet().removeIf(e -> !fixedOverrides.containsKey(e.getKey())
+                    && explicitAgenticPresent(e.getKey()));
+            return targets.keySet().toArray(new String[0]);
+        }
+
+        /**
+         * 自环护栏（boot 实弹 StackOverflow 实锚）：env 首位的 {@code configurationProperties}
+         * 附加源会把含本源在内的全部源再适配一层——本源枚举/取值再遍历它=互相递归爆栈。
+         * 本源两类遍历（实时扫描/显式检查）必须跳过自源与该附加源。
+         */
+        private boolean isSelfOrAttached(PropertySource<?> source) {
+            return source.getName().equals(getName())
+                    || "configurationProperties".equals(source.getName());
+        }
+
+        private boolean explicitAgenticPresent(String target) {
+            for (PropertySource<?> source : liveEnv.getPropertySources()) {
+                if (isSelfOrAttached(source)) {
+                    continue;
+                }
+                if (source.getProperty(target) != null) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /**
@@ -137,7 +247,7 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
      * → {@code agentic.etl.scan-batch-size}、{@code agentic.etl.change-scan.interval-ms}
      * → {@code agentic.etl.scan-interval-ms}（R6 语义映射表 batch-size↔scanBatchSize 异名对）。
      */
-    private String rewriteTarget(String target) {
+    private static String rewriteTarget(String target) {
         if (target.startsWith("agentic.llm.")) {
             return "agentic.memory." + target.substring("agentic.".length());
         }

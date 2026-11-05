@@ -1,6 +1,5 @@
 package com.agentic.framework.stream.cancellation;
 
-import org.springframework.stereotype.Component;
 
 import java.util.EnumSet;
 import java.util.Map;
@@ -16,7 +15,6 @@ import java.util.Set;
  * {@link #ALLOWED}，不接线不改 TurnCancellationRegistry / Redis 广播 / ResumeCoordinator
  * 任何现有代码。</p>
  */
-@Component
 public class CancellationTurnStateMachine {
 
     private static final Map<CancellationState, Set<CancellationState>> ALLOWED = Map.of(

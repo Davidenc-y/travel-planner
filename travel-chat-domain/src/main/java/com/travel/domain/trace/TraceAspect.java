@@ -35,7 +35,8 @@ public class TraceAspect {
     private final MemoryFacade memoryFacade;
 
     /** M3-1：模型名从配置读取（travel.ai.models.main）——E-148（CH-A4）：码内陈旧默认
-     * qwen3.8-max 已删（Nacos 注册表真值承接），缺键=placeholder 解析失败拒启。 */
+     * qwen3.8-max 已删（Nacos 注册表真值承接），缺键=placeholder 解析失败拒启。
+     * CL-C6 订正：本面非“零读取”——:39 @Value 强制读（metadata reason 陈旧记载修正）。 */
     @Value("${travel.ai.models.main}")
     private String modelName;
 

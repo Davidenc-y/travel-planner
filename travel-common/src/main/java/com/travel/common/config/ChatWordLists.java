@@ -78,6 +78,15 @@ public class ChatWordLists {
      *  空/缺键/未命中=0 跳过校验=现状 default 语义，非 fail-fast）。 */
     private java.util.Map<String, Integer> partySizeMap = new java.util.LinkedHashMap<>();
 
+    /** CL-C3：兴趣词单源（键 travel.chat.word-lists.interest-words；与前端 INTEREST_OPTIONS
+     *  同款契约词表；原 PreferenceVocabulary.INTEREST_WORDS 代码常量退役=E-169 单源）。
+     *  空=parseInterests 跳过富化（非 fail-fast：兴趣解析=enrichment 面）。 */
+    private List<String> interestWords = new ArrayList<>();
+
+    /** CL-E1：约束触发词单源（键 travel.chat.word-lists.constraint-trigger-words；总闸关=
+     *  仅 trace 观测列零路由；空=观测面静默关=合法态）。 */
+    private List<String> constraintTriggerWords = new ArrayList<>();
+
     @Data
     public static class Heuristics {
         private List<String> planning = new ArrayList<>();

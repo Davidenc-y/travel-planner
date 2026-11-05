@@ -7,5 +7,8 @@ package com.travel.common.config;
  * PROFILE/CHAT/FUNCTIONAL → 直答（不触发 supervisor 与知识预检索）。</p>
  */
 public enum ChatIntent {
-    PLANNING, REFINE, RECALL, PROFILE, CHAT, FUNCTIONAL
+    PLANNING, REFINE, RECALL, PROFILE, CHAT, FUNCTIONAL,
+    /** CL-E1：精确约束意图（总闸 travel.precise-constraint.enabled=false 观测期：
+     *  触发词命中仅 trace 观测列零路由；开闸=硬路由走约束检索管线，下批接线）。 */
+    PRECISE_CONSTRAINT
 }

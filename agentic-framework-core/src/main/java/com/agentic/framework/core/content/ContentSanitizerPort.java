@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * 由业务侧 @Bean 注册）。never ADD：消毒只移除内容（结构性保证输出 ≤ 输入长度），
  * 禁围栏/禁分隔符/禁改原文格式。</p>
  */
-public class ContentSanitizerPort {
+public class ContentSanitizerPort implements ContentSanitizer { // CL-D2：SPI 接口面（可插拔；既有引用多态兼容零改动）
 
     private final List<Pattern> patterns;
 

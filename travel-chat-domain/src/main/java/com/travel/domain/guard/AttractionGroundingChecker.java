@@ -17,12 +17,9 @@ import java.util.Set;
 @Component
 public class AttractionGroundingChecker implements GroundingChecker {
 
-    /** BU-13② + CJ-D4：非景点行停用词——yml 单源 travel.rag.grounding.skip-prefixes
-     *  （chat yml 载体注释"CJ-D4 明文清剿：单源在此"）；字段默认=迁移前 11 词（测试直 new
-     *  零改动面），Spring 装配经 @Value setter 同值覆盖（明文清剿=常量 public static final 删）。 */
-    private java.util.List<String> skipPrefixes = java.util.List.of(
-            "备注", "说明", "推荐理由", "交通", "住宿建议", "住宿", "门票",
-            "餐饮", "其他", "总费用", "人均");
+    /** BU-13② + CJ-D4：非景点行停用词——yml 单源 travel.rag.grounding.skip-prefixes。
+     *  CL-C1/E-148：字段默认=List.of()（迁移前 11 词陈旧默认清除；测试注入显式列表）。 */
+    private java.util.List<String> skipPrefixes = java.util.List.of();
 
     @Override
     public java.util.List<String> skipPrefixes() {
@@ -30,17 +27,20 @@ public class AttractionGroundingChecker implements GroundingChecker {
     }
 
     /** CK-C5：后缀表承接（原框架 SUFFIXES 7 词迁入；yml 键 travel.rag.grounding.name-suffixes）。 */
-    private java.util.List<String> nameSuffixes = java.util.List.of(
-            "博物院", "博物馆", "风景区", "景区", "公园", "寺", "塔");
+    private java.util.List<String> nameSuffixes = java.util.List.of();
 
     @Override
     public java.util.List<String> nameSuffixes() {
         return nameSuffixes;
     }
 
-    /** CK-C5：yml 单源注入面（缺键=启动失败 E-148 精神——chat yml 载体显式值）。 */
+    /** CK-C5：yml 单源注入面（CL-C1：空/缺失=ISE 指明键名，E-148 fail-fast）。 */
     @org.springframework.beans.factory.annotation.Value("${travel.rag.grounding.name-suffixes}")
     void setNameSuffixesConfig(java.util.List<String> configured) {
+        if (configured == null || configured.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.rag.grounding.name-suffixes 未配置或为空（E-148 fail-fast：yml 单源，拒绝空词表启动）");
+        }
         this.nameSuffixes = configured;
     }
 
@@ -52,9 +52,13 @@ public class AttractionGroundingChecker implements GroundingChecker {
         return UNKNOW_SOURCE_MARK;
     }
 
-    /** CJ-D4：yml 单源注入面（comma-separated→List；缺键=启动失败 E-148 fail-fast 精神）。 */
+    /** CJ-D4：yml 单源注入面（comma-separated→List；CL-C1：空/缺失=ISE 指明键名，E-148 fail-fast）。 */
     @org.springframework.beans.factory.annotation.Value("${travel.rag.grounding.skip-prefixes}")
     void setSkipPrefixesConfig(java.util.List<String> configured) {
+        if (configured == null || configured.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.rag.grounding.skip-prefixes 未配置或为空（E-148 fail-fast：yml 单源，拒绝空词表启动）");
+        }
         this.skipPrefixes = configured;
     }
 

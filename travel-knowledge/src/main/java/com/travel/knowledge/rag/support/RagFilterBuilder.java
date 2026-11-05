@@ -139,6 +139,12 @@ public class RagFilterBuilder {
      * 构建 Milvus search expr；无过滤条件返回 null（不传 withExpr）
      */
     public String milvusExpr(QueryIntent intent) {
+        List<String> parts = milvusExprParts(intent);
+        return (parts == null || parts.isEmpty()) ? null : String.join(" && ", parts);
+    }
+
+    /** CL-C6-2②：parts 直返变体（结构化多对面消费；null intent=null；空集=空列表）。 */
+    public List<String> milvusExprParts(QueryIntent intent) {
         if (intent == null) {
             return null;
         }
@@ -155,6 +161,6 @@ public class RagFilterBuilder {
         if (intent.freeOnly()) {
             parts.add("free_entry == 1");
         }
-        return parts.isEmpty() ? null : String.join(" && ", parts);
+        return parts;
     }
 }

@@ -75,16 +75,21 @@ public class AmapAroundSource implements CrawlSource {
                 .orElse(List.of());
     }
 
+    /** 组装 v5 place/around 请求 URL（包可见=单测断言官方参数；CL-B2 与 Text 源 buildUrl 形态对齐） */
+    String buildUrl(String location, int pageNum) {
+        return props.getAmap().getAroundBaseUrl()
+                + "?key=" + props.getAmap().getWebApiKey()
+                + "&location=" + location
+                + "&radius=" + props.getAmap().getAroundRadius()
+                + "&types=" + props.getAmap().getTypes()
+                + "&page_num=" + pageNum
+                + "&page_size=25"
+                + "&show_fields=photos;business";
+    }
+
     private List<AttractionRaw> doFetch(String location, int pageNum, CrawlQuery query) {
         try {
-            String url = props.getAmap().getAroundBaseUrl()
-                    + "?key=" + props.getAmap().getWebApiKey()
-                    + "&location=" + location
-                    + "&radius=" + props.getAmap().getAroundRadius()
-                    + "&types=" + props.getAmap().getTypes()
-                    + "&page_num=" + pageNum
-                    + "&page_size=25"
-                    + "&show_fields=photos";
+            String url = buildUrl(location, pageNum);
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(30))
                     .header("User-Agent", "travel-planner-crawler/1.0")
@@ -108,7 +113,8 @@ public class AmapAroundSource implements CrawlSource {
         }
     }
 
-    private List<AttractionRaw> parsePois(JsonNode root, String fallbackCity) {
+    /** 解析 POI JSON（包可见=单测直验；CL-B2 补 business 组映射=AmapTextSource:221 同款） */
+    List<AttractionRaw> parsePois(JsonNode root, String fallbackCity) {
         List<AttractionRaw> items = new ArrayList<>();
         for (JsonNode poi : root.path("pois")) {
             String name = poi.path("name").asText("");
@@ -132,11 +138,19 @@ public class AmapAroundSource implements CrawlSource {
                 } catch (NumberFormatException ignored) {
                 }
             }
+            // CL-B2：show_fields business 组（opentime_week 优先/opentime_today 兜底 →
+            // openHours 原文透传；rating 字符串形态容错=复用 Text 源 parseRating 单源）
+            JsonNode biz = poi.path("business");
+            String openHours = biz.path("opentime_week").asText("");
+            if (openHours.isBlank()) {
+                openHours = biz.path("opentime_today").asText("");
+            }
             items.add(new AttractionRaw(
                     poi.path("id").asText(null),
                     name, city, poi.path("adname").asText(""),
                     "CULTURE", "", lat, lng, poi.path("address").asText(""),
-                    "", null, null, null, null, "[\"景点\"]", "",
+                    openHours, null, null, AmapTextSource.parseRating(biz.path("rating").asText("")),
+                    null, "[\"景点\"]", "",
                     "", "amap"));
         }
         return items;

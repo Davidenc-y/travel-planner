@@ -186,7 +186,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     TravelSupervisorAgent.SUPERVISOR_EXECUTOR, wallSeconds, TimeUnit.SECONDS,
                     () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                             () -> ModelRoutingContext.runWith(model,
-                                    () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs))));
+                                    () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs)),
+                            e -> !CircuitExemptions.exemptFromCircuit(e)));
             OverAllState finalState = future.get()
                     .orElseThrow(() -> new IllegalStateException("Supervisor 未返回最终状态"));
             // M6-42：等待期间发生取消 → 立即终止，不进入重试/直答/落库
@@ -234,7 +235,8 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                                     () -> ModelRoutingContext.runWith(model,
                                             () -> invokeSupervisorSafely(
-                                                    supervisor, userInput, retryBuilder.build(), deadlineMs))));
+                                                    supervisor, userInput, retryBuilder.build(), deadlineMs)),
+                                    e -> !CircuitExemptions.exemptFromCircuit(e)));
                     cancel.throwIfCancelled();
                     Optional<OverAllState> retried = retryFuture.get();
                     cancel.throwIfCancelled();
@@ -562,10 +564,10 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     static final int BUDGET_RETRY_PASS = 0;
     static final int BUDGET_RETRY_SKIP = -1;
 
-    /** BZ-2c（R1-1 ④）：预算重试反馈文案——CK-D2a：yml 单源（travel.chat.supervisor.budget-retry-feedback；
-     *  %s×3 占位；空=代码缺省模板保留回退面）。 */
+    /** BZ-2c（R1-1 ④）：预算重试反馈文案——CK-D2a：yml 单源（travel.chat.supervisor.budget-retry-feedback，
+     *  committed yml:367 在位）；CL-C10/E-169：码面长默认删（缺键=启动失败 fail-fast）。 */
     @org.springframework.beans.factory.annotation.Value(
-            "${travel.chat.supervisor.budget-retry-feedback:【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，超出 %s 元。请在本轮重新编排路线与估算费用时优先选择免费/低门票景点，并压缩住宿与交通档次，使新的预估总费用不超过预算上限。}")
+            "${travel.chat.supervisor.budget-retry-feedback}")
     private String budgetRetryFeedbackTemplate;
 
     /**
@@ -603,17 +605,15 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     static final long BUDGET_RETRY_RESERVE_MS = 20_000L;
 
     static String budgetFeedback(double total, double budget, String ymlTemplate) {
-        String template = ymlTemplate == null || ymlTemplate.isBlank()
-                ? BUDGET_RETRY_FEEDBACK_FALLBACK : ymlTemplate; // CK-D2a：yml 单源，空=代码缺省
+        // CL-C10/E-169：FALLBACK 常量删——yml 单源，空=ISE（缺配置 fail-fast 非静默回退）
+        if (ymlTemplate == null || ymlTemplate.isBlank()) {
+            throw new IllegalStateException(
+                    "travel.chat.supervisor.budget-retry-feedback 未配置或为空（E-148 fail-fast）");
+        }
+        String template = ymlTemplate;
                 return "\n\n" + template
                 .formatted(money(total), money(budget), money(total - budget)) + "\n";
     }
-
-    /** CK-D2a：代码缺省模板（yml 空回退面）。 */
-    private static final String BUDGET_RETRY_FEEDBACK_FALLBACK =
-            "【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，超出 %s 元。"
-                    + "请在本轮重新编排路线与估算费用时优先选择免费/低门票景点，并压缩住宿与交通档次，"
-                    + "使新的预估总费用不超过预算上限。";
 
     /** BZ-2c（R2-5 零新建）：产物字符串→JSON 数值字段——围栏剥离复用 AgentOutputUtils、
      * 读取复用 JsonUtils.getMapper()；异常/缺字段/非数值回 -1。 */

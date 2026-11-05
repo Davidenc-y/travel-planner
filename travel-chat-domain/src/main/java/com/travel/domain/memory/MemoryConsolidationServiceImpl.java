@@ -126,9 +126,9 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
                                       PromptTemplates promptTemplates,
                                       MemoryFacade memoryFacade,
                                       ObjectProvider<MeterRegistry> meterRegistryProvider,
-                                      @Value("${travel.memory.consolidation.enabled:false}") boolean enabled,
+                                      @Value("${travel.memory.consolidation.enabled}") boolean enabled,
                                       @Value("${travel.memory.consolidation.batch-size:20}") int batchSize,
-                                      @Value("${travel.memory.consolidation.distill.enabled:false}") boolean distillEnabled) {
+                                      @Value("${travel.memory.consolidation.distill.enabled}") boolean distillEnabled) {
         this.knowledgeClient = knowledgeClient;
         this.lightModel = lightModel;
         this.promptTemplates = promptTemplates;

@@ -18,11 +18,27 @@ public final class ModelCircuitGuard {
 
     private final boolean enabled;
     private final CircuitBreaker.Registry registry;
+    /** CL-A2：逐调用读源（非 null=热更面 enabled 每次现读；null=旧构造拷贝语义）。 */
+    private final java.util.function.Supplier<Boolean> enabledSource;
 
     /** BW-8⑥：windowMs 参数化（原硬编码 60_000）。 */
     public ModelCircuitGuard(boolean enabled, int failureThreshold, long windowMs, long openMs) {
         this.enabled = enabled;
         this.registry = new CircuitBreaker.Registry(failureThreshold, windowMs, openMs);
+        this.enabledSource = null;
+    }
+
+    /** CL-A2：逐调用读构造（Nacos rebind 热更面；其余熔断参数保持构造期拷贝）。 */
+    public ModelCircuitGuard(java.util.function.Supplier<Boolean> enabledSource,
+                             int failureThreshold, long windowMs, long openMs) {
+        this.enabled = false;
+        this.registry = new CircuitBreaker.Registry(failureThreshold, windowMs, openMs);
+        this.enabledSource = enabledSource;
+    }
+
+    /** CL-A2：开关逐调用读（enabledSource 非 null=现读；null=旧拷贝）。 */
+    private boolean isEnabled() {
+        return enabledSource != null ? enabledSource.get() : enabled;
     }
 
     /**
@@ -39,7 +55,7 @@ public final class ModelCircuitGuard {
 
     /** 同步调用保护；失败按 {@link #shouldCountFailure} 判定后计次。 */
     public <T> T call(String modelKey, Supplier<T> supplier) {
-        if (!enabled) {
+        if (!isEnabled()) {
             return supplier.get();
         }
         String key = "model:" + modelKey;
@@ -72,7 +88,7 @@ public final class ModelCircuitGuard {
      * 订阅前检查与 Flux 异步错误解耦，不阻塞事件流。
      */
     public Flux<?> stream(String modelKey, Supplier<Flux<?>> supplier) {
-        if (!enabled) {
+        if (!isEnabled()) {
             return supplier.get();
         }
         String key = "model:" + modelKey;

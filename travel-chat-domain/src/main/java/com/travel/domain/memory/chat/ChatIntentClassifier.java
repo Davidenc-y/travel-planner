@@ -41,6 +41,12 @@ public class ChatIntentClassifier {
     /** 意图 LRU 缓存（access-order，容量由配置 cacheSize 控制） */
     private final Map<String, ChatIntent> cache;
 
+    /** CL-E1：约束管线总闸（travel.precise-constraint.enabled，committed false=观测期；
+     *  true=触发词命中硬路由 PRECISE_CONSTRAINT；默认 false=零路由零行为）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.precise-constraint.enabled:false}")
+    private boolean preciseConstraintEnabled;
+
     // M7-6：意图分类为高频短输出 → light 角色（注册表默认 qwen-flash），避免旗舰模型成本浪费
     /** S-B6a：Span 采集挂点（Z-4e：构造注入统一——SpanCollector 为 @Component bean，注入语义与 optional setter 等价） */
     private final SpanCollector spanCollector;
@@ -175,6 +181,19 @@ public class ChatIntentClassifier {
         if (nq != null && !nq.isEmpty() && containsAny(q, nq.toArray(new String[0]))
                 && (guard == null || guard.isEmpty() || !containsAny(q, guard.toArray(new String[0])))) {
             return ChatIntent.FUNCTIONAL;
+        }
+        // CL-E1：约束触发词位（nameQuery 硬路由之后、planning 启发之前=约束语义优先于通用
+        // 规划——含"帮我规划+预算"复合查询若落 planning 启发则触发词位死位不可达）。
+        // 总闸开=硬路由 PRECISE_CONSTRAINT（E2 管线下批接线）；总闸关=仅 trace 观测列零路由。
+        java.util.List<String> triggerWords = wordLists.getConstraintTriggerWords();
+        if (triggerWords != null && !triggerWords.isEmpty()
+                && containsAny(q, triggerWords.toArray(new String[0]))) {
+            if (preciseConstraintEnabled) {
+                return ChatIntent.PRECISE_CONSTRAINT;
+            }
+            if (com.agentic.framework.trace.core.TraceContext.active()) {
+                com.agentic.framework.trace.core.TraceContext.current().addPath("constraint-observe");
+            }
         }
         // AL-1（GL-1）：规划启发词正判——五类词表均未命中时，强规划词直接 PLANNING，
         // 免落 LLM 兜底（qwen-turbo 把行程问句判 CHAT 的误判面）。词表单源复用

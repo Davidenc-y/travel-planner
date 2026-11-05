@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
@@ -16,7 +15,6 @@ import java.util.Map;
  * 二者已由调用方同步完成）。</p>
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class RedisTurnCancellationBroadcaster implements TurnCancellationBroadcaster {
 

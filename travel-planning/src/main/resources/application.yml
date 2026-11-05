@@ -155,7 +155,8 @@ travel:
   # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
   # NACOS_ADDR 通用恒检守卫内置=生效必填集 三键（NACOS+两声明）；仅 prod profile 生效，dev 面零影响）
   common:
-    prod-required-keys: MYSQL_HOST,REDIS_HOST
+    # CL-C5：漏列补齐（+=ES_HOST 仅此一项——planning 无 Milvus 依赖，yml http://${ES_HOST:} 实锚）
+    prod-required-keys: MYSQL_HOST,REDIS_HOST,ES_HOST
   # CK-D2b：meal-factor 单源（原 ItineraryConflictValidator switch 迁入；枚举→系数；
   # 空/缺键=沿用代码缺省并 WARN——数值键 fail-fast 影响启动可用性，方案披露取舍）
   validation:

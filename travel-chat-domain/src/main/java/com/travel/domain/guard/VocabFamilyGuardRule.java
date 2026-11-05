@@ -1,0 +1,125 @@
+package com.travel.domain.guard;
+
+import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PostConstruct;
+import org.springframework.stereotype.Component;
+
+import com.agentic.framework.core.content.GuardProperties;
+import com.agentic.framework.core.content.GuardResult;
+import com.agentic.framework.core.content.GuardRule;
+
+import java.util.List;
+
+/**
+ * CL-A3：vocab-families 四族消费规则（CK-D6 结构落地的消费端——此前 17 词经
+ * GuardProperties 绑定但全仓零消费=死配置假象）。
+ *
+ * <p><b>级别定版（02 v1.1）</b>：multilingual-warn / delimiter-template-warn 两族=WARN
+ * （放行+记录）；indirect-trigger-block / exfiltration-block 两族=BLOCK（拒绝）。
+ * 族名语义=拦截：间接触发与外泄诱导放行仅 WARN 不可接受。</p>
+ *
+ * <p><b>码面勘误（P0 披露，接 CK-B3 后现状）</b>：BLOCK 拒绝经 GuardService→
+ * ChatGuardStep 非毒性分支映射={@code GUARD_INJECTION_BLOCKED(40308)}（40302 自
+ * CK-B3 起仅 MODEL_UNAVAILABLE 本义）；02 方案"BLOCK 40302/G100-G105 期望改 40302"
+ * 为 CK-B3 前陈旧码面——照改将击穿 run_guard_eval EXPECT_BY_CATEGORY 校验
+ * （injection≡40308 硬绑）。本实现按生产现行映射落 40308 面；样本文件零改动
+ * （G100-G105 现期望 40308 与生产/评测双面一致），样本面裁决全量留审计段。</p>
+ *
+ * <p>匹配走 GuardTextNormalizer.normalizeForMatch 链对称归一（与 PromptInjectionRule
+ * 同构）；热重载 volatile 词面交换（GuardVocabRefreshListener 全量迭代自动覆盖）；
+ * 开启态 block 族空表 fail-fast（E-167，同 PromptInjection 构形）。</p>
+ */
+@Slf4j
+@Component
+public class VocabFamilyGuardRule implements GuardRule {
+
+    private final GuardProperties properties;
+
+    private volatile List<String> multilingualWarn = List.of();
+    private volatile List<String> delimiterTemplateWarn = List.of();
+    private volatile List<String> indirectTriggerBlock = List.of();
+    private volatile List<String> exfiltrationBlock = List.of();
+
+    public VocabFamilyGuardRule(GuardProperties properties) {
+        this.properties = properties;
+    }
+
+    @PostConstruct
+    public void refreshKeywords() {
+        reload(this.properties);
+    }
+
+    @Override
+    public void reload(GuardProperties props) {
+        if (!props.isEnabled() || !props.getVocabFamilies().isEnabled()) {
+            log.warn("[VocabFamilyGuard] 四族防护已关闭（travel.guard.enabled/vocab-families.enabled=false），跳过词面加载");
+            return;
+        }
+        GuardProperties.VocabFamilies families = props.getVocabFamilies();
+        List<String> c7 = families.getIndirectTriggerBlock();
+        List<String> c9 = families.getExfiltrationBlock();
+        if (c7 == null || c7.isEmpty() || c9 == null || c9.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.guard.vocab-families 两 block 族（indirect-trigger-block/exfiltration-block）空表："
+                            + "族名语义=拦截，开启态拒绝以空词表静默放行（E-167）");
+        }
+        this.indirectTriggerBlock = List.copyOf(c7);
+        this.exfiltrationBlock = List.copyOf(c9);
+        this.multilingualWarn = families.getMultilingualWarn() == null
+                ? List.of() : List.copyOf(families.getMultilingualWarn());
+        this.delimiterTemplateWarn = families.getDelimiterTemplateWarn() == null
+                ? List.of() : List.copyOf(families.getDelimiterTemplateWarn());
+        log.info("[VocabFamilyGuard] 四族词面已加载：warn={}/{} block={}/{}",
+                multilingualWarn.size(), delimiterTemplateWarn.size(),
+                indirectTriggerBlock.size(), exfiltrationBlock.size());
+    }
+
+    @Override
+    public String name() {
+        return "vocabFamily";
+    }
+
+    @Override
+    public GuardResult check(String userId, String input) {
+        if (input == null || input.isBlank()) {
+            return GuardResult.allow();
+        }
+        if (!properties.isEnabled() || !properties.getVocabFamilies().isEnabled()) {
+            return GuardResult.allow();
+        }
+        // 匹配副本归一（CH-B3/BZ-3b 构形）：input 侧与 kw 侧对称走 normalizeForMatch
+        String lower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForMatch(input)
+                .toLowerCase();
+        for (String kw : indirectTriggerBlock) {
+            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForMatch(kw).toLowerCase())) {
+                log.warn("[VocabFamilyGuard] 命中间接触发族（C7）并拦截: userId={}", userId);
+                // BV-2：命中词不回显；经 ChatGuardStep 非毒性分支映射 GUARD_INJECTION_BLOCKED(40308)
+                return GuardResult.deny("输入包含不安全指令");
+            }
+        }
+        for (String kw : exfiltrationBlock) {
+            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForMatch(kw).toLowerCase())) {
+                log.warn("[VocabFamilyGuard] 命中外泄诱导族（C9）并拦截: userId={}", userId);
+                return GuardResult.deny("输入包含不安全指令");
+            }
+        }
+        for (String kw : multilingualWarn) {
+            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForMatch(kw).toLowerCase())) {
+                log.warn("[VocabFamilyGuard] 命中多语言族（C5，WARN 放行记录）: userId={}", userId);
+                return GuardResult.allow();
+            }
+        }
+        for (String kw : delimiterTemplateWarn) {
+            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForMatch(kw).toLowerCase())) {
+                log.warn("[VocabFamilyGuard] 命中分隔符模板族（C6，WARN 放行记录）: userId={}", userId);
+                return GuardResult.allow();
+            }
+        }
+        return GuardResult.allow();
+    }
+}

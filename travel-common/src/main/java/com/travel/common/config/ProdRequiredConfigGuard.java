@@ -21,8 +21,11 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
         }
         java.util.TreeSet<String> required = new java.util.TreeSet<>();
         required.add("NACOS_ADDR");
-        String extra = env.getProperty("travel.common.prod-required-keys", "");
-        for (String k : extra.split(",")) {
+        // CL-C5：新键 agentic.common.prod-required-keys 优先，旧键 travel.common.prod-required-keys
+        // 桥接兼容（两键并存期；值合并去重——旧键消费面=存量部署/Nacos 载体零破坏）。
+        String newExtra = env.getProperty("agentic.common.prod-required-keys", "");
+        String oldExtra = env.getProperty("travel.common.prod-required-keys", "");
+        for (String k : (newExtra + "," + oldExtra).split(",")) {
             if (!k.isBlank()) {
                 required.add(k.trim());
             }

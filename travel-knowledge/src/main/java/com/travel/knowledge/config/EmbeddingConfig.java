@@ -9,6 +9,7 @@ import com.agentic.framework.gateway.core.ModelRegistry;
 import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Value;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -28,6 +29,7 @@ import org.springframework.core.env.Environment;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
+@Slf4j
 @Configuration
 public class EmbeddingConfig {
 
@@ -47,6 +49,13 @@ public class EmbeddingConfig {
 
     @Bean
     public EmbeddingModel embeddingModel() {
+        // CL-C7：冷克隆守卫（v1.2 第二断点）——none 哨兵键或注册表缺键=WARN+Noop 降级装配
+        //（boot 可起；embed 调用面报降级语义=检索面显式失败而非启动失败）。
+        if ("none".equals(embeddingModelKey) || modelRegistry.get(embeddingModelKey).isEmpty()) {
+            log.warn("[EmbeddingConfig] embedding 模型键={} 未注册（none 哨兵/冷克隆态）——降级 Noop 装配"
+                    + "（检索 embedding 调用将显式失败，ES-only 检索不受累）", embeddingModelKey);
+            return new NoopEmbeddingModel();
+        }
         ModelDescriptor descriptor = modelRegistry.get(embeddingModelKey)
                 .orElseThrow(() -> new GatewayException(
                         "Embedding 模型未注册: " + embeddingModelKey));
@@ -75,5 +84,20 @@ public class EmbeddingConfig {
             throw new GatewayException("Embedding API Key 缺失: " + descriptor.apiKeyEnv());
         }
         return value;
+    }
+
+    /** CL-C7：冷克隆降级形态（none 哨兵/注册表缺键）——boot 可起；embed/call 调用显式降级失败语义。
+     *  javap oracle：接口抽象面=call(EmbeddingRequest)+embed(Document)，其余 default。 */
+    static final class NoopEmbeddingModel implements EmbeddingModel {
+        @Override
+        public org.springframework.ai.embedding.EmbeddingResponse call(
+                org.springframework.ai.embedding.EmbeddingRequest request) {
+            throw new GatewayException("Embedding 降级态（none 哨兵未配模型），向量生成不可用");
+        }
+
+        @Override
+        public float[] embed(org.springframework.ai.document.Document document) {
+            throw new GatewayException("Embedding 降级态（none 哨兵未配模型），向量生成不可用");
+        }
     }
 }

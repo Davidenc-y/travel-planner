@@ -1,2 +1,3 @@
 com.agentic.framework.stream.config.FrameworkStreamAutoConfiguration
 com.agentic.framework.stream.config.FrameworkCancellationPropertiesAutoConfiguration
+com.agentic.framework.stream.config.FrameworkCancellationAutoConfiguration

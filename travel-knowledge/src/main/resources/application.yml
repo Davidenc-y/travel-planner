@@ -105,13 +105,19 @@ travel:
   # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
   # NACOS_ADDR 通用恒检守卫内置=生效必填集 三键（NACOS+两声明）；仅 prod profile 生效，dev 面零影响）
   common:
-    prod-required-keys: MYSQL_HOST,REDIS_HOST
+    # CL-C5：漏列补齐（+=DASHSCOPE_API_KEY/MILVUS_HOST/ES_HOST；三键均 ${ENV:} 型=纯 env 存在性面）
+    prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST
   guard:
     # CJ-E4：用户段围栏（默认 false=字节等值；与 chat yml 双面同值——E-158 双面核键律：
     # QU 在 knowledge 进程不装载 chat yml，单面=假开关）
     user-fence:
       # CK-D7（裁决 R-3=翻真）：与 chat yml 双面同值（E-158 双面核键律）
       enabled: true
+    # CL-B1：输出面外泄扫描（与 chat yml 双面同值 false——E-158 双面核键律；
+    # knowledge 面消费点=rag/search 卡片出口 ContentSanitizerPort 消毒，本键为
+    # chat 侧 OutputSanitizerPort 的双面载体占位同值防漂移）
+    output-scan:
+      enabled: false
 
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
@@ -165,7 +171,7 @@ travel:
       model: qwen3.7-text-rerank
     # CK-D2c：矛盾检测闭馆族关键词单源（原 AttractionEnricher detectConflict 内联迁入；空=跳过冲突标注）
     enricher:
-      conflict-words: [闭馆, 维修中, 暂停开放]
+      conflict-words: 闭馆,维修中,暂停开放  # CL-C10 修正：@Value 标量绑定（数组=索引键形态 @Value 不可解析，boot 实弹 Gate-A3 捕获）
     # CJ-E1：session_context 保留期清扫开关（P2 空间回收；默认 0=关=回退态；>0 启用每日 03:47
     # 双侧直删〔ES+Milvus createdAt range，建议 30d〕；实跑=审计段先 dry 统计各龄段条数）
     session-context:
@@ -179,7 +185,7 @@ travel:
     route:
       mode: keyword_gated
       allow-naive-simple: true
-      structured-markers: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 太原, 大同, 阳泉, 长治, 晋城,
+      structured-markers: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城,
        朔州, 晋中, 运城, 忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟,
        锡林郭勒盟, 阿拉善盟, 沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春,
        吉林, 四平, 辽源, 通化, 白山, 松原, 白城, 延边, 哈尔滨, 齐齐哈尔, 鸡西, 鹤岗, 双鸭山, 大庆, 伊春, 佳木斯, 七台河,
@@ -211,7 +217,13 @@ travel:
     query-understanding:
       # CJ-D4 明文清剿：单源在此（RagFilterBuilder isNameQuery 迁移前内联 5 词同值；fail-fast 非空）
       locate-words: [哪个区, 在哪里, 在哪, 位于, 地址, 位置, 什么地方, 哪个位置, 怎么去, 怎么到, 如何到达, 门牌, 靠近哪]
-      cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
+      # CL-C9：后缀单源（原 QU SUFFIXES_ORDERED 代码清单退役=E-169；长度降序=最长相邻优先）
+      city-suffixes: [自治区, 自治州, 林区, 地区, 盟, 市]
+      # CL-C9：城市别名单源（键值双引号=Binder 中文键兼容面；命中→映射→后缀剥离→cities 校验链）
+      # 形态=List<"别名=规范城">（Map 块绑定=YamlPropertySourceLoader 展平 String→Map converter 缺失面，
+      # k=v 对形态披露——方案 Map 形态语义等价，解析落 Properties.setCityAliasesRaw）
+      city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "沪=上海", "穗=广州", "蓉=成都", "渝=重庆"]
+      cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
         忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
         沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,
         通化, 白山, 松原, 白城, 延边, 哈尔滨, 齐齐哈尔, 鸡西, 鹤岗, 双鸭山, 大庆, 伊春, 佳木斯, 七台河, 牡丹江, 黑河, 绥化,
@@ -289,6 +301,18 @@ agentic:
   # CK-E5→闸门 C 回退（2026-11-04）：models[] committed 面 boot 实弹=Nacos 双载体交互
   # 产生 key=null×2 注册（模型注册表 key 重复 ISE）——按 E5 预案回退 Nacos 单载体；
   # 冷克隆 face 移交审计段（E-158 同值核对后择载体）。rerank endpoint/model 键面不受累。
+  # CL-C7：冷克隆占位载体恢复（全 env 化）——AI_EMBEDDING_MODEL 未设=key=none 哨兵，
+  # ModelRegistry 跳过注册+WARN（非 ISE），EmbeddingConfig 走 Noop 降级装配（boot 可起）；
+  # 有 env 时本占位与 Nacos 载体同值幂等（E-158 同值核对面）。
+  ai:
+    models:
+      - key: ${AI_EMBEDDING_MODEL:none}
+        provider: dashscope
+        display-name: embedding-placeholder
+        endpoint-mode: embedding
+        base-url: ${AI_EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+        api-key-env: DASHSCOPE_API_KEY
+        enabled: true
   stream:
     ping-domain: chat
 

@@ -7,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
-import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
@@ -22,7 +21,6 @@ import java.util.Map;
  * 窄测试上下文缺 registry bean=跳过打点，取消语义零变化）。</p>
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class TurnCancellationSubscriber implements MessageListener {
 

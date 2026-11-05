@@ -58,17 +58,13 @@ import static com.alibaba.cloud.ai.graph.StateGraph.START;
 @Component
 public class TravelWorkflowBuilder {
 
-    /** CK-D2a：预算重试模板 yml 单源（travel.chat.supervisor.budget-retry-feedback；
-     *  空=原 planning 侧文案缺省〔与 chat 载体值漂移收敛=以 yml 为准〕）。 */
+    /** CK-D2a：预算重试模板 yml 单源（travel.chat.supervisor.budget-retry-feedback，
+     *  committed yml:367 在位）；CL-C10/E-169：码面长默认+planning 漂移副本删
+     *  （漂移披露：原 planning 默认"重新筛选景点与编排"≠yml 现值"重新编排路线与估算"——以 yml 为准）；
+     *  缺键=启动失败 fail-fast。 */
     @org.springframework.beans.factory.annotation.Value(
-            "${travel.chat.supervisor.budget-retry-feedback:【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，超出 %s 元。请在本轮重新筛选景点与编排路线时优先选择免费/低门票景点，并压缩住宿与交通档次，使新的预估总费用不超过预算上限。}")
+            "${travel.chat.supervisor.budget-retry-feedback}")
     private String budgetRetryFeedbackTemplate;
-
-    /** CK-D2a：planning 侧代码缺省（yml 空回退面=原文案）。 */
-    private static final String DEFAULT_BUDGET_RETRY_FEEDBACK =
-            "【预算重试反馈】上一版行程预算超支：预估总费用 %s 元，预算上限 %s 元，"
-                    + "超出 %s 元。请在本轮重新筛选景点与编排路线时优先选择免费/低门票景点，"
-                    + "并压缩住宿与交通档次，使新的预估总费用不超过预算上限。";
 
 
     private static final int MAX_RETRY = 2;
@@ -591,8 +587,8 @@ public class TravelWorkflowBuilder {
                     WorkflowPromptComposer.toText(state.value("preference")));
             if (budget != Double.MAX_VALUE && estimated > 0) {
                 double overrun = estimated - budget;
-                String template = budgetRetryFeedbackTemplate == null || budgetRetryFeedbackTemplate.isBlank()
-                        ? DEFAULT_BUDGET_RETRY_FEEDBACK : budgetRetryFeedbackTemplate; // CK-D2a：yml 单源，空=原 planning 文案
+                // CL-C10/E-169：DEFAULT 副本删——yml 单源直用（@Value 缺键已在启动期 fail-fast）
+                String template = budgetRetryFeedbackTemplate;
                 String feedback = template.formatted(WorkflowPromptComposer.formatMoney(estimated),
                                 WorkflowPromptComposer.formatMoney(budget),
                                 WorkflowPromptComposer.formatMoney(overrun));

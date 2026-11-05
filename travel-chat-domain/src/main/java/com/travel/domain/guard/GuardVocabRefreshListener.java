@@ -5,6 +5,13 @@ package com.travel.domain.guard;
  * GuardProperties 绑定前缀，GuardDomainConfig 实锚〕与 travel.chat.word-lists.* 前缀（骨架
  * travel.guard.* 双前缀保留=任一变化即触发）；重建失败=保留旧面+ERROR（fail-safe 不空窗）。
  * 零 @RefreshScope（E-规则）。spring-cloud-context 由 chat-domain pom 显式声明。
+ *
+ * <p>CL-audit2-B（2026-11-05 审计实弹）：预算限值热更分支。实弹裁决链：Nacos 推
+ * {@code travel.ai.budget.*} → 活桥（cl-audit2-A）解析 agentic 孪生键（Refresh keys 列表实证）
+ * → 但 ConfigurationPropertiesRebinder 对 {@link com.agentic.framework.gateway.config.AgenticGatewayModelProperties}
+ * 的重绑未达守卫（limit=0 六连发零拒绝实锚；root cause 未终钉）——本分支以 guard 词表
+ * 同款<b>已实弹验证</b>的显式 Binder 路径重绑预算三值（enabled/daily/hourly；redisEnabled
+ * 非热更面维持 CL-A2 原案）至活 bean，LLMBudgetGuard Supplier 逐调用读即取新值。</p>
  */
 @org.springframework.stereotype.Component
 public class GuardVocabRefreshListener {
@@ -14,13 +21,16 @@ public class GuardVocabRefreshListener {
     private final org.springframework.core.env.Environment environment;
     private final java.util.List<com.agentic.framework.core.content.GuardRule> rules;
     private final com.travel.common.config.ChatWordLists wordLists;
+    private final com.agentic.framework.gateway.config.AgenticGatewayModelProperties gatewayProperties;
 
     public GuardVocabRefreshListener(org.springframework.core.env.Environment environment,
                                      java.util.List<com.agentic.framework.core.content.GuardRule> rules,
-                                     org.springframework.beans.factory.ObjectProvider<com.travel.common.config.ChatWordLists> wordLists) {
+                                     org.springframework.beans.factory.ObjectProvider<com.travel.common.config.ChatWordLists> wordLists,
+                                     org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> gatewayProperties) {
         this.environment = environment;
         this.rules = rules;
         this.wordLists = wordLists.getIfAvailable();
+        this.gatewayProperties = gatewayProperties.getIfAvailable();
     }
 
     @org.springframework.context.event.EventListener
@@ -28,6 +38,8 @@ public class GuardVocabRefreshListener {
         boolean guard = event.getKeys().stream().anyMatch(k ->
                 k.startsWith("agentic.guard.") || k.startsWith("travel.guard."));
         boolean words = event.getKeys().stream().anyMatch(k -> k.startsWith("travel.chat.word-lists."));
+        boolean budget = event.getKeys().stream().anyMatch(k ->
+                k.startsWith("agentic.ai.budget.") || k.startsWith("travel.ai.budget."));
         if (guard) {
             try {
                 com.agentic.framework.core.content.GuardProperties fresh = org.springframework.boot.context.properties.bind.Binder
@@ -39,6 +51,24 @@ public class GuardVocabRefreshListener {
                 log.info("[GuardVocabRefresh] guard 词表热重建完成 rules={}", rules.size());
             } catch (RuntimeException e) {
                 log.error("[GuardVocabRefresh] guard 词表重建失败，保留旧面", e);
+            }
+        }
+        if (budget && gatewayProperties != null) {
+            try {
+                com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget fresh =
+                        org.springframework.boot.context.properties.bind.Binder
+                                .get(environment).bind("agentic.ai.budget",
+                                        com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget.class)
+                                .orElseThrow(() -> new IllegalStateException("agentic.ai.budget 绑定为空"));
+                com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget live =
+                        gatewayProperties.getBudget();
+                live.setEnabled(fresh.isEnabled());
+                live.setDailyTokens(fresh.getDailyTokens());
+                live.setHourlyTokens(fresh.getHourlyTokens());
+                log.info("[GuardVocabRefresh] 预算限值热更完成 enabled={} daily={} hourly={}",
+                        fresh.isEnabled(), fresh.getDailyTokens(), fresh.getHourlyTokens());
+            } catch (RuntimeException e) {
+                log.error("[GuardVocabRefresh] 预算限值热更失败，保留旧面", e);
             }
         }
         if (words && wordLists != null) {

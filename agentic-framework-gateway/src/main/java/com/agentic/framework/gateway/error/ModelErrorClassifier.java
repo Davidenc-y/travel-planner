@@ -2,7 +2,8 @@ package com.agentic.framework.gateway.error;
 
 /**
  * CK-E9：厂商中立的模型错误三分类。HTTP 状态/响应体提取器由业务注入（框架零 web/webflux 假设）；
- * 403 词形表由业务 yml 注入（travel.ai.model-error-words.quota / .unavailable）——框架默认空表。
+ * 403 词形表由业务 yml 注入（committed 载体键 travel.ai.model-error-words.quota / .unavailable，
+ * agentic 桥接叙述=消费侧键面并存期记载——框架默认空表）。
  */
 public final class ModelErrorClassifier {
 

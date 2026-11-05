@@ -20,8 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * D-2b 增 {@code gray.writeback-consumer.enabled}；CF-C1 删 {@code gray.stream.webflux-enabled}、
  * {@code gray.brief.redis.enabled} 两零消费死键；
  * 新增灰度键时在此登记 KNOWN_KEYS 即可进快照）。
- * {@code enabled(key)} 供消费点做字面判断（当前代码内零字面判断消费点——两键均为
- * 注解/条件装配驱动，消费点替换记零处）；{@code snapshot()} 输出全部已知键当前值，
+ * {@code enabled(key)} 供消费点做字面判断（CL-C6 订正：WritebackEventConsumer.consumeOnce:115
+ * 经 enabled(GRAY_KEY) 字面判断消费 {@code gray.writeback-consumer.enabled}——原“零字面判断消费点”记载陈旧）；{@code snapshot()} 输出全部已知键当前值，
  * 供 {@code gray.release.snapshot} 端点（AdminReliabilityController）只读输出。</p>
  *
  * <p>MM-8：内存覆盖层（动态写能力）——{@code overrides} 仅在内存，重启即失效；
