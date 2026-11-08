@@ -1,6 +1,7 @@
 package com.travel.domain.agent;
 
 import com.travel.domain.service.support.NodeOutputDegradeFilter;
+import jakarta.annotation.PostConstruct;
 
 import com.travel.domain.memory.SupervisorResultLedger;
 import com.travel.domain.config.AgentModelResolver;
@@ -113,6 +114,18 @@ public class TravelSupervisorAgent {
     /** BY-2a2（E-124）：并行派发闸门（travel.chat.supervisor.parallel-dispatch.enabled，默认 false）。 */
     private final boolean parallelDispatchEnabled;
 
+    /** CM-audit3：预算重试文案模板（Agent=bean 真 @Value 注入，下传 new 构造的 graphExecutor——
+     *  E-168 家族第 6 例修复面；标量长串键经 EPP 可解析）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.chat.supervisor.budget-retry-feedback}")
+    private String budgetRetryFeedbackTemplate;
+
+    /** CM-audit3：用户段围栏开关真值（chat yml:440 声明 true；下传 new 构造的直答执行器——
+     *  家族静默模式修复面，此前 @Value 默认 false 静默吞声明）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.guard.user-fence.enabled:false}")
+    private boolean userFenceEnabled;
+
     /**
      * 整体执行超时（秒）：硬性退出边界，防止路由循环/LLM 卡死时请求无限悬挂
      * （F26，镜像 ItineraryService 的 F24 超时+取消模式）。
@@ -212,6 +225,9 @@ public class TravelSupervisorAgent {
         // setWorkflowProperties 仅有声明无调用点（断链实锚：cancel-on-interrupt 假翻转
         // 两批存活），本行即修复；E-165 接线断言测试=常驻回归锁（本地树）
         this.graphExecutor.setWorkflowProperties(workflowProperties);
+        // CM-audit3 补丁二（Spring 时序终修）：@Value 字段注入晚于构造器——构造器内下传恒 null
+        // （E2E 二轮实锚 "template blank" WARN 直接根因）。两处下传移至 @PostConstruct
+        // wireExecutorYmlFaces()（构造+注入完成后执行）。fence 同理由此真生效。
         // BZ-1：闸门开时注入并行预执行对（preference∥attraction——双轨 prompt 已解耦，
         // 候选经 Phase A 预注入，两单元无数据依赖；单测/实弹经 executor 注入面）
         if (parallelDispatchEnabled) {
@@ -247,6 +263,19 @@ public class TravelSupervisorAgent {
         }
         this.streamExecutor.setBudgetPresets(chatBudgetPresets);
         this.quotaShortCircuitInterceptor = quotaShortCircuitInterceptor;
+    }
+
+    /**
+     * CM-audit3 补丁二：yml 真值下传（Spring 时序——@Value 字段注入晚于构造器，构造器内
+     * 下传恒 null；@PostConstruct 在构造+注入完成后执行）。覆盖两 new 构造执行器：
+     * ①graphExecutor 预算重试模板（E-168 家族第 6 例：@Value 于 new 构造类=生产恒 null，
+     *   首个超支轮 NPE→通用错误；CL-C10 删码面默认后潜伏至今）；
+     * ②directAnswerExecutor 用户段围栏（家族静默模式：默认 false 吞掉 chat yml 声明 true）。
+     */
+    @PostConstruct
+    void wireExecutorYmlFaces() {
+        this.graphExecutor.setBudgetRetryFeedbackTemplate(budgetRetryFeedbackTemplate);
+        this.directAnswerExecutor.setUserFenceEnabled(userFenceEnabled);
     }
 
     /** CM-B6：E-165 接线断言钩（包可见=同包单测直验面；A2 matchedKeywords 同款先例）。 */

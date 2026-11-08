@@ -560,6 +560,11 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             + "total={}, budget={}", total, budget);
                 } else {
                 checkCancelled(cancel); // CM-A4：预算重试前取消检查
+                // CM-audit3：空白模板守卫（家族第 6 例 fail-safe 面）——缺模板跳过重试保轮次完成
+                if (budgetRetryFeedbackTemplate == null || budgetRetryFeedbackTemplate.isBlank()) {
+                    log.warn("[ParallelPipeline] budget overrun retry skipped: feedback template blank "
+                            + "(new-constructed executor without agent wiring?), total={}, budget={}", total, budget);
+                } else {
                 sections.append(budgetFeedback(total, budget, budgetRetryFeedbackTemplate)); // CK-D2a：实例字段穿透 static 面
                 for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
                     checkCancelled(cancel); // CM-A4：预算重试各尾链单元前取消检查
@@ -572,6 +577,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     }
                 }
                 log.info("[ParallelPipeline] budget overrun retry executed: total={}, budget={}", total, budget);
+                }
                 }
             }
             OverAllState state = buildParallelInitialState(userInput);
@@ -699,10 +705,19 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     static final int BUDGET_RETRY_SKIP = -1;
 
     /** BZ-2c（R1-1 ④）：预算重试反馈文案——CK-D2a：yml 单源（travel.chat.supervisor.budget-retry-feedback，
-     *  committed yml:367 在位）；CL-C10/E-169：码面长默认删（缺键=启动失败 fail-fast）。 */
+     *  committed yml:367 在位）；CL-C10/E-169：码面长默认删（缺键=启动失败 fail-fast）。
+     *  CM-audit3（E-168 家族第 6 例终修）：本类经 new 构造=@Value 永不注入，生产恒 null，
+     *  首个超支轮 NPE（2026-11-08 E2E 实锚）——真接线=TravelSupervisorAgent 下传 setter；
+     *  @Value 注解保留仅作文档（bean 化路径兜底）。空白守卫=缺模板跳过重试 fail-safe（与
+     *  墙感知守卫同哲学：轮次完成优于重试）。 */
     @org.springframework.beans.factory.annotation.Value(
             "${travel.chat.supervisor.budget-retry-feedback}")
     private String budgetRetryFeedbackTemplate;
+
+    /** CM-audit3：模板真接线面（AR-1 同款：new 构造经 Agent bean @Value 下传）。 */
+    void setBudgetRetryFeedbackTemplate(String template) {
+        this.budgetRetryFeedbackTemplate = template;
+    }
 
     /**
      * BZ-2c（R11-2 可测性抽取，零语义变化）：预算超支三态判定——
