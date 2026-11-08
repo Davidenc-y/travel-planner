@@ -8,6 +8,7 @@ import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegist
 import com.agentic.framework.stream.cancellation.registry.TurnCancellationSweeper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -26,8 +27,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * <p>@AutoConfigureAfter(RedisAutoConfiguration)=RedisTemplate/ConnectionFactory 依赖面
  * （R33 依赖桩清单镜像：RedisTemplate/Jackson/StreamProperties/ConnectionFactory）。</p>
  */
-@AutoConfiguration
+@Import(com.agentic.framework.stream.cancellation.ChatCancellationPubSubConfig.class)  // CM-E12a：marker 扫描面收口（planning ChatStreamMarker 根包扫 cancellation 子包=既有 planning-only 面；knowledge/gateway 无扫描=新增承载，redis 面在库）
 @ConditionalOnAgenticStream
+@ConditionalOnClass(name = "org.springframework.data.redis.core.StringRedisTemplate")  // CM-E12b：redis 面守卫（宿主无 redis=autoconfig 静默跳过）
 @AutoConfigureAfter(name = "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration")
 public class FrameworkCancellationAutoConfiguration {
 

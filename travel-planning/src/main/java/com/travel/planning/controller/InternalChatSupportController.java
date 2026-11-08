@@ -3,7 +3,7 @@ package com.travel.planning.controller;
 import com.travel.common.config.GrayFlags;
 import com.travel.common.web.support.InternalTokenSupport;
 import com.travel.common.result.R;
-import com.agentic.framework.workflow.support.ContextEnrichmentPort;
+import com.travel.domain.workflow.ContextEnrichmentPort;
 import com.travel.planning.service.itinerary.ItineraryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;

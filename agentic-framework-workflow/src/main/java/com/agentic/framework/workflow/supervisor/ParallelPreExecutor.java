@@ -1,5 +1,6 @@
 package com.agentic.framework.workflow.supervisor;
 
+import com.agentic.framework.stream.cancellation.TurnInterruptedException;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.Agent;
@@ -75,7 +76,7 @@ public final class ParallelPreExecutor {
         }
         List<CompletableFuture<Map<String, Object>>> futures = units.stream()
                 .map(unit -> CompletableFuture.supplyAsync(
-                        () -> executeUnit(unit, parentConfig, invoker),
+                        () -> executeUnit(unit, parentConfig, invoker, false),
                         ExecutorsHolder.EXECUTOR))
                 .toList();
         CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
@@ -121,7 +122,7 @@ public final class ParallelPreExecutor {
         Invoker invoker = (unit, cfg) -> invokeSafely(unit, input, cfg);
         List<CompletableFuture<Map<String, Object>>> futures = units.stream()
                 .map(unit -> CompletableFuture.supplyAsync(
-                        () -> executeUnit(unit, parentConfig, invoker),
+                        () -> executeUnit(unit, parentConfig, invoker, true), // CM-A5：5 参路径中断重抛
                         ExecutorsHolder.EXECUTOR))
                 .toList();
         if (registry != null) {
@@ -139,6 +140,11 @@ public final class ParallelPreExecutor {
                         return r;
                     }
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    // CM-A5：中断根因在 wrap 层同样重抛（防 deadline 路径把重抛再吞成 __error__）
+                    if (ReactiveBlockSupport.findRootCause(cause)
+                            instanceof TurnInterruptedException tie) {
+                        throw tie;
+                    }
                     Map<String, Object> out = new HashMap<>();
                     out.put("__error__", cause instanceof java.util.concurrent.TimeoutException
                             ? "deadline:" + unit.name()
@@ -154,6 +160,10 @@ public final class ParallelPreExecutor {
             // 外层中断等 join 抛出：先 cancel(true) 全量原始 future（断链止损）再传播
             for (CompletableFuture<Map<String, Object>> f : futures) {
                 f.cancel(true);
+            }
+            // CM-A5：中断根因解包重抛（join 的 CompletionException 包装面剥离，调用方直收 TIE）
+            if (ReactiveBlockSupport.findRootCause(e) instanceof TurnInterruptedException tie) {
+                throw tie;
             }
             throw e;
         }
@@ -181,7 +191,9 @@ public final class ParallelPreExecutor {
         return new Outcome(values, List.copyOf(messages), Map.copyOf(failures));
     }
 
-    private static Map<String, Object> executeUnit(Unit unit, RunnableConfig parentConfig, Invoker invoker) {
+    /** CM-A5：rethrowInterrupt=true（5 参 run）时中断根因重抛而非记失败；false（3 参路径）=字节不变。 */
+    private static Map<String, Object> executeUnit(Unit unit, RunnableConfig parentConfig, Invoker invoker,
+                                                   boolean rethrowInterrupt) {
         Map<String, Object> out = new HashMap<>();
         try {
             RunnableConfig cfg = RunnableConfig.builder(parentConfig)
@@ -196,6 +208,12 @@ public final class ParallelPreExecutor {
             out.put("value", state.value(unit.outputKey()).orElse(null));
             out.put("message", lastAssistantMessage(state));
         } catch (Exception e) {
+            if (rethrowInterrupt
+                    && ReactiveBlockSupport.findRootCause(e) instanceof TurnInterruptedException tie) {
+                log.warn("[ParallelPreExec] unit={} interrupt-root cause rethrown; "
+                        + "out-of-graph serial rerun suppressed", unit.name());
+                throw tie;
+            }
             log.warn("[ParallelPreExec] unit={} failed (degrade to in-graph serial): {}",
                     unit.name(), e.getMessage());
             out.put("__error__", e.getClass().getSimpleName() + ": " + e.getMessage());

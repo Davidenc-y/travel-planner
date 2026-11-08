@@ -54,6 +54,20 @@ public interface KnowledgeClient extends KnowledgeServiceContract {
             @RequestParam("query") String query,
             @RequestParam("topK") int topK);
 
+    /** CM-F3：约束参数 Feign 重载（旧 3 参零改动；六约束参数=knowledge RagController 同名面；
+     *  null 字段 Feign 不发 query 参数=服务端缺省零行为）。 */
+    @GetMapping("/api/v1/rag/search")
+    R<List<SearchResultDTO>> searchWithConstraints(
+            @RequestParam("ragType") String ragType,
+            @RequestParam("query") String query,
+            @RequestParam("topK") int topK,
+            @RequestParam(value = "ticketPriceMax", required = false) String ticketPriceMax,
+            @RequestParam(value = "ratingMin", required = false) String ratingMin,
+            @RequestParam(value = "openHoursAfter", required = false) String openHoursAfter,
+            @RequestParam(value = "openHoursBefore", required = false) String openHoursBefore,
+            @RequestParam(value = "constraintTopN", required = false) String constraintTopN,
+            @RequestParam(value = "sortBy", required = false) String sortBy);
+
     /**
      * Phase C/F78：写入一条会话知识切片（knowledge /api/v1/memory/session-context）
      */

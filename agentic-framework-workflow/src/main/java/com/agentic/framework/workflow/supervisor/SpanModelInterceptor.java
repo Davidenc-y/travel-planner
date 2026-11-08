@@ -28,7 +28,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-@Component
 @RequiredArgsConstructor
 public class SpanModelInterceptor extends ModelInterceptor {
 

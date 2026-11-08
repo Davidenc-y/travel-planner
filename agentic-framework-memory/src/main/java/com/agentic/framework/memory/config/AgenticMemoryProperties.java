@@ -7,9 +7,9 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 框架记忆配置属性（BG-4b，前缀 {@code agentic.memory.*}——E-71 全覆盖铁律）。
  *
- * <p>面向新部署的声明面，缺省值镜像既有 {@code travel.memory.shortterm.*}
+ * <p>面向新部署的声明面，缺省值镜像既有 {@code 宿主侧旧键*}
  * （ShortTermMemoryProperties，旧类保留不删——红线⑬ 精神）。title/session/idempotency
- * 三附属前缀与 travel.llm.*（@Value 直读，BG-5 兼容层统一）不纳入本声明面。既有部署
+ * 三附属前缀与 宿主侧旧键*（@Value 直读，BG-5 兼容层统一）不纳入本声明面。既有部署
  * 旧键经 BG-5 兼容层双读继续生效（§六披露）。</p>
  *
  * @author david_ency

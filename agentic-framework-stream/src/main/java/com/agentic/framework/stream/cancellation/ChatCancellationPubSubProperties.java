@@ -12,7 +12,7 @@ import org.springframework.core.env.Environment;
 /**
  * M6-44：轮次取消广播配置。
  *
- * <p>对应键：{@code agentic.chat.cancellation.*}（BT-1 前缀就地迁移；业务 yml 旧键 travel.chat.cancellation.*
+ * <p>对应键：{@code agentic.chat.cancellation.*}（BT-1 前缀就地迁移；业务 yml 旧键 宿主侧旧键*
  * 经 NamespaceBridge 通用投影等价承接，既有键零触碰）。默认开启；单实例部署或
  * Redis 不可用时置 {@code enabled=false} 走纯本地取消（正确性不受影响，
  * 仅跨实例推送加速失效）。BF-9（E-68）：注册迁至 FrameworkWorkflowAutoConfiguration

@@ -4,7 +4,7 @@
       "name": "agentic.trace.enabled",
       "type": "java.lang.Boolean",
       "defaultValue": "true",
-      "description": "链路追踪装配总开关（BI-5 主闸门；store 选择键=travel.trace.store log|mysql 既有）"
+      "description": "链路追踪装配总开关（BI-5 主闸门；store 选择键=宿主侧镜像键 log|mysql 既有）"
     },
     {
       "name": "agentic.trace.store",
@@ -29,13 +29,6 @@
       "type": "java.lang.Integer",
       "description": "批量写入大小（BL-2b 绑定面）",
       "defaultValue": "50"
-    },
-    {
-      "name": "travel.trace.store",
-      "type": "java.lang.String",
-      "deprecation": {
-        "reason": "CJ-C5：store 键已归位 agentic.trace.store（CE-E2③ 缺省翻转为 log），此键为高频桥接遗留，仅 Nacos 旧值兼容面"
-      }
     }
   ],
   "hints": []

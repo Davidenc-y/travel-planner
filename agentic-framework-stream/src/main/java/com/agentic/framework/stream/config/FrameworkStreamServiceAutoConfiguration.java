@@ -1,0 +1,66 @@
+package com.agentic.framework.stream.config;
+
+import com.agentic.framework.stream.service.SseStreamAdapter;
+import com.agentic.framework.stream.service.StreamPayloadMapper;
+import com.agentic.framework.stream.service.executor.ChatStreamExecutor;
+import com.agentic.framework.stream.service.executor.ChatStreamServiceImpl;
+import com.agentic.framework.stream.transport.StreamableHttpChannel;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.annotation.Bean;
+
+/**
+ * CM-E9：stream service 四类装配迁移（@Component→@Bean；独立 AutoConfig——
+ * FrameworkStreamAutoConfiguration 的 BE-5b"零 service @Bean"审计约束语义不碰）。
+ *
+ * <p><b>选择性装配语义保持（关键判据）</b>：既有装配=planning 经 ChatStreamMarker 扫描锚
+ * 装配全部四类、knowledge 经显式 @Import 仅装配 SseStreamAdapter+StreamPayloadMapper 两适配
+ * 且禁 service 子包（chat-domain 依赖 bean 在 knowledge 无上下文=强注即启动失败，BE-5b 硬约束）。
+ * 本类以 {@code @ConditionalOnBean(ChatStreamExecutor.class)} 承载同语义：ChatStreamExecutor
+ * 实现=chat-domain bean（planning ChatDomainMarker 扫描供给；knowledge 无）→ planning 全四类、
+ * knowledge 自动退避（其两适配面由 KnowledgeApplication 显式 @Import 类导入继续承载=类导入
+ * 不依赖 @Component）。gateway 扫描仅 GatewayMarker=无 ChatStreamExecutor=退避。
+ * bean 面（名/类型/作用域）由 StreamServiceComponentSnapshotTest 快照锁定；@AutoConfigureAfter
+ * 按装配依赖序补齐（FrameworkCancellationAutoConfiguration=registry 供给先置）。</p>
+ */
+@AutoConfiguration
+@ConditionalOnBean(ChatStreamExecutor.class)
+@AutoConfigureAfter(com.agentic.framework.stream.config.FrameworkCancellationAutoConfiguration.class)
+public class FrameworkStreamServiceAutoConfiguration {
+
+    /** CM-E9：StreamPayloadMapper（组件扫描缺省名=same）。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public StreamPayloadMapper streamPayloadMapper(com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+        return new StreamPayloadMapper(objectMapper);
+    }
+
+    /** CM-E9：SseStreamAdapter。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public SseStreamAdapter sseStreamAdapter(StreamPayloadMapper payloadMapper,
+            com.agentic.framework.stream.config.AgenticStreamProperties properties) {
+        return new SseStreamAdapter(payloadMapper, properties);
+    }
+
+    /** CM-E9：ChatStreamServiceImpl（ChatStreamService 接口实现注入面快照锁）。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public ChatStreamServiceImpl chatStreamServiceImpl(ChatStreamExecutor executor,
+            com.agentic.framework.stream.config.AgenticStreamProperties props,
+            com.agentic.framework.stream.core.StreamMetrics metrics,
+            com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry cancellationRegistry) {
+        return new ChatStreamServiceImpl(executor, props, metrics, cancellationRegistry);
+    }
+
+    /** CM-E9：StreamableHttpChannel。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public StreamableHttpChannel streamableHttpChannel(
+            com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry registry,
+            com.agentic.framework.stream.config.AgenticStreamProperties properties) {
+        return new StreamableHttpChannel(registry, properties);
+    }
+}

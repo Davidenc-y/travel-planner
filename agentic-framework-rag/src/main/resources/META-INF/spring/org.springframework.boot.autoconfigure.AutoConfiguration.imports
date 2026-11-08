@@ -1,1 +1,3 @@
 com.agentic.framework.rag.config.FrameworkRagAutoConfiguration
+com.agentic.framework.rag.config.FrameworkRagSupportAutoConfiguration
+com.agentic.framework.rag.config.FrameworkWebSearchAutoConfiguration

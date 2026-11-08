@@ -60,13 +60,13 @@ public class StreamOrchestrationCoordinator {
             com.travel.domain.memory.focus.AttentionFocusResolver attentionFocusResolver,
             com.travel.domain.memory.SupervisorResultLedger supervisorResultLedger,
             com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator) {
-        // BW-audit1：resumeLedgerEnabled 原为 ChatServiceImpl 普通字段（默认 false、全仓零写入）——
-        // 搬迁时误升构造参数致 Spring 无法解析 boolean bean（boot-only 装配断裂）；回归字段原语义。
+        // BW-audit1：resumeLedgerEnabled 曾误升构造参数致 Spring 无法解析 boolean bean（boot 断）——
+        // CM-A6：构造器硬编码 false 行已删（根源清除），bean 路径=字段 @Value 注入、
+        // 直构路径=setResumeLedgerEnabled（ChatServiceImpl 既有 @Value 字段）。
         // CK-B2b：编排器注入位（本提交=接线位；stream 相 3..7 双路径切换=二期续做——
         // 步 8 路由流式面（routeStream/tokenSink/resumeSeed 三态）非 ctx.execute 等价面，
         // 相位界裁定披露见状态文件）
         this.pipelineOrchestrator = pipelineOrchestrator;
-        this.resumeLedgerEnabled = false;
         this.chatPersistenceStep = chatPersistenceStep;
         this.breakpointStore = breakpointStore;
         this.memoryFacade = memoryFacade;
@@ -106,7 +106,18 @@ public class StreamOrchestrationCoordinator {
 
     /** CK-B2b：编排器双路径（二期接线位；键 false=旧串调=字节等价）。 */
     private final com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
+
+    /** CM-A6：单源化——@Value 字段注入（bean 路径构造后生效）；:69 构造器硬编码 false 行已删=
+     *  "开关永不生效"根源清除（该开关自 BW-audit1 起经多批触碰从未生效的反复面终收口）。
+     *  直构路径经 {@link #setResumeLedgerEnabled(boolean)} 由 ChatServiceImpl 既有 @Value 字段
+     *  赋值=两路径读同一 yml 键（单一事实源；禁构造参数=BW-audit1 boot 断判例）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.chat.supervisor.resume-ledger.enabled:false}")
     private boolean resumeLedgerEnabled = false;
+
+    /** CM-A6：直构路径赋值面（ChatServiceImpl.ensureCoordinator 直构后调用；包可见=同包单测直验）。 */
+    void setResumeLedgerEnabled(boolean resumeLedgerEnabled) {
+        this.resumeLedgerEnabled = resumeLedgerEnabled;
+    }
 
 
     private final ChatPreferenceLogSupport chatPreferenceLogSupport = new ChatPreferenceLogSupport();

@@ -1,12 +1,18 @@
-package com.agentic.framework.workflow.support;
+package com.travel.domain.workflow;
+
+import com.travel.common.config.ChatIntent;
 
 import java.util.Optional;
 
 /**
- * M13-2b：行程版本回写端口（宿主聊天域定义，宿主规划模块实现注入）。
+ * M13-2b：行程版本回写端口（chat-domain 定义，planning 模块实现注入）。
  *
- * <p>复刻 {@link ArtifactConflictPort} 中立端口范式，避免 chat-domain 反向依赖
- * 宿主规划模块。回写失败一律静默降级（观测优先，不阻断回答）。</p>
+ * <p>CM-B2a（FV-2）：自 {@code com.agentic.framework.workflow.support} 迁回业务侧——
+ * 框架端口签名业务化（业务类型参数演进空间）在业务侧才合法；框架内零消费点
+ * （grep-close 实锚），纯迁移零行为变化。沿用
+ * {@link com.travel.domain.workflow.ArtifactConflictPort} 中立端口范式
+ * （该端口仍居框架，E3 迁移时同步改），避免 chat-domain 反向依赖宿主规划模块。
+ * 回写失败一律静默降级（观测优先，不阻断回答）。</p>
  */
 public interface ArtifactSyncPort {
 
@@ -29,6 +35,17 @@ public interface ArtifactSyncPort {
                                              String userInput, String routePlanJson,
                                              String budgetJson) {
         return syncAfterPlanning(userId, sessionId, userInput, routePlanJson, budgetJson, null);
+    }
+
+    /**
+     * CM-B2b：带意图重载（default 委托旧 6 参=其余实现零改动；intent=null=不守门）。
+     * 守门语义由实现方承载（仅 refine 覆写分支判定，防无 intent 硬守门误伤 REFINE）。
+     */
+    default Optional<Long> syncAfterPlanning(Long userId, String sessionId,
+                                             String userInput, String routePlanJson,
+                                             String budgetJson, String clientRequestId,
+                                             ChatIntent intent) {
+        return syncAfterPlanning(userId, sessionId, userInput, routePlanJson, budgetJson, clientRequestId);
     }
 
     /**

@@ -88,7 +88,7 @@ public class AttractionGroundingChecker implements GroundingChecker {
                     || skipPrefixes.stream().anyMatch(trimmed::startsWith)
                     || trimmed.endsWith("：") || trimmed.endsWith(":");
             List<String> names = skippable ? List.of()
-                    : GroundingChecker.extractAttractionNames(line, skipPrefixes);
+                    : GroundingChecker.extractNames(line, skipPrefixes);
             boolean hasUnmatched = names.stream().anyMatch(n -> !matchedAny(candidateNames, n));
             out.append(line);
             if (hasUnmatched && !line.contains(UNKNOW_SOURCE_MARK)) {

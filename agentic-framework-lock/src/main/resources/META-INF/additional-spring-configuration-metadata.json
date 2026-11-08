@@ -4,7 +4,7 @@
             "name": "agentic.lock.enabled",
             "type": "java.lang.Boolean",
             "defaultValue": "true",
-            "description": "框架锁装配总开关（travel.lock.* 通道开关不在本面）"
+            "description": "框架锁装配总开关（宿主侧镜像键* 通道开关不在本面）"
         },
         {
             "name": "agentic.lock.health-probe-key",

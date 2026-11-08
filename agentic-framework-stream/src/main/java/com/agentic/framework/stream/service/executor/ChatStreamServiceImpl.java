@@ -32,7 +32,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 分块输出；A-P2 支持 COMPLETED 重放的 Last-Event-ID 确定性续传。</p>
  */
 @Slf4j
-@Component
 public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements ChatStreamService {
 
     private final ChatStreamExecutor executor;

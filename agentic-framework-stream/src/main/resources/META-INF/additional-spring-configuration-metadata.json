@@ -10,7 +10,7 @@
       "name": "agentic.stream.timeout-ms",
       "type": "java.lang.Long",
       "defaultValue": "330000",
-      "description": "SSE 响应超时（镜像 travel.chat.stream.timeout-ms 缺省）"
+      "description": "SSE 响应超时（镜像 宿主侧镜像键 缺省）"
     },
     {
       "name": "agentic.stream.keepalive-ms",

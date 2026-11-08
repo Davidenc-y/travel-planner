@@ -64,6 +64,11 @@ public class GraphExpander {
             if (graphKernel.nodeCount() == 0) {
                 return candidates;
             }
+            // CM-E6：cityAttrKey 空值 fail-fast（WARN+跳过图路由；kn.yml travel.rag.city-attr-key 显式承载）
+            if (graphKernel.cityAttrKeyMissing()) {
+                log.warn("[GraphExpander] city-attr-key 空值，跳过图路由（fail-fast）");
+                return candidates;
+            }
             List<SearchResult> pool = new ArrayList<>(candidates);
             Set<String> seen = new HashSet<>();
             for (SearchResult c : candidates) {
@@ -107,7 +112,7 @@ public class GraphExpander {
                                 .docId(docId1)
                                 .score(c.getScore() * properties.getBoostWeight() * info1.getValue().weight())
                                 .title(info1.getValue().name())
-                                .snippet(info1.getValue().city() + "·" + info1.getValue().nodeType())
+                                .snippet(info1.getValue().primaryAttr() + "·" + info1.getValue().nodeType())
                                 .source("graph")
                                 .build());
                         quota--;
@@ -138,7 +143,7 @@ public class GraphExpander {
                                     .score(c.getScore() * properties.getBoostWeight()
                                             * info1.getValue().weight() * HOP_DECAY * info2.getValue().weight())
                                     .title(info2.getValue().name())
-                                    .snippet(info2.getValue().city() + "·" + info2.getValue().nodeType())
+                                    .snippet(info2.getValue().primaryAttr() + "·" + info2.getValue().nodeType())
                                     .source("graph")
                                     .build());
                             quota--;
@@ -177,7 +182,7 @@ public class GraphExpander {
                                 .docId(docId)
                                 .score(c.getScore() * properties.getBoostWeight() * info.getValue().weight())
                                 .title(info.getValue().name())
-                                .snippet(info.getValue().city() + "·" + info.getValue().nodeType())
+                                .snippet(info.getValue().primaryAttr() + "·" + info.getValue().nodeType())
                                 .source("graph")
                                 .build());
                         quota--;

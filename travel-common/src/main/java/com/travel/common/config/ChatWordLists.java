@@ -87,17 +87,28 @@ public class ChatWordLists {
      *  仅 trace 观测列零路由；空=观测面静默关=合法态）。 */
     private List<String> constraintTriggerWords = new ArrayList<>();
 
+    /** CM-B1a：意图硬路由有序规则表（键 travel.chat.word-lists.hard-routes；开闭原则：
+     *  新增类别=只改 yml 零代码）。按序遍历，命中 words 且未命中 guard-words → 返回 intent。
+     *  空=全部硬路由关闭（合法态，非 fail-fast）。 */
+    private List<HardRoute> hardRoutes = new ArrayList<>();
+
+    /** CM-B1a：硬路由规则（name=观测名；intent=命中返回值；guard-words=守卫词命中则跳过交 LLM）。 */
+    @Data
+    public static class HardRoute {
+        private String name;
+        private ChatIntent intent;
+        private List<String> words = new ArrayList<>();
+        private List<String> guardWords = new ArrayList<>();
+    }
+
     @Data
     public static class Heuristics {
         private List<String> planning = new ArrayList<>();
         private List<String> recall = new ArrayList<>();
         private List<String> change = new ArrayList<>();
-        /** CK-A1（G-12/P-1b 真案）：定位词硬路由词——命中且无 guard 词 → FUNCTIONAL 直答组。
-         *  空=硬路由关闭（合法态，非 fail-fast：knowledge 进程经 @ConditionalOnResource
-         *  不载 chat yml 该组，且 yml 两键置空即自然回退）。 */
-        private List<String> nameQuery = new ArrayList<>();
-        /** CK-A1：定位词规划守卫词——命中则不走硬路由，交 LLM（行程语义问句保护）。 */
-        private List<String> nameQueryPlanningGuard = new ArrayList<>();
+        // CM-B1a（E-169）：nameQuery/nameQueryPlanningGuard 两字段已删——硬路由词面收敛为
+        // hard-routes 有序表（首元素 name=name-query 逐字节迁移），旧键 heuristics.name-query/
+        // name-query-planning-guard 同轮删净（grep-close）。
     }
 
     @Data
@@ -158,13 +169,9 @@ public class ChatWordLists {
         if (detour == null) {
             detour = new ArrayList<>();
         }
-        // CK-A1（G-12/P-1b）：name-query 组与 guard 组允许为空（空=定位词硬路由关闭/无守卫）——
-        // 非 fail-fast（同 detour 先例；规格括注裁决：chat yml 有值才生效，置空即自然回退）
-        if (heuristics.getNameQuery() == null) {
-            heuristics.setNameQuery(new ArrayList<>());
-        }
-        if (heuristics.getNameQueryPlanningGuard() == null) {
-            heuristics.setNameQueryPlanningGuard(new ArrayList<>());
+        // CM-B1a：hard-routes 有序表允许为空（空=全部硬路由关闭=合法态，非 fail-fast）
+        if (hardRoutes == null) {
+            hardRoutes = new ArrayList<>();
         }
 
         // 意图词跨组重复：语义提示（不阻断——优先级靠前的意图生效是既有语义）

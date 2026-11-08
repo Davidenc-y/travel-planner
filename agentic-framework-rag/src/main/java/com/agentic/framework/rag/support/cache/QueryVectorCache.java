@@ -16,7 +16,6 @@ import java.util.Map;
  * <p>QU 缓存命中时 query 文本稳定 → 向量确定性可缓存；容量/TTL 双键（模型版本换代由 TTL
  * 自然过期防混用）。命中/未命中双计数（rag.embedding.cache_hit/miss）；键 0=关（E-33）。</p>
  */
-@Component
 public class QueryVectorCache {
 
     /** AO-1a：容量（BW-10⑨：@Value 迁 AgenticRagProperties.Embedding 构造装配；默认=现值；0=关 E-33；包内可见=单测直设面） */

@@ -32,6 +32,13 @@ final class SupervisorResponseFormatter {
             return null;
         }
         String cleaned = raw.trim();
+        // CM-B4：降级 JSON 统一收口——对象 && 含 error 键 && 不含 days（attractions/budget
+        // 段同型判定=入口统一承接）→ SECTION_UNAVAILABLE（旧 face=原 JSON 原样返回缺陷）。
+        JsonNode errorNode = parse(cleaned);
+        if (errorNode != null && errorNode.isObject() && errorNode.has("error")
+                && !errorNode.has("days")) {
+            return DegradeMarkers.SECTION_UNAVAILABLE;
+        }
         // M3-2/P2-10：按 state key 分派（标题仅供展示，不参与逻辑）
         return switch (title) {
             case "preference" -> formatPreference(cleaned);
@@ -140,8 +147,7 @@ final class SupervisorResponseFormatter {
         if (value == null || value.isNull()) {
             return "";
         }
-        String t = numberText(value);
-        return t.isBlank() ? "" : t + "元";
+        return withYuan(numberText(value)); // CM-B3：末字符数字才追"元"（"免费"/"50元/人" 形态不重复后缀）
     }
 
     private static String rating(JsonNode value) {
@@ -218,8 +224,8 @@ final class SupervisorResponseFormatter {
             return json;
         }
         List<String> lines = new ArrayList<>();
-        String total = node.hasNonNull("totalCost") ? numberText(node.get("totalCost")) + "元" : "";
-        String per = node.hasNonNull("perPersonCost") ? numberText(node.get("perPersonCost")) + "元" : "";
+        String total = node.hasNonNull("totalCost") ? withYuan(numberText(node.get("totalCost"))) : "";
+        String per = node.hasNonNull("perPersonCost") ? withYuan(numberText(node.get("perPersonCost"))) : "";
         String currency = node.hasNonNull("currency") ? node.get("currency").asText() : "";
 
         StringBuilder head = new StringBuilder(label("total-cost") + "：").append(total);
@@ -252,7 +258,7 @@ final class SupervisorResponseFormatter {
         if (value == null || value.isNull()) {
             return;
         }
-        lines.add("  - " + label + "：" + numberText(value) + "元");
+        lines.add("  - " + label + "：" + withYuan(numberText(value)));
     }
 
     // ==================== 通用 ====================
@@ -273,6 +279,15 @@ final class SupervisorResponseFormatter {
             return value.asText();
         }
         return value.asText();
+    }
+
+    /** CM-B3：费用后缀统一——t 非空且末字符为数字才追加"元"；否则原样返回
+     *  （"免费"/"50元/人"/"50-80" 形态不重复后缀；空串/null 原样）。包可见=单测直验面。 */
+    static String withYuan(String t) {
+        if (t != null && !t.isEmpty() && Character.isDigit(t.charAt(t.length() - 1))) {
+            return t + "元";
+        }
+        return t;
     }
 
     private static String safe(JsonNode value) {

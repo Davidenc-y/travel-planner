@@ -1,4 +1,4 @@
-package com.agentic.framework.workflow.support;
+package com.travel.domain.workflow;
 
 /**
  * M15-1：聊天规划路径的天气上下文端口（chat-domain 定义、planning 实现注入）。

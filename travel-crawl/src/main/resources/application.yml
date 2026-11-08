@@ -29,6 +29,9 @@ travel:
     image:
       pin-dns:
         enabled: true
+        # CM-C4（E-164）：pinned 回退 fail-closed（true=三处回退改计数+放弃该图，零二次外连；
+        # false=域名直连原路径字节等价=默认生产行为；开启归审计段实测）
+        fail-closed: false
     # M21-3（SEC-02-04）：knowledge 管理面共享密钥（空缺省=请求不带令牌，将被 knowledge 拒绝；
     # 生产用环境变量 TRAVEL_INTERNAL_TOKEN，本地在 application-local.yml 配置）
     internal-token: ${TRAVEL_INTERNAL_TOKEN:}

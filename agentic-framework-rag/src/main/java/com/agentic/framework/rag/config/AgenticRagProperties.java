@@ -9,15 +9,15 @@ import org.springframework.validation.annotation.Validated;
  * 框架 RAG 配置属性（BG-3，前缀 {@code agentic.rag.*}——E-71 全覆盖铁律；外观类）。
  *
  * <p>外观语义（方案 BG-3 修订）：只镜像跨旧类的顶层旋钮，细粒度字段仍归三旧类——
- * RagRetrievalProperties({@code travel.rag.retrieval.*})/QueryUnderstandingProperties
- * ({@code travel.rag.query-understanding.*})
+ * RagRetrievalProperties({@code 宿主侧旧键*})/QueryUnderstandingProperties
+ * ({@code 宿主侧旧键*})
  * 保留不删（红线⑬ 禁删防断链），既有 @Autowired 注入点不受影响。缺省值与对应旧键缺省
  * 严格相等（语义镜像零漂移）。既有部署旧键经 BG-5 兼容层双读继续生效（§六：同一决策点
  * 禁混用两种机制）。web-search/source-registry 两附属前缀不纳入本外观面（后续批按需扩展）。</p>
- * QualityProperties({@code travel.rag.quality.*}) 已随 BK-1a 迁宿主业务模块（键名前缀不变，业务模块合法）。
+ * QualityProperties({@code 宿主侧旧键*}) 已随 BK-1a 迁宿主业务模块（键名前缀不变，业务模块合法）。
  * RagRetrievalProperties/QueryUnderstandingProperties 亦已随 BK-1c 迁宿主业务模块（rag.config）；本类镜像字段经 BG-5 兼容层双读旧键继续生效。
  * R4（BO-2a）：webSearch 嵌套镜像新增（原"两附属前缀不纳入"裁定由 BO 批 R4 反转）——
- * WebSearchProperties({@code travel.rag.web-search.*}) 字段逐字迁入含 ProviderProperties
+ * WebSearchProperties({@code 宿主侧旧键*}) 字段逐字迁入含 ProviderProperties
  * 与行为方法；消费方迁移与 legacy 终删按 E-103 时序随 BO-2a 下半段/BO-2b。
  *
  * @author david_ency
@@ -105,7 +105,7 @@ public class AgenticRagProperties {
 
     /** CK-C3（G-23 遮蔽语义消灭）：检索增强单选键（键 agentic.rag.query.augmenter；
      *  技术名枚举 llm-expand|hyde|both|none 中立；默认 llm-expand=现行为；
-     *  业务面写 travel.rag.query.augmenter 经 NamespaceBridge 投影，N-2 Nacos 归审计段）。 */
+     *  业务面写 宿主侧旧键 经 NamespaceBridge 投影，N-2 Nacos 归审计段）。 */
     private final QueryAugment queryAugment = new QueryAugment();
 
     public QueryAugment getQueryAugment() {
@@ -129,7 +129,7 @@ public class AgenticRagProperties {
     private long coalesceJoinTimeoutMs = 4000;
 
     /** BW-10⑪：city attr 键名（键 agentic.rag.city-attr-key，默认=原硬编码） */
-    private String cityAttrKey = "city";
+    private String cityAttrKey = ""; // CM-E6：默认空化=图启用时空值 fail-fast 面（业务 kn.yml 显式 travel.rag.city-attr-key: city 承载现值）
 
     /** BW-10⑨：向量缓存（键 agentic.rag.embedding.*） */
     private final Embedding embedding = new Embedding();
@@ -240,9 +240,9 @@ public class AgenticRagProperties {
     }
 
     /**
-     * R4（BO-2a）：联网搜索兜底配置镜像——WebSearchProperties（{@code travel.rag.web-search.*}）
+     * R4（BO-2a）：联网搜索兜底配置镜像——WebSearchProperties（{@code 宿主侧旧键*}）
      * 字段逐字迁入（含缺省值/行为方法/ProviderProperties 嵌套，键域 agentic 化）。
-     * 桥接绑定链：travel.rag.web-search.* → NamespaceBridge 投影 → agentic.rag.web-search.*
+     * 桥接绑定链：宿主侧旧键* → NamespaceBridge 投影 → agentic.rag.web-search.*
      * → 本嵌套类 relaxed binding（R4 关键行为断言锚定全链值等价）。
      */
     public static class WebSearch {
@@ -305,7 +305,7 @@ public class AgenticRagProperties {
             this.circuitOpenMs = circuitOpenMs;
         }
 
-        /** 触发补全的字段（CI-D5：默认去业务化=空默认；业务正源=knowledge local.example enrich-fields 三字段） */
+        /** CM-E7：触发补全的字段（缺省空，业务侧配置）。 */
         private java.util.List<String> enrichFields = new java.util.ArrayList<>();
 
         /** M8-5：回写数据库开关（默认 false，先观测抽取质量再开启） */

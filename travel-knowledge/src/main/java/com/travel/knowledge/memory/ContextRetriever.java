@@ -174,7 +174,7 @@ public class ContextRetriever {
             milvusClient.delete(DeleteParam.newBuilder()
                     .withCollectionName(MILVUS_COLLECTION)
                     .withExpr(com.agentic.framework.rag.support.query.MilvusExprBuilder
-                            .sessionSeqPrefixExpr(sessionId, seqPrefix))
+                            .sessionSeqPrefixExpr("sessionId", "seq", sessionId, seqPrefix))
                     .build());
         } catch (Exception e) {
             log.warn("[SessionContext] 按前缀删除(Milvus)失败: sessionId={}, seqPrefix={}, error={}",

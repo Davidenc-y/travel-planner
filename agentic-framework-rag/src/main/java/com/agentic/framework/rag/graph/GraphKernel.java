@@ -35,20 +35,20 @@ public class GraphKernel {
     /** 不可变快照（volatile 引用整体替换；graph/nodeIndex/edgeTypeIndex 构建后不再改动） */
     private volatile Snapshot current = EMPTY_SNAPSHOT;
 
-    public GraphKernel(GraphStorePort storePort) {
-        this(storePort, "city");
-    }
-
-    /** BW-10⑪：Spring 装配入口（city 键参数化）。 */
+    /** BW-10⑪：Spring 装配入口（city 键参数化）。
+     *  CM-E6：:38 单参与 :49 (storePort,String) 两零调用构造器删除（E-98 死代码清偿；
+     *  全仓唯一调用=FrameworkRagAutoConfiguration:44 传 properties）。 */
     @org.springframework.beans.factory.annotation.Autowired
     public GraphKernel(GraphStorePort storePort,
                        com.agentic.framework.rag.config.AgenticRagProperties properties) {
-        this(storePort, properties.getCityAttrKey());
+        this.storePort = storePort;
+        this.cityAttrKey = properties.getCityAttrKey();
     }
 
-    public GraphKernel(GraphStorePort storePort, String cityAttrKey) {
-        this.storePort = storePort;
-        this.cityAttrKey = cityAttrKey;
+    /** CM-E6：cityAttrKey 空值面（框架默认空化=业务 kn.yml 显式承载现值；
+     *  空值+图启用=业务面 WARN+跳过图路由 fail-fast）。 */
+    public boolean cityAttrKeyMissing() {
+        return cityAttrKey == null || cityAttrKey.isBlank();
     }
 
     private static SimpleWeightedGraph<Long, DefaultWeightedEdge> emptyGraph() {
@@ -153,6 +153,6 @@ public class GraphKernel {
     }
 
     /** 邻域详情值对象（weight=边权，edgeType/city=业务映射后的展示字段） */
-    public record NeighborInfo(double weight, String edgeType, String name, String city, String nodeType) {
+    public record NeighborInfo(double weight, String edgeType, String name, String primaryAttr, String nodeType) {
     }
 }

@@ -27,7 +27,6 @@ import java.util.Optional;
  * empty（调用方静默降级）。API Key 走 api-key-env 环境变量引用，不落 yml。</p>
  */
 @Slf4j
-@Component
 public class TavilyWebSearchAdapter implements WebSearchPort {
 
     private static final String DEFAULT_BASE_URL = "https://api.tavily.com/search";

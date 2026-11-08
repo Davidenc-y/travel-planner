@@ -40,5 +40,9 @@ public record SearchResultDTO(
         String dataSource,
         Double cost,
         String reason,
-        String conflictNote) {
+        String conflictNote,
+        /** CM-F3：约束过滤计数（请求级计数逐项承载；null=无约束请求=字节等价面）。 */
+        Integer constraintFilteredBefore,
+        Integer constraintFilteredAfter,
+        Integer constraintFilteredUnknown) {
 }

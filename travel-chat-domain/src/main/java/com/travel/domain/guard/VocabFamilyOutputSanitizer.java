@@ -22,6 +22,21 @@ public class VocabFamilyOutputSanitizer implements OutputSanitizerPort {
     private final GuardProperties guardProperties;
     private final boolean enabled;
 
+    /** CM-A3：编译词面惰性缓存（词表引用变更时经 compileMatchKeywords 重编译=与监听器共享同一编译入口；
+     *  丢弃空串/纯标点词条防 contains("") 全量观察标记；live 读法保留=词面逐调用读（CL-A2 热更律）不回退）。 */
+    private volatile List<String> rawVocabRef = List.of();
+    private volatile List<String> compiledExfiltration = List.of();
+
+    private List<String> compiledForCurrentVocab() {
+        List<String> live = guardProperties.getVocabFamilies().getExfiltrationBlock();
+        if (live != rawVocabRef) {
+            rawVocabRef = live;
+            compiledExfiltration = GuardTextNormalizer.compileMatchKeywords(
+                    live, "vocab-families.exfiltration-block(output-scan)");
+        }
+        return compiledExfiltration;
+    }
+
     public VocabFamilyOutputSanitizer(GuardProperties guardProperties, boolean enabled) {
         this.guardProperties = guardProperties;
         this.enabled = enabled;
@@ -32,15 +47,21 @@ public class VocabFamilyOutputSanitizer implements OutputSanitizerPort {
         if (!enabled || modelOutput == null || modelOutput.isBlank()) {
             return OutputScanResult.cleanResult();
         }
-        List<String> words = guardProperties.getVocabFamilies().getExfiltrationBlock();
-        if (words == null || words.isEmpty()) {
+        List<String> live = guardProperties.getVocabFamilies().getExfiltrationBlock();
+        if (live == null || live.isEmpty()) {
             return OutputScanResult.cleanResult();
         }
         String normalized = GuardTextNormalizer.normalizeForMatch(modelOutput).toLowerCase();
-        for (String kw : words) {
-            if (normalized.contains(GuardTextNormalizer.normalizeForMatch(kw).toLowerCase())) {
+        // CM-A3：编译词面匹配（逐词子串判定保持）；命中载荷回映原词（hitFragment 语义不变）
+        for (String kw : compiledForCurrentVocab()) {
+            if (normalized.contains(kw)) {
+                String rawKw = live.stream()
+                        .filter(w -> w != null && !w.isBlank()
+                                && GuardTextNormalizer.normalizeForMatch(w).toLowerCase().equals(kw))
+                        .findFirst()
+                        .orElse(kw);
                 log.info("[OutputScan] 命中外泄词族（观察期标记）: family=exfiltration-block");
-                return OutputScanResult.hit("exfiltration-block", kw);
+                return OutputScanResult.hit("exfiltration-block", rawKw);
             }
         }
         return OutputScanResult.cleanResult();

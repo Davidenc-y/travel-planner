@@ -294,6 +294,11 @@ public class CrawlProperties {
         /** CK-E7：DNS rebinding 固定解析（解析一次 IP→IP 直连，判连原子闭 TOCTOU 主窗；
          *  pinned 下载失败回退域名直连+WARN=BY-4d 在册残余窗；false=回现行为） */
         private boolean pinDnsEnabled = true;
+
+        /** CM-C4（E-164）：pinned 回退 fail-closed——true 时三处回退改计数+放弃该图
+         *  （零域名直连=零二次外连，残余窗闭合）；false=域名直连原路径字节等价
+         *  （默认 false=生产行为零变化，开启归审计段实测）。 */
+        private boolean pinFallbackFailClosed = false;
     }
 
     @Data

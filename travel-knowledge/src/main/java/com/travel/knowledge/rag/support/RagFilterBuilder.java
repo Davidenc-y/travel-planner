@@ -135,7 +135,46 @@ public class RagFilterBuilder {
         return false;
     }
 
-    /**
+    /** CM-F2：约束前置过滤 ES 重载——ratingMin gte/ticketPriceMax lte/free_entry term
+     *  前置进 bool filter（检索面早滤=候选池精准；后置 ConstraintFilterEngine 保留为兜底）。 */
+    public org.elasticsearch.index.query.QueryBuilder esQuery(QueryIntent intent, String queryText,
+                                                              ConstraintRequestParams constraint) {
+        var bool = (org.elasticsearch.index.query.BoolQueryBuilder) esQuery(intent, queryText);
+        if (constraint != null && !constraint.absent()) {
+            if (constraint.ratingMin() != null) {
+                bool.filter(org.elasticsearch.index.query.QueryBuilders
+                        .rangeQuery("rating").gte(constraint.ratingMin().doubleValue()));
+            }
+            if (constraint.ticketPriceMax() != null) {
+                bool.filter(org.elasticsearch.index.query.QueryBuilders
+                        .rangeQuery("ticketPrice").lte(constraint.ticketPriceMax().doubleValue()));
+            }
+            if (Boolean.TRUE.equals(constraint.freeOnly())) {
+                bool.filter(org.elasticsearch.index.query.QueryBuilders.termQuery("free_entry", 1));
+            }
+        }
+        return bool;
+    }
+
+    /** CM-F2：约束前置过滤 Milvus parts 重载——rating/ticketPrice range + free_entry eq。 */
+    public List<String> milvusExprParts(QueryIntent intent, ConstraintRequestParams constraint) {
+        List<String> parts = new ArrayList<>(milvusExprParts(intent) == null
+                ? List.of() : milvusExprParts(intent));
+        if (constraint != null && !constraint.absent()) {
+            if (constraint.ratingMin() != null) {
+                parts.add("rating >= " + constraint.ratingMin().toPlainString());
+            }
+            if (constraint.ticketPriceMax() != null) {
+                parts.add("ticketPrice <= " + constraint.ticketPriceMax().toPlainString());
+            }
+            if (Boolean.TRUE.equals(constraint.freeOnly())) {
+                parts.add("free_entry == 1");
+            }
+        }
+        return parts;
+    }
+
+        /**
      * 构建 Milvus search expr；无过滤条件返回 null（不传 withExpr）
      */
     public String milvusExpr(QueryIntent intent) {

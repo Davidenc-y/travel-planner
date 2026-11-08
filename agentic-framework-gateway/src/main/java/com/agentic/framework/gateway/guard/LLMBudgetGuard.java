@@ -26,7 +26,7 @@ import java.util.function.Supplier;
  * chat 主链走 error 帧/直答流 403 包装路径），调用后按 usage 累计。进程内计数=单实例口径
  * （多实例部署时每实例各限，保守方向安全）。</p>
  *
- * <p><b>配置</b>（travel.ai.budget.*）：enabled 默认 <b>true</b>（用户 2026-09-29 授权的
+ * <p><b>配置</b>（宿主侧预算绑定键）：enabled 默认 <b>true</b>（用户 2026-09-29 授权的
  * 保护性行为变更——事故后立规）；daily-tokens 默认 3,000,000（≈生产日聊天百轮量级）；
  * hourly-tokens 默认 600,000（防小时级失控烧穿——382 万/时事故将被截断在 60 万）。
  * 关闭或调高仅经 Nacos 显式配置，禁止代码改默认值。</p>

@@ -28,7 +28,6 @@ import java.util.Optional;
  * {@link #search} 时惰性收录并按类型豁免门面（门面=出口非源）。</p>
  */
 @Slf4j
-@Component
 public class WebSearchProviderRegistry {
 
     /** BO-2a（E-103①）：注入迁 AgenticRagProperties.WebSearch 嵌套镜像（R4）。 */

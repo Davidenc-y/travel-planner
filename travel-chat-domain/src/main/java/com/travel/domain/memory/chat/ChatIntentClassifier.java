@@ -174,13 +174,26 @@ public class ChatIntentClassifier {
                 return intent;
             }
         }
-        // CK-A1（G-12/P-1b 真案）：定位词命中且无强规划词→FUNCTIONAL 直答组硬路由（确定性，
-        // 免 LLM 掷骰；RecallRouteHandler=行程回顾语义，目标组必须是 FUNCTIONAL）。
-        java.util.List<String> nq = wordLists.getHeuristics().getNameQuery();
-        java.util.List<String> guard = wordLists.getHeuristics().getNameQueryPlanningGuard();
-        if (nq != null && !nq.isEmpty() && containsAny(q, nq.toArray(new String[0]))
-                && (guard == null || guard.isEmpty() || !containsAny(q, guard.toArray(new String[0])))) {
-            return ChatIntent.FUNCTIONAL;
+        // CM-B1a：意图硬路由有序规则表（数据驱动泛化；首元素 name-query=CK-A1 语义逐字节
+        // 迁移）。按序遍历：命中 words 且未命中 guard-words → 返回该 intent（位置不变=
+        // intents 词表后、约束触发与 AL-1 规划启发前；RecallRouteHandler=行程回顾语义，
+        // 目标组必须是 FUNCTIONAL 的既有约束由 yml intent 值承载）。
+        java.util.List<ChatWordLists.HardRoute> hardRoutes = wordLists.getHardRoutes();
+        if (hardRoutes != null) {
+            for (ChatWordLists.HardRoute route : hardRoutes) {
+                if (route == null || route.getWords() == null || route.getWords().isEmpty()
+                        || route.getIntent() == null) {
+                    continue;
+                }
+                if (!containsAny(q, route.getWords().toArray(new String[0]))) {
+                    continue;
+                }
+                if (route.getGuardWords() != null && !route.getGuardWords().isEmpty()
+                        && containsAny(q, route.getGuardWords().toArray(new String[0]))) {
+                    continue;
+                }
+                return route.getIntent();
+            }
         }
         // CL-E1：约束触发词位（nameQuery 硬路由之后、planning 启发之前=约束语义优先于通用
         // 规划——含"帮我规划+预算"复合查询若落 planning 启发则触发词位死位不可达）。

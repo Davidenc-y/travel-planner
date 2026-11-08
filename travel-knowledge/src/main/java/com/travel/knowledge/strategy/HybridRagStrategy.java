@@ -298,11 +298,17 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             throws Exception {
         boolean relaxed = Boolean.TRUE.equals(query.attrs().get("relaxed"));
         QueryIntent base = intentFrom(query);
+        // CM-F2：约束前置面解挂（attrs["constraint"] 中立 Object 面；业务侧 cast=与 intent 同律；
+        // null=无约束=既有路径字节等价）
+        com.travel.knowledge.rag.support.ConstraintRequestParams constraint =
+                query.attrs().get("constraint")
+                        instanceof com.travel.knowledge.rag.support.ConstraintRequestParams cr
+                        ? cr : null;
         QueryIntent intent = base == null
                 ? new QueryIntent(null, null, List.of(), false, query.rawQuery())
                 : new QueryIntent(base.city(), relaxed ? null : base.type(),
                         base.keywords(), base.freeOnly(), query.rawQuery());
-        return doRetrieve(intent, poolSize);
+        return doRetrieve(intent, poolSize, constraint);
     }
 
     // BU-9b-ii-b：六钩子桥接（语义与业务模板逐条对齐）
@@ -346,11 +352,17 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     }
 
     protected List<SearchResult> doRetrieve(QueryIntent intent, int poolSize) throws Exception {
+        return doRetrieve(intent, poolSize, null); // CM-F2：无约束=既有路径字节等价
+    }
+
+    /** CM-F2：约束前置变体（constraint 经 Port-face attrs 解挂下传；null=字节等价）。 */
+    protected List<SearchResult> doRetrieve(QueryIntent intent, int poolSize,
+                                            com.travel.knowledge.rag.support.ConstraintRequestParams constraint) throws Exception {
         // S-B2/B-2a（L1c）：对冲单飞——hedge 关闭（默认）逐字节等价直通（E-33）；
         // 开启时同键（hybrid|intent|poolSize）仅一路执行：预启（B-2b dispatcher）与工具/兜底路径
         // 复用同一 future，双倍成本→单倍；预启失败/超时（有界 future，F23）→内联重取兜底。
         if (!hedgeEnabled || hedgeRegistry == null) {
-            return doRetrieveInternal(intent, poolSize);
+            return doRetrieveInternal(intent, poolSize, constraint);
         }
         String hedgeKey = QueryCacheKeys.buildKey("hybrid", intent, poolSize);
         // BN-1（E-98）：注册表载荷=框架检索面（RetrievedSearchDoc），completeInline 出入口 source() 还原
@@ -377,7 +389,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     private List<SearchResult> completeInline(CompletableFuture<List<RetrievedSearchDoc>> created,
                                               QueryIntent intent, int poolSize) throws Exception {
         try {
-            List<SearchResult> results = doRetrieveInternal(intent, poolSize);
+            // CM-F2：hedge 收割面=预启路径（无约束穿传）；约束正确性由后置兜底承载（披露）
+            List<SearchResult> results = doRetrieveInternal(intent, poolSize, null);
             created.complete(results.stream().map(RetrievedSearchDoc::new).toList());
             return results;
         } catch (Exception e) {
@@ -391,14 +404,15 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
      * M8-9d：poolSize 由模板 retrievalPoolSize 统一给出（质量/精排放大），
      * 此处只负责召回+融合+池内精排，不再自行截断（截断收口到模板出口）。
      */
-    List<SearchResult> doRetrieveInternal(QueryIntent intent, int poolSize) throws Exception {
+    List<SearchResult> doRetrieveInternal(QueryIntent intent, int poolSize,
+            com.travel.knowledge.rag.support.ConstraintRequestParams constraint) throws Exception {
         // S-B5b：检索五段 span（同线程上下文，未绑定空安全跳过；join 复用路径不经过本方法=零重复记录）
         List<RRFusion.FusionResult> fused;
         if (!parallelRetrieval) {
             // AJ-2a 串行分支：现状代码逐字保留禁重排（P0⑯）
             SpanCollector.Span bm25Span = spanCollector.start("bm25", "retrieval");
             // AN-2：串行调用体限时包裹（只包调用体不改结构=P0⑳；span start/end 主线程词面零触碰）
-            List<RRFusion.ScoredItem> bm25Results = syncBoundedGet("bm25", () -> bm25Search(intent, poolSize));
+            List<RRFusion.ScoredItem> bm25Results = syncBoundedGet("bm25", () -> bm25Search(intent, poolSize, constraint));
             if (bm25Span != null) {
                 spanCollector.end(bm25Span, bm25Results.isEmpty() ? "empty" : "ok", Map.of("count", bm25Results.size()));
             }
@@ -410,8 +424,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             // AN-2：knn 路调用体限时包裹（三元词面在 lambda 内逐字保留；expand 子 span 工作线程态
             // null 安全跳过=AJ-2a N2 同族已知观测缺口，仅 timeout 开启时）
             List<RRFusion.ScoredItem> knnResults = syncBoundedGet("knn", () -> llmQueryExpander != null
-                    ? knnMultiQuery(intent, poolSize)
-                    : knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize));
+                    ? knnMultiQuery(intent, poolSize, constraint)
+                    : knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint));
             if (knnSpan != null) {
                 spanCollector.end(knnSpan, knnResults.isEmpty() ? "empty" : "ok",
                         Map.of("count", knnResults.size(), "expanded", llmQueryExpander != null));
@@ -427,7 +441,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             AtomicReference<Throwable> knnFailure = new AtomicReference<>();
             CompletableFuture<List<RRFusion.ScoredItem>> bm25F = LlmCallRunner.supplyWithTimeout(
                     "knowledge-hybridrag-bm25", VIRTUAL_EXECUTOR, parallelTimeoutMs, TimeUnit.MILLISECONDS,
-                    () -> bm25Search(intent, poolSize))
+                    () -> bm25Search(intent, poolSize, constraint))
                     .exceptionally(e -> {
                         bm25Failure.set(e);
                         log.warn("[ParallelRetrieval] bm25 路失败按空融合: {}", e.getMessage());
@@ -436,8 +450,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             CompletableFuture<List<RRFusion.ScoredItem>> knnF = LlmCallRunner.supplyWithTimeout(
                     "knowledge-hybridrag-knn", VIRTUAL_EXECUTOR, parallelTimeoutMs, TimeUnit.MILLISECONDS,
                     () -> llmQueryExpander != null
-                            ? knnMultiQuery(intent, poolSize)
-                            : knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize))
+                            ? knnMultiQuery(intent, poolSize, constraint)
+                            : knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint))
                     .exceptionally(e -> {
                         knnFailure.set(e);
                         log.warn("[ParallelRetrieval] knn 路失败按空融合: {}", e.getMessage());
@@ -552,12 +566,13 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     /**
      * BM25 文本检索（Elasticsearch）
      */
-    private List<RRFusion.ScoredItem> bm25Search(QueryIntent intent, int topK) {
+    private List<RRFusion.ScoredItem> bm25Search(QueryIntent intent, int topK,
+            com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {
         try {
             List<RRFusion.ScoredItem> results = new ArrayList<>();
             // M3-3：统一经 EsDocumentStore 检索
             for (SearchHit hit : esStore.search(ES_INDEX,
-                    ragFilterBuilder.esQuery(intent, intent.rawQuery()), topK)) {
+                    ragFilterBuilder.esQuery(intent, intent.rawQuery(), constraint), topK)) {
                 var sourceMap = hit.getSourceAsMap();
                 results.add(new RRFusion.ScoredItem(
                         hit.getId(),
@@ -595,7 +610,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
      * MR-D2：LLM 多 Query 路——变体各自向量检索，RRFusion 级联合并去重（复用 G11）；
      * 变体数由扩展器决定（fail-open 单变体=退化为单路）。
      */
-    private List<RRFusion.ScoredItem> knnMultiQuery(QueryIntent intent, int poolSize) {
+    private List<RRFusion.ScoredItem> knnMultiQuery(QueryIntent intent, int poolSize,
+            com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {
         // CK-C3（G-23）：四值单选分派——llm-expand=现行为（variants 路径逐字保留）；
         // hyde=仅 hyde；both=expand 后 hyde 兜底（variants 空→hyde，语义=掩蔽态既有兜底面升格）；
         // none=原始查询。遮蔽语义消灭：mode 单源（旧双布尔桥接在 ragProperties 读取面）。
@@ -603,18 +619,18 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                 : ragProperties.getQueryAugment().getMode();
         String m = mode == null ? "llm-expand" : mode.trim().toLowerCase(java.util.Locale.ROOT);
         if ("none".equals(m)) {
-            return knnSearch(intent, intent.rawQuery(), poolSize);
+            return knnSearch(intent, intent.rawQuery(), poolSize, constraint);
         }
         if ("hyde".equals(m)) {
-            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
         }
         if ("both".equals(m) && llmQueryExpander == null) {
             // both=expand 后 hyde 兜底；expander 缺席=hyde 直通（现 llm-expand 缺省态同构）
-            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
         }
         if (llmQueryExpander == null) {
             // llm-expand 缺省态（bean 仍注册但分派面不在=旧装配门语义镜像）：hyde 兜底
-            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
         }
         // S-B5b：LLM 多路扩展段 span
         SpanCollector.Span expandSpan = spanCollector.start("expand", "expand");
@@ -624,12 +640,12 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                     Map.of("variants", variants == null ? 0 : variants.size()));
         }
         if (variants == null || variants.isEmpty()) {
-            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize);
+            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
         }
-        List<RRFusion.ScoredItem> acc = knnSearch(intent, variants.get(0), poolSize);
+        List<RRFusion.ScoredItem> acc = knnSearch(intent, variants.get(0), poolSize, constraint);
         for (int i = 1; i < variants.size(); i++) {
             List<RRFusion.FusionResult> fused = RRFusion.fuse(acc,
-                    knnSearch(intent, variants.get(i), poolSize), poolSize);
+                    knnSearch(intent, variants.get(i), poolSize, constraint), poolSize);
             acc = fused.stream()
                     .map(f -> new RRFusion.ScoredItem(f.docId(), f.title(), f.snippet(),
                             f.fusedScore(), f.keywords(), f.sourceDate(), f.imageUrl()))
@@ -641,8 +657,9 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     /**
      * KNN 向量检索（Milvus）— 适配 Milvus Java SDK 2.3.4 API
      */
-    private List<RRFusion.ScoredItem> knnSearch(QueryIntent intent, String vectorQueryText, int topK) {        try {
-            List<String> exprParts = ragFilterBuilder.milvusExprParts(intent);
+    private List<RRFusion.ScoredItem> knnSearch(QueryIntent intent, String vectorQueryText, int topK,
+            com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {        try {
+            List<String> exprParts = ragFilterBuilder.milvusExprParts(intent, constraint);
             // MR-D1：向量路文本 = HyDE 假设答案（门控开）或原 query（门控关/fail-open）
             // AO-1a（GO-1）两级顺序 cache→闸→embed：命中直接复用缓存向量，不占信号量（P0⑱）
             float[] queryVector = queryVectorCache == null ? null : queryVectorCache.get(vectorQueryText);

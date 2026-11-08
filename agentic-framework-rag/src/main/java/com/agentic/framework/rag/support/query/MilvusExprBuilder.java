@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * <p>全部 expr 值经本类净化后拼入引号表达式，禁止业务代码直接字符串拼接：</p>
  * <ul>
  *   <li>白名单快径 {@code [A-Za-z0-9:-]}（sessionId/seq 常规形态零开销直通）；</li>
- *   <li>白名单外（含 CJK 城市名等合法值）→ 引号转义（反斜杠/双引号）+控制字符剥离；</li>
+ *   <li>白名单外（含 多字节文本等合法值）→ 引号转义（反斜杠/双引号）+控制字符剥离；</li>
  *   <li>非法输入（null/空/含控制字符）→ {@link IllegalArgumentException} + 静态计数
  *       {@link #illegalCount()}；</li>
  *   <li>长度上限 128 截断。</li>
@@ -47,12 +47,20 @@ public final class MilvusExprBuilder {
         return field + " == \"" + sanitize(field, raw) + "\"";
     }
 
-    /** {@code field == "value" and seq like "value%"} 形式（会话按前缀删除）。 */
-    public static String sessionSeqPrefixExpr(String sessionId, String seqPrefix) {
-        return eq("sessionId", sessionId) + " and seq like \"" + sanitize("seqPrefix", seqPrefix) + "%\"";
+    /** {@code sessionField == "sessionId" and seqField like "prefix%"} 形式（会话按前缀删除）。
+     *  CM-E6：参数化重载（字段可配；旧 (sessionId, seqPrefix) 硬编码签名删除，消费点同步）。
+     *  like 值转义（% → \%、\ → \）；原文"CJK 城市名"措辞改述"多字节文本"（中立面）。 */
+    public static String sessionSeqPrefixExpr(String sessionField, String seqField, String sessionId, String seqPrefix) {
+        String sid = eq(sessionField, sessionId);
+        return sid + " and " + seqField + " like \"" + escapeLike(sanitize(seqField, seqPrefix)) + "%\"";
     }
 
     /** 值净化：白名单快径直通；否则控制字符剥离+反斜杠/双引号转义+长度截断。 */
+    /** CM-C7：Milvus like 通配/转义符转义（% → \%、\ → \\；仅 sessionSeqPrefixExpr 消费面）。 */
+    private static String escapeLike(String raw) {
+        return raw.replace("\\", "\\\\").replace("%", "\\%");
+    }
+
     public static String sanitize(String field, String raw) {
         if (raw == null) {
             ILLEGAL_COUNT.incrementAndGet();

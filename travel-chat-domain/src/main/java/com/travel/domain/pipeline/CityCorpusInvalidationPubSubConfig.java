@@ -34,7 +34,9 @@ public class CityCorpusInvalidationPubSubConfig {
                 com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(env));
     }
 
-    /** AP-5 契约：city-counts 失效事件 type 值（逐字，payload JSON 单行 {"type":"cityCounts"}；P0㉗）。 */
+    /** AP-5 契约：city-counts 失效事件 type 值（逐字；P0㉗）。
+     *  CM-E5：payload 契约单源迁 com.travel.common.constant.CacheInvalidationContracts；
+     *  本地 type 值=其 payload 的 type 字段同源（字面冻结不变）。 */
     public static final String TYPE_CITY_COUNTS = "cityCounts";
 
     @Bean

@@ -29,9 +29,12 @@ public class TurnLatencyService {
     private final AgentTraceMapper agentTraceMapper;
     private final RedisResultCache latencyCache;
 
-    public TurnLatencyService(AgentTraceMapper agentTraceMapper, StringRedisTemplate redisTemplate) {
+    public TurnLatencyService(AgentTraceMapper agentTraceMapper, StringRedisTemplate redisTemplate,
+                              org.springframework.core.env.Environment environment) {
         this.agentTraceMapper = agentTraceMapper;
-        this.latencyCache = new RedisResultCache(redisTemplate, "travel:cache:");
+        // CM-C7：ns 派生前缀（ns=travel 等价）
+        this.latencyCache = new RedisResultCache(redisTemplate,
+                com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":cache:");
     }
 
     /** BB-1：Redis 结果缓存 120s TTL+抖动，fail-open 降级直查。 */

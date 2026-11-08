@@ -28,7 +28,6 @@ import java.util.concurrent.TimeoutException;
 public class PreciseConstraintParser {
 
     private static final long TIMEOUT_MS = 3_000L;
-    private static final BigDecimal BUDGET_CEIL = new BigDecimal("1000000");
 
     private final ChatModel lightModel;
     private final PromptTemplates promptTemplates;
@@ -87,7 +86,7 @@ public class PreciseConstraintParser {
         // CL-E2 严格 schema：unknown 字段拒绝（手读 node 面不经 DataObject 反序列化，
         // 白名单显式校验=方案 unknown 拒绝语义的等价实现）
         java.util.Set<String> allowed = java.util.Set.of(
-                "budgetMax", "ticketPriceMax", "ratingMin",
+                "ticketPriceMax", "ratingMin", "freeOnly",
                 "openHoursAfter", "openHoursBefore", "topN", "sortBy");
         for (java.util.Iterator<String> it = node.fieldNames(); it.hasNext(); ) {
             if (!allowed.contains(it.next())) {
@@ -96,19 +95,28 @@ public class PreciseConstraintParser {
             }
         }
         try {
-            BigDecimal budgetMax = numeric(node, "budgetMax", BigDecimal.ZERO, BUDGET_CEIL);
             BigDecimal ticketPriceMax = numeric(node, "ticketPriceMax", BigDecimal.ZERO, new BigDecimal("10000"));
             BigDecimal ratingMin = numeric(node, "ratingMin", BigDecimal.ZERO, new BigDecimal("5"));
+            Boolean freeOnly = boolField(node, "freeOnly");
             String after = time(node, "openHoursAfter");
             String before = time(node, "openHoursBefore");
             Integer topN = intField(node, "topN", 1, 50);
             String sortBy = stringEnum(node, "sortBy", "rating", "ticket_price");
-            return new ConstraintSpec(budgetMax, ticketPriceMax, ratingMin,
+            return new ConstraintSpec(ticketPriceMax, ratingMin, freeOnly,
                     after, before, topN, sortBy);
         } catch (Exception e) {
             log.info("[ConstraintParser] schema 校验失败（fail-closed）: {}", e.getMessage());
             return ConstraintSpec.empty();
         }
+    }
+
+    /** CM-F1：freeOnly 布尔面（true 字面接受；false/null=无该约束=不进 Spec 字段）。 */
+    private Boolean boolField(JsonNode node, String field) {
+        JsonNode v = node.get(field);
+        if (v == null || v.isNull()) {
+            return null;
+        }
+        return v.asBoolean(false) ? Boolean.TRUE : null;
     }
 
     private BigDecimal numeric(JsonNode node, String field, BigDecimal min, BigDecimal max) {

@@ -83,17 +83,38 @@ public class RagController {
         log.info("[RagController] ragType={}, query={}, topK={}", ragType, trimmed, topK);
         // H-1：缺省走 auto 自主路由（三层递进：supervisor→llm→heuristic），不再硬编码 hybrid
         String type = (ragType == null || ragType.isBlank()) ? "auto" : ragType;
-        List<SearchResult> results = sanitizeCards(attractionService.search(trimmed, type, topK));
-        // CL-E3 盒B：post-retrieval 约束链（休眠面——总闸 false 期间 chat 不发参数=零行为）
+        // CM-F2：参数前置构建+约束 dispatch 重载（旁路缓存+前置过滤）；post-retrieval 链保留=兜底
         var params = com.travel.knowledge.rag.support.ConstraintRequestParams.of(
                 ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore, constraintTopN, sortBy);
+        List<SearchResult> results = sanitizeCards(
+                attractionService.search(trimmed, type, topK, params));
         java.util.function.Function<SearchResult, java.math.BigDecimal> priceOf =
                 r -> r.getTicketPrice() == null ? null : java.math.BigDecimal.valueOf(r.getTicketPrice());
         java.util.function.Function<SearchResult, java.math.BigDecimal> ratingOf =
                 r -> r.getRating() == null ? null : java.math.BigDecimal.valueOf(r.getRating());
         java.util.function.Function<SearchResult, Integer> freeOf = r -> null;
         java.util.function.Function<SearchResult, String> hoursOf = SearchResult::getOpenHours;
-        results = sanitizeCards(params.apply(results, priceOf, ratingOf, freeOf, hoursOf));
+        // CM-F3：计数双载体同源（SearchResult 字段 + X-Constraint-Filtered 头=E2E 探针）
+        int[] counts = new int[3];
+        results = sanitizeCards(params.apply(results, priceOf, ratingOf, freeOf, hoursOf, counts));
+        if (counts[0] != counts[1] || counts[2] > 0) {
+            for (SearchResult r : results) {
+                r.setConstraintFilteredBefore(counts[0]);
+                r.setConstraintFilteredAfter(counts[1]);
+                r.setConstraintFilteredUnknown(counts[2]);
+            }
+            try {
+                var resp = org.springframework.web.context.request.RequestContextHolder
+                        .getRequestAttributes() instanceof org.springframework.web.context.request.ServletRequestAttributes sra
+                        ? sra.getResponse() : null;
+                if (resp != null) {
+                    resp.setHeader("X-Constraint-Filtered",
+                            counts[0] + "/" + counts[1] + "/" + counts[2]);
+                }
+            } catch (Exception ignore) {
+                // 无 servlet 面（单测/直构）=头承载跳过（字段面已承载）
+            }
+        }
         return R.ok(results);
     }
 }

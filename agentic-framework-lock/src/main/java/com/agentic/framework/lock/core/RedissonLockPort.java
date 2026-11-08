@@ -13,8 +13,7 @@ import org.springframework.core.env.Environment;
  * X-7a：Redisson 分布式锁适配器（RLock 可重入；leaseTime=-1 → watchdog 默认 30s 续期）。
  *
  * <p>获取语义=方案字面：tryLock 失败=按现状语义执行不阻塞——waitTime=0 立即尝试一次，
- * 未获取到（他节点持锁）时不等待、直接执行 action；正确性由业务层兜底
- * （TravelProfileService 画像写入已有 DB 乐观锁+重试耗尽日志）。</p>
+ * 未获取到（他节点持锁）时不等待、直接执行 action；正确性由宿主业务层兜底（宿主画像写入已有 DB 乐观锁+重试耗尽日志）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT

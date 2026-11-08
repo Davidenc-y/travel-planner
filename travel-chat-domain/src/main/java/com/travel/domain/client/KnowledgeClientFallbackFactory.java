@@ -48,6 +48,14 @@ public class KnowledgeClientFallbackFactory implements FallbackFactory<Knowledge
             return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
         }
 
+        /** CM-F3：约束重载 fallback（同不可用面）。 */
+        @Override
+        public R<List<SearchResultDTO>> searchWithConstraints(String ragType, String query, int topK,
+                String ticketPriceMax, String ratingMin, String openHoursAfter, String openHoursBefore,
+                String constraintTopN, String sortBy) {
+            return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
+        }
+
         @Override
         public R<Object> writeSessionContext(Map<String, Object> chunk) {
             return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);

@@ -238,7 +238,7 @@ public class EtlController {
             String channel = CacheInvalidationContract.channelCityCounts(
                     RedisKeyRegistry.resolveNamespace(environment));
             redisTemplate.convertAndSend(channel,
-                    CacheInvalidationContract.PAYLOAD_CITY_COUNTS);
+                    com.travel.common.constant.CacheInvalidationContracts.PAYLOAD_CITY_COUNTS);
             log.info("已发布 city-counts 失效广播: channel={}", channel);
         } catch (Exception e) {
             log.warn("city-counts 失效广播发布失败（fail-open，缓存按 TTL 过期）: {}", String.valueOf(e));

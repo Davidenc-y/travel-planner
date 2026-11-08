@@ -27,7 +27,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
-public class ToxicityRule implements GuardRule {
+public class ToxicityRule implements GuardRule, GuardVocabRefreshListener.StagedReload {
 
     /** 毒性 deny 固定理由（出码判别锚；与 ErrorCode.CONTENT_BLOCKED 文案同源语义） */
     public static final String DENY_REASON = "输入包含不安全内容";
@@ -35,6 +35,8 @@ public class ToxicityRule implements GuardRule {
     private final GuardProperties properties;
 
     private volatile List<String> blockKeywords = List.of();
+    /** CM-A2：block 词编译产物（compileMatchKeywords——滤空串+预归一小写，供 contains 直用）。 */
+    private volatile List<String> compiledBlockKeywords = List.of();
 
     public ToxicityRule(GuardProperties properties) {
         this.properties = properties;
@@ -50,12 +52,21 @@ public class ToxicityRule implements GuardRule {
         reload(this.properties);
     }
 
-    /** CK-C1：词表热重载——volatile 词面交换（空词表抛出=监听器保留旧面）。 */
+    /** CK-C1：词表热重载——volatile 词面交换（空词表抛出=监听器保留旧面）。CM-A3：两段式。 */
     @Override
     public void reload(GuardProperties props) {
+        Runnable swap = stageReload(props);
+        if (swap != null) {
+            swap.run();
+        }
+    }
+
+    /** CM-A3：两阶段热更第一阶段——校验+编译（零字段写入）；返回 null=无面可换，抛出=监听器全量保留旧面。 */
+    @Override
+    public java.lang.Runnable stageReload(GuardProperties props) {
         if (!props.isEnabled() || !props.getToxicity().isEnabled()) {
             log.warn("[ToxicityGuard] 防护已关闭（travel.guard.enabled/toxicity.enabled=false），跳过词表校验");
-            return;
+            return null;
         }
         List<String> block = props.getToxicity().getBlockKeywords();
         if (block == null || block.isEmpty()) {
@@ -63,8 +74,15 @@ public class ToxicityRule implements GuardRule {
                     "travel.guard.toxicity.block-keywords 未配置：毒性防线词表已收敛为配置单源"
                             + "（classpath:application-chat.yml），拒绝以空词表静默放行");
         }
-        this.blockKeywords = List.copyOf(block);
-        log.info("[ToxicityGuard] 词表已加载（单源 yml）：block={} 词", blockKeywords.size());
+        List<String> newBlock = List.copyOf(block);
+        // CM-A2：编译期过滤+预归一（每消息免逐词重复归一；block 匹配循环保持逐词子串判定）
+        List<String> newCompiled = com.agentic.framework.core.content.GuardTextNormalizer
+                .compileMatchKeywords(block, "toxicity.block");
+        return () -> {
+            this.blockKeywords = newBlock;
+            this.compiledBlockKeywords = newCompiled;
+            log.info("[ToxicityGuard] 词表已加载（单源 yml）：block={} 词", newBlock.size());
+        };
     }
 
     @Override
@@ -81,15 +99,31 @@ public class ToxicityRule implements GuardRule {
         // 匹配副本参与词表比对；原始 input 原样继续下游流转
         String normalized = com.agentic.framework.core.content.GuardTextNormalizer
                 .normalizeForMatch(input).toLowerCase(); // CJ-D2/E-159：匹配副本切 normalizeForMatch（空格插字对称）
-        for (String kw : blockKeywords) {
-            // CJ-D2/E-159：kw 侧对称归一——yml 多词英文关键词（含空格）在空格剥离匹配面上仍可命中
-            if (normalized.contains(com.agentic.framework.core.content.GuardTextNormalizer
-                    .normalizeForMatch(kw).toLowerCase())) {
+        for (String kw : compiledBlockKeywords) {
+            // CM-A2：kw 已编译预归一（与旧 per-message normalizeForMatch(kw).toLowerCase() 等值）；
+            // 逐词子串判定形态保持——禁改集合成员判定
+            if (normalized.contains(kw)) {
                 // 命中词只进服务端日志不回显（防词表探测面，PromptInjectionRule 同规）
                 log.warn("[ToxicityGuard] 命中毒性关键词并拦截: userId={}, keyword={}", userId, kw);
                 return GuardResult.deny(DENY_REASON);
             }
         }
         return GuardResult.allow();
+    }
+
+    /** CM-A2：断言钩（包级可见）——block 命中=编译词条；空=零命中。 */
+    java.util.List<String> matchedKeywords(String input) {
+        if (input == null || input.isBlank()) {
+            return List.of();
+        }
+        java.util.List<String> hits = new java.util.ArrayList<>();
+        String normalized = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForMatch(input).toLowerCase();
+        for (String kw : compiledBlockKeywords) {
+            if (normalized.contains(kw)) {
+                hits.add(kw);
+            }
+        }
+        return hits;
     }
 }

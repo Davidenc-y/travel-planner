@@ -147,11 +147,19 @@ feign:
 
 # ============ 应用专属配置（进程独有） ============
 travel:
-  # CK-E6（裁决 R-5）：HttpOnly refresh cookie 通道（默认关=零行为；翻 true=审计段浏览器
-  # E2E 实弹后——登录/刷新 Set-Cookie+refreshViaCookie 响应驱动、刷新双读、登出清 cookie）
+  # CK-E6（裁决 R-5）：HttpOnly refresh cookie 通道——CM-audit2 对齐：Nacos 生产=true（CK 审计
+  # 浏览器四步实弹后保持开启态），committed 声明同步翻真（零行为变化=两面同值；冷克隆不再分叉）
   auth:
     refresh-cookie:
-      enabled: false
+      enabled: true
+  # CM-audit2：冷克隆漂移闭合（Nacos 生产真值回落 committed 面）——预算护栏冷克隆 3M/600k
+  # 放大 15/12 倍面收口（E-55 家族）；匿名 per-IP 分桶生产开启态声明化（CJ-E2 判例窗内）
+  ai:
+    budget:
+      hourly-tokens: 200000
+      daily-tokens: 500000
+  rate-limit:
+    anonymous-per-ip: true
   # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
   # NACOS_ADDR 通用恒检守卫内置=生效必填集 三键（NACOS+两声明）；仅 prod profile 生效，dev 面零影响）
   common:

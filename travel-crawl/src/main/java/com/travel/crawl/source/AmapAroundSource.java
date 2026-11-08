@@ -84,7 +84,7 @@ public class AmapAroundSource implements CrawlSource {
                 + "&types=" + props.getAmap().getTypes()
                 + "&page_num=" + pageNum
                 + "&page_size=25"
-                + "&show_fields=photos;business";
+                + "&show_fields=photos,business";
     }
 
     private List<AttractionRaw> doFetch(String location, int pageNum, CrawlQuery query) {

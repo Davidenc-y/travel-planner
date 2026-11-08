@@ -27,7 +27,6 @@ import java.time.YearMonth;
  * @since 1.0-SNAPSHOT
  */
 @Slf4j
-@Component
 public class TavilyQuotaManager {
 
     /** Redis 计数键前缀（BK-2b R4 配置化；BM-1a E-100 收口：缺省经 ns 拼接，ns=travel 时逐字节等价旧值 travel:tavily:credits:——计数器零分裂零重置）。 */

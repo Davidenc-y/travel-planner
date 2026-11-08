@@ -33,13 +33,12 @@ import java.util.function.Supplier;
  *       whenComplete 出表，杜绝长期泄漏（HedgeInFlightRegistry 同款）。</li>
  * </ul>
  *
- * <p>开关 travel.rag.query-coalesce.enabled 默认 false（E-33）：关闭时
+ * <p>开关 宿主侧旧键 默认 false（E-33）：关闭时
  * {@link #coalesce} 直通 {@code computation.get()}，行为与无协衡现状逐字节等价。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-@Component
 public class QueryCoalescer<T extends com.agentic.framework.rag.core.RetrievedDoc> {
 
     /** cacheKey → 在飞协衡 future（leader 手动 complete/completeExceptionally）。 */

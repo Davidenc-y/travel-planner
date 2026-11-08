@@ -30,13 +30,26 @@ public final class DegradeMarkers {
     /** 回顾无切片（answerRecall 阻塞/流式两出口） */
     public static final String RECALL_NOT_FOUND = "未找到该行程记录，请确认您是否在本会话中生成过行程。";
 
+    /** CM-B4：降级 JSON 段收口（SupervisorResponseFormatter.format 统一判定出口——
+     *  error-JSON 原样返回缺陷→本文案）。EV-4 铁律：MARKERS 内必须写<b>同一字面量</b>
+     *  （Python 侧正则只认字符串字面量，写常量引用会被漏抽）；生产代码只引用常量。 */
+    public static final String SECTION_UNAVAILABLE = "该部分内容暂时不可用，已跳过。";
+
+    /** CM-D1：路由兜底终答文案（来源常量=ResponseTexts.GENERIC_ROUTE_FAILURE，
+     *  service/support/；三消费点 ChatRoutingStep:176/:245+SupervisorRouteHandler:350）。
+     *  EV-4 铁律：MARKERS 内=同一字面量逐字节（错误桶排除出 faith 均值=L2 杠杆；
+     *  light 重定基=审计段一次性声明后冻结）。 */
+    public static final String GENERIC_ROUTE_FAILURE = "抱歉，处理您的请求时出现错误，请稍后重试。";
+
     /** EV-4 契约面：降级答案识别子串（Python 侧提取消费；⊇ 原三占位符）。 */
     public static final List<String> MARKERS = List.of(
             "模型暂时不可用",
             "抱歉，暂时无法回答，请稍后重试",
             "抱歉，未能生成行程规划",
             "暂无推荐景点",
-            "未找到该行程记录");
+            "未找到该行程记录",
+            "该部分内容暂时不可用，已跳过。",
+            "抱歉，处理您的请求时出现错误，请稍后重试。");
 
     private DegradeMarkers() {
     }

@@ -35,10 +35,13 @@ public class SessionStoreServiceImpl implements SessionStorePort {
 
     public SessionStoreServiceImpl(ChatSessionMapper sessionMapper,
                                    ChatMessageMapper messageMapper,
-                                   StringRedisTemplate redisTemplate) {
+                                   StringRedisTemplate redisTemplate,
+                                   org.springframework.core.env.Environment environment) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
-        this.sessionCache = new RedisResultCache(redisTemplate, "travel:chat:sessions:");
+        // CM-C7：ns 派生前缀（ns=travel 下与旧字面量 "travel:chat:sessions:" 逐字节等价=键值等价断言锁）
+        this.sessionCache = new RedisResultCache(redisTemplate,
+                com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":chat:sessions:");
     }
 
     @Override

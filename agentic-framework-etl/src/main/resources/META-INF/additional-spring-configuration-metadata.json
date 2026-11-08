@@ -10,7 +10,7 @@
       "name": "agentic.etl.scan-enabled",
       "type": "java.lang.Boolean",
       "defaultValue": "false",
-      "description": "变更扫描通道镜像（travel.etl.change-scan.enabled）"
+      "description": "变更扫描通道镜像（宿主侧镜像键）"
     },
     {
       "name": "agentic.etl.scan-batch-size",

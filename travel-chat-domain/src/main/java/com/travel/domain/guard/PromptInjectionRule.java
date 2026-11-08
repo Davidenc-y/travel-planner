@@ -26,12 +26,14 @@ import java.util.List;
  */
 @Slf4j
 @Component
-public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
+public class PromptInjectionRule implements GuardRule, GuardVocabRefreshListener.StagedReload { // BZ-1b: framework SPI + CM-A3 两阶段热更
 
     private final GuardProperties properties;
 
     private volatile List<String> blockKeywords = List.of();
     private volatile List<String> warnKeywords = List.of();
+    /** CM-A2：block 词编译产物（compileMatchKeywords——滤空串+预归一小写，供 contains 直用）。 */
+    private volatile List<String> compiledBlockKeywords = List.of();
 
     public PromptInjectionRule(GuardProperties properties) {
         this.properties = properties;
@@ -47,12 +49,22 @@ public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
     }
 
     /** CK-C1：词表热重载——volatile 词面交换（fresh 绑定面由 GuardVocabRefreshListener 传入；
-     *  空词表抛出=监听器保留旧面）。 */
+     *  空词表抛出=监听器保留旧面）。CM-A3：改为 stageReload+swap 两段式（语义不变）。 */
     @Override
     public void reload(GuardProperties props) {
+        Runnable swap = stageReload(props);
+        if (swap != null) {
+            swap.run();
+        }
+    }
+
+    /** CM-A3：两阶段热更第一阶段——校验+编译（零字段写入）；返回 null=本规则无面可换（防护关闭），
+     *  抛出=校验失败（监听器全量保留旧面）。 */
+    @Override
+    public java.lang.Runnable stageReload(GuardProperties props) {
         if (!props.isEnabled() || !props.getPromptInjection().isEnabled()) {
             log.warn("[PromptGuard] 防护已关闭（travel.guard.enabled/prompt-injection.enabled=false），跳过词表校验");
-            return;
+            return null;
         }
         List<String> block = props.getPromptInjection().getBlockKeywords();
         List<String> warn = props.getPromptInjection().getWarnKeywords();
@@ -61,10 +73,18 @@ public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
                     "travel.guard.prompt-injection.block-keywords 未配置：注入防护词表已收敛为配置单源"
                             + "（classpath:application-chat.yml），拒绝以空词表静默放行");
         }
-        this.blockKeywords = List.copyOf(block);
-        this.warnKeywords = warn == null ? List.of() : List.copyOf(warn);
-        log.info("[PromptGuard] 词表已加载（单源 yml）：block={} 词，warn={} 词",
-                blockKeywords.size(), warnKeywords.size());
+        List<String> newBlock = List.copyOf(block);
+        List<String> newWarn = warn == null ? List.of() : List.copyOf(warn);
+        // CM-A2：编译期过滤+预归一（每消息免逐词重复归一；block 匹配循环保持逐词子串判定）
+        List<String> newCompiled = com.agentic.framework.core.content.GuardTextNormalizer
+                .compileMatchKeywords(block, "prompt-injection.block");
+        return () -> {
+            this.blockKeywords = newBlock;
+            this.warnKeywords = newWarn;
+            this.compiledBlockKeywords = newCompiled;
+            log.info("[PromptGuard] 词表已加载（单源 yml）：block={} 词，warn={} 词",
+                    newBlock.size(), newWarn.size());
+        };
     }
 
     @Override
@@ -82,22 +102,51 @@ public class PromptInjectionRule implements GuardRule { // BZ-1b: framework SPI
         String lower = com.agentic.framework.core.content.GuardTextNormalizer
                 .normalizeForMatch(input)
                 .toLowerCase(); // CJ-D2/E-159：匹配副本切 normalizeForMatch
-        for (String kw : blockKeywords) {
-            // CJ-D2/E-159：kw 侧对称归一（同 ToxicityRule——多词含空格关键词在剥离匹配面上命中）
-            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
-                    .normalizeForMatch(kw).toLowerCase())) {
+        for (String kw : compiledBlockKeywords) {
+            // CM-A2：kw 已编译预归一（与旧 per-message normalizeForMatch(kw).toLowerCase() 等值）；
+            // 逐词子串判定形态保持——禁改集合成员判定
+            if (lower.contains(kw)) {
                 // BV-2：拒绝消息通用化——命中词只进服务端日志，不回显给调用方
                 // （回显=防御词表探测面：调用方可逐词试探勾勒过滤词表）
                 log.warn("[PromptGuard] 命中高危注入关键词并拦截: userId={}, keyword={}", userId, kw);
                 return GuardResult.deny("输入包含不安全指令");
             }
         }
+        // CM-A2：warn 多词两侧对称切 structural 视图（旧形 kw 侧仅小写未归一=含空格词永不命中）
+        String structuralLower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForStructuralMatch(input)
+                .toLowerCase();
         for (String kw : warnKeywords) {
-            if (lower.contains(kw.toLowerCase())) {
+            if (structuralLower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForStructuralMatch(kw).toLowerCase())) {
                 log.warn("[PromptGuard] 命中中危关键词（放行并记录）: userId={}, keyword={}", userId, kw);
                 break;
             }
         }
         return GuardResult.allow();
+    }
+
+    /** CM-A2：断言钩（包级可见）——block 命中=编译词条，warn 命中="warn:"+原词；空=零命中。 */
+    java.util.List<String> matchedKeywords(String input) {
+        if (input == null || input.isBlank()) {
+            return List.of();
+        }
+        java.util.List<String> hits = new java.util.ArrayList<>();
+        String lower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForMatch(input).toLowerCase();
+        for (String kw : compiledBlockKeywords) {
+            if (lower.contains(kw)) {
+                hits.add(kw);
+            }
+        }
+        String structuralLower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForStructuralMatch(input).toLowerCase();
+        for (String kw : warnKeywords) {
+            if (structuralLower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForStructuralMatch(kw).toLowerCase())) {
+                hits.add("warn:" + kw);
+            }
+        }
+        return hits;
     }
 }

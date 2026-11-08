@@ -45,27 +45,78 @@ public class ConstraintFilterEngine {
         return out;
     }
 
-    /** budgetMax 聚合截断：按原序累加 ticketPrice（freeEntry=true 计 0；null 计 0=不贡献超支），
-     *  超 budgetMax 的候选开始截断（保序保留首 k 个未超支者）。 */
-    public static <T> List<T> enforceBudget(List<T> candidates,
-            java.util.function.Function<T, AttractionMetric> metricOf, BigDecimal budgetMax) {
-        if (budgetMax == null || candidates == null || candidates.isEmpty()) {
+    /** CM-F1：ticketPriceMax 逐个比较（原 enforceBudget Σ聚合截断退役=budgetMax 移出检索面，
+     *  javadoc 注明：整趟预算约束属规划面非检索面）——每候选 ticketPrice ≤ max 保留；
+     *  价格未知/0/null 保留（诚实放行）并计数披露（日志面；响应 DTO 计数=F3 面）。 */
+    public static <T> List<T> filterByTicketPriceMax(List<T> candidates,
+            java.util.function.Function<T, BigDecimal> priceOf, BigDecimal max) {
+        return filterByTicketPriceMax(candidates, priceOf, max, null);
+    }
+
+    /** CM-F3：计数曝光重载（unknownOut[0]=unknown-kept 计数；null=静默）。 */
+    public static <T> List<T> filterByTicketPriceMax(List<T> candidates,
+            java.util.function.Function<T, BigDecimal> priceOf, BigDecimal max, int[] unknownOut) {
+        if (max == null || candidates == null || candidates.isEmpty()) {
             return candidates;
         }
         List<T> out = new ArrayList<>();
-        BigDecimal spent = BigDecimal.ZERO;
+        int unknown = 0;
+        int dropped = 0;
         for (T c : candidates) {
-            AttractionMetric metric = metricOf.apply(c);
-            BigDecimal price = priceOf(metric);
-            if (spent.add(price).compareTo(budgetMax) <= 0) {
+            BigDecimal price = priceOf.apply(c);
+            if (price == null || price.signum() <= 0) {
+                unknown++;
                 out.add(c);
-                spent = spent.add(price);
+                continue;
+            }
+
+            if (price.compareTo(max) <= 0) {
+                out.add(c);
             } else {
-                log.info("[ConstraintFilter] budgetMax={} 截断（累计 {} 超），丢弃后续候选",
-                        budgetMax, spent);
-                break;
+                dropped++;
             }
         }
+        if (unknownOut != null && unknownOut.length > 0) {
+            unknownOut[0] = unknown;
+        }
+        log.info("[ConstraintFilter] ticketPriceMax={}: kept={} dropped={} unknown-kept={}",
+                max, out.size(), dropped, unknown);
+        return out;
+    }
+
+    /** CM-F1：sortBy=rating 降序（与 ticket_price 同型；未知 rating 末位保序）。 */
+    public static <T> List<T> sortByRatingDesc(List<T> candidates,
+            java.util.function.Function<T, BigDecimal> ratingOf) {
+        if (candidates == null || candidates.isEmpty()) {
+            return candidates;
+        }
+        List<T> out = new ArrayList<>(candidates);
+        out.sort((a, b) -> {
+            BigDecimal ra = ratingOf.apply(a);
+            BigDecimal rb = ratingOf.apply(b);
+            if (ra == null && rb == null) return 0;
+            if (ra == null) return 1;
+            if (rb == null) return -1;
+            return rb.compareTo(ra);
+        });
+        return out;
+    }
+
+    /** CM-F1：freeOnly 过滤（free_entry==1 保留；复用 RagFilterBuilder free_entry=1 语义）。
+     *  未知 freeEntry=丢弃（free-only 语境下未知=不满足硬约束，诚实面）。 */
+    public static <T> List<T> filterByFreeOnly(List<T> candidates,
+            java.util.function.Function<T, Integer> freeEntryOf) {
+        if (candidates == null || candidates.isEmpty()) {
+            return candidates;
+        }
+        List<T> out = new ArrayList<>();
+        for (T c : candidates) {
+            Integer fe = freeEntryOf.apply(c);
+            if (fe != null && fe == 1) {
+                out.add(c);
+            }
+        }
+        log.info("[ConstraintFilter] freeOnly: {} -> {} 候选", candidates.size(), out.size());
         return out;
     }
 

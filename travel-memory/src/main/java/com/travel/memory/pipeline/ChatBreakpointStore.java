@@ -101,8 +101,17 @@ public class ChatBreakpointStore {
         if (sessionId == null) {
             return;
         }
-        Set<String> keys = redisTemplate.keys(breakpointPrefix() + sessionId + ":*");
-        if (keys != null && !keys.isEmpty()) {
+        // CM-C9：KEYS→SCAN（对齐 EtlController/AdminCacheController 仓内先例：count(100)
+        // 防 KEYS 阻塞 Redis 主线程；收集后逻辑不变）。keys 语义等价=单测 mock Cursor 面。
+        Set<String> keys = new java.util.HashSet<>();
+        try (org.springframework.data.redis.core.Cursor<String> cursor = redisTemplate.scan(
+                org.springframework.data.redis.core.ScanOptions.scanOptions()
+                        .match(breakpointPrefix() + sessionId + ":*").count(100).build())) {
+            while (cursor.hasNext()) {
+                keys.add(cursor.next());
+            }
+        }
+        if (!keys.isEmpty()) {
             redisTemplate.delete(keys);
         }
     }

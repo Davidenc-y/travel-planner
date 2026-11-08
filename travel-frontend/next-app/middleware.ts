@@ -44,7 +44,7 @@ export function middleware(req: NextRequest) {
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}'${isProduction ? '' : " 'unsafe-eval'"}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https: http://localhost:8082 http://192.168.253.129:9000",
+    "img-src 'self' data: blob: http://localhost:8082 http://192.168.253.129:9000",
     `connect-src 'self' ws: wss: ${planningBase} ${knowledgeBase} ${streamBase}`,
     "font-src 'self' data:",
     "object-src 'none'",

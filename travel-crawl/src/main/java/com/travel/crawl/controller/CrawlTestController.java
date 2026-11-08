@@ -1,6 +1,6 @@
 package com.travel.crawl.controller;
 
-import com.travel.crawl.common.R;
+import com.travel.common.result.R;
 import com.travel.crawl.service.CrawlService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

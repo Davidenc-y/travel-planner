@@ -4,7 +4,7 @@ package com.agentic.framework.etl.event;
  * Y-3a：事件总线端口（writeback 试点，Y-3 线双通道抽象）。
  *
  * <p>redis=现状字节等价实现（{@link RedisStreamEventBus}，XADD 字段面不变）；
- * rabbit=Y-3b 装配（spring-cloud-stream StreamBridge）；{@code travel.eventbus.type}
+ * rabbit=Y-3b 装配（spring-cloud-stream StreamBridge）；宿主事件总线路由键（宿主侧绑定）
  * 路由切换归 Y-3c。实现须保证发布失败返回 false（不抛出），由调用方回退同步执行。</p>
  *
  * @author david_ency

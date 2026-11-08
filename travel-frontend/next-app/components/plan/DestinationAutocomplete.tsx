@@ -67,7 +67,19 @@ export function DestinationAutocomplete({
   const matches = useMemo(() => {
     if (!query) return [];
     const norm = (s: string) => s.trim().toLowerCase();
-    const withoutSuffix = (s: string) => (norm(s).endsWith('市') ? norm(s).slice(0, -1) : norm(s));
+    // CM-D4：后缀常量（最长优先剥离；原仅剥"市"→恩施土家族苗族自治州型全名不识别面闭合）
+    // CM-D4：后缀常量（最长优先剥离；原仅剥"市"→恩施土家族苗族自治州型全名不识别面闭合）；
+    // 含 自治区（kn yml 同面=CM-D4 ① subseteq 闸承载；自治县=前端补充面）
+    const CITY_SUFFIXES = ['特别行政区', '自治区', '自治州', '自治县', '林区', '地区', '盟', '市'];
+    const withoutSuffix = (s: string) => {
+      const n = norm(s);
+      for (const suf of CITY_SUFFIXES) {
+        if (n.endsWith(suf)) {
+          return n.slice(0, -suf.length);
+        }
+      }
+      return n;
+    };
     const queryBase = withoutSuffix(query);
     const scored: { city: string; score: number }[] = [];
     for (const city of cities) {
@@ -78,6 +90,9 @@ export function DestinationAutocomplete({
       } else if (n.startsWith(query) || n.startsWith(queryBase) || base.startsWith(queryBase)) {
         scored.push({ city, score: 1 });
       } else if (n.includes(query) || base.includes(queryBase)) {
+        scored.push({ city, score: 2 });
+      } else if (query.startsWith(n) || query.startsWith(base)) {
+        // CM-D4：查询以宇宙城市全名开头（恩施土家族苗族自治州 型长名匹配）
         scored.push({ city, score: 2 });
       }
     }

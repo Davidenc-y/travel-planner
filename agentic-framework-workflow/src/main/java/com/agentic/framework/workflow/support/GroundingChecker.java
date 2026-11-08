@@ -18,11 +18,11 @@ import java.util.regex.Pattern;
  * <p>延续 M7-8「确定性兜底优先」哲学：查询理解输入端已有 validateLlmType 锚定，
  * 本契约把同一思路扩展到<b>生成输出端</b>——校验子 Agent 输出的景点名是否落在
  * 检索候选集中，未命中即可能来自训练数据编造，写入 trace 观测（默认不阻断输出，
- * 避免「故宫 vs 故宫博物院」类名称模糊误伤可用性）。</p>
+ * 避免「宿主示例实体 vs 宿主示例实体博物院」类名称模糊误伤可用性）。</p>
  *
  * <p>匹配策略：名称归一化（去常见后缀）+ 双向 contains，两者任一命中即算有据。
  * check/checkText/checkRetention 无实例状态=契约 default 实现；annotate 依赖
- * strict-attraction 开关（travel.rag.grounding.strict-attraction，业务侧绑定），
+ * strict 模式开关（宿主侧绑定键，经 NamespaceBridge 投影），
  * 契约 default=关闭语义（原样返回），真实现由业务侧 @Value 装配 override。</p>
  */
 public interface GroundingChecker {
@@ -36,7 +36,7 @@ public interface GroundingChecker {
     }
 
     /** CK-C5：后缀表迁业务——default 空表（normalize 语义=无后缀可剥），业务覆盖经
-     *  nameSuffixes()（travel.rag.grounding.name-suffixes yml 键=现 7 词）。 */
+     *  nameSuffixes()（宿主侧绑定 yml 键）。 */
     default java.util.List<String> nameSuffixes() {
         return java.util.List.of();
     }
@@ -45,7 +45,7 @@ public interface GroundingChecker {
     Pattern LINE_ITEM = Pattern.compile(
             "^\\s*(?:\\d+[.、)]|[-*•])\\s*(.*)$");
 
-    /** 行首 timeSlot 前缀（"09:00-12:00 故宫" → "故宫"） */
+    /** 行首 timeSlot 前缀（"09:00-12:00 宿主示例实体" → "宿主示例实体"） */
     Pattern TIME_PREFIX = Pattern.compile(
             "^\\s*\\d{1,2}:\\d{2}(?:\\s*[-—~至到]\\s*\\d{1,2}:\\d{2})?\\s*");
 
@@ -67,7 +67,7 @@ public interface GroundingChecker {
                 || outputJson.isBlank()) {
             return new GroundingReport(List.of(), 0, 0, false);
         }
-        List<String> names = extractNames(outputJson, skipPrefixes());
+        List<String> names = extractNamesFromJsonArray(outputJson, skipPrefixes());
         return buildReport(candidateNames, names);
     }
 
@@ -76,7 +76,7 @@ public interface GroundingChecker {
      * ① JSON 数组（原 check）；② 嵌套 JSON（routePlan {@code days[].attractions[].name}）；
      * ③ 格式化文本（SupervisorResponseFormatter 渲染的编号/圆点列表）。
      *
-     * <p>真实链路实证：聊天回答被渲染成「1. 宽窄巷子（文化·…）」、行程 routePlan 是
+     * <p>真实链路实证：聊天回答被渲染成「1. 宽窄巷子（文化·…）」、宿主条目 routePlan 是
      * 嵌套 days 结构，原 check 只能解析 JSON 数组元素 name，两处挂载点均静默跳过
      * （groundingRate 从未落库）。本方法统一收口提取后校验。</p>
      */
@@ -85,23 +85,23 @@ public interface GroundingChecker {
                 || outputText == null || outputText.isBlank()) {
             return new GroundingReport(List.of(), 0, 0, false);
         }
-        return buildReport(candidateNames, extractAttractionNames(outputText, skipPrefixes()));
+        return buildReport(candidateNames, extractNames(outputText, skipPrefixes()));
     }
 
     /**
      * S-D1：未命中标注——逐行扫描（复用行提取与 matches 归一化），行内景点名存在
      * 未命中候选集者行尾追加"（非知识库来源，请核实）"。跳过行（备注/交通/门票等）
      * 与已标注行不重复处理。契约 default=开关关闭语义（原样返回）；真实现由业务侧
-     * strict-attraction 开关装配（travel.rag.grounding.strict-attraction）。
+     * strict 模式开关装配（宿主侧绑定键）。
      */
     default String annotate(Set<String> candidateNames, String outputText) {
         return outputText;
     }
 
     /**
-     * M8-6：保留性校验（观测）——原行程景点集 vs 新输出景点集，静默丢失率写 trace。
+     * M8-6：保留性校验（观测）——原宿主条目景点集 vs 新输出景点集，静默丢失率写 trace。
      *
-     * @param previousNames 原行程景点名集合
+     * @param previousNames 原宿主条目景点名集合
      * @param newNames      新输出景点名集合
      */
     default RetentionReport checkRetention(Set<String> previousNames, Set<String> newNames) {
@@ -133,8 +133,10 @@ public interface GroundingChecker {
         return new GroundingReport(unmatched, names.size(), matched, true);
     }
 
-    /** 从文本中提取 JSON 数组并解析每个元素的 name 字段（失败返回空列表） */
-    private static List<String> extractNames(String text, java.util.List<String> skipPrefixes) {
+    /** 从文本中提取 JSON 数组并解析每个元素的 name 字段（失败返回空列表）。
+     *  CM-E4：原名 extractNames 与迁移面冲突（extractAttractionNames→extractNames），
+     *  本私有面改名 extractNamesFromJsonArray（名外语义消歧；唯一消费点=check():70）。 */
+    private static List<String> extractNamesFromJsonArray(String text, java.util.List<String> skipPrefixes) {
         try {
             String json = extractJsonArray(text);
             if (json == null) {
@@ -159,9 +161,9 @@ public interface GroundingChecker {
 
     /**
      * M8-6：从任意 JSON 文本（对象/数组/散文混排）中递归提取景点名（name 字段）。
-     * 用于会话知识 itinerary_day 切片 → 原行程景点集（保留性校验）。
+     * 用于会话知识 itinerary_day 切片 → 原宿主条目景点集（保留性校验）。
      */
-    static List<String> extractAttractionNames(String text, java.util.List<String> skipPrefixes) {
+    static List<String> extractNames(String text, java.util.List<String> skipPrefixes) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
@@ -206,7 +208,7 @@ public interface GroundingChecker {
 
     /**
      * M8-7：从格式化文本中按行提取景点名。
-     * 支持 "1. 故宫博物院（文化·…）" / "- 09:00-12:00 天坛公园（自然）"；
+     * 支持 "1. 宿主示例实体博物院（文化·…）" / "- 09:00-12:00 天坛公园（自然）"；
      * 备注/说明/交通等行跳过。
      */
     static List<String> extractNamesFromFormattedLines(String text, java.util.List<String> skipPrefixes) {
@@ -303,7 +305,7 @@ public interface GroundingChecker {
         return normalize(c, suffixes).equals(normalize(o, suffixes));
     }
 
-    /** 去常见后缀（剩余长度 ≥2）；"故宫博物院" → "故宫"、"天坛公园" → "天坛" */
+    /** 去常见后缀（剩余长度 ≥2）；"宿主示例实体博物院" → "宿主示例实体"、"天坛公园" → "天坛" */
     public static String normalize(String name, java.util.List<String> suffixes) {
         String n = name == null ? "" : name.trim();
         for (String suffix : suffixes) {
@@ -326,7 +328,7 @@ public interface GroundingChecker {
         }
     }
 
-    /** M8-6：保留性观测报告（lost=原行程中有、新输出中无的景点名） */
+    /** M8-6：保留性观测报告（lost=原宿主条目中有、新输出中无的景点名） */
     record RetentionReport(List<String> lostNames, int total, int kept) {
         public double rate() {
             return total == 0 ? 1.0 : (double) kept / total;

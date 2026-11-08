@@ -10,7 +10,7 @@
       "name": "agentic.rag.quality-enabled",
       "type": "java.lang.Boolean",
       "defaultValue": "false",
-      "description": "质量门旋钮镜像（travel.rag.quality.enabled）"
+      "description": "质量门旋钮镜像（宿主侧镜像键）"
     },
     {
       "name": "agentic.rag.query-understanding-enabled",
@@ -137,7 +137,7 @@
       "name": "agentic.rag.query.augmenter.mode",
       "type": "java.lang.String",
       "defaultValue": "llm-expand",
-      "description": "CK-C3：检索增强单选（llm-expand|hyde|both|none 中立枚举；业务面=travel.rag.query.augmenter 经 NamespaceBridge 投影）"
+      "description": "CK-C3：检索增强单选（llm-expand|hyde|both|none 中立枚举；业务面=宿主侧镜像键 经 NamespaceBridge 投影）"
     }
   ],
   "hints": []

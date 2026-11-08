@@ -7,7 +7,7 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 框架 ETL 配置属性（BG-4a，前缀 {@code agentic.etl.*}——E-71 全覆盖铁律）。
  *
- * <p>面向新部署的声明面，缺省值镜像既有 {@code travel.etl.change-scan.*} 键域缺省
+ * <p>面向新部署的声明面，缺省值镜像既有 {@code 宿主侧旧键*} 键域缺省
  * （BO-2b：legacy EtlChangeScanProperties 已删除；scan- 前缀异名对经桥接三精确规则
  * 逐键承接，R6 语义映射表）。</p>
  *

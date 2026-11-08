@@ -59,6 +59,16 @@ public class SearchResult extends RagResult {
     /** 是否免费 */
     private Boolean freeEntry;
 
+    /** CM-F3：约束过滤计数（请求级逐项承载；NON_NULL=无约束请求字节等价，E-33 同律）。 */
+    @com.fasterxml.jackson.annotation.JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer constraintFilteredBefore;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer constraintFilteredAfter;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer constraintFilteredUnknown;
+
     /** 评分 0-5 */
     private Double rating;
 

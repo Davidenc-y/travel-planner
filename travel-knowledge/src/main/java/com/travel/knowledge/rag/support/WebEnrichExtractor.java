@@ -39,6 +39,12 @@ public class WebEnrichExtractor {
             "disregard the above", "system prompt", "system instructions",
             "you are now", "new instructions", "pretend to be", "jailbreak");
 
+    /** CM-A3：高危词编译产物（静态初始化一次，经 GuardTextNormalizer.compileMatchKeywords 同一编译入口；
+     *  滤空/预归一+小写，供 contains 直用——与旧 per-call normalizeForMatch(k).toLowerCase() 逐词等值）。 */
+    private static final List<String> COMPILED_HIGH_RISK =
+            com.agentic.framework.core.content.GuardTextNormalizer.compileMatchKeywords(
+                    HIGH_RISK, "web-enrich.high-risk");
+
     /** BT-7a：角色伪装行首模式（4 种；逐行剥首尾空白后 startsWith，大小写不敏感） */
     private static final List<String> ROLE_LINE_PREFIXES = List.of(
             "system:", "assistant:", "user:", "developer:");
@@ -160,9 +166,8 @@ public class WebEnrichExtractor {
     static boolean containsHighRisk(String value) {
         String v = com.agentic.framework.core.content.GuardTextNormalizer
                 .normalizeForMatch(value == null ? "" : value).toLowerCase(); // CJ-D2/E-159：匹配副本同步切（自声明匹配专用）
-        // CJ-D2/E-159：HIGH_RISK kw 侧对称归一（英文多词含空格，在剥离匹配面上镜像归一）
-        if (HIGH_RISK.stream().anyMatch(k -> v.contains(com.agentic.framework.core.content.GuardTextNormalizer
-                .normalizeForMatch(k).toLowerCase()))) {
+        // CM-A3：kw 侧已编译预归一（与旧逐词归一等值；逐词子串判定保持）
+        if (COMPILED_HIGH_RISK.stream().anyMatch(v::contains)) {
             return true;
         }
         for (String line : v.split("\\r?\\n")) {

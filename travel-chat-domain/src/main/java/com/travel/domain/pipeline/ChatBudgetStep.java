@@ -317,7 +317,10 @@ public class ChatBudgetStep implements ChatPipelineStep {
      * PROFILE/CHAT/FUNCTIONAL → 跳过预检索；PLANNING/REFINE/RECALL → 开启。
      */
     private static boolean needsKnowledgeRetrievalByIntent(ChatIntent intent) {
-        return intent == ChatIntent.PLANNING || intent == ChatIntent.REFINE || intent == ChatIntent.RECALL;
+        // CM-F3：PRECISE_CONSTRAINT 纳入 planning 族（总闸 true 时分类器才产该意图=gate-off
+        // 零行为；同链预检索/拒答兜底/RagJudge 承载）
+        return intent == ChatIntent.PLANNING || intent == ChatIntent.REFINE || intent == ChatIntent.RECALL
+                || intent == ChatIntent.PRECISE_CONSTRAINT;
     }
 
     /**
@@ -330,9 +333,22 @@ public class ChatBudgetStep implements ChatPipelineStep {
         if (!directAnswerRetrievalEnabled || intent != ChatIntent.FUNCTIONAL || wordLists == null) {
             return false;
         }
-        java.util.List<String> nq = wordLists.getHeuristics().getNameQuery();
+        java.util.List<String> nq = hardRouteWords("name-query"); // CM-B1a：hard-routes 单源（E-169 旧键删净）
         return nq != null && !nq.isEmpty() && com.travel.common.util.AgentOutputUtils.containsAny(
                 message == null ? "" : message.trim(), nq.toArray(new String[0]));
+    }
+
+    /** CM-B1a：hard-routes[name=routeName] 词面取数（E-169：旧键 heuristics.name-query 已删；
+     *  缺路由=空表=不放行=旧行为字节等价）。 */
+    private java.util.List<String> hardRouteWords(String routeName) {
+        if (wordLists.getHardRoutes() == null) {
+            return java.util.List.of();
+        }
+        return wordLists.getHardRoutes().stream()
+                .filter(r -> routeName.equals(r.getName()))
+                .findFirst()
+                .map(r -> r.getWords() == null ? java.util.List.<String>of() : r.getWords())
+                .orElse(java.util.List.of());
     }
 
     /**

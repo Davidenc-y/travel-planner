@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
  * （FrameworkWorkflowAutoConfiguration @ConditionalOnMissingBean），宿主运行时由
  * chat-domain 业务实现常驻（chat 输出路径等价留闸门 A 实弹）；纯单测供 stub。</p>
  */
-@Component
 public class SupervisorTraceSupport {
 
     private static final Logger log = LoggerFactory.getLogger(SupervisorTraceSupport.class);

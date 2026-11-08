@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
  * <p>指标：rag.routing.total / rag.routing.by_router / rag.routing.by_strategy /
  * rag.routing.elapsed（毫秒直方图），可通过 Actuator /metrics 查看。</p>
  */
-@Component
 public class RagRoutingMetrics {
 
     private final MeterRegistry registry;

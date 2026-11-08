@@ -5,7 +5,7 @@ import com.travel.common.prompt.Markers;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.travel.common.util.AgentOutputUtils;
 import com.agentic.framework.core.util.JsonOps;
-import com.agentic.framework.workflow.support.ArtifactConflictPort;
+import com.travel.domain.workflow.ArtifactConflictPort;
 import com.agentic.framework.workflow.support.GroundingChecker;
 import com.agentic.framework.trace.core.TraceContext;
 import lombok.extern.slf4j.Slf4j;
@@ -311,7 +311,7 @@ public final class SupervisorResponseSupport {
         if (attractionsText == null) {
             attractionsText = response;
         }
-        List<String> extracted = GroundingChecker.extractAttractionNames(attractionsText,
+        List<String> extracted = GroundingChecker.extractNames(attractionsText,
                 checker.skipPrefixes()); // CK-C5：裸构造改注入实例面（G-28；checker 参数已在签名）
         Set<String> newNames = extracted == null ? Set.of() : new LinkedHashSet<>(extracted);
         GroundingChecker.RetentionReport report =
@@ -441,7 +441,7 @@ public final class SupervisorResponseSupport {
             }
             Object content = hit.get("content");
             if (content != null) {
-                names.addAll(GroundingChecker.extractAttractionNames(
+                names.addAll(GroundingChecker.extractNames(
                         String.valueOf(content),
                         checker.skipPrefixes())); // CK-C5：裸构造改注入实例面（G-28）
             }

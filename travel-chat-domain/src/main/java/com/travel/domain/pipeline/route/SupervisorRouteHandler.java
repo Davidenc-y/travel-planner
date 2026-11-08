@@ -22,9 +22,9 @@ import org.springframework.stereotype.Component;
 
 import com.agentic.framework.stream.cancellation.TurnInterruptedException;
 import com.agentic.framework.workflow.support.GroundingChecker;
-import com.agentic.framework.workflow.support.ContextEnrichmentPort;
-import com.agentic.framework.workflow.support.ArtifactConflictPort;
-import com.agentic.framework.workflow.support.ArtifactSyncPort;
+import com.travel.domain.workflow.ContextEnrichmentPort;
+import com.travel.domain.workflow.ArtifactConflictPort;
+import com.travel.domain.workflow.ArtifactSyncPort;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.service.support.ModelCircuitExceptionSupport;
 import com.travel.domain.service.support.ModelQuotaExceptionSupport;
@@ -200,8 +200,19 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             if (com.agentic.framework.trace.core.TraceContext.active()) {
                 com.agentic.framework.trace.core.TraceContext.current().budgetIntent = intent.name();
             }
-            TravelSupervisorAgent.PlanningResult result = supervisorAgent.executePlanningWithUsage(
-                    withWeather(intent, composed), userId, cancellation);
+            // CM-A7：台账绑定透传——ledger 在位=5 参绑定重载（阻塞并行面合格产物记录）；
+            // ledger 缺省=3 参旧调逐字节（无台账可记录，绑定无消费面）
+            TravelSupervisorAgent.PlanningResult result;
+            if (resultLedger != null) {
+                result = supervisorAgent.executePlanningWithUsage(
+                        withWeather(intent, composed), userId, cancellation,
+                        new com.travel.domain.memory.ResumeBinding(sessionId, ctx.clientMessageId(),
+                                ctx.resumeSeed() == null ? java.util.Map.of() : ctx.resumeSeed()),
+                        resultLedger);
+            } else {
+                result = supervisorAgent.executePlanningWithUsage(
+                        withWeather(intent, composed), userId, cancellation);
+            }
             response = result.answer();
             // F27：assistant 消息 tokens = 本次全部 LLM 调用的真实 totalTokens 之和
             aiTokens = result.totalTokens();
@@ -325,6 +336,10 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         ChatRoutingStep.RouteResult blocking;
         try {
             blocking = answer(ctx);
+        } catch (TurnInterruptedException e) {
+            // CM-A4：中断不再被通用 catch 吞成 GENERIC 兜底（与上方图流分支 M6-46 同律；
+            // 执行器侧 cancel-on-interrupt 键控，键 false 时执行器不抛 TIE=字节等价）
+            throw e;
         } catch (Exception e) {
             ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
             // BU-1（E-111 三分）：限流→40301 上抛（禁吞成兜底文案，同额度语义）

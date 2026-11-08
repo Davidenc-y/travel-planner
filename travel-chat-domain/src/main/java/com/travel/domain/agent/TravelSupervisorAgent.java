@@ -158,7 +158,9 @@ public class TravelSupervisorAgent {
                                   NodeOutputDegradeFilter degradeFilter,
                                   @org.springframework.beans.factory.annotation.Value(
                                           "${travel.chat.supervisor.parallel-dispatch.enabled:false}")
-                                  boolean parallelDispatchEnabled) {
+                                  boolean parallelDispatchEnabled,
+                                  org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.OutputSanitizerPort> outputSanitizerProvider,
+                                  org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.ContentSanitizerPort> contentSanitizerProvider) {
         this.traceSupport = traceSupport;
         // BY-2a2（E-124）：并行闸门读键（默认 false=守卫全压缩=现行为；true 仅审计段实弹对账后开启）
         this.parallelDispatchEnabled = parallelDispatchEnabled;
@@ -183,6 +185,14 @@ public class TravelSupervisorAgent {
         log.info("TravelSupervisorAgent WorkflowNode 注册表: {}", this.nodesByName.keySet());
         this.directAnswerExecutor =
                 new DirectAnswerExecutor(chatModel, promptTemplates, circuitBreakerRegistry, traceSupport);
+        // CM-B6（CL-B7 死代码救活）：双消毒/扫描端口显式接线——executor 经 new 构造非
+        // Spring Bean，@Autowired setter 不触发（AR-1 同款面）。CL-E2 双律：getIfAvailable
+        // 禁 getObject；null-provider 直构守卫（缺省=两端口 null=消毒退化为直通=既有直构
+        // 行为字节等价，DirectAnswerExecutor :83 null-face 承接）。
+        this.directAnswerExecutor.setOutputSanitizer(
+                outputSanitizerProvider == null ? null : outputSanitizerProvider.getIfAvailable());
+        this.directAnswerExecutor.setContentSanitizer(
+                contentSanitizerProvider == null ? null : contentSanitizerProvider.getIfAvailable());
         this.graphExecutor = new SupervisorGraphExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
                 directAnswerExecutor, quotaTripwire, planningHeuristics, traceSupport, degradeFilter,
@@ -237,6 +247,11 @@ public class TravelSupervisorAgent {
         }
         this.streamExecutor.setBudgetPresets(chatBudgetPresets);
         this.quotaShortCircuitInterceptor = quotaShortCircuitInterceptor;
+    }
+
+    /** CM-B6：E-165 接线断言钩（包可见=同包单测直验面；A2 matchedKeywords 同款先例）。 */
+    DirectAnswerExecutor directAnswerExecutorHook() {
+        return directAnswerExecutor;
     }
 
     /**
@@ -337,6 +352,19 @@ public class TravelSupervisorAgent {
      */
     public PlanningResult executePlanningWithUsage(String userInput, Long userId,
                                                    TurnCancellation cancellation) throws Exception {
+        graphExecutor.setResultLedger(null, null); // CM-A7：轮面作用域清残留（绑定经重载面才注入）
+        return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation);
+    }
+
+    /**
+     * CM-A7：台账绑定重载（原签名保留=三调用点零改动）——binding+ledger 直传 graphExecutor
+     * （invokeParallel 并行对/尾链产出后按合格面记录；binding/ledger 任一 null=不记录）。
+     */
+    public PlanningResult executePlanningWithUsage(String userInput, Long userId,
+                                                   TurnCancellation cancellation,
+                                                   com.travel.domain.memory.ResumeBinding binding,
+                                                   com.travel.domain.memory.SupervisorResultLedger ledger) throws Exception {
+        graphExecutor.setResultLedger(ledger, binding);
         return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation);
     }
 

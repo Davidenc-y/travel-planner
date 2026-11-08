@@ -1,0 +1,12 @@
+{
+  "properties": [
+    {
+      "name": "travel.trace.store",
+      "type": "java.lang.String",
+      "deprecation": {
+        "reason": "CJ-C5：store 键已归位 agentic.trace.store（CE-E2③ 缺省翻转为 log），此键为高频桥接遗留，仅 Nacos 旧值兼容面"
+      }
+    }
+  ],
+  "hints": []
+}

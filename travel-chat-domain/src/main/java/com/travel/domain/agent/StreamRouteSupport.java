@@ -3,8 +3,8 @@ package com.travel.domain.agent;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
 import com.agentic.framework.workflow.support.GroundingChecker;
-import com.agentic.framework.workflow.support.ArtifactConflictPort;
-import com.agentic.framework.workflow.support.ArtifactSyncPort;
+import com.travel.domain.workflow.ArtifactConflictPort;
+import com.travel.domain.workflow.ArtifactSyncPort;
 import com.travel.memory.knowledge.RagQualityCounters;
 import lombok.extern.slf4j.Slf4j;
 import com.travel.domain.memory.SessionContextChunker;
@@ -97,7 +97,10 @@ public final class StreamRouteSupport {
                                           String userInput, String routePlanJson, String budgetJson) {
         final Long[] writtenIdHolder = {null}; // M23（P-D）：lambda 内赋值用数组持有
         if (!itineraryWritebackEnabled || itineraryVersionPort == null
-                || intent != ChatIntent.PLANNING && intent != ChatIntent.REFINE) {
+                || intent != ChatIntent.PLANNING && intent != ChatIntent.REFINE
+                        && intent != ChatIntent.PRECISE_CONSTRAINT) {
+            // CM-F3：PRECISE_CONSTRAINT 入写回面——证据门在端口侧（B2b 同词表判定；
+            // 无证据=端口返回 empty=零写回，「推荐3个4.5分以上」筛选语义不建版）
             return null;
         }
         if (routePlanJson == null || routePlanJson.isBlank()) {
@@ -121,8 +124,9 @@ public final class StreamRouteSupport {
                 ? com.agentic.framework.trace.core.TraceContext.current().requestId : null;
         SpanCollector.Span wbSpan = rid == null ? null : spanCollector.startSpan(rid, "writeback", "bridge");
         try {
+            // CM-B2b：7 参带意图重载（intent 直传；clientRequestId=null=原 5 参默认语义保留）
             java.util.Optional<Long> itineraryId = itineraryVersionPort.syncAfterPlanning(
-                    userId, sessionId, userInput, routePlanJson, budgetJson);
+                    userId, sessionId, userInput, routePlanJson, budgetJson, null, intent);
             itineraryId.ifPresent(id -> {
                 writtenIdHolder[0] = id;
                 log.info(

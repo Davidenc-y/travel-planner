@@ -47,4 +47,23 @@ public class KnowledgeSanitizerWiring {
         }
         return new ContentSanitizerPort(patterns);
     }
+
+    /** CM-C8：三面合成 patterns 直验钩（包可见=单测直验面；机械披露）。 */
+    static List<java.util.regex.Pattern> patternsOf(GuardProperties properties) {
+        List<java.util.regex.Pattern> patterns = new java.util.ArrayList<>();
+        GuardProperties.PromptInjection injection = properties.getPromptInjection();
+        if (injection != null) {
+            if (injection.getBlockKeywords() != null && !injection.getBlockKeywords().isEmpty()) {
+                patterns.addAll(PromptSanitizers.buildPatterns(injection.getBlockKeywords()));
+            }
+            if (injection.getWarnKeywords() != null && !injection.getWarnKeywords().isEmpty()) {
+                patterns.addAll(PromptSanitizers.buildPatterns(injection.getWarnKeywords()));
+            }
+        }
+        GuardProperties.Toxicity toxicity = properties.getToxicity();
+        if (toxicity != null && toxicity.getBlockKeywords() != null && !toxicity.getBlockKeywords().isEmpty()) {
+            patterns.addAll(PromptSanitizers.buildPatterns(toxicity.getBlockKeywords()));
+        }
+        return patterns;
+    }
 }

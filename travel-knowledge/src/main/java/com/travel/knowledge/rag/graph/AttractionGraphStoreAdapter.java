@@ -25,6 +25,7 @@ public class AttractionGraphStoreAdapter implements GraphStorePort {
     @Override
     public List<GraphNodeData> loadNodes() {
         return nodeMapper.selectAllNodes().stream()
+                // CM-E6：兼容构造器退役→Map 形态（业务键=city）
                 .map(n -> new GraphNodeData(n.getId(), n.getName(),
                         n.getCity() == null ? java.util.Map.of()
                                 : java.util.Map.of("city", n.getCity()),

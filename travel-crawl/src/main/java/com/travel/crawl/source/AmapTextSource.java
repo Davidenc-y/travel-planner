@@ -186,7 +186,7 @@ public class AmapTextSource implements CrawlSource {
                 + "&types=" + props.getAmap().getTypes()
                 + "&page_num=" + pageNum
                 + "&page_size=25"
-                + "&show_fields=photos;business";
+                + "&show_fields=photos,business";
     }
 
     /** 解析 POI JSON（包可见，便于单元测试） */

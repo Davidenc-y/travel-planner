@@ -15,7 +15,6 @@ import java.util.Map;
  * <p>thinking → {@code {stage,message}}；token/done/error → 事件 data 透传；
  * ping → 空对象。不把整个 StreamEvent 记录序列化到 data，避免前端解析错位。</p>
  */
-@Component
 @RequiredArgsConstructor
 public class StreamPayloadMapper {
 

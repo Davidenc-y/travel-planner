@@ -7,8 +7,8 @@ import com.agentic.framework.core.AgenticNamespace;
 /**
  * BB-5：Redis 键空间注册表——全仓 Redis 键前缀的唯一权威清单。
  *
- * <p>每条注册包含：前缀模式、owner（键域语义——BU-4 中性化定版：chat/itinerary/map/
- * auth/rag/etl/llm/system，描述键属于什么域而非哪个业务模块）、用途、是否有 TTL、失效方式。
+ * <p>每条注册包含：前缀模式、owner（键域语义——BU-4 中性化定版：session/artifact/
+ * auth/rag/etl/llm/system 及宿主扩展域，描述键属于什么域而非哪个业务模块）、用途、是否有 TTL、失效方式。
  * 新增 Redis 缓存键时必须在此注册（code review 检查项）。</p>
  *
  * <p>管理方式：AdminCacheController /admin/redis/caches 消费本表，

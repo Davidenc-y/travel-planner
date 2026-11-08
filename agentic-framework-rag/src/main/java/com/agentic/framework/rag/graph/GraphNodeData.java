@@ -11,8 +11,6 @@ public record GraphNodeData(long id, String name, Map<String, String> attrs, Str
         attrs = attrs == null ? Map.of() : Map.copyOf(attrs);
     }
 
-    /** Compatibility constructor for callers that only have one business attribute. */
-    public GraphNodeData(long id, String name, String city, String nodeType) {
-        this(id, name, city == null ? Map.of() : Map.of("city", city), nodeType);
-    }
+    // CM-E6：兼容构造器（单业务属性硬编码 "city" 键）删除——唯一消费点
+    // AttractionGraphStoreAdapter 改 Map 形态（业务键=cityAttrKey 参数化面）。
 }

@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>职责：事件序列化、keepalive、超时、断连清理；领域 Pipeline 不感知传输层。</p>
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class SseStreamAdapter {
 

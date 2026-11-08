@@ -10,7 +10,7 @@
             "name": "agentic.memory.shortterm-enabled",
             "type": "java.lang.Boolean",
             "defaultValue": "true",
-            "description": "短期记忆开关镜像（travel.memory.shortterm.enabled）"
+            "description": "短期记忆开关镜像（宿主侧镜像键）"
         },
         {
             "name": "agentic.memory.max-turns",
@@ -28,13 +28,13 @@
             "name": "agentic.memory.llm.background-max-concurrent",
             "type": "java.lang.Integer",
             "defaultValue": "2",
-            "description": "BG-5 双读新键（旧键 travel.llm.background-max-concurrent 兜底）"
+            "description": "BG-5 双读新键（旧键 宿主侧镜像键 兜底）"
         },
         {
             "name": "agentic.memory.llm.acquire-timeout-ms",
             "type": "java.lang.Long",
             "defaultValue": "5000",
-            "description": "BG-5 双读新键（旧键 travel.llm.acquire-timeout-ms 兜底）"
+            "description": "BG-5 双读新键（旧键 宿主侧镜像键 兜底）"
         }
     ],
     "hints": []

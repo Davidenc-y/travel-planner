@@ -401,7 +401,8 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
-    /** BW-15：编排协调器惰性自举（直构测试路径零 Spring 装配也可用；Spring 装配后由容器覆盖字段）。 */
+    /** BW-15：编排协调器惰性自举（直构测试路径零 Spring 装配也可用；Spring 装配后由容器覆盖字段）。
+     *  CM-A6：直构后以本类既有 @Value 字段赋开关=与 bean 路径读同一 yml 键（单一事实源）。 */
     private void ensureCoordinator() {
         if (streamOrchestrationCoordinator == null) {
             streamOrchestrationCoordinator = new StreamOrchestrationCoordinator(
@@ -411,6 +412,7 @@ public class ChatServiceImpl implements ChatService {
                     detourWordMatcher, preferenceSectionRenderer, chatPreferenceStep,
                     chatBudgetStep, attentionFocusResolver,
                     supervisorResultLedger, pipelineOrchestrator);
+            streamOrchestrationCoordinator.setResumeLedgerEnabled(resumeLedgerEnabled);
         }
     }
 

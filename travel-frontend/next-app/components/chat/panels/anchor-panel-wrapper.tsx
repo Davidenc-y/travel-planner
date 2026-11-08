@@ -51,7 +51,9 @@ export function AnchorPanelWrapper({
   draftAnchorIds,
   setDraftAnchorIds,
   currentSessionId,
-  currentSessionRef,
+  // currentSessionRef：CM-B5 起判定面改用 props currentSessionId（ref 闭包过期=误写根因）；
+  // 接口字段保留=调用方（composer-area-wrapper）零改动
+  // currentSessionRef,
   setMessages,
   fillPreferenceFromItinerary,
   anchor,
@@ -61,16 +63,32 @@ export function AnchorPanelWrapper({
   // M28-15：锚定基准变化 → 会话内系统提示消息（落库 t_chat_message role=system，
   // 像一条消息永久显示在会话中央，半透明小字——替代 M28-14 的悬浮条）。
   // 单锚替换="已从行程X切换到行程Y"；增/删=锚定/取消；自动锚定同样落一条。
-  const prevAnchorIdsRef = useRef<number[] | null>(null);
+  // CM-B5：基线记 {sid, ids}——sid 变化（切会话）仅重置基线**不发消息**（旧版跨会话
+  // 误写根因：旧版用 currentSessionRef.current 取落库目标〔父 effect 同步晚于子 effect
+  // =闭包过期面〕且异步锚定加载完成时 ids 相对旧基线变化被误判为用户勾选）。
+  // 判定 sid 用 props currentSessionId；anchorState.loading=true（会话锚定异步加载中）
+  // 不判差不发；ids=null=该会话基线未锚定（加载完成首帧静默锚定）。
+  const prevAnchorRef = useRef<{ sid: string; ids: number[] | null } | null>(null);
   useEffect(() => {
-    const prev = prevAnchorIdsRef.current;
-    prevAnchorIdsRef.current = effectiveAnchorIds;
-    if (prev == null) return; // 首帧只记录基线
-    const added = effectiveAnchorIds.filter((x) => !prev.includes(x));
-    const removed = prev.filter((x) => !effectiveAnchorIds.includes(x));
+    const sid = currentSessionId;
+    if (!sid) {
+      prevAnchorRef.current = null; // 草稿态暂不落库（首条消息后自然有自动锚定提示）
+      return;
+    }
+    const prev = prevAnchorRef.current;
+    if (!prev || prev.sid !== sid) {
+      prevAnchorRef.current = { sid, ids: null }; // 切会话/首帧：仅登记，等加载面落定
+      return;
+    }
+    if (anchorState.loading) return; // 会话锚定异步加载中：不判差、不发消息
+    if (prev.ids == null) {
+      prevAnchorRef.current = { sid, ids: effectiveAnchorIds }; // 加载完成后首帧=锚定基线
+      return;
+    }
+    const added = effectiveAnchorIds.filter((x) => !prev.ids.includes(x));
+    const removed = prev.ids.filter((x) => !effectiveAnchorIds.includes(x));
+    prevAnchorRef.current = { sid, ids: effectiveAnchorIds };
     if (added.length === 0 && removed.length === 0) return;
-    const sid = currentSessionRef.current;
-    if (!sid) return; // 草稿态暂不落库（首条消息后自然有自动锚定提示）
     const titleOf = (id: number) =>
       (effectiveAnchorBriefs as Record<number, { id: number; title?: string }>)?.[id]?.title
       ?? (anchorState.briefs as Record<number, { title?: string }>)?.[id]?.title
@@ -85,7 +103,7 @@ export function AnchorPanelWrapper({
     } else {
       text = `锚定基准已更新（新增 ${added.length}、取消 ${removed.length}）`;
     }
-    // 本地即时插入 + 后端落库（历史接口返回后刷新仍在）
+    // 本地即时插入 + 后端落库（落库目标=props currentSessionId=当前会话）
     setMessages((prev) => [...prev, {
       sessionId: sid,
       role: 'system',
@@ -95,7 +113,7 @@ export function AnchorPanelWrapper({
     } as ChatMessage]);
     chatApi.appendSystemNote(sid, text).catch(() => { /* 落库失败不阻断（本地仍可见） */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveAnchorIds]);
+  }, [effectiveAnchorIds, currentSessionId, anchorState.loading]);
 
   return (
     <>

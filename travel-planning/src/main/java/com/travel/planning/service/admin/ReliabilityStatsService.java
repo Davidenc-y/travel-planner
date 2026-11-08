@@ -44,11 +44,14 @@ public class ReliabilityStatsService {
     public ReliabilityStatsService(AgentTraceMapper agentTraceMapper,
                                    MapQuotaGuardService mapQuotaGuardService,
                                    @Value("${travel.trace.topnodes-sample:20000}") int topNodesSample,
-                                   StringRedisTemplate redisTemplate) {
+                                   StringRedisTemplate redisTemplate,
+                                   org.springframework.core.env.Environment environment) {
         this.agentTraceMapper = agentTraceMapper;
         this.mapQuotaGuardService = mapQuotaGuardService;
         this.topNodesSample = topNodesSample;
-        this.statsCache = new RedisResultCache(redisTemplate, "travel:cache:");
+        // CM-C7：ns 派生前缀（ns=travel 等价）
+        this.statsCache = new RedisResultCache(redisTemplate,
+                com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":cache:");
     }
 
     /** @return 看板聚合结果（Map 便于前端 recharts 直接消费）——BB-1：Redis 结果缓存 120s TTL+抖动，fail-open 降级直查。 */

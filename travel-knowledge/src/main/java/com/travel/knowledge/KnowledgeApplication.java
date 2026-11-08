@@ -33,7 +33,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication(scanBasePackageClasses = {
         KnowledgeApplication.class,        // travel-knowledge 本模块（原字符串等价根）
         com.travel.common.CommonMarker.class,   // travel-common
-        com.agentic.framework.rag.FrameworkRagMarker.class})   // agentic-framework-rag（BR-5 新建）
+        })   // CM-E12a：FrameworkRagMarker 锚退役（rag 面经 imports 双 autoconfig 承载=E10/E11 迁移面）
 // RK-15/E-5：AgentTraceMapper 收敛至 com.travel.common.repository（E-4 删 knowledge 副本）——
 // 显式双包扫描注册原两 mapper+common 单副本（显式 @MapperScan 在场时 mybatis-plus 自动扫描退位，
 // 原两 mapper 必须显式列出，防漏注册）

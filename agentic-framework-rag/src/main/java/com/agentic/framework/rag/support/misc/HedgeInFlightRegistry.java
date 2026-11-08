@@ -33,7 +33,6 @@ import java.util.concurrent.ConcurrentMap;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-@Component
 public class HedgeInFlightRegistry<T extends RetrievedDoc> {
 
     /** cacheKey → 在飞对冲 future。 */

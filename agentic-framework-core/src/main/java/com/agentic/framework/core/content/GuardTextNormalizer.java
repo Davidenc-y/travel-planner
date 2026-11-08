@@ -1,5 +1,7 @@
 package com.agentic.framework.core.content;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.text.Normalizer;
 
 /**
@@ -7,33 +9,49 @@ import java.text.Normalizer;
  *
  * <p>CG-B2 在 PromptInjectionRule 单点引入 zero-width strip（U+200B~U+200D/U+FEFF
  * 零宽插入可拆断词表字面命中）；CH-B3 将其提升为框架级单源并接线五面
- * （ToxicityRule / PromptInjectionRule / WebEnrichExtractor.containsHighRisk /
- * ToolOutputSanitizer / AttractionImportServiceImpl metric 种子）——各面匹配副本
+ * （宿主毒性/注入守卫规则、宿主丰富器高危检测、宿主输出消毒、宿主导入 metric 种子等面）——各面匹配副本
  * 统一经本归一器，原始输入原样继续下游流转（check-copy 语义不変）。</p>
  *
  * <p>归一序=NFKC 先、零宽剥离后（与 CG-B2 PromptInjectionRule 现行序逐字对齐；
  * 零宽字符不受 NFKC 影响，两序等价）。中立性：纯静态工具，零 Spring 注解零词表。</p>
  */
+@Slf4j
 public final class GuardTextNormalizer {
 
     private GuardTextNormalizer() {
     }
 
-    /** 同形字折叠表（CI-B6）：西里尔/扩展拉丁→视觉同形 ASCII（防 "jаilbreаk" 穿透 contains）。 */
+    /**
+     * 同形字折叠表（CI-B6 起；CM-C2 全集化=终结逐批追加循环）：西里尔/扩展拉丁/希腊→
+     * 视觉同形 ASCII。来源边界=Unicode confusables（UTS #39）常用拉丁目标集：
+     * 西里尔小写 14 对（CI-B6 既有）+西里尔大写 15 对全镜像（А/В/Е/К/М/Н/О/Р/С/Т/У/Х/І/Ј/Ѕ）
+     * +希腊 4 对（ο/Ο/α/Α）。<b>全集一次到位</b>：此后仅 confusables 新版全表核对驱动的
+     * 增补（逐批零散追加循环终结）；去希腊折叠对对正常希腊文本的低危 FP 影响=CJK 业务
+     * 语境记档（02 CM-C2 披露面）。
+     */
     private static final String[][] HOMOGLYPHS = {
+            // 西里尔小写（CI-B6 既有 14 对保留）
             {"а", "a"}, {"е", "e"}, {"о", "o"}, {"р", "p"}, {"с", "c"},
             {"у", "y"}, {"х", "x"}, {"і", "i"}, {"ј", "j"}, {"ѕ", "s"},
             {"ԁ", "d"}, {"ɡ", "g"}, {"ԛ", "q"}, {"ԝ", "w"},
+            // 西里尔大写全镜像（CM-C2）
+            {"А", "A"}, {"В", "B"}, {"Е", "E"}, {"К", "K"}, {"М", "M"},
+            {"Н", "H"}, {"О", "O"}, {"Р", "P"}, {"С", "C"}, {"Т", "T"},
+            {"У", "Y"}, {"Х", "X"}, {"І", "I"}, {"Ј", "J"}, {"Ѕ", "S"},
+            // 希腊 4 对（CM-C2：ο/Ο/α/Α）
+            {"ο", "o"}, {"Ο", "O"}, {"α", "a"}, {"Α", "A"},
     };
 
-    /** 归一视图：NFKC 折叠（全角/兼容伪装→标准形）+ 零宽字符剥离（CI-B6 扩容）+ 同形字折叠；null 安全透传。 */
+    /** 归一视图：NFKC 折叠（全角/兼容伪装→标准形）+ 零宽字符剥离（CI-B6 扩容+CM-C2 追加
+     * U+180E 蒙古语元音分隔符）+ 同形字折叠；null 安全透传。 */
     public static String normalize(String raw) {
         if (raw == null || raw.isEmpty()) {
             return raw;
         }
         String n = Normalizer.normalize(raw, Normalizer.Form.NFKC)
                 // CI-B6：零宽族扩容——软连字符/词连接符/不可见算子/变体选择符/LRM-RLM
-                .replaceAll("[\\u200B-\\u200F\\u00AD\\u2060-\\u2064\\uFEFF\\uFE0F]", "");
+                // CM-C2：+U+180E（MONGOLIAN VOWEL SEPARATOR）
+                .replaceAll("[\\u200B-\\u200F\\u00AD\\u2060-\\u2064\\uFEFF\\uFE0F\\u180E]", "");
         for (String[] pair : HOMOGLYPHS) {
             n = n.replace(pair[0], pair[1]);
         }
@@ -46,17 +64,33 @@ public final class GuardTextNormalizer {
      * 输出禁止入库/入 prompt——内容面走 normalize 本体（ToolOutputSanitizer 消费面保持不动）。
      */
     public static String normalizeForMatch(String raw) {
+        return matchView(raw, true);
+    }
+
+    /**
+     * CM-A2：结构匹配视图——与 normalizeForMatch 同一私有管线、仅跳过 stripDelimiters
+     * （保留 {@code <|im_start|>} 等结构标记），供结构性词族与 warn 多词两侧对称匹配。
+     */
+    public static String normalizeForStructuralMatch(String raw) {
+        return matchView(raw, false);
+    }
+
+    /** CM-A2：抽取重构（等价由构造保证）——matchView 步骤与顺序与原 normalizeForMatch 逐行保持，
+     * 仅 stripDelimiters 一行受参数控制；既有全部 normalizeForMatch 测试即等价锁。 */
+    private static String matchView(String raw, boolean stripDelims) {
         String n = normalize(raw);
         if (n == null || n.isEmpty()) {
             return n;
         }
         // CK-D6：分隔符剥离前置（match-copy 专用；折叠前=结构标记不影响词面）
-        n = stripDelimiters(n);
+        if (stripDelims) {
+            n = stripDelimiters(n);
+        }
         // CK-D4：匹配视图折叠（CharFolder 静态链；1:1 契约=偏移映射不变）——normalize() 输出面不折
         for (CharFolder f : FOLDERS) {
             n = f.fold(n);
         }
-        // CK-D4：非空白填充字符剥离（travel.guard.guard-text.filler-chars；match-copy 专用；
+        // CK-D4：非空白填充字符剥离（宿主侧旧键；match-copy 专用；
         // E-159 对称律由 GTN 单源自动保证）
         for (String fc : FILLER_CHARS) {
             n = n.replace(fc, "");
@@ -106,5 +140,38 @@ public final class GuardTextNormalizer {
         if (fillerChars != null) {
             FILLER_CHARS = java.util.List.copyOf(fillerChars);
         }
+    }
+
+    /**
+     * CM-A2：词表编译期过滤+预归一。null 安全；逐词 trim→原始空白丢弃→normalizeForMatch+小写→
+     * 归一后为空丢弃；丢弃项 WARN 披露（family+词条列表）。返回不可变 List（预归一形态，供
+     * block 匹配循环 contains 直用——每消息免逐词重复归一；调用侧必须保持逐词子串判定形态）。
+     */
+    public static java.util.List<String> compileMatchKeywords(java.util.Collection<String> raw, String family) {
+        if (raw == null || raw.isEmpty()) {
+            return java.util.List.of();
+        }
+        java.util.List<String> out = new java.util.ArrayList<>(raw.size());
+        java.util.List<String> dropped = new java.util.ArrayList<>();
+        for (String kw : raw) {
+            if (kw == null) {
+                continue;
+            }
+            String t = kw.trim();
+            if (t.isEmpty()) {
+                dropped.add(kw);
+                continue;
+            }
+            String n = normalizeForMatch(t).toLowerCase(java.util.Locale.ROOT);
+            if (n.isEmpty()) {
+                dropped.add(kw);
+                continue;
+            }
+            out.add(n);
+        }
+        if (!dropped.isEmpty()) {
+            log.warn("[GuardTextNormalizer] guard vocab compiled drop family={} dropped={}", family, dropped);
+        }
+        return java.util.List.copyOf(out);
     }
 }

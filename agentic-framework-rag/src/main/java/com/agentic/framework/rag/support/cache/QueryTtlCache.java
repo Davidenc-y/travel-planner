@@ -17,14 +17,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * 顺带执行（无后台线程），读路径惰性过期。TTL 默认 60s、上限 256 条（写入超限时
  * 按时间戳截断最旧条目）。</p>
  *
- * <p>开关 travel.rag.query-cache.enabled 默认 true、travel.rag.query-cache.ttl-ms
+ * <p>开关 宿主侧旧键 默认 true、宿主侧旧键
  * 默认 60000；开关关闭时 get/put 双直通（零缓存行为）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
 @Slf4j
-@Component
 public class QueryTtlCache<T extends com.agentic.framework.rag.core.RetrievedDoc> {
 
     /** 缓存条目：检索结果 + 写入时间戳 + 插入序号（AR-11：时间戳并列时驱逐决胜） */
@@ -90,6 +89,20 @@ public class QueryTtlCache<T extends com.agentic.framework.rag.core.RetrievedDoc
             evictOldest();
         }
         cache.put(key, new TimestampedValue<>(value, now, seqCounter.incrementAndGet()));
+    }
+
+    /**
+     * CM-C1：全量失效（ETL 重索引广播订阅面）——清空内部 Map。线程安全
+     * （ConcurrentHashMap.clear 原子）；开关关闭时直通无操作（与 get/put 双直通同形）。
+     * 消息丢失退化为 TTL 过期（与 city-counts 口径一致）。
+     */
+    public void invalidateAll() {
+        if (!enabled) {
+            return;
+        }
+        int n = cache.size();
+        cache.clear();
+        log.info("[QueryTtlCache] invalidateAll: cleared={} entries", n);
     }
 
     /**

@@ -17,7 +17,6 @@ import java.util.concurrent.ConcurrentMap;
  * 历史事件缓冲重放=超范围设计，留审计窗评审）。DELETE 两态：cancel 返回值即幂等终结
  * 结果（true=已终结/false=无在途，均 200 幂等语义披露）。</p>
  */
-@Component
 public class StreamableHttpChannel {
 
     /** GET 三态。 */

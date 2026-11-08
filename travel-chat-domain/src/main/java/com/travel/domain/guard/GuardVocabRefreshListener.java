@@ -45,9 +45,26 @@ public class GuardVocabRefreshListener {
                 com.agentic.framework.core.content.GuardProperties fresh = org.springframework.boot.context.properties.bind.Binder
                         .get(environment).bind("agentic.guard", com.agentic.framework.core.content.GuardProperties.class)
                         .orElseThrow(() -> new IllegalStateException("agentic.guard 绑定为空"));
-                for (com.agentic.framework.core.content.GuardRule r : rules) {
-                    r.reload(fresh); // PIR/TR 覆盖=volatile 词面交换
+                // CM-A3 两阶段：第一阶段全规则校验+编译（零交换暂存）；任一失败→零更新保留旧面
+                // （旧单 try 逐规则交换=第 N 规则失败时前 N-1 已落地=半更新面，本改造升级为零更新 fail-safe）
+                java.util.List<Runnable> staged = new java.util.ArrayList<>();
+                try {
+                    for (com.agentic.framework.core.content.GuardRule r : rules) {
+                        if (r instanceof StagedReload s) {
+                            Runnable swap = s.stageReload(fresh);
+                            if (swap != null) {
+                                staged.add(swap);
+                            }
+                        } else {
+                            r.reload(fresh); // 无词面状态规则（默认空 reload）维持旧径
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("[GuardVocabRefresh] 两阶段构建失败，零更新保留旧面（暂存全部丢弃）rules={}",
+                            rules.size(), e);
+                    return;
                 }
+                staged.forEach(Runnable::run); // 第二阶段：逐规则 volatile 交换（构建已全成功）
                 log.info("[GuardVocabRefresh] guard 词表热重建完成 rules={}", rules.size());
             } catch (RuntimeException e) {
                 log.error("[GuardVocabRefresh] guard 词表重建失败，保留旧面", e);
@@ -79,5 +96,11 @@ public class GuardVocabRefreshListener {
                 log.error("[GuardVocabRefresh] word-lists 重编译失败，保留旧面", e);
             }
         }
+    }
+
+    /** CM-A3：两阶段热更协议（业务侧规则实现；stage=校验+编译零交换，返回 null=本规则无面可换，
+     *  抛出=校验失败触发监听器全量零更新；返回闭包=第二阶段唯一落地面）。 */
+    interface StagedReload {
+        java.lang.Runnable stageReload(com.agentic.framework.core.content.GuardProperties props);
     }
 }

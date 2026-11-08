@@ -3,8 +3,8 @@ package com.agentic.framework.memory.config;
 import lombok.extern.slf4j.Slf4j;
 
 // BL-2a 单读时代披露（BG-5 过渡期终态）：本类 @Value 嵌套双读已废止——键读取单源归
-// FrameworkMemoryAutoConfiguration.llmGovernor @Bean（单读 agentic.memory.llm.*，旧 travel.llm.*
-// 由 NamespaceBridge travel.llm.*→agentic.memory.llm.* 重写投影承载）；构造器改纯参数。
+// FrameworkMemoryAutoConfiguration.llmGovernor @Bean（单读 agentic.memory.llm.*，旧 宿主侧旧键*
+// 由 NamespaceBridge 宿主侧旧键*→agentic.memory.llm.* 重写投影承载）；构造器改纯参数。
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,7 +18,7 @@ import com.agentic.framework.async.core.AgenticExecutors;
  * LLM 调用统一治理（F75/B3-5）。
  *
  * <p>把后台/辅助 LLM 调用（会话摘要、画像历史压缩、确定性偏好抽取等）纳入统一的
- * 并发许可控制：{@code travel.llm.background-max-concurrent} 限制同时进行的后台 LLM
+ * 并发许可控制：{@code 宿主侧旧键} 限制同时进行的后台 LLM
  * 调用数，避免摘要/压缩等并发任务叠加在调用方主链路之上冲击（BW-13b⑦：业务名词去漂移）
  * DashScope 配额/并发（F22 教训）。</p>
  *

@@ -62,16 +62,18 @@ public final class DirectAnswerExecutor {
         this.traceSupport = traceSupport;
     }
 
-    /** CL-B1：输出面外泄扫描 Port（optional setter=weatherSanitizer 同款；null=直构原行为）。 */
-    private com.agentic.framework.core.content.OutputSanitizerPort outputSanitizer;
+    /** CL-B1：输出面外泄扫描 Port（optional setter=weatherSanitizer 同款；null=直构原行为）。
+     *  CM-B6：包可见=E-165 接线断言直验面（可见性放宽机械披露）。 */
+    com.agentic.framework.core.content.OutputSanitizerPort outputSanitizer;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setOutputSanitizer(com.agentic.framework.core.content.OutputSanitizerPort outputSanitizer) {
         this.outputSanitizer = outputSanitizer;
     }
 
-    /** CL-B7：回顾切片消毒 Port（optional 注入；bean=MemorySanitizerWiring.contentSanitizerPort；null=直构透传旧行为）。 */
-    private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer;
+    /** CL-B7：回顾切片消毒 Port（optional 注入；bean=MemorySanitizerWiring.contentSanitizerPort；null=直构透传旧行为）。
+     *  CM-B6：包可见=E-165 接线断言直验面（可见性放宽机械披露）。 */
+    com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setContentSanitizer(com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer) {

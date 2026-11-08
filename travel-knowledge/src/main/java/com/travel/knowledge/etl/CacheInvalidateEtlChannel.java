@@ -48,6 +48,20 @@ public class CacheInvalidateEtlChannel implements EtlChannel {
     public ChannelResult apply(ChangeBatch batch) {
         try {
             redisTemplate.delete(citiesKey());
+            // CM-C1：补发同款失效广播——非 EtlController 入口（outbox 驱动/重试路径）的
+            // ETL 完成同样驱动全实例清缓存（chat-domain CityCorpusCache + knowledge
+            // QueryTtlCache invalidateAll）。fail-open 契约不变：广播失败仅 WARN 不阻断。
+            try {
+                String channel = com.agentic.framework.etl.core.CacheInvalidationContract
+                        .channelCityCounts(com.agentic.framework.cache.core.RedisKeyRegistry
+                                .resolveNamespace(environment));
+                redisTemplate.convertAndSend(channel,
+                        com.travel.common.constant.CacheInvalidationContracts.PAYLOAD_CITY_COUNTS);
+                log.info("[CacheInvalidateEtlChannel] 失效广播已发布: channel={}", channel);
+            } catch (Exception broadcastErr) {
+                log.warn("[CacheInvalidateEtlChannel] 失效广播发布失败（fail-open，缓存按 TTL 过期）: {}",
+                        broadcastErr.getMessage());
+            }
             return new ChannelResult(true, 1, "evicted " + citiesKey());
         } catch (Exception e) {
             log.warn("[CacheInvalidateEtlChannel] 缓存失效失败（fail-open 不阻断主链路）: err={}", e.getMessage());

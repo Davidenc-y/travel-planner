@@ -119,8 +119,17 @@ public class SupervisorResultLedger {
             return;
         }
         try {
-            Set<String> keys = redisTemplate.keys(ledgerPrefix() + sessionId + ":*");
-            if (keys != null && !keys.isEmpty()) {
+            // CM-C9：KEYS→SCAN（EtlController/AdminCacheController 先例同款：count(100)；
+            // 收集后逻辑不变；本处即原注释自述"镜像 ChatBreakpointStore"的复制粘贴对）
+            Set<String> keys = new java.util.HashSet<>();
+            try (org.springframework.data.redis.core.Cursor<String> cursor = redisTemplate.scan(
+                    org.springframework.data.redis.core.ScanOptions.scanOptions()
+                            .match(ledgerPrefix() + sessionId + ":*").count(100).build())) {
+                while (cursor.hasNext()) {
+                    keys.add(cursor.next());
+                }
+            }
+            if (!keys.isEmpty()) {
                 redisTemplate.delete(keys);
             }
         } catch (Exception e) {

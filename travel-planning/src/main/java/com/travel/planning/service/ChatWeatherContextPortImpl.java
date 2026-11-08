@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.agentic.framework.workflow.support.ContextEnrichmentPort;
+import com.travel.domain.workflow.ContextEnrichmentPort;
 import com.travel.planning.weather.WeatherContextBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

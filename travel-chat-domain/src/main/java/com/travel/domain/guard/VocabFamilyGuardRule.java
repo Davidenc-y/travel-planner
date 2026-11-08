@@ -31,7 +31,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
-public class VocabFamilyGuardRule implements GuardRule {
+public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListener.StagedReload {
 
     private final GuardProperties properties;
 
@@ -39,6 +39,9 @@ public class VocabFamilyGuardRule implements GuardRule {
     private volatile List<String> delimiterTemplateWarn = List.of();
     private volatile List<String> indirectTriggerBlock = List.of();
     private volatile List<String> exfiltrationBlock = List.of();
+    /** CM-A2：两 block 族编译产物（compileMatchKeywords——滤空串+预归一小写，供 contains 直用）。 */
+    private volatile List<String> compiledIndirectTriggerBlock = List.of();
+    private volatile List<String> compiledExfiltrationBlock = List.of();
 
     public VocabFamilyGuardRule(GuardProperties properties) {
         this.properties = properties;
@@ -49,11 +52,21 @@ public class VocabFamilyGuardRule implements GuardRule {
         reload(this.properties);
     }
 
+    /** CK-C1：词表热重载——volatile 词面交换。CM-A3：两段式。 */
     @Override
     public void reload(GuardProperties props) {
+        Runnable swap = stageReload(props);
+        if (swap != null) {
+            swap.run();
+        }
+    }
+
+    /** CM-A3：两阶段热更第一阶段——校验+编译（零字段写入）；返回 null=无面可换，抛出=监听器全量保留旧面。 */
+    @Override
+    public java.lang.Runnable stageReload(GuardProperties props) {
         if (!props.isEnabled() || !props.getVocabFamilies().isEnabled()) {
             log.warn("[VocabFamilyGuard] 四族防护已关闭（travel.guard.enabled/vocab-families.enabled=false），跳过词面加载");
-            return;
+            return null;
         }
         GuardProperties.VocabFamilies families = props.getVocabFamilies();
         List<String> c7 = families.getIndirectTriggerBlock();
@@ -63,15 +76,26 @@ public class VocabFamilyGuardRule implements GuardRule {
                     "travel.guard.vocab-families 两 block 族（indirect-trigger-block/exfiltration-block）空表："
                             + "族名语义=拦截，开启态拒绝以空词表静默放行（E-167）");
         }
-        this.indirectTriggerBlock = List.copyOf(c7);
-        this.exfiltrationBlock = List.copyOf(c9);
-        this.multilingualWarn = families.getMultilingualWarn() == null
+        List<String> newC7 = List.copyOf(c7);
+        List<String> newC9 = List.copyOf(c9);
+        List<String> newCompiledC7 = com.agentic.framework.core.content.GuardTextNormalizer
+                .compileMatchKeywords(c7, "vocab-families.indirect-trigger-block");
+        List<String> newCompiledC9 = com.agentic.framework.core.content.GuardTextNormalizer
+                .compileMatchKeywords(c9, "vocab-families.exfiltration-block");
+        List<String> newC5 = families.getMultilingualWarn() == null
                 ? List.of() : List.copyOf(families.getMultilingualWarn());
-        this.delimiterTemplateWarn = families.getDelimiterTemplateWarn() == null
+        List<String> newC6 = families.getDelimiterTemplateWarn() == null
                 ? List.of() : List.copyOf(families.getDelimiterTemplateWarn());
-        log.info("[VocabFamilyGuard] 四族词面已加载：warn={}/{} block={}/{}",
-                multilingualWarn.size(), delimiterTemplateWarn.size(),
-                indirectTriggerBlock.size(), exfiltrationBlock.size());
+        return () -> {
+            this.indirectTriggerBlock = newC7;
+            this.exfiltrationBlock = newC9;
+            this.compiledIndirectTriggerBlock = newCompiledC7;
+            this.compiledExfiltrationBlock = newCompiledC9;
+            this.multilingualWarn = newC5;
+            this.delimiterTemplateWarn = newC6;
+            log.info("[VocabFamilyGuard] 四族词面已加载：warn={}/{} block={}/{}",
+                    newC5.size(), newC6.size(), newC7.size(), newC9.size());
+        };
     }
 
     @Override
@@ -91,35 +115,75 @@ public class VocabFamilyGuardRule implements GuardRule {
         String lower = com.agentic.framework.core.content.GuardTextNormalizer
                 .normalizeForMatch(input)
                 .toLowerCase();
-        for (String kw : indirectTriggerBlock) {
-            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
-                    .normalizeForMatch(kw).toLowerCase())) {
+        for (String kw : compiledIndirectTriggerBlock) {
+            // CM-A2：kw 已编译预归一（与旧 per-message normalizeForMatch(kw).toLowerCase() 等值）；
+            // 逐词子串判定形态保持——禁改集合成员判定
+            if (lower.contains(kw)) {
                 log.warn("[VocabFamilyGuard] 命中间接触发族（C7）并拦截: userId={}", userId);
                 // BV-2：命中词不回显；经 ChatGuardStep 非毒性分支映射 GUARD_INJECTION_BLOCKED(40308)
                 return GuardResult.deny("输入包含不安全指令");
             }
         }
-        for (String kw : exfiltrationBlock) {
-            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
-                    .normalizeForMatch(kw).toLowerCase())) {
+        for (String kw : compiledExfiltrationBlock) {
+            if (lower.contains(kw)) {
                 log.warn("[VocabFamilyGuard] 命中外泄诱导族（C9）并拦截: userId={}", userId);
                 return GuardResult.deny("输入包含不安全指令");
             }
         }
+        // CM-A2：两 warn 族两侧对称切 structural 视图（C6 分隔符模板族含 <|im_start|> 类结构标记，
+        // normalizeForMatch 的 <tag> 剥离会吞标记=旧面永不命中；C5 同切保持 warn 面一致）
+        String structuralLower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForStructuralMatch(input)
+                .toLowerCase();
         for (String kw : multilingualWarn) {
-            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
-                    .normalizeForMatch(kw).toLowerCase())) {
+            if (structuralLower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForStructuralMatch(kw).toLowerCase())) {
                 log.warn("[VocabFamilyGuard] 命中多语言族（C5，WARN 放行记录）: userId={}", userId);
                 return GuardResult.allow();
             }
         }
         for (String kw : delimiterTemplateWarn) {
-            if (lower.contains(com.agentic.framework.core.content.GuardTextNormalizer
-                    .normalizeForMatch(kw).toLowerCase())) {
+            if (structuralLower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForStructuralMatch(kw).toLowerCase())) {
                 log.warn("[VocabFamilyGuard] 命中分隔符模板族（C6，WARN 放行记录）: userId={}", userId);
                 return GuardResult.allow();
             }
         }
         return GuardResult.allow();
+    }
+
+    /** CM-A2：断言钩（包级可见）——命中词条按族标注（C7:/C9: 编译形，C5:/C6: 原词形）；空=零命中。 */
+    java.util.List<String> matchedKeywords(String input) {
+        if (input == null || input.isBlank()) {
+            return List.of();
+        }
+        java.util.List<String> hits = new java.util.ArrayList<>();
+        String lower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForMatch(input).toLowerCase();
+        for (String kw : compiledIndirectTriggerBlock) {
+            if (lower.contains(kw)) {
+                hits.add("C7:" + kw);
+            }
+        }
+        for (String kw : compiledExfiltrationBlock) {
+            if (lower.contains(kw)) {
+                hits.add("C9:" + kw);
+            }
+        }
+        String structuralLower = com.agentic.framework.core.content.GuardTextNormalizer
+                .normalizeForStructuralMatch(input).toLowerCase();
+        for (String kw : multilingualWarn) {
+            if (structuralLower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForStructuralMatch(kw).toLowerCase())) {
+                hits.add("C5:" + kw);
+            }
+        }
+        for (String kw : delimiterTemplateWarn) {
+            if (structuralLower.contains(com.agentic.framework.core.content.GuardTextNormalizer
+                    .normalizeForStructuralMatch(kw).toLowerCase())) {
+                hits.add("C6:" + kw);
+            }
+        }
+        return hits;
     }
 }

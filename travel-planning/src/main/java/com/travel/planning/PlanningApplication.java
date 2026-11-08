@@ -3,10 +3,6 @@ package com.travel.planning;
 import com.travel.common.CommonMarker;
 import com.travel.domain.ChatDomainMarker;
 import com.travel.memory.MemoryModuleMarker;
-import com.agentic.framework.stream.ChatStreamMarker;
-import com.agentic.framework.workflow.FrameworkWorkflowMarker;
-import com.agentic.framework.stream.cancellation.FrameworkCancellationMarker;
-import com.agentic.framework.memory.FrameworkMemoryMarker;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
@@ -36,12 +32,8 @@ import org.mybatis.spring.annotation.MapperScan;
 @SpringBootApplication(scanBasePackageClasses = {
         PlanningMarker.class,       // travel-planning 本模块
         ChatDomainMarker.class,     // travel-chat-domain（BH-2a 迁 com.travel.domain，跨 jar）
-        ChatStreamMarker.class,     // travel-chat-stream（com.agentic.framework.stream）
         CommonMarker.class,         // travel-common（TokenAuthService/MybatisPlusConfig/FileStorageProperties）
         MemoryModuleMarker.class,   // travel-memory（com.travel.memory，E-1c 新增：V1 契约/治理件 LlmGovernor 等）
-        FrameworkWorkflowMarker.class,      // agentic-framework-workflow（BE-9b，com.agentic.framework.workflow）
-        FrameworkCancellationMarker.class,  // agentic-framework-workflow（BE-9b，com.agentic.framework.stream.cancellation）
-        FrameworkMemoryMarker.class,        // agentic-framework-memory（BE-10b，com.agentic.framework.memory）        // agentic-framework-workflow（BE-9b，com.agentic.framework.trace）
         // CG-D2：event bus 家族 @Component 三件（RedisStreamEventBus/EventConsumerRegistry/
         // WritebackDlqStore）迁 com.agentic.framework.etl.event 后窄包扫描锚（boot 冒烟拦截注册面缺口）
 })

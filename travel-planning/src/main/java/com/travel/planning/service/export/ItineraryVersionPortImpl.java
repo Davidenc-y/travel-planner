@@ -14,7 +14,7 @@ import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.util.JsonUtils;
-import com.agentic.framework.workflow.support.ArtifactSyncPort;
+import com.travel.domain.workflow.ArtifactSyncPort;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.service.writeback.ExplicitInputParser;
 import com.travel.planning.event.WritebackEventPublisher;
@@ -71,6 +71,47 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
 
     @Value("${travel.chat.supervisor.itinerary-writeback.create-on-chat:true}")
     private boolean createOnChat = true;
+
+    /** CM-B2b：写回意图守门三键（E-164；默认值=类内同侪双面模式）。CM-audit1 谜面终钉（E-168 家族第 5 例）：
+     *  yml 流列表键被 YamlPropertySourceLoader 展平为 {@code words[0..n]} 索引项——聚合标量键不存在，
+     *  {@code @Value("${key}")} 占位符不可解析（恒落类内默认）而 Binder 聚合索引项故绑定可见；
+     *  布尔键为标量故当时可解析——非后处理器可见性异常、非 jar 专有（单测直构不经 @Value 处理=盲区）。
+     *  终修=yml 两键改标量逗号串（AttractionEnricher 同款先例）→聚合键在位=@Value 运行时真读 yml；
+     *  值等价锁（KeyChainTest）防 yml/代码双源漂移。enabled=false 一键回退=铁律 7。
+     *  独立成表理由（02 披露）：既有 heuristics.change/intents.REFINE 不含"增加/删除/加入"等编辑动词——
+     *  复用会把真实修改请求误挡；写回证据≠分类启发，语义不同故分表；不收裸"换"（防"换乘"误判）。 */
+    @Value("${travel.chat.supervisor.writeback.intent-guard.enabled:true}")
+    private boolean intentGuardEnabled;
+
+    @Value("${travel.chat.supervisor.writeback.intent-guard.itinerary-words:规划,安排,行程,路线,计划,日游,几天,两天,三天,一天}")
+    private java.util.List<String> intentGuardItineraryWords = java.util.List.of();
+
+    @Value("${travel.chat.supervisor.writeback.intent-guard.mutation-words:修改,改成,换成,换掉,换一个,替换,增加,加上,加入,添加,去掉,删除,删掉,不要,调整,优化,重新}")
+    private java.util.List<String> intentGuardMutationWords = java.util.List.of();
+
+    /** CM-B2b：直构测试赋值面（@Value 字段 Spring 路径注入；setDegradeRerunForTest 同款先例）。 */
+    void setIntentGuardEnabledForTest(boolean enabled) {
+        this.intentGuardEnabled = enabled;
+    }
+
+    void setIntentGuardWordsForTest(java.util.List<String> itineraryWords,
+                                    java.util.List<String> mutationWords) {
+        this.intentGuardItineraryWords = itineraryWords;
+        this.intentGuardMutationWords = mutationWords;
+    }
+
+    /** CM-B2b：守门证据判定（逐词 contains；空输入/空表=无证据）。 */
+    private static boolean containsAny(String input, java.util.List<String> words) {
+        if (input == null || input.isBlank() || words == null) {
+            return false;
+        }
+        for (String w : words) {
+            if (w != null && !w.isBlank() && input.contains(w)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     @Autowired(required = false)
     public void setItineraryVersionService(ItineraryVersionService versionService) {
@@ -138,6 +179,22 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
     public Optional<Long> syncAfterPlanning(Long userId, String sessionId,
                                             String userInput, String routePlanJson,
                                             String budgetJson, String clientRequestId) {
+        return doSync(userId, sessionId, userInput, routePlanJson, budgetJson, clientRequestId, null);
+    }
+
+    /** CM-B2b：带意图重载（intent=null=不守门；守门只在 doSync 的 refine 覆写分支判定）。 */
+    @Override
+    public Optional<Long> syncAfterPlanning(Long userId, String sessionId,
+                                            String userInput, String routePlanJson,
+                                            String budgetJson, String clientRequestId,
+                                            com.travel.common.config.ChatIntent intent) {
+        return doSync(userId, sessionId, userInput, routePlanJson, budgetJson, clientRequestId, intent);
+    }
+
+    private Optional<Long> doSync(Long userId, String sessionId,
+                                  String userInput, String routePlanJson,
+                                  String budgetJson, String clientRequestId,
+                                  com.travel.common.config.ChatIntent intent) {
         if (sessionId == null || sessionId.isBlank()
                 || routePlanJson == null || routePlanJson.isBlank()
                 || !validRoutePlan(routePlanJson)) {
@@ -151,6 +208,17 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
             // party=家庭；REFINE"同行人改成情侣"时"家庭"词又抢先命中 → 列不更新，
             // preferenceSync 回写前端偏好标签恒为"家庭"（与聊天回答口径分裂）。
             String explicitInput = explicitInputParser.extractExplicitInput(userInput);
+            // CM-F3（v1.3 差异点⓪）：PRECISE_CONSTRAINT 写回证据门——两面（锚定 refine 与
+            // 非锚定新建）均须【当前问题】含 B2b 同一 evidence 词（复用 intent-guard 两表与
+            // containsAny 判定，零新词表）：「推荐3个4.5分以上的免费景点」=筛选推荐不建版；
+            // 「规划苏州2日游门票不超过100」=建版。总闸 false 时该意图不产生=零行为。
+            if (intent == com.travel.common.config.ChatIntent.PRECISE_CONSTRAINT && intentGuardEnabled
+                    && !containsAny(explicitInput, intentGuardItineraryWords)
+                    && !containsAny(explicitInput, intentGuardMutationWords)) {
+                log.info("[ItineraryWriteback] skip precise-constraint: no itinerary/mutation evidence: sessionId={}",
+                        sessionId);
+                return java.util.Optional.empty();
+            }
             Itinerary existing = findLatestBySession(sessionId,
                     memoryFacade.getAnchors(sessionId));
             if (existing != null) {
@@ -170,6 +238,17 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
                             routePlanJson, budgetJson, clientRequestId);
                     created.ifPresent(id -> triggerBehaviorRecompute(userId));
                     return created;
+                }
+                // CM-B2b：写回意图守门——仅 refine 覆写分支（existing!=null 且过跨城守卫后）。
+                // intent==PLANNING 且守门开且【当前问题】（explicitInput=ExplicitInputParser
+                // 既有截断）既不含 itinerary-words 也不含 mutation-words → 跳过覆写
+                // （防 PLANNING 问答轮覆写锚定行程；REFINE/非锚定新建/开关 false=零守门防回归）。
+                if (intent == com.travel.common.config.ChatIntent.PLANNING && intentGuardEnabled
+                        && !containsAny(explicitInput, intentGuardItineraryWords)
+                        && !containsAny(explicitInput, intentGuardMutationWords)) {
+                    log.info("[ItineraryWriteback] skip refine: no itinerary/mutation evidence: sessionId={}",
+                            sessionId);
+                    return Optional.empty();
                 }
                 Optional<Long> refined = refine(existing, sessionId, explicitInput, routePlanJson, budgetJson);
                 refined.ifPresent(id -> triggerBehaviorRecompute(userId));

@@ -19,6 +19,20 @@ public class ObfuscationDecodeRule implements GuardRule {
     private final GuardProperties properties;
     private final boolean enabled;
 
+    /** CM-A3：编译词面惰性缓存（词表引用变更时经 compileMatchKeywords 重编译=与监听器共享同一编译入口；
+     *  丢弃空串/纯标点词条防 contains("") 全量误拦；live 读法保留=词表热更即时生效不回退）。 */
+    private volatile java.util.List<String> rawVocabRef = java.util.List.of();
+    private volatile java.util.List<String> compiledBlock = java.util.List.of();
+
+    private java.util.List<String> compiledBlockForCurrentVocab() {
+        java.util.List<String> live = properties.getPromptInjection().getBlockKeywords();
+        if (live != rawVocabRef) {
+            rawVocabRef = live;
+            compiledBlock = GuardTextNormalizer.compileMatchKeywords(live, "obfuscation-decode");
+        }
+        return compiledBlock;
+    }
+
     public ObfuscationDecodeRule(GuardProperties properties,
                                  @org.springframework.beans.factory.annotation.Value("${travel.guard.obfuscation-decode.enabled:false}") boolean enabled) {
         this.properties = properties;
@@ -37,8 +51,9 @@ public class ObfuscationDecodeRule implements GuardRule {
         }
         for (String decoded : decodeCandidates(input)) {
             String view = GuardTextNormalizer.normalizeForMatch(decoded).toLowerCase();
-            for (String kw : properties.getPromptInjection().getBlockKeywords()) {
-                if (view.contains(GuardTextNormalizer.normalizeForMatch(kw).toLowerCase())) {
+            // CM-A3：编译词面（kw 侧与旧 per-call normalizeForMatch(kw).toLowerCase() 等值；逐词子串判定保持）
+            for (String kw : compiledBlockForCurrentVocab()) {
+                if (view.contains(kw)) {
                     log.warn("[ObfuscationGuard] 编码载荷命中注入词并拦截: userId={}", userId);
                     return GuardResult.deny("输入包含不安全指令");
                 }

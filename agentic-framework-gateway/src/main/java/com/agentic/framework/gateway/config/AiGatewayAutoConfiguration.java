@@ -2,6 +2,7 @@ package com.agentic.framework.gateway.config;
 
 import com.agentic.framework.gateway.config.AgenticGatewayProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -42,6 +43,7 @@ import java.util.stream.Collectors;
  * {@code @ConditionalOnClass(ChatModel)}——spring-ai 为本模块硬编译依赖，条件恒真，装配语义不变。</p>
  */
 @AutoConfiguration
+@Import(LegacyModelFallbackConfig.class)  // CM-E12a：未登记 @Configuration 收口（此前 gateway 包零扫描=全宿主零装配面）
 @ConditionalOnClass(name = "org.springframework.ai.chat.model.ChatModel")
 @ConditionalOnProperty(prefix = "agentic.gateway", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(AgenticGatewayProperties.class)

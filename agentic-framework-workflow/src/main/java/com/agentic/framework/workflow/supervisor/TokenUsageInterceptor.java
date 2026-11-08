@@ -38,7 +38,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * （如行程工作流）自动跳过，互不干扰。</p>
  */
 @Slf4j
-@Component
 public class TokenUsageInterceptor extends ModelInterceptor {
 
     /**

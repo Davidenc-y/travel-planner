@@ -43,9 +43,12 @@ public class UserUsageStatsService {
     private final AgentTraceMapper agentTraceMapper;
     private final RedisResultCache usageCache;
 
-    public UserUsageStatsService(AgentTraceMapper agentTraceMapper, StringRedisTemplate redisTemplate) {
+    public UserUsageStatsService(AgentTraceMapper agentTraceMapper, StringRedisTemplate redisTemplate,
+                                 org.springframework.core.env.Environment environment) {
         this.agentTraceMapper = agentTraceMapper;
-        this.usageCache = new RedisResultCache(redisTemplate, "travel:cache:");
+        // CM-C7：ns 派生前缀（ns=travel 等价）
+        this.usageCache = new RedisResultCache(redisTemplate,
+                com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":cache:");
     }
 
     /** BB-1：个人用量统计 Redis 结果缓存 300s TTL（key travel:cache:usage:{userId}:{range}，fail-open）。 */

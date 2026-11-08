@@ -46,7 +46,6 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  * </ul>
  */
 @Slf4j
-@Component
 @ConditionalOnProperty(prefix = "agentic.rag.web-search", name = "enabled", havingValue = "true")
 public class McpWebSearchAdapter implements WebSearchPort {
 

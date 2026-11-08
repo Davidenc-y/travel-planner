@@ -108,4 +108,13 @@ public class AttractionService {
             return ragDispatcher.dispatch(ragType, intent, topK);
         });
     }
+
+    /** CM-F2：约束请求检索重载——constraint 直达 dispatcher 约束重载（旁路缓存+前置过滤）。 */
+    public List<SearchResult> search(String query, String ragType, int topK,
+                                     com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {
+        return knowledgeTraceRecorder.aroundRag(query, ragType, () -> {
+            QueryIntent intent = queryUnderstandingService.understand(query);
+            return ragDispatcher.dispatch(ragType, intent, topK, constraint);
+        });
+    }
 }

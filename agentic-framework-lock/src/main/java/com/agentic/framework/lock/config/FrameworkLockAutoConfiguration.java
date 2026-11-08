@@ -30,7 +30,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticLock} 统一承载（E-73）：类路径
  * StringRedisTemplate + {@code agentic.lock.enabled}（原 agentic.framework.lock 键自 BF-9
  * 引入以来全仓零引用，键面随 E-71 前缀方案统一为 agentic.lock，matchIfMissing 语义不变）。
- * 既有 travel.lock.* 旧键经 NamespaceBridge 桥接投影续命、零触碰（E-71/红线⑧）。</p>
+ * 既有 宿主侧旧键* 旧键经 NamespaceBridge 桥接投影续命、零触碰（E-71/红线⑧）。</p>
  */
 @AutoConfiguration
 @ConditionalOnAgenticLock

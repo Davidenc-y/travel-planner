@@ -84,10 +84,16 @@ public class CrawlImageUploader {
 
     /** 测试/定制构造：注入执行器与信号量（null 时按配置自动创建） */
     CrawlImageUploader(ObjectMapper mapper, CrawlProperties props, ExecutorService executor, Semaphore semaphore) {
+        this(mapper, props, executor, semaphore, HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15)).build());
+    }
+
+    /** CM-C4：测试构造——httpClient 可注入（mock 面断言零二次外连；机械披露=包可见测试缝）。 */
+    CrawlImageUploader(ObjectMapper mapper, CrawlProperties props, ExecutorService executor,
+                       Semaphore semaphore, HttpClient httpClient) {
         this.mapper = mapper;
         this.props = props;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(15)).build();
+        this.httpClient = httpClient;
         this.executor = executor;
         this.semaphore = semaphore;
     }
@@ -241,6 +247,12 @@ public class CrawlImageUploader {
         String extFromUrl = guessExt(imageUrl);
         long maxBytes = props.getImage().getMaxBytes();
         HttpResponse<InputStream> dlResp = openDownload(uri, imageUrl);
+        if (dlResp == null) {
+            // CM-C4：fail-closed 放弃该图（openDownload 内已计数 pin 回退面）
+            countDownloadFailed.incrementAndGet();
+            log.warn("[ImageUpload] pin-dns fail-closed 放弃该图（零域名直连）");
+            return null;
+        }
         if (dlResp.statusCode() != 200) {
             countDownloadFailed.incrementAndGet();
             log.warn("[ImageUpload] 图片下载失败: http={}", dlResp.statusCode());
@@ -373,7 +385,8 @@ public class CrawlImageUploader {
      * （判连原子=TOCTOU 主窗闭合，BY-4d 残余窗收敛至回退面）；pinned 打开失败/非 200=WARN+回退
      * 域名直连现行为（计数面 pinFallbackCount 承载）；键关=原域名直连面逐字保留。
      */
-    private HttpResponse<InputStream> openDownload(java.net.URI uri, String imageUrl) throws Exception {
+    HttpResponse<InputStream> openDownload(java.net.URI uri, String imageUrl) throws Exception {
+        boolean failClosed = props.getImage().isPinFallbackFailClosed();
         if (!props.getImage().isPinDnsEnabled()) {
             return sendGet(imageUrl);
         }
@@ -383,6 +396,10 @@ public class CrawlImageUploader {
         } catch (Exception e) {
             log.warn("[ImageUpload] pin-dns 解析失败，回退域名直连: {}", e.getMessage());
             countPinFallback.incrementAndGet();
+            // CM-C4：fail-closed=true=放弃该图（零域名直连=残余窗闭合）
+            if (failClosed) {
+                return null;
+            }
             return sendGet(imageUrl);
         }
         try {
@@ -393,12 +410,18 @@ public class CrawlImageUploader {
                 }
                 log.warn("[ImageUpload] pin-dns 下载非 200（http={}），回退域名直连", pinnedResp.statusCode());
                 countPinFallback.incrementAndGet();
+                if (failClosed) {
+                    return null;
+                }
                 return sendGet(imageUrl);
             }
             return pinnedResp;
         } catch (Exception pinEx) {
             log.warn("[ImageUpload] pin-dns 下载失败，回退域名直连（残余窗=BY-4d 在册面）: {}", pinEx.getMessage());
             countPinFallback.incrementAndGet();
+            if (failClosed) {
+                return null;
+            }
             return sendGet(imageUrl);
         }
     }

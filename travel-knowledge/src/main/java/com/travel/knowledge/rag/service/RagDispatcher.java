@@ -229,6 +229,24 @@ public class RagDispatcher {
      * （metrics/queryHash/log，P0㉕ 纯观测成果）交织——AbstractCachingRetrieverTemplate
      * 不建，防抽象教条与观测搬迁回归风险。后续出现第二三步序消费者时重开评估。
      */
+    /** CM-F2：约束请求 dispatch 重载——约束非空时<b>旁路查询缓存</b>（跳过 queryTtlCache
+     *  get/put 与 queryCoalescer：约束面低频精确意图，旁路避免缓存键膨胀与无约束缓存键
+     *  错配=正确性缺陷面）+约束经 RagQuery attrs["constraint"] 中立 Object 面下传
+     *  （BU-9a attrs 泛化设计=与 intentPayload 同中性；业务侧解包 cast）。
+     *  约束空/absent=委托既有 dispatch（字节等价）。 */
+    public List<SearchResult> dispatch(String ragType, QueryIntent intent, int topK,
+                                       com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {
+        if (constraint == null || constraint.absent()) {
+            return dispatch(ragType, intent, topK);
+        }
+        long start = System.currentTimeMillis();
+        // 旁路缓存：直接 doDispatch（无 get/coalesce/put）；约束经 attrs["constraint"] 下传
+        List<SearchResult> result = doDispatch(ragType, intent, topK, constraint);
+        log.info("[RagDispatch] constraint-bypass cache: elapsedMs={} resultCount={}",
+                System.currentTimeMillis() - start, result.size());
+        return result;
+    }
+
     public List<SearchResult> dispatch(String ragType, QueryIntent intent, int topK) {
         // B1.2：查询级 TTL 缓存——命中且未过期直接返回，miss 走原逻辑后写入；
         // 开关关闭时 get/put 双直通（行为回到无缓存现状）。
@@ -263,6 +281,12 @@ public class RagDispatcher {
     }
 
     private List<SearchResult> doDispatch(String ragType, QueryIntent intent, int topK) {
+        return doDispatch(ragType, intent, topK, null);
+    }
+
+    /** CM-F2：约束穿传变体——constraint 经 RagQuery attrs["constraint"] 下传策略面。 */
+    private List<SearchResult> doDispatch(String ragType, QueryIntent intent, int topK,
+                                          com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {
         long start = System.currentTimeMillis();
         String queryHash = Integer.toHexString(QueryCacheKeys.buildKey(ragType, intent, topK).hashCode());
         String type = normalizeType(ragType);
@@ -333,7 +357,7 @@ public class RagDispatcher {
             if (result == null) {
                 strategyName = heuristicRoute(intent);
                 router = "heuristic";
-                result = dispatchByName(strategyName, intent, topK);
+                result = dispatchByName(strategyName, intent, topK, constraint);
                 // S-B2b：对冲胜出——预启已发射且兜底命中 hybrid（收割或重取均为对冲策略生效），
                 // router=hedged 标签（E-47 §八⑥ 授权新增）；metrics 仍单次记录。
                 if (hedgeLaunched && "hybrid".equals(strategyName) && result != null) {
@@ -341,7 +365,7 @@ public class RagDispatcher {
                 }
             }
         } else {
-            result = dispatchByName(type, intent, topK);
+            result = dispatchByName(type, intent, topK, constraint);
         }
 
         if (routingSpan != null) {
@@ -420,7 +444,8 @@ public class RagDispatcher {
         return routeDecider.decideHeuristic(intent.rawQuery());
     }
 
-    private List<SearchResult> dispatchByName(String type, QueryIntent intent, int topK) {
+    private List<SearchResult> dispatchByName(String type, QueryIntent intent, int topK,
+            com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {
         // F36/K1：显式类型 → Bean 名映射，避免 self_rag → self_ragRag 拼错导致静默回退 hybrid。
         String beanName = toBeanName(type);
         com.agentic.framework.rag.strategy.RagStrategyPort strategy = strategies.get(beanName);
@@ -436,9 +461,15 @@ public class RagDispatcher {
 
         log.info("[RagDispatcher] type={}, strategy={}", type, strategy.getClass().getSimpleName());
         // CJ-E5 轮二：Port 面 retrieve(RagQuery)——intent 经 withIntentPayload 挂载（E5a 桥）
+        // CM-F2：约束非空时 attrs["constraint"] 中立 Object 面同挂（BU-9a attrs 泛化设计）
+        java.util.Map<String, Object> attrs = new java.util.LinkedHashMap<>();
+        attrs.put("intent", intent);
+        if (constraint != null && !constraint.absent()) {
+            attrs.put("constraint", constraint);
+        }
         return (List<SearchResult>) strategy.retrieve(
-                new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
-                        java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
+                new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(), attrs)
+                        .withIntentPayload(intent), topK);
     }
 
     /**
