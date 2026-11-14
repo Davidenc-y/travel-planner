@@ -24,9 +24,16 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
     /** BW-4c①：批量存在性预载——poi_id 幂等键集 IN（逐条 selectOne 的批量化，纯查询零表结构变化） */
     List<com.travel.common.entity.attraction.Attraction> selectByPoiIds(@Param("poiIds") List<String> poiIds);
 
-    /** BW-4c①：批量存在性预载——(name, city) 行构造器 IN 对（MySQL 行构造器语义）。 */
+    /**
+     * BW-4c①：批量存在性预载——(name, city) 行构造器 IN 对（MySQL 行构造器语义）。
+     *
+     * <p>RG-1（E-168 家族第 9 例，2026-11-14 W-1 首次实弹抓出）：参数载体原为 {@code List&lt;String[]&gt;}，
+     * XML 以 {@code #{p[0]}}/List{#{p[1]}} 数组下标引用——MyBatis foreach 项名改写不覆盖 {@code item[} 形态，
+     * 运行时按参数名 {@code p} 查 ParamMap 抛 BindingException（单测 mock 掩蔽，导入链全量失败）。
+     * 改实体命名属性绑定（name/city），语义不变。
+     */
     List<com.travel.common.entity.attraction.Attraction> selectByNameCityPairs(
-            @Param("pairs") List<String[]> pairs);
+            @Param("pairs") List<com.travel.common.entity.attraction.Attraction> pairs);
 
     /**
      * 查询未索引的景点（indexed=0）

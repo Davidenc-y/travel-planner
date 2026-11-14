@@ -182,6 +182,11 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         return new ImportResult(new ImportStats(success, updated, skip, failed), affected);
     }
 
+    /** RG-1: name+city composite-key separator U+0000 (collision-proof; never occurs in names).
+     * Literal NUL bytes in source made the file un-greppable/un-editable and caused an
+     * invisible splice mismatch (E-168#9 follow-up) - now explicit unicode escape. */
+    private static final String NAME_CITY_SEP = "\u0000";
+
     /** BW-4c①：批量预载存在性行（poiId 集与 name+city 对各一次 IN 查询，替代逐条 selectOne）。 */
     private void prefetchExisting(List<Attraction> attractions,
                                   Map<String, Attraction> byPoi,
@@ -196,17 +201,17 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                 byPoi.put(row.getPoiId(), row);
             }
         }
-        record NameCity(String name, String city) {
+        // RG-1(E-168#9): List<String[]> + XML #{p[0]} index binding -> runtime BindingException;
+        // switch to entity pairs (name+city non-null, deduped), XML named-property binding, semantics unchanged.
+        Map<String, Attraction> distinctPairs = new java.util.LinkedHashMap<>();
+        for (Attraction a : attractions) {
+            if (a.getName() != null && a.getCity() != null) {
+                distinctPairs.putIfAbsent(a.getName() + NAME_CITY_SEP + a.getCity(), a);
+            }
         }
-        List<NameCity> pairs = attractions.stream()
-                .map(a -> new NameCity(a.getName(), a.getCity()))
-                .filter(nc -> nc.name() != null && nc.city() != null)
-                .distinct()
-                .toList();
-        if (!pairs.isEmpty()) {
-            for (Attraction row : attractionMapper.selectByNameCityPairs(
-                    pairs.stream().map(nc -> new String[]{nc.name(), nc.city()}).toList())) {
-                byNameCity.put(row.getName() + " " + row.getCity(), row);
+        if (!distinctPairs.isEmpty()) {
+            for (Attraction row : attractionMapper.selectByNameCityPairs(List.copyOf(distinctPairs.values()))) {
+                byNameCity.put(row.getName() + NAME_CITY_SEP + row.getCity(), row);
             }
         }
     }
@@ -224,7 +229,7 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         if (a.getName() == null || a.getCity() == null) {
             return null;
         }
-        return byNameCity.get(a.getName() + " " + a.getCity());
+        return byNameCity.get(a.getName() + NAME_CITY_SEP + a.getCity());
     }
 
     /** 存在性查询：优先 poi_id（F110-B 幂等键），其次 name+city（importOne 单条路径保留） */

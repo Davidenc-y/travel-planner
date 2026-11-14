@@ -156,7 +156,7 @@
         SELECT * FROM t_attraction
         WHERE (name, city) IN
         <foreach collection="pairs" item="p" open="(" separator="," close=")">
-            (#{p[0]}, #{p[1]})
+            (#{p.name}, #{p.city})
         </foreach>
     </select>
     <!-- BX-2a：景点名联想（手动编辑地点选择；指标列经 t_attraction_metric JOIN，形态对齐
