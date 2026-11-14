@@ -76,6 +76,58 @@ public class ChatBudgetStep implements ChatPipelineStep {
     @Autowired(required = false)
     com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
 
+    /** CN-D1b：precise-constraint 解析器（可选注入=lightModel+模板依赖；缺省=约束面
+     * 直通无参检索=旧行为）。 */
+    @Autowired(required = false)
+    com.travel.domain.constraint.PreciseConstraintParser preciseConstraintParser;
+
+    // CN-D11：字段子闸四键（缺省 false=休眠；开闸=审计段逐键——SOP 见
+    // docs/zcode/20261110_cn/structquery_gate_sop.md；过滤点=D1b 解析后传参前，02 复审）
+    @Value("${travel.precise-constraint.fields.rating-min.enabled:false}")
+    private boolean fieldRatingMinEnabled;
+    @Value("${travel.precise-constraint.fields.ticket-price-max.enabled:false}")
+    private boolean fieldTicketPriceMaxEnabled;
+    @Value("${travel.precise-constraint.fields.free-only.enabled:false}")
+    private boolean fieldFreeOnlyEnabled;
+    @Value("${travel.precise-constraint.fields.open-hours.enabled:false}")
+    private boolean fieldOpenHoursEnabled;
+
+    /** CN-D11：字段子闸过滤+trace dropped-fields（同点实现=02 复审修正；freeOnly
+     * 无传输落点面同 gate）。 */
+    private com.travel.domain.constraint.ConstraintSpec applyFieldGates(
+            com.travel.domain.constraint.ConstraintSpec spec) {
+        if (spec == null) {
+            return null;
+        }
+        java.util.List<String> dropped = new java.util.ArrayList<>();
+        if (!fieldRatingMinEnabled && spec.ratingMin() != null) {
+            dropped.add("ratingMin");
+        }
+        if (!fieldTicketPriceMaxEnabled && spec.ticketPriceMax() != null) {
+            dropped.add("ticketPriceMax");
+        }
+        if (!fieldFreeOnlyEnabled && spec.freeOnly() != null) {
+            dropped.add("freeOnly");
+        }
+        boolean openHoursDropped = (!fieldOpenHoursEnabled)
+                && (spec.openHoursAfter() != null || spec.openHoursBefore() != null);
+        if (openHoursDropped) {
+            dropped.add("openHours");
+        }
+        if (dropped.isEmpty()) {
+            return spec;
+        }
+        log.info("[ChatBudget] 字段子闸 dropped-fields={}: sessionId 面约束域收紧（开闸 SOP 逐键）",
+                dropped);
+        return new com.travel.domain.constraint.ConstraintSpec(
+                fieldTicketPriceMaxEnabled ? spec.ticketPriceMax() : null,
+                fieldRatingMinEnabled ? spec.ratingMin() : null,
+                fieldFreeOnlyEnabled ? spec.freeOnly() : null,
+                fieldOpenHoursEnabled ? spec.openHoursAfter() : null,
+                fieldOpenHoursEnabled ? spec.openHoursBefore() : null,
+                spec.topN(), spec.sortBy());
+    }
+
     /** MR-C3：语义召回注入 top-K（{@code travel.memory.recall-semantic-top-k}，默认 0=关闭，E-33） */
     @Value("${travel.memory.recall-semantic-top-k:0}")
     private int recallSemanticTopK;
@@ -192,6 +244,24 @@ public class ChatBudgetStep implements ChatPipelineStep {
         // 上抛类型不得被包装改变）；意图门控语义不变（非检索意图不发起知识库调用，
         // 会话检索本就无条件执行）。
         boolean needRetrieval = needsKnowledgeRetrievalByIntent(intent);
+        // CN-D1b：约束解析前置（PRECISE_CONSTRAINT 面）——parse 内建 3s 超时；失败降级
+        // 无参检索+WARN（02 逐字）。spec.present() 才走约束检索（retrieveCandidatesWithConstraints
+        // 内部再分流；freeOnly 无传输落点=QU 面承接，javadoc 见 KnowledgeRetrievalService）。
+        final com.travel.domain.constraint.ConstraintSpec constraintSpec;
+        if (intent == ChatIntent.PRECISE_CONSTRAINT && needRetrieval && preciseConstraintParser != null) {
+            com.travel.domain.constraint.ConstraintSpec parsed = null;
+            try {
+                parsed = preciseConstraintParser.parse(message);
+            } catch (Exception e) {
+                log.warn("[ChatBudget] 约束解析失败，降级无参检索: sessionId={}, error={}",
+                        sessionId, e.getMessage());
+            }
+            var preGateSpec = parsed != null && parsed.present() ? parsed : null;
+            // CN-D11：字段子闸过滤（解析后传参前=02 复审修正；trace dropped-fields 同点）
+            constraintSpec = preGateSpec == null ? null : applyFieldGates(preGateSpec);
+        } else {
+            constraintSpec = null;
+        }
         // CK-A3（G-13 幻觉断链修复）：直答检索放行——FUNCTIONAL+定位词（A1 词表复用）经既有
         // 「候选」段通道进组合输入（DirectRouteHandler 直答消费 ctx.composed()=候选随组合文本
         // 接地；与 PLANNING 同一通道=结构一致；候选处于 UserFence.wrap 包裹内=间接注入安全面，
@@ -205,7 +275,13 @@ public class ChatBudgetStep implements ChatPipelineStep {
         java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
                 ? com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-candidates",
                         java.util.concurrent.ForkJoinPool.commonPool(),
-                        () -> knowledgeRetrievalService.retrieveCandidates(
+                        () -> constraintSpec != null
+                        ? knowledgeRetrievalService.retrieveCandidatesWithConstraints(
+                        message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
+                        directAnswerRetrieval ? directAnswerRetrievalTopK
+                                : ragInjectionProperties.getAttractionCandidatesTopK(),
+                        constraintSpec)
+                        : knowledgeRetrievalService.retrieveCandidates(
                         message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
                         directAnswerRetrieval ? directAnswerRetrievalTopK
                                 : ragInjectionProperties.getAttractionCandidatesTopK()))

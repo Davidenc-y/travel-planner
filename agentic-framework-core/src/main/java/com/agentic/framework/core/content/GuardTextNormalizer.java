@@ -90,7 +90,7 @@ public final class GuardTextNormalizer {
         for (CharFolder f : FOLDERS) {
             n = f.fold(n);
         }
-        // CK-D4：非空白填充字符剥离（宿主侧旧键；match-copy 专用；
+        // CK-D4：非空白填充字符剥离（迁移期旧键；match-copy 专用；
         // E-159 对称律由 GTN 单源自动保证）
         for (String fc : FILLER_CHARS) {
             n = n.replace(fc, "");

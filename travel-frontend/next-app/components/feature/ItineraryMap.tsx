@@ -21,36 +21,12 @@ import {
   poiTypeLabel,
   toLatLng,
 } from '@/lib/itinerary-map-utils';
+// CN-A2：瓦片源与降级 reducer 单源化（自本文件迁出至 lib/map-tiles.ts）
+import { TILE_SOURCES, nextSourceOnError } from '@/lib/map-tiles';
 
 const DAY_COLORS = ['#dc2626', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2'];
 const EMPTY_PLAN_LIST: DayPlan[] = [];
 const EMPTY_ROUTE_DAYS: DayMapRoute[] = [];
-
-interface TileSource {
-  name: string;
-  url: string;
-  options: L.TileLayerOptions;
-}
-
-const TILE_SOURCES: TileSource[] = [
-  {
-    name: '高德',
-    url: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
-    options: {
-      subdomains: ['1', '2', '3', '4'],
-      maxZoom: 18,
-      attribution: '© 高德地图',
-    },
-  },
-  {
-    name: 'OpenStreetMap',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    options: {
-      maxZoom: 18,
-      attribution: '&copy; OpenStreetMap contributors',
-    },
-  },
-];
 
 /**
  * M11-2/M12：行程地图。
@@ -73,6 +49,9 @@ export function ItineraryMap({
   const [activeDay, setActiveDay] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const highlightLayers = useRef<{ day: number; layer: L.Path }[]>([]);
+  // CN-A2：底图降级状态（末源失败≥6 次置位）；重试经 ref 调 effect 内重建闭包
+  const [baseMapFailed, setBaseMapFailed] = useState(false);
+  const tileRetryRef = useRef<(() => void) | null>(null);
 
   const planList = dayPlans ?? EMPTY_PLAN_LIST;
   const routeDays = useMemo(
@@ -153,22 +132,39 @@ export function ItineraryMap({
     const map = L.map(el, { scrollWheelZoom: false });
     let sourceIndex = 0;
     let tileErrors = 0;
+    let activeTileLayer: L.TileLayer | null = null;
 
+    // CN-A2：tileerror 计数收敛到 map-tiles.nextSourceOnError 纯 reducer（原内联语义
+    // 保持：第 6 次错误非末源→推进+清零；新增：末源第 6 次→baseMapFailed 横幅）。
     const createTile = (idx: number): L.TileLayer => {
       const source = TILE_SOURCES[idx];
       const layer = L.tileLayer(source.url, source.options).addTo(map);
       layer.on('tileerror', () => {
-        tileErrors += 1;
-        if (tileErrors >= 6 && sourceIndex < TILE_SOURCES.length - 1) {
-          tileErrors = 0;
-          sourceIndex += 1;
+        const prevIndex = sourceIndex;
+        const next = nextSourceOnError(sourceIndex, tileErrors);
+        sourceIndex = next.sourceIndex;
+        tileErrors = next.tileErrors;
+        setBaseMapFailed(next.baseMapFailed);
+        if (next.sourceIndex !== prevIndex) {
           layer.remove();
-          createTile(sourceIndex);
+          createTile(next.sourceIndex);
         }
       });
       return layer;
     };
-    createTile(sourceIndex);
+    activeTileLayer = createTile(0);
+
+    // CN-A2：重试=复位计数/状态并从首源重建底图（横幅按钮经 ref 触发 effect 内状态）
+    tileRetryRef.current = () => {
+      sourceIndex = 0;
+      tileErrors = 0;
+      setBaseMapFailed(false);
+      if (activeTileLayer) {
+        activeTileLayer.remove();
+        activeTileLayer = null;
+      }
+      activeTileLayer = createTile(0);
+    };
 
     const latLngs: L.LatLngExpression[] = [];
     highlightLayers.current = [];
@@ -235,6 +231,7 @@ export function ItineraryMap({
     }
 
     return () => {
+      tileRetryRef.current = null; // CN-A2：卸载/重建时失效旧重试句柄
       map.remove();
     };
     // points/route 变化都会重建图层；依赖 routeDays 与 planList 引用即可
@@ -326,6 +323,18 @@ export function ItineraryMap({
         {routeError && (
           <div className="absolute left-3 top-3 rounded-lg bg-surface/90 px-3 py-1.5 text-xs text-amber-600 shadow">
             路线服务暂不可用，当前为示意连线
+          </div>
+        )}
+        {baseMapFailed && (
+          <div className="absolute left-3 top-9 rounded-lg bg-surface/90 px-3 py-1.5 text-xs text-amber-600 shadow">
+            底图加载失败，标记与路线仍可用
+            <button
+              type="button"
+              className="ml-2 underline underline-offset-2"
+              onClick={() => tileRetryRef.current?.()}
+            >
+              重试
+            </button>
           </div>
         )}
       </div>

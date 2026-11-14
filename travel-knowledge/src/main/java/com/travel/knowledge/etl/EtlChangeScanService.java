@@ -221,9 +221,9 @@ public class EtlChangeScanService {
             org.slf4j.Logger log) {
         int failures = 0;
         for (char c = '0'; c < '0' + BUCKET_COUNT; c++) {
-            // CJ-C4：桶前缀常量同样过 MilvusExprBuilder.sanitize（"唯一入口"不变式——
+            // CJ-C4：桶前缀常量同样过 MilvusExprs.sanitize（"唯一入口"不变式——
             // Milvus 表达式内插值禁裸拼，ContextRetriever FQCN 面同款）
-            String expr = "id like \"" + com.agentic.framework.rag.support.query.MilvusExprBuilder
+            String expr = "id like \"" + com.agentic.framework.rag.support.query.MilvusExprs
                     .sanitize("id", String.valueOf(c)) + "%\"";
             try {
                 io.milvus.param.R<io.milvus.grpc.QueryResults> resp = queryFn.apply(expr);

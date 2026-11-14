@@ -70,7 +70,9 @@ export function DestinationAutocomplete({
     // CM-D4：后缀常量（最长优先剥离；原仅剥"市"→恩施土家族苗族自治州型全名不识别面闭合）
     // CM-D4：后缀常量（最长优先剥离；原仅剥"市"→恩施土家族苗族自治州型全名不识别面闭合）；
     // 含 自治区（kn yml 同面=CM-D4 ① subseteq 闸承载；自治县=前端补充面）
-    const CITY_SUFFIXES = ['特别行政区', '自治区', '自治州', '自治县', '林区', '地区', '盟', '市'];
+    // CN-G2a straggler（G2b 联带同步）：+单字 州（大理州/伊犁州型剥后缀归一；
+    // 置于 市 后=先剥 市 再剥 州，杭州市/广州市 先剥 市 不落"杭/广"单字面）
+    const CITY_SUFFIXES = ['特别行政区', '自治区', '自治州', '自治县', '林区', '地区', '盟', '市', '州'];
     const withoutSuffix = (s: string) => {
       const n = norm(s);
       for (const suf of CITY_SUFFIXES) {

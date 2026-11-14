@@ -17,6 +17,19 @@
     <name>travel-planning</name>
     <description>核心规划模块：Agent + StateGraph + 工具 + Controller</description>
 
+        <dependencyManagement>
+        <dependencies>
+            <!-- CN-F5②：agentic-bom import（框架坐标统一版本面） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-bom</artifactId>
+                <version>1.0-SNAPSHOT</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
         <dependency>

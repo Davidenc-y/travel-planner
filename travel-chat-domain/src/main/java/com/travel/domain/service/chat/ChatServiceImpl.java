@@ -244,7 +244,7 @@ public class ChatServiceImpl implements ChatService {
                 .tokens((int) result.aiTokens())
                 .sessionTitle(result.sessionTitle())
                 // T-2：JSON 路径 itineraryId 透传（规划/REFINE 回写成功轮非空；replay 分支不填=null 保持）
-                .itineraryId(result.itineraryId())
+                .itineraryId(extractItineraryId(result.doneExtras()))
                 // AW-3：JSON 路径 preferenceSync 透传（BW-13：与 SSE done 帧同源=doneExtras 内 Map）
                 .preferenceSync(result.doneExtras() == null ? null
                         : (java.util.Map<String, Object>) result.doneExtras().get("preferenceSync"))
@@ -539,5 +539,11 @@ public class ChatServiceImpl implements ChatService {
                     ErrorCode.SESSION_ACCESS_DENIED.message());
         }
         return session;
+    }
+
+    /** CN-F1：doneExtras("itineraryId") 抽取（DoneKeys 常量单源；null/缺键=null 兼容）。 */
+    private static Long extractItineraryId(java.util.Map<String, Object> doneExtras) {
+        Object v = doneExtras == null ? null : doneExtras.get(com.travel.domain.agent.DoneKeys.ITINERARY_ID);
+        return v instanceof Number n ? n.longValue() : null;
     }
 }

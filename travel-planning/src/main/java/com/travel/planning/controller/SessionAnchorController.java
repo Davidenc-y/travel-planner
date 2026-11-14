@@ -6,7 +6,7 @@ import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
 import com.travel.memory.facade.MemoryFacade;
 import com.travel.memory.sessionstore.SessionStorePort;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;

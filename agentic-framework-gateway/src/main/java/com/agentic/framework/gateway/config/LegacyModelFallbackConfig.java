@@ -22,7 +22,7 @@ import java.time.Duration;
  *
  * <p>{@code agentic.ai.model-registry.enabled=false}（或缺失）时，本配置提供与旧
  * AiModelConfig 同名的 {@code chatModel}(@Primary) / {@code lightModel} Bean
- * （DashScope 直连，模型名走旧键 {@code 宿主侧旧键/light}），
+ * （DashScope 直连，模型名走旧键 {@code 迁移期旧键/light}），
  * 保证 Batch 2 删除 AiModelConfig 后回滚开关仍然成立。
  * contentModel 因零消费者不再提供。api-key 读取顺序兼容 local 配置：
  * {@code spring.ai.dashscope.api-key} → {@code DASHSCOPE_API_KEY}。

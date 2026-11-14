@@ -20,8 +20,8 @@ import java.util.Map;
 public class GraphKernel {
 
     private final GraphStorePort storePort;
-    /** BW-10⑪：city attr 键名（默认 city=原硬编码；AgenticRagProperties.cityAttrKey 单源） */
-    private final String cityAttrKey;
+    /** BW-10⑪/CN-F3：primary attr 键名（AgenticRagProperties.getPrimaryAttrKey 单源；旧 cityAttrKey 名退役=本字段名即文档面）。 */
+    private final String primaryAttrKey;
 
     /** BV-1（C-3.3）：四字段不可变快照——单 volatile 引用整体替换，消除逐字段替换的混合读窗口 */
     private record Snapshot(SimpleWeightedGraph<Long, DefaultWeightedEdge> graph,
@@ -42,13 +42,13 @@ public class GraphKernel {
     public GraphKernel(GraphStorePort storePort,
                        com.agentic.framework.rag.config.AgenticRagProperties properties) {
         this.storePort = storePort;
-        this.cityAttrKey = properties.getCityAttrKey();
+        this.primaryAttrKey = properties.getPrimaryAttrKey();
     }
 
-    /** CM-E6：cityAttrKey 空值面（框架默认空化=业务 kn.yml 显式承载现值；
+    /** CM-E6：primaryAttrKey 空值面（框架默认空化=业务 kn.yml 显式承载现值；
      *  空值+图启用=业务面 WARN+跳过图路由 fail-fast）。 */
     public boolean cityAttrKeyMissing() {
-        return cityAttrKey == null || cityAttrKey.isBlank();
+        return primaryAttrKey == null || primaryAttrKey.isBlank();
     }
 
     private static SimpleWeightedGraph<Long, DefaultWeightedEdge> emptyGraph() {
@@ -126,7 +126,7 @@ public class GraphKernel {
                     g.getEdgeWeight(e),
                     s.edgeTypeIndex().getOrDefault(id + ":" + other, "UNKNOWN"),
                     n != null ? n.name() : null,
-                    n != null ? n.attrs().get(cityAttrKey) : null,
+                    n != null ? n.attrs().get(primaryAttrKey) : null,
                     n != null ? n.nodeType() : null));
         }
         return out;

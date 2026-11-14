@@ -4,12 +4,8 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <parent>
-        <groupId>com.travel.planner</groupId>
-        <artifactId>travel-planner</artifactId>
-        <version>1.0-SNAPSHOT</version>
-    </parent>
-
+    <!-- CN-F5①：BOM 独立（脱离 travel-planner parent；standalone 声明面，版本 1.0-SNAPSHOT
+         对齐根；BOM 消费方=业务 pom dependencyManagement import（F5②）+根 pom 收敛面） -->
     <groupId>com.agentic</groupId>
     <artifactId>agentic-bom</artifactId>
     <version>1.0-SNAPSHOT</version>
@@ -74,6 +70,11 @@
             <dependency>
                 <groupId>com.agentic</groupId>
                 <artifactId>agentic-framework-gateway</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-structquery</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

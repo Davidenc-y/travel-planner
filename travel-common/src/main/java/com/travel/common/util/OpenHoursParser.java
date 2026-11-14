@@ -24,9 +24,12 @@ import java.util.regex.Pattern;
  */
 public final class OpenHoursParser {
 
-    /** 区间正则：HH:mm 或 H:mm（容忍空格/中文分隔符） */
+    /** 区间正则：HH:mm 或 H:mm（容忍空格/中文分隔符）。CN-B1a：小时分支 2[0-3] 前置
+     *  （消除 [01]?\d 抢匹配十位 2 的回溯依赖）+ 冒号分钟成组可选（无冒号数字串不再
+     *  被误解析，整体失配走 empty=确定性降级）；捕获组序 g1/g2/g3/g4 不变，
+     *  parse/parseSlot/span 逻辑零改动。 */
     private static final Pattern RANGE = Pattern.compile(
-            "([01]?\\d|2[0-3]):?([0-5]\\d)?\\s*[-—至~到]\\s*([01]?\\d|2[0-3]):?([0-5]\\d)?");
+            "(2[0-3]|[01]?\\d)(?::([0-5]\\d))?\\s*[-—至~到]\\s*(2[0-3]|[01]?\\d)(?::([0-5]\\d))?");
 
     private OpenHoursParser() {
     }

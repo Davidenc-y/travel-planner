@@ -71,6 +71,21 @@ public class ModelRegistry {
             // 不拒启（disabled+WARN 逐模型保留），可观测面由 AgenticGatewayHealthIndicator DOWN 承载。
             log.error("[ModelRegistry] enabled 模型数=0——网关模型路由不可用面（health DOWN 承载，不拒启）");
         }
+        // CN-H2：同键双载体检测（E-158 前提显性化）——apiKeyEnv 同时被 OS env 与属性源
+        // （Nacos/committed yml）承载：同值 WARN（双载体在案，替代 ISE 风险）；异值 WARN
+        // （Spring 占位符 env 优先语义显性化）。零拒启零改值——纯观测面。
+        for (ModelDescriptor d : resolved.values()) {
+            if (!d.enabled() || d.apiKeyEnv() == null) {
+                continue;
+            }
+            String state = dualCarrierState(System.getenv(d.apiKeyEnv()),
+                    environment.getProperty(d.apiKeyEnv()));
+            if (state != null) {
+                log.warn("[ModelRegistry] 模型 {} 的 apiKeyEnv={} 双载体在场（OS env+属性源）：{}"
+                                + "（同值=双载体确认面；异值=env 优先生效，属性源值被遮蔽）",
+                        d.key(), d.apiKeyEnv(), state);
+            }
+        }
         log.info("[ModelRegistry] 模型注册表加载: enabled={}, models={}, selectable={}, "
                         + "main默认={}, light默认={}",
                 properties.isEnabled(), byKey.size(),
@@ -155,5 +170,13 @@ public class ModelRegistry {
         m.put("mid", safeDefault("mid"));
         m.put("light", safeDefault("light"));
         return Collections.unmodifiableMap(m);
+    }
+
+    /** CN-H2：双载体状态分类纯函数（包级可见=单测直连）——null=单载体（env 或属性源恰一）。 */
+    static String dualCarrierState(String envValue, String propValue) {
+        if (envValue == null || propValue == null) {
+            return null;
+        }
+        return envValue.equals(propValue) ? "同值" : "异值";
     }
 }

@@ -14,8 +14,8 @@ import java.lang.annotation.Target;
  * 框架流式复合条件（BG-2，装配风格参照 spring-cloud-commons:ConditionalOnDiscoveryEnabled——E-70）。
  *
  * <p>语义：类路径存在 SseEmitter（SseStreamAdapter 传输层真实依赖，spring-webmvc）且
- * {@code agentic.stream.enabled} 缺省或为 true 时装配。既有 {@code 宿主侧旧键*}
- * 业务键（宿主侧旧键* 旧前缀）经 NamespaceBridge 投影续命（BO-2b legacy 类已删）。</p>
+ * {@code agentic.stream.enabled} 缺省或为 true 时装配。既有 {@code 迁移期旧键*}
+ * 业务键（迁移期旧键* 旧前缀）经 NamespaceBridge 投影续命（BO-2b legacy 类已删）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT

@@ -37,3 +37,18 @@ export function peekPrefetch<T>(key: string): T | null {
   const entry = getLiveEntry(key);
   return entry ? (entry.value as T) : null;
 }
+
+/**
+ * CN-A3：按前缀失效预取缓存（写操作后与 invalidateSwr 联动），返回删除条数；
+ * 与 invalidateSwr 同款前缀扫描语义（物理删除计数，含已过期键的就地剔除）。
+ */
+export function invalidatePrefetch(prefix: string): number {
+  let removed = 0;
+  for (const key of cache.keys()) {
+    if (key.startsWith(prefix)) {
+      cache.delete(key);
+      removed += 1;
+    }
+  }
+  return removed;
+}

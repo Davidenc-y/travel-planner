@@ -48,4 +48,13 @@ public interface KnowledgeSearchPort {
      * planning 侧 CityCorpusCache 数据源）。降级语义=空 Map fail-open（面四唯一例外）。
      */
     R<Map<String, Integer>> cityCounts();
+
+    /**
+     * CN-D1a：约束参数检索重载（precise-constraint 约束面；六约束参数=null 服务端缺省
+     * 零行为）。降级语义同 search（面一 KNOWN 不可用码）。
+     */
+    R<List<SearchResultDTO>> searchWithConstraints(String ragType, String query, int topK,
+                                                    String ticketPriceMax, String ratingMin,
+                                                    String openHoursAfter, String openHoursBefore,
+                                                    String constraintTopN, String sortBy);
 }

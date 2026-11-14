@@ -217,6 +217,54 @@ public class ItineraryServiceImpl implements ItineraryService {
                 : sessionAnchorStore.removeItineraryFromUserAnchors(userId, id);
         log.info("行程删除: id={}, userId={}, versionSnapshotsRemoved={}, anchoredSessionsCleaned={}",
                 id, userId, removed, anchorsCleaned);
+        cleanupItinerarySlicesAfterCommit(userId, id, entity);
+    }
+
+    /**
+     * CN-B3b：删除联动切片清理（best-effort，M8-9 口径）——锚定清理后登记，事务提交后执行；
+     * 会话集=findSessionsAnchoring（锚定本行程的全部会话）∪ entity.sessionId（创建会话），
+     * 逐会话清 itin:{id}: 与 itin:x: 双前缀（SessionKnowledgeWriter.deleteBySeqPrefix，
+     * ItinerarySliceWriter M8-9 同款形态）；失败仅 WARN 不回滚删除。
+     */
+    private void cleanupItinerarySlicesAfterCommit(Long userId, Long id, Itinerary entity) {
+        java.util.Set<String> sids = new java.util.LinkedHashSet<>();
+        if (entity.getSessionId() != null && !entity.getSessionId().isBlank()) {
+            sids.add(entity.getSessionId());
+        }
+        if (sessionAnchorStore != null) {
+            sids.addAll(sessionAnchorStore.findSessionsAnchoring(userId, id));
+        }
+        if (sids.isEmpty()) {
+            return;
+        }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager
+                .isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                    .registerSynchronization(
+                            new org.springframework.transaction.support.TransactionSynchronization() {
+                                @Override
+                                public void afterCommit() {
+                                    cleanupItinerarySlices(sids, id);
+                                }
+                            });
+        } else {
+            cleanupItinerarySlices(sids, id);
+        }
+    }
+
+    /** CN-B3b：逐会话双前缀切片清理（best-effort，失败仅 WARN）。 */
+    private void cleanupItinerarySlices(java.util.Set<String> sids, Long id) {
+        for (String sid : sids) {
+            for (String prefix : new String[]{"itin:" + id + ":", "itin:x:"}) {
+                try {
+                    sessionKnowledgeWriter.deleteBySeqPrefix(sid, prefix);
+                } catch (Exception e) {
+                    log.warn("[ItineraryDelete] 切片前缀清理失败（best-effort）: sid={}, prefix={}, error={}",
+                            sid, prefix, e.getMessage());
+                }
+            }
+        }
+        log.info("[ItineraryDelete] 切片清理完成: id={}, sessions={}", id, sids.size());
     }
 
     /**

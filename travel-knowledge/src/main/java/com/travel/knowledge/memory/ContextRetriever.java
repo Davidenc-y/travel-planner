@@ -1,6 +1,6 @@
 package com.travel.knowledge.memory;
 
-import com.agentic.framework.rag.support.query.MilvusExprBuilder;
+import com.agentic.framework.rag.support.query.MilvusExprs;
 
 import com.agentic.framework.rag.support.query.RRFusion;
 import com.travel.knowledge.store.MilvusIndexProperties;
@@ -173,7 +173,7 @@ public class ContextRetriever {
         try {
             milvusClient.delete(DeleteParam.newBuilder()
                     .withCollectionName(MILVUS_COLLECTION)
-                    .withExpr(com.agentic.framework.rag.support.query.MilvusExprBuilder
+                    .withExpr(com.agentic.framework.rag.support.query.MilvusExprs
                             .sessionSeqPrefixExpr("sessionId", "seq", sessionId, seqPrefix))
                     .build());
         } catch (Exception e) {
@@ -226,7 +226,7 @@ public class ContextRetriever {
                     .withVectors(List.of(queryVectorList))
                     .withTopK(size)
                     .withMetricType(MetricType.L2)
-                    .withExpr(com.agentic.framework.rag.support.query.MilvusExprBuilder.eq("sessionId", sessionId))
+                    .withExpr(com.agentic.framework.rag.support.query.MilvusExprs.eq("sessionId", sessionId))
                     .withOutFields(List.of("sessionId", "type", "seq", "content", "role", "sourceNode", "createdAt"))
                     .build();
             R<SearchResults> response = milvusClient.search(searchParam);

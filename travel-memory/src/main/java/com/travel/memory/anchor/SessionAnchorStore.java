@@ -97,10 +97,45 @@ public class SessionAnchorStore {
     }
 
     /**
+     * CN-B3a：判定循环抽取——返回锚定集合包含该行程的会话 id 列表
+     * （B3b 删除联动切片清理消费；精确解析语义与 removeItineraryFromUserAnchors 同源，
+     * 禁字符串 contains：id=1 不误中 11）。解析失败会话跳过（与原判定一致）。
+     */
+    public List<String> findSessionsAnchoring(Long userId, Long itineraryId) {
+        if (userId == null || itineraryId == null) {
+            return List.of();
+        }
+        List<ChatSession> sessions = chatSessionMapper.selectList(
+                new QueryWrapper<ChatSession>().eq("user_id", userId));
+        List<String> hits = new ArrayList<>();
+        for (ChatSession session : sessions) {
+            List<Long> ids = parseAnchorIds(session);
+            if (ids != null && ids.contains(itineraryId)) {
+                hits.add(session.getSessionId());
+            }
+        }
+        return hits;
+    }
+
+    /** CN-B3a：判定件抽取——解析 anchored_itinerary_ids（失败 WARN 返回 null，语义同原循环）。 */
+    private List<Long> parseAnchorIds(ChatSession session) {
+        String raw = session.getAnchoredItineraryIds();
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(raw, IDS_TYPE);
+        } catch (Exception e) {
+            log.warn("[Anchor] 锚定集合解析失败，删除联动跳过: sessionId={}", session.getSessionId());
+            return null;
+        }
+    }
+
+    /**
      * CE-C2（D3）：行程删除联动清理——遍历该用户全部会话，anchored_itinerary_ids 数组
      * 经 Jackson 精确解析（禁字符串 contains：id=1 不误中 11），剔除该行程后回写；
      * 空集写 null（R3-5：列 json NULLABLE，写 null 合法）。返回被清理的会话数。
-     * 消费侧读时自愈（replaceAnchors 过滤面）仍兜底。
+     * 消费侧读时自愈（replaceAnchors 过滤面）仍兜底。CN-B3a：解析判定委托 parseAnchorIds。
      */
     public int removeItineraryFromUserAnchors(Long userId, Long itineraryId) {
         if (userId == null || itineraryId == null) {
@@ -110,17 +145,7 @@ public class SessionAnchorStore {
                 new QueryWrapper<ChatSession>().eq("user_id", userId));
         int cleaned = 0;
         for (ChatSession session : sessions) {
-            String raw = session.getAnchoredItineraryIds();
-            if (raw == null || raw.isBlank()) {
-                continue;
-            }
-            List<Long> ids;
-            try {
-                ids = objectMapper.readValue(raw, IDS_TYPE);
-            } catch (Exception e) {
-                log.warn("[Anchor] 锚定集合解析失败，删除联动跳过: sessionId={}", session.getSessionId());
-                continue;
-            }
+            List<Long> ids = parseAnchorIds(session);
             if (ids == null || !ids.contains(itineraryId)) {
                 continue;
             }

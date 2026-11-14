@@ -143,18 +143,38 @@ final class SupervisorResponseFormatter {
         }
     }
 
-    private static String cost(JsonNode value) {
-        if (value == null || value.isNull()) {
+    /**
+     * CN-C1（E-174 立法）：数值 0 =缺失——0/0元/0元/人/免费 均不输出（宁可少说不输出无据）。
+     * freeEntry 可达性预检（02 复审第二轮）：routePlan item 面 freeEntry 键不可达（上游
+     * 检索面 KnowledgeRetrievalServiceImpl 写 ticketPrice:0 不透传键）→ 分支二=免费断言
+     * 一律不产出（19-key 冻结不扩）。
+     */
+    static String cost(JsonNode value) {
+        if (value == null || value.isNull() || isZeroLike(value)) {
             return "";
         }
-        return withYuan(numberText(value)); // CM-B3：末字符数字才追"元"（"免费"/"50元/人" 形态不重复后缀）
+        String text = numberText(value);
+        if ("免费".equals(text.trim())) {
+            return ""; // E-174：免费断言须 freeEntry==1 支撑，输入面不可达=不输出
+        }
+        return withYuan(text); // CM-B3：末字符数字才追"元"（"50元/人" 形态不重复后缀）
     }
 
-    private static String rating(JsonNode value) {
-        if (value == null || value.isNull()) {
+    /** CN-C1（E-174）：评分 0=缺失（不输出"评分0"）。 */
+    static String rating(JsonNode value) {
+        if (value == null || value.isNull() || isZeroLike(value)) {
             return "";
         }
         return "评分" + value.asText();
+    }
+
+    /** CN-C1：0 值判定——数值节点 ==0.0；文本节点 0/0元/0元/人 三形。 */
+    private static boolean isZeroLike(JsonNode value) {
+        if (value.isNumber()) {
+            return value.doubleValue() == 0.0d;
+        }
+        String t = value.asText("").trim();
+        return t.equals("0") || t.equals("0元") || t.equals("0元/人");
     }
 
     // ==================== 每日行程 ====================

@@ -19,7 +19,7 @@ import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegist
 import com.agentic.framework.stream.config.AgenticStreamProperties;
 import com.travel.common.exception.BusinessException;
 import com.agentic.framework.stream.service.SseStreamAdapter;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;

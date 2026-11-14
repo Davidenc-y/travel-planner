@@ -31,7 +31,7 @@ public class TurnCancellationSubscriber implements MessageListener {
     private final ChatCancellationPubSubProperties props;
     private final ObjectMapper objectMapper;
     /** AR-5：观测面打点（getIfAvailable()=null 时零行为）。 */
-    private final ObjectProvider<CancellationListenerObserver> cancellationObserverProvider;
+    private final ObjectProvider<CancellationObservabilityPort> cancellationObserverProvider;
 
     @Override
     @SuppressWarnings("unchecked")
@@ -54,14 +54,14 @@ public class TurnCancellationSubscriber implements MessageListener {
     }
 
     private void recordConsumed() {
-        CancellationListenerObserver observer = cancellationObserverProvider.getIfAvailable();
+        CancellationObservabilityPort observer = cancellationObserverProvider.getIfAvailable();
         if (observer != null) {
             observer.recordConsumed(CONSUMER_KEY);
         }
     }
 
     private void recordRejected() {
-        CancellationListenerObserver observer = cancellationObserverProvider.getIfAvailable();
+        CancellationObservabilityPort observer = cancellationObserverProvider.getIfAvailable();
         if (observer != null) {
             observer.recordRejected(CONSUMER_KEY);
         }

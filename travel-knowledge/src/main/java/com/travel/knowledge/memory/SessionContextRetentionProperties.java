@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "travel.rag.session-context")
 public class SessionContextRetentionProperties {
 
+    /** CN-G6：yml 显式 30（审计代行 2026-11-14 授权声明化；码内默认 0=键缺省兜底=关）。 */
     private int retentionDays = 0;
 
     public int getRetentionDays() {

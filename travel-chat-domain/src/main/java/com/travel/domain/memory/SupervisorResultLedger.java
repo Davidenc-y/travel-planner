@@ -1,5 +1,6 @@
 package com.travel.domain.memory;
 
+import com.agentic.framework.core.namespace.AgenticNamespaceKeys;
 import com.travel.memory.pipeline.ChatBreakpointStore;
 import com.agentic.framework.core.AgenticNamespace;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class SupervisorResultLedger {
 
-    @Value("${agentic.namespace:travel}")
+    @Value("${agentic.namespace}")
     private String namespace = "travel";
     static final Duration LEDGER_TTL = Duration.ofMinutes(30);
 

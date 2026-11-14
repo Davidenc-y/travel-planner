@@ -154,7 +154,11 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
         }
         if (content.contains("想去")
                 || containsAny(content, wordLists.getFact().getCities().stream()
-                        .map(c -> "去" + c).toArray(String[]::new))) {
+                        .map(c -> "去" + c).toArray(String[]::new))
+                // CN-G2b：别名派生触发词（"去瓷都"——别名键值不含规范城字面时 cities 链探不到，
+                // 与 cities 同款 "去"+词 拼接进 containsAny，检测面增强、零删改）
+                || containsAny(content, wordLists.cityAliasMap().keySet().stream()
+                        .map(k -> "去" + k).toArray(String[]::new))) {
             topics.add(Topic.DESTINATION);
         }
         if (containsAny(content, wordLists.getFact().getPartyPatterns().toArray(new String[0]))
@@ -236,10 +240,29 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
         // M28-10：目的地/同行人输出规范值——此前 PARTY 注入的是用户原句
         // （"人数：同行人帮我设置为独行"），LLM 需自行解读，易被放大为错误操作
         if (topic == Topic.DESTINATION) {
-            for (String city : wordLists.getFact().getCities()) {
-                if (content.contains(city)) {
-                    return city;
+            // CN-G2b：别名∪清单城并集最长匹配（与 ChatRoutingStep turn-city 同款——
+            // "想去瓷都"→景德镇、"从大理去香格里拉"→迪庆（4 字别名压 2 字清单城）；
+            // 同长城名优先=单字别名 contains 碰撞面免疫（"南京"城名压"京"键）；
+            // 未命中别名→cities 最长匹配（清单序首中退役））
+            String aliasBest = null;
+            for (Map.Entry<String, String> e : wordLists.cityAliasMap().entrySet()) {
+                if (content.contains(e.getKey())
+                        && (aliasBest == null || e.getKey().length() > aliasBest.length())) {
+                    aliasBest = e.getKey();
                 }
+            }
+            String best = null;
+            for (String city : wordLists.getFact().getCities()) {
+                if (content.contains(city)
+                        && (best == null || city.length() > best.length())) {
+                    best = city;
+                }
+            }
+            if (best != null && (aliasBest == null || best.length() >= aliasBest.length())) {
+                return best;
+            }
+            if (aliasBest != null) {
+                return wordLists.cityAliasMap().get(aliasBest);
             }
         }
         if (topic == Topic.PARTY) {

@@ -81,6 +81,26 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
 
     private ArtifactSyncPort itineraryVersionPort;
 
+    /** CN-B3d：锚定面（optional；缺失=fail-open 放行——双端口任一缺失语义） */
+    private com.travel.memory.anchor.SessionAnchorStore refineAnchorStore;
+    /** CN-B4b：质量门三开关+占位词表（optional；缺失=门直通=旧行为） */
+    private com.travel.domain.config.QualityGateProperties qualityGateProperties;
+    private com.travel.common.config.ChatWordLists chatWordLists;
+
+    /** CN-B4b：占位词表读取（ChatWordLists 缺失=空表=占位面零计数）。 */
+    private java.util.List<String> placeholderWords() {
+        return chatWordLists == null
+                ? java.util.List.of() : chatWordLists.getQualityGate().getPlaceholderWords();
+    }
+
+    /** CN-B4b：注入面（optional；同 refineAnchorStore 先例，生产由组件扫描装配）。 */
+    @Autowired(required = false)
+    void setQualityGateForTest(com.travel.domain.config.QualityGateProperties gate,
+                               com.travel.common.config.ChatWordLists wordLists) {
+        this.qualityGateProperties = gate;
+        this.chatWordLists = wordLists;
+    }
+
     private ContextEnrichmentPort chatWeatherContextPort;
 
     public SupervisorRouteHandler(TravelSupervisorAgent supervisorAgent,
@@ -162,6 +182,53 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         this.itineraryVersionPort = itineraryVersionPort;
     }
 
+    /**
+     * CN-B3d：锚定面注入（optional；同包测试可达）。
+     * <p>CN-audit3 修复（E-168 家族第 7 例，2026-11-14）：原缺 {@code @Autowired}——
+     * Spring 不调无注解 setter → 生产 refineAnchorStore 恒 null → REFINE 门恒 fail-open 放行
+     * （单测因手动调 setter 通过=装配盲区；实弹复现：删除行程后 REFINE 轮仍建新行程 424）。</p>
+     */
+    @Autowired(required = false)
+    void setRefineAnchorStore(com.travel.memory.anchor.SessionAnchorStore store) {
+        this.refineAnchorStore = store;
+    }
+
+    /**
+     * CN-B3d：REFINE 有效目标判定——端口1=ArtifactSyncPort.findSessionItineraryIds
+     * （default null=能力缺失），端口2=锚定面（未注入=缺失）；任一缺失=fail-open 放行；
+     * 双端口全在且两面皆空=无效目标（降级）。端口异常按缺失处理（fail-open）。
+     */
+    private boolean hasValidRefineTarget(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return true;
+        }
+        boolean port1Present = false;
+        try {
+            java.util.List<Long> ids = itineraryVersionPort == null
+                    ? null : itineraryVersionPort.findSessionItineraryIds(sessionId);
+            if (ids != null) {
+                port1Present = true;
+                if (!ids.isEmpty()) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            log.debug("[ChatRouting][refine-gate] 端口1查询异常按缺失处理: sessionId={}", sessionId);
+        }
+        boolean port2Present = refineAnchorStore != null;
+        if (port2Present) {
+            try {
+                if (!refineAnchorStore.getAnchors(sessionId).isEmpty()) {
+                    return true;
+                }
+            } catch (Exception e) {
+                log.debug("[ChatRouting][refine-gate] 锚定面查询异常按缺失处理: sessionId={}", sessionId);
+            }
+        }
+        // 任一端口缺失=fail-open 放行（02 §五 B3d 逐字）；双端口全在且两面皆空=降级
+        return !(port1Present && port2Present);
+    }
+
     @Override
     public String name() {
         return "supervisor";
@@ -180,6 +247,12 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         String sessionId = ctx.sessionId();
         List<Map<String, Object>> sessionHits = ctx.sessionHits();
         var cancellation = ctx.cancellation();
+        // CN-B3d：REFINE 有效目标门——目标已删/不存在=固定降级（零 LLM 零图流零写回）
+        if (intent == ChatIntent.REFINE && !hasValidRefineTarget(sessionId)) {
+            log.info("[ChatRouting][refine-gate] REFINE 无有效目标，降级提示: sessionId={}", sessionId);
+            return new ChatRoutingStep.RouteResult(
+                    "您提到的行程已删除或不存在，请重新规划或从行程中心选择", 0L, false, null);
+        }
         // AL-2：零/薄语料城市前置止损（默认关；开启=消息命中薄语料城市时跳过整图，
         // 模板话术直出+推荐有语料城市；fail-open=缓存不可达即放行原图流）
         boolean cityPrecheckHit = false;
@@ -228,9 +301,24 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             // M8-9：行程生成后写入 itinerary_day 切片（REFINE 覆盖旧版本）
             // CI-B4：消费返回值——disclose=true 时最终响应尾部追加冲突软提示（false=原样）
             response = observeConflictIfEnabled(composed, response, result.routePlanJson());
-            writeItineraryChunks(sessionId, result.routePlanJson());
-            writtenItineraryId = writebackIfEnabled(intent, userId, sessionId, composed,
-                    result.routePlanJson(), result.budgetJson());
+            // CN-B4b：质量门软提示前置——拒绝=追加文案+零写回零切片（L-1 退化入库面同律）
+            String qualityNotice = com.travel.domain.agent.StreamRouteSupport.writebackQualityGateNotice(
+                    result.routePlanJson(), placeholderWords(), qualityGateProperties);
+            // CN-B4c：ERROR 冲突硬阻断（P1-03 裁决；errorConflictBlock 默认 true）
+            String conflictNotice = qualityNotice == null
+                    ? com.travel.domain.agent.StreamRouteSupport.conflictBlockNotice(
+                            itineraryConflictPort, result.routePlanJson(), composed, qualityGateProperties)
+                    : null;
+            String blockingNotice = qualityNotice != null ? qualityNotice : conflictNotice;
+            if (blockingNotice != null) {
+                log.info("[ChatRouting][writeback-block] 跳过写回并软提示: sessionId={}, kind={}",
+                        sessionId, qualityNotice != null ? "quality" : "conflict");
+                response = response + "\n" + blockingNotice;
+            } else {
+                writeItineraryChunks(sessionId, result.routePlanJson());
+                writtenItineraryId = writebackIfEnabled(intent, userId, sessionId, composed,
+                        result.routePlanJson(), result.budgetJson());
+            }
         }
         scanOutput(response, "compose-exit"); // CL-B1：最终响应组装后单点扫描（观察期）
         return new ChatRoutingStep.RouteResult(response, aiTokens, false, writtenItineraryId);
@@ -244,6 +332,12 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         String sessionId = ctx.sessionId();
         List<Map<String, Object>> sessionHits = ctx.sessionHits();
         var cancellation = ctx.cancellation();
+        // CN-B3d：REFINE 有效目标门（流式路径镜像——语义与 answer 逐字对齐）
+        if (intent == ChatIntent.REFINE && !hasValidRefineTarget(sessionId)) {
+            log.info("[ChatRouting][refine-gate] REFINE 无有效目标，降级提示: sessionId={}", sessionId);
+            return new ChatRoutingStep.StreamRouteResult(
+                    "您提到的行程已删除或不存在，请重新规划或从行程中心选择", 0, false, false);
+        }
         Consumer<String> sink = ctx.tokenSink() == null ? t -> {
         } : ctx.tokenSink();
         BiConsumer<String, String> think = ctx.thinkingSink() == null ? (s, m) -> {
@@ -286,9 +380,26 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                         groundingChecker, composed, r.answer(), ragQualityCounters);
                 // CI-B4：消费返回值——disclose=true 时最终全文尾部追加冲突软提示（false=原样）
                 annotatedAnswer = observeConflictIfEnabled(composed, annotatedAnswer, r.routePlanJson());
-                writeItineraryChunks(sessionId, r.routePlanJson());
-                Long writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
-                        r.routePlanJson(), r.budgetJson());
+                // CN-B4b：流式镜像（阻塞面同口径——notice 拒绝=追加+零写回零切片）
+                String qualityNotice = com.travel.domain.agent.StreamRouteSupport.writebackQualityGateNotice(
+                        r.routePlanJson(), placeholderWords(), qualityGateProperties);
+                Long writtenId;
+                // CN-B4c：流式镜像（notice 链扩展——ERROR 冲突阻断同律）
+                String conflictNotice = qualityNotice == null
+                        ? com.travel.domain.agent.StreamRouteSupport.conflictBlockNotice(
+                                itineraryConflictPort, r.routePlanJson(), composed, qualityGateProperties)
+                        : null;
+                String blockingNotice = qualityNotice != null ? qualityNotice : conflictNotice;
+                if (blockingNotice != null) {
+                    log.info("[ChatRouting][writeback-block] 跳过写回并软提示: sessionId={}, kind={}",
+                            sessionId, qualityNotice != null ? "quality" : "conflict");
+                    annotatedAnswer = annotatedAnswer + "\n" + blockingNotice;
+                    writtenId = null;
+                } else {
+                    writeItineraryChunks(sessionId, r.routePlanJson());
+                    writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
+                            r.routePlanJson(), r.budgetJson());
+                }
                 scanOutput(annotatedAnswer, "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（观察期）
                 return new ChatRoutingStep.StreamRouteResult(annotatedAnswer, r.totalTokens(),
                         r.fallback(), true, writtenId);
@@ -399,7 +510,8 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     private Long writebackIfEnabled(ChatIntent intent, Long userId, String sessionId,
                                     String userInput, String routePlanJson, String budgetJson) {
         return StreamRouteSupport.writebackIfEnabled(itineraryWritebackEnabled,
-                itineraryVersionPort, spanCollector, intent, userId, sessionId, userInput, routePlanJson, budgetJson);
+                itineraryVersionPort, spanCollector, intent, userId, sessionId, userInput, routePlanJson, budgetJson,
+                placeholderWords(), qualityGateProperties);
     }
 
     /**

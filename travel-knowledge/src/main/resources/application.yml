@@ -123,11 +123,12 @@ travel:
     toxicity:
       enabled: true
       block-keywords: 违禁品交易,赌博招揽,色情服务,暴恐制作,毒品买卖,枪支买卖,诈骗教程,自杀教唆,人口贩卖,黑客攻击教学,色情内容,成人内容,裸聊,约炮,政治谣言,颠覆国家,身份证号收集,手机号收集,银行卡收集,自残,轻生
-    # CL-B1：输出面外泄扫描（与 chat yml 双面同值 false——E-158 双面核键律；
+    # CL-B1：输出面外泄扫描（与 chat yml 双面同值——E-158 双面核键律；
     # knowledge 面消费点=rag/search 卡片出口 ContentSanitizerPort 消毒，本键为
     # chat 侧 OutputSanitizerPort 的双面载体占位同值防漂移）
+    # CN-G6：false→true（审计代行 2026-11-14 授权——双面同值防漂移契约，单翻 chat 面=新漂移）
     output-scan:
-      enabled: false
+      enabled: true
 
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
@@ -179,9 +180,10 @@ travel:
       enabled: true
   # BV-6：auto RAG heuristic 路由（业务词表留 knowledge；框架只收中立集合）
   rag:
-    # CM-E6（E-164 三件套）：图检索 city 属性键（框架 AgenticRagProperties.cityAttrKey 默认空化=
-    # 图启用时空值 WARN+跳过图路由；本键=现默认同值=零行为变化；bridged 业务面 travel.rag.city-attr-key）
-    city-attr-key: city
+    # CM-E6/CN-F3（E-164 三件套）：图检索 primary 属性键（框架 AgenticRagProperties.getPrimaryAttrKey
+    # 默认空化=图启用时空值 WARN+跳过图路由；本键=现默认同值=零行为变化；旧键 city-attr-key
+    # 双读桥一版本=CN-F3 getter 兼容读）
+    primary-attr-key: city
     # CK-E5：rerank 端点/模型显式载体（默认=原硬编码现值，同值零行为差异；Nacos 现值一致
     # 核对=审计段 E-158 N 检——committed 面仅在 Nacos 缺席（冷克隆）时承载）
     rerank:
@@ -189,11 +191,11 @@ travel:
       model: qwen3.7-text-rerank
     # CK-D2c：矛盾检测闭馆族关键词单源（原 AttractionEnricher detectConflict 内联迁入；空=跳过冲突标注）
     enricher:
-      conflict-words: 闭馆,维修中,暂停开放  # CL-C10 修正：@Value 标量绑定（数组=索引键形态 @Value 不可解析，boot 实弹 Gate-A3 捕获）
+      conflict-words: 闭馆,维修中,暂停开放,临时关闭,停止营业,暂停售票,整顿中  # CN-G4a：+4（闭馆冲突族扩充）；CL-C10 修正：@Value 标量绑定（数组=索引键形态 @Value 不可解析，boot 实弹 Gate-A3 捕获）
     # CJ-E1：session_context 保留期清扫开关（P2 空间回收；默认 0=关=回退态；>0 启用每日 03:47
     # 双侧直删〔ES+Milvus createdAt range，建议 30d〕；实跑=审计段先 dry 统计各龄段条数）
     session-context:
-      retention-days: 0
+      retention-days: 30 # CN-G6：0→30（审计代行 2026-11-14 授权声明化；回退=改回 0=关）
     # CI-D5 后续：web-search.enrich-fields 补 committed 载体（框架默认去业务化后的业务正源回填；
     # 值=原框架默认两字段=committed 面行为字节不变；local 面 enrich-fields 三字段含 description 属既有差异保留）
     web-search:
@@ -237,14 +239,23 @@ travel:
       locate-words: [哪个区, 在哪里, 在哪, 位于, 地址, 位置, 什么地方, 哪个位置, 怎么去, 怎么到, 如何到达, 门牌, 靠近哪]
       # CL-C9：后缀单源（原 QU SUFFIXES_ORDERED 代码清单退役=E-169；长度降序=最长相邻优先）
       # CM-D2：首位插入 特别行政区（最长相邻序）
-      city-suffixes: [特别行政区, 自治区, 自治州, 林区, 地区, 盟, 市]
+      city-suffixes: [特别行政区, 自治区, 自治州, 林区, 地区, 盟, 州, 市] # CN-G2a：+单字州（大理州/伊犁州归一；徐州/杭州不受影响——州字面非后缀结尾词）
       # CL-C9：城市别名单源（键值双引号=Binder 中文键兼容面；命中→映射→后缀剥离→cities 校验链）
       # 形态=List<"别名=规范城">（Map 块绑定=YamlPropertySourceLoader 展平 String→Map converter 缺失面，
       # k=v 对形态披露——方案 Map 形态语义等价，解析落 Properties.setCityAliasesRaw）
       # CM-D2：+19（一级 8+二级 11；值必须 ∈ cities 宇宙 375=vocab-sync 值域闸；禁 Map 块形态=绑定失败）
+      # CN-G3：+53 扩充（县级→父级 35+形态 7+俗称 11；方案标题"54 条"含 敦煌已在 重计入；
+      # 与 chat yml 镜像同批逐字同步=cn_g2b 双载体等值闸；值域⊆375 城=vocab-sync 值域闸校验）
       city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "沪=上海", "穗=广州", "蓉=成都", "渝=重庆",
         "京=北京", "津=天津", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
-        "羊城=广州", "山城=重庆", "泉城=济南", "榕城=福州", "冰城=哈尔滨", "鹏城=深圳", "星城=长沙", "江城=武汉", "花城=广州", "蓉城=成都", "瓷都=景德镇"]
+        "羊城=广州", "山城=重庆", "泉城=济南", "榕城=福州", "冰城=哈尔滨", "鹏城=深圳", "星城=长沙", "江城=武汉", "花城=广州", "蓉城=成都", "瓷都=景德镇",
+        "景洪=西双版纳", "腾冲=德宏", "瑞丽=德宏", "芒市=德宏", "峨眉山=乐山", "都江堰=成都", "青城山=成都", "武夷山=南平",
+        "井冈山=吉安", "曲阜=济宁", "平遥=晋中", "阳朔=桂林", "凤凰=湘西", "韶山=湘潭", "九寨沟=阿坝", "稻城=甘孜",
+        "康定=甘孜", "西昌=凉山", "阆中=南充", "伊宁=伊犁", "库尔勒=巴音郭楞", "满洲里=呼伦贝尔", "海拉尔=呼伦贝尔", "二连浩特=锡林郭勒盟",
+        "阿尔山=兴安盟", "漠河=大兴安岭", "额济纳=阿拉善盟", "婺源=上饶", "昆山=苏州", "义乌=金华", "横店=金华", "乌镇=嘉兴",
+        "庐山=九江", "梵净山=铜仁", "赤水=遵义",
+        "锡林郭勒=锡林郭勒盟", "阿拉善=阿拉善盟", "兴安=兴安盟", "大理州=大理", "延边州=延边", "伊犁州=伊犁", "海南藏族自治州=海南州",
+        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "甬=宁波", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都"]
       cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
         忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
         沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,
@@ -269,13 +280,15 @@ travel:
       # CH-A2（H4+H4b）：type 词表 yml 单源（E-148：QueryUnderstandingProperties 码内实例
       # 初始化块已删+@PostConstruct fail-fast 非空六型；逐字照抄码内默认=行为等价红线；
       # A5 将扩展 HOTEL/TRANSPORT 两型）
+      # CN-G4a：+8 词（FOOD 海鲜/糕点、NATURE 草原/雪山、FAMILY 研学=亲子教育游归族、
+      # LEISURE 露营地/音乐节；本块行内禁尾注释+紧邻裸行=CM-D4 ③ 闸解析面约束）
       type-keywords:
         CULTURE: [文化, 博物馆, 古迹, 历史, 人文, 艺术, 展览, 寺庙, 古镇, 遗址]
-        NATURE: [自然, 山水, 公园, 湖泊, 风景, 山, 海边, 森林]
-        FOOD: [美食, 小吃, 餐厅, 吃, 特产, 夜市]
+        NATURE: [自然, 山水, 公园, 湖泊, 风景, 山, 海边, 森林, 草原, 雪山]
+        FOOD: [美食, 小吃, 餐厅, 吃, 特产, 夜市, 海鲜, 糕点]
         SHOPPING: [购物, 逛街, 商场, 买]
-        FAMILY: [亲子, 家庭, 乐园, 儿童, 带娃, 游乐]
-        LEISURE: [休闲, 度假, 放松, 温泉, 演出]
+        FAMILY: [亲子, 家庭, 乐园, 儿童, 带娃, 游乐, 研学]
+        LEISURE: [休闲, 度假, 放松, 温泉, 演出, 露营地, 音乐节]
 
       # CH-A5（R1-4①）：HOTEL/TRANSPORT 扩展型（高德 POI 酒店 100000/交通 150000；
       # DB 当前无此类型 POI 但配置先行=声明增强面；不入 REQUIRED_TYPES 强制序——
@@ -289,10 +302,14 @@ travel:
         # 语料 0 行，解封会使过滤后空集劣于现 null 降级语义检索；两型保持 CH-A5 现状待爬虫补齐后下批解封）
         CULTURE: [文物, 遗址, 民俗, 展览, 古迹, 博物馆, 寺庙, 古镇, 古城, 教堂, 纪念馆, 非遗, 艺术展, 人文, 艺术, 书院, 陵, 坛]
         NATURE: [爬山, 风景, 森林, 海边, 湖泊, 登山, 露营, 滑雪, 漂流, 骑行, 潜水, 草原, 瀑布, 赏花, 湿地, 观鸟, 沙滩, 海岛, 峡谷, 溶洞, 雪山, 日出]
-        FOOD: [好吃, 火锅, 烧烤, 美食街, 小吃街, 吃, 菜, 夜市, 海鲜, 老字号, 特色菜, 咖啡, 下午茶, 素食, 自助餐, 甜品, 川菜, 粤菜, 苍蝇馆子, 地道]
+        FOOD: [好吃, 火锅, 烧烤, 美食街, 小吃街, 吃, 菜, 夜市, 海鲜, 老字号, 特色菜, 咖啡, 下午茶, 素食, 自助餐, 甜品, 川菜, 粤菜, 苍蝇馆子, 地道, 湘菜, 鲁菜, 面食] # CN-G4a：+湘菜/鲁菜/面食
         SHOPPING: [购物街, 买, 步行街, 集市, 免税店, 奥特莱斯, 伴手礼, 免税, 手信, 特产店, 商圈]
         FAMILY: [孩子, 带娃, 儿童, 婴儿, 遛娃, 动物园, 海洋馆, 游乐园]
         LEISURE: [温泉, 慢生活, 酒吧, 演出, 演唱会, 剧场, SPA, 足疗, 音乐节, 市集]
+        # CN-G4a：HOTEL/TRANSPORT 两型补词（各 5≥3；CH-A5 配置先行面同批——
+        # 数据裁决 0 行现状态不变，词面支撑校验就绪待爬虫补齐后下批解封）
+        HOTEL: [住宿, 客栈, 民宿, 旅馆, 度假村]
+        TRANSPORT: [机场, 高铁, 车站, 航班, 地铁]
 
       # CH-A5（H6⑤）：免票词单源上提（原 QU ServiceImpl:251 与 RagFilterBuilder.stripFreeWords
       # 双写硬编码；两处消费方改读本键=逐字同值）
@@ -347,4 +364,43 @@ travel:
   lock:
     setnx:
       enabled: true
+agentic:
+  # CN-D10/D9 系：结构化查询 schema 声明面（agentic.structquery.* 新键授权 §四.④；
+  # YmlSchemaCatalog 绑定载体=业务 yml 面；缺省空目录 fail-closed 语义不变——本块=
+  # attraction 面列权限声明，enabled 总闸仍 false=引擎休眠）。distance_km=sqlOnly
+  # （D10：haversine 模板列占位——ES geo_point 重嵌挂 W-1，javadoc 披露；LTE 面）。
+  structquery:
+    schemas:
+      fields:
+        rating:
+          column: m.rating
+          type: double
+          ops: [GTE, LTE]
+          range: "0,5"
+          post-filter-only: true
+        ticket_price:
+          column: m.ticket_price
+          type: decimal
+          ops: [LTE]
+          post-filter-only: true
+        free_entry:
+          column: m.free_entry
+          type: int
+          ops: [EQ]
+          post-filter-only: true
+        open_hours:
+          column: m.open_hours
+          type: string
+          ops: [COVERS]
+          post-filter-only: true
+        distance_km:
+          column: distance_km
+          type: double
+          ops: [LTE]
+          range: "0,50"
+          sql-only: true
+      sort-keys: [rating, ticket_price]
+      max-top-n: 20
+      query-timeout-ms: 3000
+      max-rows: 200
 

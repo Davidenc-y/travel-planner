@@ -8,7 +8,7 @@ import com.travel.memory.pipeline.ChatIdempotencyProperties;
 import com.travel.domain.pipeline.ChatGuardStep;
 import com.travel.domain.pipeline.ChatPersistenceStep;
 import com.travel.domain.repository.ChatMessageIdemMapper;
-import com.travel.planning.util.AccessTokenBlacklistService;
+import com.travel.planning.util.auth.AccessTokenBlacklistService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;

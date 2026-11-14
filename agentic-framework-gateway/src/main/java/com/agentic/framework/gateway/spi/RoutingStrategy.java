@@ -5,7 +5,9 @@ import org.springframework.ai.chat.prompt.Prompt;
 /**
  * BI-2：模型路由 SPI（E-81；参照 Spring Cloud RouteLocator——路由决策与执行面分离）。
  *
- * <p>生产 implements：{@code route.RoleRoutingStrategy}（角色路由）。消费方注入
+ * <p>CN-H2 单实现裁定（2026-11-14）：生产唯一实现={@code route.RoleRoutingStrategy}
+ * （角色路由）——单实现为设计态而非待扩展态，新增实现须先裁定消费面（防推测面漂移）。
+ * 消费方注入
  * {@code Map<String,RoutingStrategy>} 后按 {@link #name()} business key re-key
  * （E-72 两步：Spring beanName 键→name() 业务键；GatewayAutoConfig 提供已 re-key 的
  * 收集点 Bean）。fallback 缺省 null=无静默回退，入口快速失败（D6 语义）。</p>

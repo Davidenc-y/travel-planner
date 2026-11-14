@@ -1,5 +1,6 @@
 package com.travel.memory.pipeline;
 
+import com.agentic.framework.core.namespace.AgenticNamespaceKeys;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.agentic.framework.core.AgenticNamespace;
 import com.travel.common.util.JsonUtils;
@@ -31,7 +32,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ChatBreakpointStore {
 
-    @Value("${agentic.namespace:travel}")
+    @Value("${agentic.namespace}")
     private String namespace = "travel";
     private static final Duration INTERRUPT_TTL = Duration.ofMinutes(5);
     private static final Duration BREAKPOINT_TTL = Duration.ofMinutes(30);

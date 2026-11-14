@@ -40,7 +40,7 @@ public class CityCorpusInvalidationListenerLifecycle implements SmartLifecycle, 
     CityCorpusInvalidationListenerLifecycle(RedisMessageListenerContainer container, long retryMillis) {
         this.container = container;
         this.channel = com.agentic.framework.etl.core.CacheInvalidationContract
-                .channelCityCounts("travel");
+                .channelFor("travel");
         this.retryMillis = Math.max(500L, retryMillis);
     }
 

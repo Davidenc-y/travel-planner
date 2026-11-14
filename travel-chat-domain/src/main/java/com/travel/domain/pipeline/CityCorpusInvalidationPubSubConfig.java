@@ -16,7 +16,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
  *
  * <p><b>P0㉗ 契约冻结（方案 §〇 单源）</b>：频道 {@code travel:cache:invalidate}、
  * payload {@code {"type":"cityCounts"}}（JSON 单行）——BL-1a（R9 双端同源）起频道常量改引
- * etl {@code CacheInvalidationContract.channelCityCounts(ns)} 单源（业务→框架契约类方向合法，
+ * etl {@code CacheInvalidationContract.channelFor(ns)} 单源（业务→框架契约类方向合法，
  * 消双源漂移；payload type 值仍逐字冻结），BL-3 频道 ns 化时双端同引翻转（双端等价实测留闸门）。</p>
  *
  * <p>E-33/行为可回退：开关 {@code travel.rag.city-corpus-invalidation.enabled} 默认
@@ -30,7 +30,7 @@ public class CityCorpusInvalidationPubSubConfig {
      *  （全库零消费者实测；等价锚迁测试树；频道读取统一走 {@link #channelOf} R9 单源）。 
  BL-3b（R9 双端同源）：订阅频道 ns 派生（与发布端 EtlController 同引 Contract 单点方法）。 */
     static String channelOf(org.springframework.core.env.Environment env) {
-        return CacheInvalidationContract.channelCityCounts(
+        return CacheInvalidationContract.channelFor(
                 com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(env));
     }
 

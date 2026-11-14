@@ -81,6 +81,9 @@ const store = {
   /** 活动实例标识（0=页面不在场）；发起轮次捕获的标识不再活动 → 完成时暂存离场结果 */
   instanceId: 0,
   awayResults: new Map<string, AwayStreamResult>(),
+  // CN-A4a：在途轮次档案（sendStreamWithRetry 入口写入、各收尾出口统一清）——
+  // 供 A4b 会话恢复面的 handleStop 回退判定（activeTurnRef 为空时取此值）
+  activeTurn: null as { sid: string; key: string; text: string } | null,
 };
 
 let instanceSeq = 0;
@@ -186,9 +189,15 @@ export function __resetChatStreamStoreForTests() {
   store.pending = '';
   store.thinking = {};
   store.abort = null;
+  store.activeTurn = null;
   store.sidsGetter = null;
   store.instanceId = 0;
   store.awayResults.clear();
+}
+
+/** CN-A4a：读取在途轮次档案（无在途轮次=null；A4b 恢复面 handleStop 回退判定用） */
+export function getActiveTurn(): { sid: string; key: string; text: string } | null {
+  return store.activeTurn;
 }
 
 /**
@@ -232,6 +241,8 @@ export function useChatStream(
     anchorIds?: number[],
     preferences?: Record<string, unknown>,
   ): Promise<StreamedResult> => {
+    // CN-A4a：在途轮次档案入口写入（重试循环共用同一档案，各收尾出口统一清）
+    store.activeTurn = { sid, key, text };
     const maxAttempts = 4;
     let acc = '';
     let lastId = '';
@@ -323,9 +334,13 @@ export function useChatStream(
           preferenceSync: doneState.preferenceSync,
         };
         stashIfPageGone(result);
+        store.activeTurn = null; // CN-A4a：成功收尾清档案
         return result;
       } catch (err: unknown) {
-        if (isAbortError(err)) throw err;
+        if (isAbortError(err)) {
+          store.activeTurn = null; // CN-A4a：用户中止收尾清档案
+          throw err;
+        }
         const code = httpErrorCode(err);
         if (code === 40904 && attempt < maxAttempts - 1) {
           await new Promise((r) => setTimeout(r, 3000));
@@ -339,6 +354,7 @@ export function useChatStream(
           errorHandlers?.onAssistantError?.(sid, `⚠️ ${quotaText}`);
           const handled: StreamedResult = { text: '', handled: true };
           stashIfPageGone(handled);
+          store.activeTurn = null; // CN-A4a：handled 收尾清档案
           return handled;
         }
         // P1：中途断线（网络错误、无业务码）且已收到部分内容 → 同键 + Last-Event-ID 续传
@@ -346,6 +362,7 @@ export function useChatStream(
           await new Promise((r) => setTimeout(r, 1000));
           continue;
         }
+        store.activeTurn = null; // CN-A4a：不可恢复错误收尾清档案
         throw err;
       } finally {
         if (store.abort === controller) {
@@ -353,6 +370,7 @@ export function useChatStream(
         }
       }
     }
+    store.activeTurn = null; // CN-A4a：重试耗尽清档案
     throw new Error('发送超时，请稍后重试');
   }, [getCurrentSid, errorHandlers]);
 
@@ -396,5 +414,6 @@ export function useChatStream(
     clearStream,
     getThinkingLines,
     takeAwayResult,
+    getActiveTurn, // CN-A4a：在途轮次档案读取（恢复面回退判定）
   };
 }

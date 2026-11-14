@@ -15,7 +15,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
  * 应用启动；开关关闭时不创建容器）。
  *
  * <p><b>P0㉖ 零新契约</b>：订阅同源频道 {@code {ns}:cache:invalidate}（经
- * {@link CacheInvalidationContract#channelCityCounts} ns 派生，与 chat-domain
+ * {@link CacheInvalidationContract#channelFor} ns 派生，与 chat-domain
  * 订阅者/发布端同引单点方法）；payload {@code {"type":"cityCounts"}}（JSON 单行）。
  * 同一消息双动作语义：city-counts 广播=城市计数与查询结果俱陈旧（ETL 重索引后
  * 同源陈旧面）——chat-domain CityCorpusCache.invalidate + knowledge
@@ -30,7 +30,7 @@ public class QueryCacheInvalidationPubSubConfig {
 
     /** BL-3b 同款：订阅频道 ns 派生（与发布端 EtlController/CacheInvalidateEtlChannel 同引 Contract 单点方法）。 */
     static String channelOf(org.springframework.core.env.Environment env) {
-        return CacheInvalidationContract.channelCityCounts(
+        return CacheInvalidationContract.channelFor(
                 com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(env));
     }
 

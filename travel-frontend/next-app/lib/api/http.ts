@@ -94,7 +94,8 @@ export function setSuppressAuthRedirect(value: boolean): void {
 
 function clearAuth(): void {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem('accessToken');
+  setAccessTokenMemory(null); // CN-K6a：内存清态
+  localStorage.removeItem('accessToken'); // CN-K6a：旧会话遗留清理
   localStorage.removeItem('refreshToken');
   localStorage.removeItem('userId');
   localStorage.removeItem('username');
@@ -109,7 +110,29 @@ function redirectToLogin(): void {
   }
 }
 
+// CN-K6a：accessToken 模块级内存单源（不再写 localStorage——XSS 窃取面闭合；
+// cookie 双写保留=middleware 路由守卫读取面；刷新链 401 单飞照旧；
+// 多标签语义披露：内存 token 每标签一份——跨标签登出经 logout-sentinel storage 广播收敛）
+let accessTokenMemory: string | null = null;
+
+/** 内存 token 写入口（http 层单源；auth-context 登录/挂载恢复/登出复用）。 */
+export function setAccessTokenMemory(token: string | null): void {
+  accessTokenMemory = token;
+}
+
+/** 内存 token 读取面（挂载恢复用）。 */
+export function getAccessTokenMemory(): string | null {
+  return accessTokenMemory;
+}
+
 let refreshPromise: Promise<string | null> | null = null;
+
+/** CN-K6b：静默刷新出口——内存无 token 且 refresh 通道在场时由 auth-context 挂载流调用；
+ *  复用既有 tryRefresh 单飞（cookie 通道=无 body withCredentials；失败=clearAuth 清态）。
+ *  导出面=单测直连（静默两态锁）。 */
+export async function silentRefresh(): Promise<string | null> {
+  return tryRefresh();
+}
 
 /** 单飞刷新：并发 401 只触发一次 refresh；成功更新 localStorage 并返回新 token。
  *  CK-E6 双模式：refreshViaCookie 标记=无 body token（HttpOnly cookie 同站携带，
@@ -127,7 +150,7 @@ async function tryRefresh(): Promise<string | null> {
       { timeout: 15000, withCredentials: viaCookie || undefined },
     );
     const data = res.data.data;
-    localStorage.setItem('accessToken', data.accessToken);
+    setAccessTokenMemory(data.accessToken); // CN-K6a：内存单源（localStorage 写退役）
     // CK-E6：cookie 通道=body refreshToken 已抹空（后端 Set-Cookie 轮换承载）→空串守卫跳过
     // CK-audit3（2026-11-04 浏览器实弹）：后端刷新响应=兼容面仍携带 body refreshToken，
     // cookie 模式下同样禁持久化（否则 XSS 目标复燃——登录面已抹空、刷新面回写=半实现）
@@ -210,7 +233,7 @@ export function createClient(baseURL: string): AxiosInstance {
 
   client.interceptors.request.use((config) => {
     if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('accessToken');
+      const token = accessTokenMemory; // CN-K6a：内存单源读取
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }

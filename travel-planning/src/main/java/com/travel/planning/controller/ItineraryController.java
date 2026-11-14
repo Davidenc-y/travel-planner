@@ -15,7 +15,7 @@ import com.travel.planning.service.itinerary.ItineraryService;
 import com.travel.planning.service.export.ItineraryVersionService;
 import com.travel.planning.stream.ItineraryStreamProperties;
 import com.agentic.framework.stream.service.SseStreamAdapter;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -48,6 +48,19 @@ public interface KnowledgeDiscoveryClient extends KnowledgeServiceContract {
             @RequestParam("query") String query,
             @RequestParam("topK") int topK);
 
+    /** CN-D1a：约束参数 Feign 重载（双客户端纪律——契约与 KnowledgeClient 逐字一致）。 */
+    @GetMapping("/api/v1/rag/search")
+    R<List<SearchResultDTO>> searchWithConstraints(
+            @RequestParam("ragType") String ragType,
+            @RequestParam("query") String query,
+            @RequestParam("topK") int topK,
+            @RequestParam(value = "ticketPriceMax", required = false) String ticketPriceMax,
+            @RequestParam(value = "ratingMin", required = false) String ratingMin,
+            @RequestParam(value = "openHoursAfter", required = false) String openHoursAfter,
+            @RequestParam(value = "openHoursBefore", required = false) String openHoursBefore,
+            @RequestParam(value = "constraintTopN", required = false) String constraintTopN,
+            @RequestParam(value = "sortBy", required = false) String sortBy);
+
     /** Phase C/F78：写入一条会话知识切片（knowledge /api/v1/memory/session-context）。 */
     @PostMapping("/api/v1/memory/session-context")
     R<Object> writeSessionContext(@RequestBody Map<String, Object> chunk);

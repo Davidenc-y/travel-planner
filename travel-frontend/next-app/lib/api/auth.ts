@@ -19,7 +19,7 @@ export function clearRefreshViaCookie(): void {
 
 /** 登录/刷新响应统一处理（CK-E6）：refreshViaCookie=true → 置模式标记+axios 携带凭据+
  *  抹掉 body refreshToken（调用方持久化面零改动=空串守卫跳过）。 */
-export function applyAuthResponseMode<T extends { refreshViaCookie?: boolean; refreshToken?: string }>(data: T): T {
+export function applyAuthResponseMode<T extends { refreshViaCookie?: boolean; refreshToken?: string }>(data?: T): T | undefined {
   if (typeof window !== 'undefined' && data && data.refreshViaCookie === true) {
     localStorage.setItem(REFRESH_VIA_COOKIE_KEY, 'true');
     axios.defaults.withCredentials = true;

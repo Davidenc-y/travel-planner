@@ -35,6 +35,7 @@
         <module>agentic-framework-trace</module>
         <module>agentic-framework-workflow</module>
         <module>agentic-framework-memory</module>
+        <module>agentic-framework-structquery</module>
         <module>travel-chat-domain</module>
         <module>agentic-framework-gateway</module>
         <module>agentic-bom</module>
@@ -181,70 +182,14 @@
                 <version>${project.version}</version>
             </dependency>
             <!-- BL-1a：agentic-framework-core 命名空间基座模块登记（内部模块坐标管理，非新三方依赖） -->
+            <!-- CN-F5②：agentic-bom import（框架 12 模块坐标统一版本收敛单点；原 12 条
+                 com.agentic 逐条 DM 收敛至此——版本 1.0-SNAPSHOT 对齐根=字节等价） -->
             <dependency>
                 <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-core</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-5b：agentic-framework-stream 框架模块登记（内部模块坐标管理，非新三方依赖）；
-                 travel-chat-stream 登记随模块解散移除 -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-stream</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-6b：agentic-framework-rag 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-rag</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-8：agentic-framework-etl 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-etl</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BI-5：agentic-framework-trace 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-trace</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-9b：agentic-framework-workflow 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-workflow</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-10b：agentic-framework-memory 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-memory</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-gateway</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-1：agentic-framework-cache 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-cache</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-2：agentic-framework-lock 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-lock</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <!-- BE-3：agentic-framework-async 框架模块登记（内部模块坐标管理，非新三方依赖） -->
-            <dependency>
-                <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-async</artifactId>
-                <version>${project.version}</version>
+                <artifactId>agentic-bom</artifactId>
+                <version>1.0-SNAPSHOT</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
 
             <!-- MyBatis Plus -->

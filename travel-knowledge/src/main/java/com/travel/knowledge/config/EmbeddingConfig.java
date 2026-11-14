@@ -3,6 +3,11 @@ package com.travel.knowledge.config;
 import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
 import com.alibaba.cloud.ai.dashscope.embedding.DashScopeEmbeddingModel;
 import com.alibaba.cloud.ai.dashscope.embedding.DashScopeEmbeddingOptions;
+import com.agentic.framework.gateway.core.ChatModelFactory;
+import com.agentic.framework.gateway.core.ModelProviderType;
+import org.springframework.ai.openai.OpenAiEmbeddingModel;
+import org.springframework.ai.openai.OpenAiEmbeddingOptions;
+import org.springframework.ai.openai.api.OpenAiApi;
 import com.agentic.framework.gateway.core.GatewayException;
 import com.agentic.framework.gateway.core.ModelDescriptor;
 import com.agentic.framework.gateway.core.ModelRegistry;
@@ -65,12 +70,27 @@ public class EmbeddingConfig {
         if (!embeddingModelKey.equals(descriptor.key())) {
             throw new GatewayException("Embedding 模型键不一致: " + descriptor.key());
         }
+        // CN-H1：按描述符 provider 分派（DASHSCOPE_NATIVE=现路径字节不变；OPENAI_COMPATIBLE=
+        // ChatModelFactory 同款 OpenAI 兼容构建——normalizeOpenAiBaseUrl 复用单源+resolveKey 同链）
+        Integer dims = descriptor.dimensions() == null ? 1536 : descriptor.dimensions();
+        if (descriptor.provider() == ModelProviderType.OPENAI_COMPATIBLE) {
+            OpenAiApi api = OpenAiApi.builder()
+                    .baseUrl(ChatModelFactory.normalizeOpenAiBaseUrl(descriptor.baseUrl()))
+                    .apiKey(resolveKey(descriptor))
+                    .build();
+            OpenAiEmbeddingOptions opts = OpenAiEmbeddingOptions.builder()
+                    .model(embeddingModelKey)
+                    .dimensions(dims)
+                    .build();
+            return new OpenAiEmbeddingModel(api, MetadataMode.EMBED, opts);
+        }
         DashScopeApi api = DashScopeApi.builder().apiKey(resolveKey(descriptor)).build();
         // BX-4c：模型/维度显式选项化（旧形态依赖 SDK 默认模型=v2；换型后必须显式传递）。
-        // dimensions=1536 与 Milvus 集合一致，勿改（改=全量重嵌入+集合重建）。
+        // dimensions 默认 1536 与 Milvus 集合一致，勿改（改=全量重嵌入+集合重建）；
+        // CN-H1：维度上移描述符字段——descriptor.dimensions() 显式值优先，缺省兜底 1536=旧行为。
         DashScopeEmbeddingOptions opts = DashScopeEmbeddingOptions.builder()
                 .model(embeddingModelKey)
-                .dimensions(1536)
+                .dimensions(dims)
                 .build();
         return new DashScopeEmbeddingModel(api, MetadataMode.EMBED, opts);
     }

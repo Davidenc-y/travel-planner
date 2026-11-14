@@ -39,7 +39,8 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
     private final ChatModel chatModel;
     private final QueryUnderstandingProperties properties;
     /** 意图 LRU 缓存（access-order，容量由配置 cacheSize 控制） */
-    private final Map<String, QueryIntent> cache;
+    /** CN-F10：LruTtlCache 组合（TTL=Long.MAX_VALUE=纯容量 LRU 语义等价；容量=构造时 cacheSize）。 */
+    private final com.agentic.framework.core.util.LruTtlCache<String, QueryIntent> cache;
 
     /** S-B5b：Span 采集挂点（optional 注入，缺省自给=未绑定时挂点空安全跳过） */
     private SpanCollector spanCollector = new SpanCollector();
@@ -84,17 +85,8 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
                                      QueryUnderstandingProperties properties) {
         this.chatModel = chatModel;
         this.properties = properties;
-        this.cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<String, QueryIntent> eldest) {
-                // AK-3c：驱逐判定逐字保留，判真时 +1 观测（审计段 cacheSize 裁定直接证据）
-                boolean evict = properties.getCacheSize() > 0 && size() > properties.getCacheSize();
-                if (evict && ragMetrics != null) {
-                    ragMetrics.recordQuCacheEvict();
-                }
-                return evict;
-            }
-        });
+        this.cache = new com.agentic.framework.core.util.LruTtlCache<>(
+            Math.max(1, properties.getCacheSize()), Long.MAX_VALUE / 4); // CN-F10：近永不过期（MAX 溢出面规避）
     }
 
     /**
@@ -196,7 +188,12 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
             spanCollector.end(quSpan, "ok", quAttrs);
         }
         if (properties.getCacheSize() > 0) {
+            int before = cache.size();
             cache.put(q, result);
+            // CN-F10：驱逐观测面保留（put 后 size 未增=发生驱逐，quCacheEvict 计数对齐）
+            if (cache.size() == before && ragMetrics != null) {
+                ragMetrics.recordQuCacheEvict();
+            }
         }
         return result;
     }
@@ -266,11 +263,37 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
                 query);
     }
 
+    /**
+     * CN-G1：cities 长名优先——扫描改最长命中（复审修正：只改代码侧匹配算法，
+     * 不动 cities 列表数据与 Nacos——"张家界天门山"→张家界而非天门）。
+     * 单字城零影响（"去北京"→北京 语义不变）。
+     */
     private String detectCity(String query) {
-        for (String city : properties.getCities()) {
-            if (query.contains(city)) {
-                return city;
+        // CN-G2a：别名映射优先（最长键优先——"大理州"3 字长于"大理"2 字等嵌套面；
+        // 命中别名→规范城直返，未命中别名→cities 原链）
+        // CN-G2b 联带修复（G2a 潜缺陷披露）：单字别名键（canonical 27 实存 京/沪/穗/蓉/渝/津）
+        // contains 碰撞面——"南京三日游"含"京"键→别名恒胜误返"北京"。改别名∪清单城并集最长
+        // 匹配+同长城名优先（G2b chat 两面同款三面一致）；G2a 锁定面语义不变（长别名如
+        // 香格里拉4 字/延吉2 字仍胜直返映射，城名直命中路径同值）。
+        String aliasBest = null;
+        for (java.util.Map.Entry<String, String> e : properties.cityAliasMap().entrySet()) {
+            if (query.contains(e.getKey())
+                    && (aliasBest == null || e.getKey().length() > aliasBest.length())) {
+                aliasBest = e.getKey();
             }
+        }
+        String best = null;
+        for (String city : properties.getCities()) {
+            if (query.contains(city)
+                    && (best == null || city.length() > best.length())) {
+                best = city;
+            }
+        }
+        if (best != null && (aliasBest == null || best.length() >= aliasBest.length())) {
+            return best;
+        }
+        if (aliasBest != null) {
+            return properties.cityAliasMap().get(aliasBest);
         }
         return null;
     }

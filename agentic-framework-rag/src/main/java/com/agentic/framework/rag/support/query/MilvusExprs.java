@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-public final class MilvusExprBuilder {
+public final class MilvusExprs {
 
     /** 值长度上限 */
     public static final int MAX_VALUE_LENGTH = 128;
@@ -34,7 +34,7 @@ public final class MilvusExprBuilder {
 
     private static final AtomicLong ILLEGAL_COUNT = new AtomicLong();
 
-    private MilvusExprBuilder() {
+    private MilvusExprs() {
     }
 
     /** 非法输入累计（观测口；方案"非法输入计数"） */
@@ -56,9 +56,10 @@ public final class MilvusExprBuilder {
     }
 
     /** 值净化：白名单快径直通；否则控制字符剥离+反斜杠/双引号转义+长度截断。 */
-    /** CM-C7：Milvus like 通配/转义符转义（% → \%、\ → \\；仅 sessionSeqPrefixExpr 消费面）。 */
+    /** CM-C7：Milvus like 通配/转义符转义（% → \%、\ → \\；仅 sessionSeqPrefixExpr 消费面）。
+     *  CN-K2：+单字符通配 _ → \_（INJ-1——前缀含下划线按任意字符通配=越会话删除面闭合）。 */
     private static String escapeLike(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%");
+        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     public static String sanitize(String field, String raw) {

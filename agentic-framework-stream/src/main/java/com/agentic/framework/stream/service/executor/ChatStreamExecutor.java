@@ -65,10 +65,5 @@ public interface ChatStreamExecutor {
                             Long assistantMessageId, String sessionTitle,
                             java.util.Map<String, Object> doneExtras) {
 
-        /** CK-C5：T-2 消费面（doneExtras 取键；null/缺键=null 兼容）。 */
-        public Long itineraryId() {
-            Object v = doneExtras == null ? null : doneExtras.get("itineraryId");
-            return v instanceof Number n ? n.longValue() : null;
-        }
     }
 }

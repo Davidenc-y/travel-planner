@@ -235,7 +235,7 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
                 if (anchorDest != null && turnDest != null && !turnDest.isBlank()
                         && !turnDest.equals(anchorDest)) {
                     Optional<Long> created = createFromChat(userId, sessionId, explicitInput,
-                            routePlanJson, budgetJson, clientRequestId);
+                            routePlanJson, budgetJson, clientRequestId, intent);
                     created.ifPresent(id -> triggerBehaviorRecompute(userId));
                     return created;
                 }
@@ -257,7 +257,7 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
             if (!createOnChat) {
                 return Optional.empty();
             }
-            Optional<Long> created = createFromChat(userId, sessionId, explicitInput, routePlanJson, budgetJson, clientRequestId);
+            Optional<Long> created = createFromChat(userId, sessionId, explicitInput, routePlanJson, budgetJson, clientRequestId, intent);
             created.ifPresent(id -> triggerBehaviorRecompute(userId));
             return created;
         } catch (Exception e) {
@@ -275,7 +275,9 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
         // M28-7：本轮有效约束先解析（未提及=null）——vN 版本快照必须记录"本轮后"的约束值，
         // 而版本记录发生在 applyRefinedConstraints 之前，故显式传参而非回退读列
         java.math.BigDecimal refineBudget = explicitInputParser.parseBudget(userInput);
-        Integer refineDays = explicitInputParser.parseDays(userInput);
+        // CN-B2a：refine snapDays 同序——routePlan days 长度为主源（E-173），>0 覆盖正则面
+        int routePlanDays = explicitInputParser.parseDaysFromRoutePlan(routePlanJson);
+        Integer refineDays = routePlanDays > 0 ? routePlanDays : explicitInputParser.parseDays(userInput);
         String refineStart = explicitInputParser.extractStartDate(routePlanJson);
         // M28-9：同行人确定性解析（"同行改成情侣"→情侣；未提及 null 不覆盖）
         String refineParty = explicitInputParser.parseParty(userInput);
@@ -317,12 +319,26 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
 
     private Optional<Long> createFromChat(Long userId, String sessionId, String userInput,
                                           String routePlanJson, String budgetJson,
-                                          String clientRequestId) {
-        String destination = explicitInputParser.parseDestination(userInput);
-        Integer days = explicitInputParser.parseDays(userInput);
+                                          String clientRequestId,
+                                          com.travel.common.config.ChatIntent intent) {
+        // CN-B2b：dest 白名单主源（E-173 同族）——未命中回退 parseDestination 正则兜底
+        String destination = explicitInputParser.parseDestinationWhitelist(userInput);
+        if (destination == null || destination.isBlank()) {
+            destination = explicitInputParser.parseDestination(userInput);
+        }
+        // CN-B2a：days 权威源=生成内容 days 数组长度（E-173），>0 才覆盖用户输入正则面
+        int routePlanDays = explicitInputParser.parseDaysFromRoutePlan(routePlanJson);
+        Integer days = routePlanDays > 0 ? routePlanDays : explicitInputParser.parseDays(userInput);
         if (destination == null || days == null || days <= 0) {
-            log.warn("[ItineraryWriteback] 无法从用户输入解析目的地/天数，跳过创建: sessionId={}",
-                    sessionId);
+            // CN-B2d（N4）：skip 日志分级——PLANNING 轮建版被跳=异常值得 WARN；
+            // 其余（REFINE 跨城新建等）解析不到 dest/days 属常态 → DEBUG 降噪
+            if (intent == com.travel.common.config.ChatIntent.PLANNING) {
+                log.warn("[ItineraryWriteback] 无法从用户输入解析目的地/天数，跳过创建: sessionId={}",
+                        sessionId);
+            } else {
+                log.debug("[ItineraryWriteback] 无法从用户输入解析目的地/天数，跳过创建: sessionId={}",
+                        sessionId);
+            }
             return Optional.empty();
         }
         Itinerary entity = new Itinerary();
@@ -474,12 +490,46 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
         return findLatestBySession(sessionId, null);
     }
 
+    /** CN-B3d：REFINE 有效目标门端口1实实现——按 session_id 查行程 id 列表。 */
+    @Override
+    public java.util.List<Long> findSessionItineraryIds(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return java.util.List.of();
+        }
+        return itineraryMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Itinerary>()
+                        .eq("session_id", sessionId).select("id"))
+                .stream().map(Itinerary::getId).toList();
+    }
+
     /**
      * M23（P-D/E2）：单锚定时 REFINE 目标=锚定行程（确定性，替代隐式"最近更新"）；
      * 锚定行程仍要求归属本人（selectById 校验在调用方 syncAfterPlanning 语义内）。
      * 多锚定/无锚定回退原"最近更新"语义。
+     * CN-B3e：回退目标收紧——最终目标必须 ∈ findSessionItineraryIds(sessionId)；
+     * 会话集查询**异常=fail-open 维持原候选+WARN**（与 B3d 对齐，防 knowledge 抖动
+     * 掐断合法 REFINE 写回路径）；仅**成功返回空集**时才收紧为无目标（null）。
      */
     private Itinerary findLatestBySession(String sessionId, List<Long> anchorIds) {
+        Itinerary candidate = resolveLatestCandidate(sessionId, anchorIds);
+        if (candidate == null) {
+            return null;
+        }
+        try {
+            java.util.List<Long> sessionIds = findSessionItineraryIds(sessionId);
+            if (!sessionIds.contains(candidate.getId())) {
+                log.warn("[ItineraryWriteback] REFINE 回退目标越界收紧: sessionId={}, candidateId={}",
+                        sessionId, candidate.getId());
+                return null;
+            }
+        } catch (Exception e) {
+            log.warn("[ItineraryWriteback] 会话行程集查询异常，回退目标维持旧行为（fail-open）: sessionId={}",
+                    sessionId);
+        }
+        return candidate;
+    }
+
+    /** CN-B3e：候选解析（原单锚定+最近更新两分支原样抽取，语义零变化）。 */
+    private Itinerary resolveLatestCandidate(String sessionId, List<Long> anchorIds) {
         if (anchorIds != null && anchorIds.size() == 1) {
             Itinerary anchored = itineraryMapper.selectById(anchorIds.get(0));
             if (anchored != null) {

@@ -2,7 +2,7 @@ package com.travel.planning.controller;
 
 import com.travel.common.result.R;
 import com.travel.planning.service.UserService;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +25,7 @@ import java.util.Map;
 public class AuthController {
 
     private final UserService userService;
-    private final com.travel.planning.util.AccessTokenBlacklistService accessTokenBlacklistService;
+    private final com.travel.planning.util.auth.AccessTokenBlacklistService accessTokenBlacklistService;
     private final com.travel.common.auth.TokenAuthService tokenAuthService;
 
     /** CK-E6：HttpOnly refresh cookie 通道开关（默认关=零行为；true=登录/刷新 Set-Cookie+

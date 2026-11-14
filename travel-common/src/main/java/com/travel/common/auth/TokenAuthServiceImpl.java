@@ -37,7 +37,7 @@ public class TokenAuthServiceImpl implements TokenAuthService {
     public TokenAuthServiceImpl(
             @Value("${jwt.secret:}")
             String secret,
-            @Value("${jwt.expiration:86400000}") long expiration,
+            @Value("${jwt.expiration:7200000}") long expiration, // CN-K5：86400000→7200000（24h→2h 泄露窗收紧；审计代行授权；回退=三载体回 86400000）
             @Value("${jwt.refresh-expiration:604800000}") long refreshExpiration,
             // CI-A4：死信前缀对齐——原错挂 travel. 前缀的 enforce-type 键在 yml 顶层 jwt:
             // 面下无此载体（恒落码默认 true），与同类 jwt.secret/jwt.expiration 前缀对齐后接通 yml 面。

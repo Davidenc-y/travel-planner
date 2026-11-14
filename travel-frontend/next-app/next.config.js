@@ -5,18 +5,21 @@ const planningBase = process.env.NEXT_PUBLIC_API_PLANNING || 'http://localhost:8
 const knowledgeBase = process.env.NEXT_PUBLIC_API_KNOWLEDGE || 'http://localhost:8082';
 // M6-34：STREAM_BASE 空串 = 运行时回退 planning 8081，但 CSP 需预放行灰度目标 8083
 const streamBase = process.env.NEXT_PUBLIC_STREAM_BASE || 'http://localhost:8083';
-const connectSrc = ["'self'", 'ws:', 'wss:', planningBase, knowledgeBase];
-if (!connectSrc.includes(streamBase)) connectSrc.push(streamBase);
+
+// CN-A1b：CSP 单源化——buildCsp（与 middleware 同源 lib/csp-policy.js）；connect-src
+// push 去重面（M6-34 场景）随单源退役=CSP 集合语义不变、与 middleware 面字节同构。
+const { buildCsp } = require('./lib/csp-policy');
 
 // E-31（20260918 E-3a）：production 分支剔除 'unsafe-eval'（eval 收紧仅产线）；
 // dev 完整保留（Next dev 工具链依赖）。
 // F-7b（P1-7）：script-src 由 middleware 动态注入 nonce（此处为 _next/static 等非 middleware
 // 覆盖路径的静态 fallback；middleware 动态头优先于此配置——response.headers.set() > headers()）。
 // production fallback 剔除 'unsafe-inline'（middleware nonce 主路径）；dev fallback 保留（Next dev 工具链）。
+// CN-A1b：变量改为值形态（buildCsp 内部拼 script-src 前缀），F-7b/E-31 分支语义不变。
 const isProduction = process.env.NODE_ENV === 'production';
 const scriptSrc = isProduction
-  ? "script-src 'self'"
-  : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+  ? "'self'"
+  : "'self' 'unsafe-inline' 'unsafe-eval'";
 
 const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -29,20 +32,17 @@ const securityHeaders = [
   // 部署态 img-src/connect-src 域复核齐备后，将 key 换为 'Content-Security-Policy'
   // （2026-09-17 D-3c 已切换；unsafe-eval/unsafe-inline 保留属用户决策 C，后续再评估收紧）。
   // E-31（20260918 E-3a）：script-src 见上方 isProduction 分支——production 剔除 unsafe-eval。
+  // CN-A1b：CSP 收敛 buildCsp 单源（裸 https: 面删除=本单元授权项；D-3b 语义保留=reportUri
+  // 显式传 planningBase 推导，违规上报指向 8081 collector 口径不变）
   {
     key: 'Content-Security-Policy',
-    value: [
-      "default-src 'self'",
+    value: buildCsp({
       scriptSrc,
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https: http://localhost:8082 http://192.168.253.129:9000",
-      `connect-src ${connectSrc.join(' ')}`,
-      "font-src 'self' data:",
-      "object-src 'none'",
-      "base-uri 'self'",
-      // D-3b（E-19③）：违规上报指向 8081 collector（apiPlanning=既有 env 推导变量 planningBase 同名口径）
-      `report-uri ${planningBase}/api/v1/csp-report`,
-    ].join('; '),
+      reportUri: `${planningBase}/api/v1/csp-report`,
+      planningBase,
+      knowledgeBase,
+      streamBase,
+    }),
   },
 ];
 

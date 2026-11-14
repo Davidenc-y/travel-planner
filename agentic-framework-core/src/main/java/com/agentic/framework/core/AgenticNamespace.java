@@ -5,7 +5,7 @@ import java.util.Locale;
 /**
  * E-96 命名空间契约（BL-1a）：框架键域命名空间的单一推导入口。
  *
- * <p>三态优先级=显式 {@code agentic.namespace} > 宿主主类包名第二段（如 {@code com.宿主侧旧键} → {@code travel}）> {@code spring.application.name} 去尾段 > {@code app} 兜底。
+ * <p>三态优先级=显式 {@code agentic.namespace} > 宿主主类包名第二段（如 {@code com.迁移期旧键} → {@code travel}）> {@code spring.application.name} 去尾段 > {@code app} 兜底。
  * 框架代码自此禁业务字面量兜底（${travel. 兜底串 / "travel:" 前缀常量 / travel_ MDC 键，E-96 全类清偿）。</p>
  */
 public final class AgenticNamespace {
@@ -42,7 +42,7 @@ public final class AgenticNamespace {
     }
 
     /**
-     * 三态之二：主类包名第二段（如 {@code com.宿主侧旧键} → {@code example}）；
+     * 三态之二：主类包名第二段（如 {@code com.迁移期旧键} → {@code example}）；
      * 无第二段或段非法返回 null（回落链继续）。
      */
     public static String fromMainClassPackage(String packageName) {

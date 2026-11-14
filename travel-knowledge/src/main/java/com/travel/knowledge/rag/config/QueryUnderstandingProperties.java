@@ -60,7 +60,7 @@ public class QueryUnderstandingProperties {
     /** CL-C9：后缀单源（键 travel.rag.query-understanding.city-suffixes，committed 显式值=单源载体；
      *  码内默认=同值兜底〔ChatWordLists 缺省词保底先例同构〕——直构/冷绑定零破坏；
      *  yml 显式空表绑定覆盖默认→消费面 ISE fail-fast=E-148 抓配置错误面）。 */
-    private List<String> citySuffixes = java.util.List.of("自治区", "自治州", "林区", "地区", "盟", "市");
+    private List<String> citySuffixes = java.util.List.of("自治区", "自治州", "林区", "地区", "盟", "州", "市"); // CN-G2a：+单字州
 
     /** CL-C9：城市别名 raw 对（键 travel.rag.query-understanding.city-aliases，形态="别名=规范城"数组——
      *  Map 块绑定=loader 展平 converter 缺失面+k=v 披露；解析视图=cityAliasMap() 懒解析）。 */

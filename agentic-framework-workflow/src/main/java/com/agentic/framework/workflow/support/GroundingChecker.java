@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * <p>延续 M7-8「确定性兜底优先」哲学：查询理解输入端已有 validateLlmType 锚定，
  * 本契约把同一思路扩展到<b>生成输出端</b>——校验子 Agent 输出的景点名是否落在
  * 检索候选集中，未命中即可能来自训练数据编造，写入 trace 观测（默认不阻断输出，
- * 避免「宿主示例实体 vs 宿主示例实体博物院」类名称模糊误伤可用性）。</p>
+ * 避免「示例实体 vs 示例实体博物院」类名称模糊误伤可用性）。</p>
  *
  * <p>匹配策略：名称归一化（去常见后缀）+ 双向 contains，两者任一命中即算有据。
  * check/checkText/checkRetention 无实例状态=契约 default 实现；annotate 依赖
@@ -45,7 +45,7 @@ public interface GroundingChecker {
     Pattern LINE_ITEM = Pattern.compile(
             "^\\s*(?:\\d+[.、)]|[-*•])\\s*(.*)$");
 
-    /** 行首 timeSlot 前缀（"09:00-12:00 宿主示例实体" → "宿主示例实体"） */
+    /** 行首 timeSlot 前缀（"09:00-12:00 示例实体" → "示例实体"） */
     Pattern TIME_PREFIX = Pattern.compile(
             "^\\s*\\d{1,2}:\\d{2}(?:\\s*[-—~至到]\\s*\\d{1,2}:\\d{2})?\\s*");
 
@@ -76,7 +76,7 @@ public interface GroundingChecker {
      * ① JSON 数组（原 check）；② 嵌套 JSON（routePlan {@code days[].attractions[].name}）；
      * ③ 格式化文本（SupervisorResponseFormatter 渲染的编号/圆点列表）。
      *
-     * <p>真实链路实证：聊天回答被渲染成「1. 宽窄巷子（文化·…）」、宿主条目 routePlan 是
+     * <p>真实链路实证：聊天回答被渲染成「1. 景点条目（分类·…）」形态、候选条目 routePlan 是
      * 嵌套 days 结构，原 check 只能解析 JSON 数组元素 name，两处挂载点均静默跳过
      * （groundingRate 从未落库）。本方法统一收口提取后校验。</p>
      */
@@ -208,7 +208,7 @@ public interface GroundingChecker {
 
     /**
      * M8-7：从格式化文本中按行提取景点名。
-     * 支持 "1. 宿主示例实体博物院（文化·…）" / "- 09:00-12:00 天坛公园（自然）"；
+     * 支持 "1. 景点条目名（分类·…）" / "- 09:00-12:00 条目名（分类）" 等编号/列表行形态；
      * 备注/说明/交通等行跳过。
      */
     static List<String> extractNamesFromFormattedLines(String text, java.util.List<String> skipPrefixes) {
@@ -305,7 +305,7 @@ public interface GroundingChecker {
         return normalize(c, suffixes).equals(normalize(o, suffixes));
     }
 
-    /** 去常见后缀（剩余长度 ≥2）；"宿主示例实体博物院" → "宿主示例实体"、"天坛公园" → "天坛" */
+    /** 去常见后缀（剩余长度 ≥2）；"示例实体博物院" → "示例实体"、"天坛公园" → "天坛" */
     public static String normalize(String name, java.util.List<String> suffixes) {
         String n = name == null ? "" : name.trim();
         for (String suffix : suffixes) {

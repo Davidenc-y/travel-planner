@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "agentic.structquery.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "false",
+      "description": "结构化查询装配总开关（默认休眠；D 系开闸前置）"
+    }
+  ]
+}

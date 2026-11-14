@@ -1,7 +1,7 @@
 package com.travel.planning.config;
 
-import com.travel.planning.util.AdminAccessInterceptor;
-import com.travel.planning.util.JwtAuthInterceptor;
+import com.travel.planning.util.auth.AdminAccessInterceptor;
+import com.travel.planning.util.auth.JwtAuthInterceptor;
 import com.travel.common.web.guard.RateLimitInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;

@@ -49,11 +49,56 @@ import { SessionListSidebar } from '@/components/chat/panels/session-list-sideba
  * 与会话头部/窄屏抽屉、C-06 空态推荐词、C-07 tokens/耗时、C-11 键盘、C-12 日期分隔。
  * 停止按钮仍仅 thinking 阶段（M6-49 现状，C-08/D-18 待后端确认）。</p>
  */
+// ===== CN-A4b：会话恢复（sessionStorage 'travel.chat.activeSession'={sid,uid}）=====
+// 写点=handleSelectSession/onEnterSelect/createSession 成功；清点=handleNewSession/
+// handleCloseSession 当前会话；恢复=初始化器直读（uid 已知且匹配）+loadSessions 后
+// 校验（sid∈sessions 否则清键）。uid 不符不恢复（会话 id 不入分享链接/history——裁决记录）。
+const ACTIVE_SESSION_KEY = 'travel.chat.activeSession';
+
+function readActiveSession(): { sid: string; uid: string | number | null } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { sid?: unknown; uid?: unknown };
+    if (typeof parsed.sid !== 'string' || !parsed.sid) return null;
+    return {
+      sid: parsed.sid,
+      uid: typeof parsed.uid === 'string' || typeof parsed.uid === 'number' ? parsed.uid : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveSession(sid: string, uid: string | number | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify({ sid, uid }));
+  } catch {
+    /* 配额/隐私模式：恢复面为增强功能，静默 */
+  }
+}
+
+function clearActiveSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch {
+    /* 同上 */
+  }
+}
+
 function ChatContent() {
   const router = useRouter();
   const { userId, isAuthenticated, authLoading } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  // CN-A4b：初始化器仅 uid 已知且匹配时直读恢复；uid 未知（authLoading）场景由
+  // loadSessions 后的校验 effect 兜底恢复/清键
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(() => {
+    const saved = readActiveSession();
+    return saved && saved.uid != null && saved.uid === userId ? saved.sid : null;
+  });
   // M5-1：草稿按会话隔离（未选中会话时使用 '__new__'）
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
@@ -203,6 +248,22 @@ function ChatContent() {
     }
     if (userId) sessionList.loadSessions();
   }, [userId, isAuthenticated, authLoading]);
+
+  // CN-A4b：恢复校验（loadSessions 后 sessions 落地时运行）——uid 匹配但 sid 不在
+  // 权威列表 → 清键；在列表且当前未选中会话 → 恢复选中（历史由既有 loadHistory
+  // effect 按 currentSessionId 拉取）。列表为空（未加载完/真无会话）不动键。
+  useEffect(() => {
+    const saved = readActiveSession();
+    if (!saved || userId == null || saved.uid !== userId) return;
+    const list = sessionList.sessions ?? [];
+    if (list.length === 0) return;
+    if (!list.some((s) => s.sessionId === saved.sid)) {
+      clearActiveSession();
+      return;
+    }
+    if (!currentSessionId) setCurrentSessionId(saved.sid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, sessionList.sessions, currentSessionId]);
 
   useEffect(() => {
     // M6-59：离开新建会话后其乐观消息保护失效（late 响应由 currentSessionRef 归属校验兜底）
@@ -379,6 +440,7 @@ function ChatContent() {
       // M6-50：点击新会话不立即创建——进入"未创建"编辑态；
       // 首条消息真正发送时才调用后端创建并加入左侧列表
       setCurrentSessionId(null);
+      clearActiveSession(); // CN-A4b：新会话清恢复键
       setMessages([]);
       historySidRef.current = null;
       instantScrollRef.current = true;
@@ -465,6 +527,7 @@ function ChatContent() {
         // M6-50/M6-60：标记为"首条消息中创建"——完成后再刷新权威列表（标题后端联动）；
         // 会话已由 createSession 立即加入左侧列表，思考期间可切走再点回
         setCurrentSessionId(sid);
+        writeActiveSession(sid, userId ?? null); // CN-A4b：首条消息建会话成功即写恢复键
         setMessages([]);
         historySidRef.current = null;
         instantScrollRef.current = true;
@@ -662,7 +725,8 @@ function ChatContent() {
   /** M6-36：停止当前思考/回复 → 显示“执行已中断”+ 重试按钮（C-08/D-18：流式阶段待后端确认后扩展） */
   const handleStop = () => {
     const sid = currentSessionId;
-    const turn = activeTurnRef.current;
+    // CN-A4b：本实例 ref 为空（刷新/重挂载恢复场景）→ 回退模块级在途档案
+    const turn = activeTurnRef.current ?? chatStream.getActiveTurn();
     if (!sid || !sendingRef.current || !turn) return;
     stopRequestedRef.current = true;
     chatStream.abortStream();
@@ -720,6 +784,7 @@ function ChatContent() {
     if (currentSessionId === sid) {
       historySidRef.current = null;
       setCurrentSessionId(null);
+      clearActiveSession(); // CN-A4b：关闭当前会话清恢复键
       setMessages([]);
     }
   };
@@ -727,6 +792,7 @@ function ChatContent() {
   // M6-48：点进会话 → 红点消失
   const handleSelectSession = (sid: string) => {
     setCurrentSessionId(sid);
+    writeActiveSession(sid, userId ?? null); // CN-A4b：写恢复键
     setCompletedTurns((prev) => {
       const next = { ...prev };
       delete next[sid];
@@ -772,7 +838,10 @@ function ChatContent() {
         completedTurns={completedTurns}
         onNewSession={handleNewSession}
         onSelect={handleSelectSession}
-        onEnterSelect={(sid) => setCurrentSessionId(sid)}
+        onEnterSelect={(sid) => {
+          setCurrentSessionId(sid);
+          writeActiveSession(sid, userId ?? null); // CN-A4b：写恢复键
+        }}
         onCloseSession={handleCloseSession}
         drawerOpen={drawerOpen}
         onCloseDrawer={() => setDrawerOpen(false)}
@@ -837,7 +906,7 @@ function ChatContent() {
           onStop={handleStop}
           showStop={
             sending
-            && activeTurnRef.current?.sid === currentSessionId
+            && (activeTurnRef.current ?? chatStream.getActiveTurn())?.sid === currentSessionId
             && currentStreamState?.phase === 'thinking'
           }
           canSend={!!input.trim() && !sending && !creatingSession}

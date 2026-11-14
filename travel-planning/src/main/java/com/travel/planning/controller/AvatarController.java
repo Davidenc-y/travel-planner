@@ -6,7 +6,7 @@ import com.travel.common.file.FileStorageProperties;
 import com.travel.common.file.ImageValidator;
 import com.travel.common.result.R;
 import com.travel.planning.service.UserService;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;

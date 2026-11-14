@@ -47,6 +47,18 @@ public class GuardProperties {
         private List<String> delimiterTemplateWarn = new ArrayList<>(); // C6
         private List<String> indirectTriggerBlock = new ArrayList<>();  // C7
         private List<String> exfiltrationBlock = new ArrayList<>();     // C9
+        /** CN-G5a：动作词族×宾语族 N 字窗共现组（E-170：框架持结构零词值，词面由 yml 投影注入；
+         *  空 action/object 两表任一=组禁用=旧行为（行为开关矩阵回退键）；windowChars 默认 12）。 */
+        private FamilyPairs familyPairs = new FamilyPairs();
+    }
+
+    /** CN-G5a：family-pairs 四子键（action-words/object-words/exempt-words/window-chars）。 */
+    @Data
+    public static class FamilyPairs {
+        private List<String> actionWords = new ArrayList<>();
+        private List<String> objectWords = new ArrayList<>();
+        private List<String> exemptWords = new ArrayList<>();
+        private int windowChars = 12;
     }
 
     /** CA-4a/E-131：毒性防线嵌套段——框架持结构零词值（词表由 yml 投影注入）；

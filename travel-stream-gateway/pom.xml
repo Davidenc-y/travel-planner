@@ -19,6 +19,19 @@
         禁依赖任何聊天域模块（P0⑬：网关禁嵌聊天域——旧 webflux 整域复制的教训）；
         业务全在 planning 进程，网关仅 WebClient 消费 /messages/stream 并转发。</description>
 
+        <dependencyManagement>
+        <dependencies>
+            <!-- CN-F5②：agentic-bom import（框架坐标统一版本面） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-bom</artifactId>
+                <version>1.0-SNAPSHOT</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- BD-4：%tid 日志链路 toolkit（版本由根 dependencyManagement 管理） -->
         <dependency>

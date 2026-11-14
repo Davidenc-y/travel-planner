@@ -2,7 +2,7 @@ package com.travel.knowledge.rag.support;
 
 import com.travel.knowledge.rag.support.SourceAuthorityRegistry;
 
-import com.agentic.framework.rag.support.query.MilvusExprBuilder;
+import com.agentic.framework.rag.support.query.MilvusExprs;
 import com.travel.knowledge.rag.model.QueryIntent;
 import com.travel.knowledge.rag.config.RagRetrievalProperties;
 import lombok.RequiredArgsConstructor;
@@ -190,12 +190,12 @@ public class RagFilterBuilder {
         List<String> parts = new ArrayList<>();
         if (StringUtils.hasText(intent.city())) {
             // S-E0：参数化构建器（C-08-01 注入清偿）
-            parts.add(MilvusExprBuilder.eq("city", intent.city()));
+            parts.add(MilvusExprs.eq("city", intent.city()));
         }
         // CG-A4：软模式名称型查询 type 从 expr 移除（Milvus expr 无加权面，方案允许"移除或改加权"）
         if (StringUtils.hasText(intent.type())
                 && !(nameQueryTypeSoft && isNameQuery(intent.rawQuery()))) {
-            parts.add(MilvusExprBuilder.eq("type", intent.type()));
+            parts.add(MilvusExprs.eq("type", intent.type()));
         }
         if (intent.freeOnly()) {
             parts.add("free_entry == 1");

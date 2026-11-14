@@ -69,6 +69,11 @@ spring:
             data-id: travel-sentinel-system-stream-gateway.json
             rule-type: system
 travel:
+  # CN-K7：CORS 本机 origin 附加开关 committed 载体（默认 false=生产硬化——
+  # 原零载体落 @Value 缺省 true=恒含 localhost 面；local profile 块=true 开发面；
+  # 代码 @Value 缺省 true 保留=键缺省兜底面；回退=revert）
+  cors:
+    local-origins-enabled: false
   # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
   # NACOS_ADDR 通用恒检守卫内置=生效必填集 两键（NACOS+REDIS_HOST）；仅 prod profile 生效，dev 面零影响）
   common:
@@ -84,7 +89,7 @@ travel:
 # fail-fast，M21-1 受控配置不携带默认密钥——本地经环境变量 JWT_SECRET 注入）
 jwt:
   secret: ${JWT_SECRET:}
-  expiration: 86400000
+  expiration: 7200000 # CN-K5：24h→2h（chat yml 同值双载体；审计代行授权）
   refresh-expiration: 604800000
 
 # ============ OpenAPI 文档（BC-2，webflux 版）============
@@ -95,3 +100,13 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
+
+---
+# CN-K7：本机开发 profile——local origins 附加开启（生产 profile 不含此文档=关闭）
+spring:
+  config:
+    activate:
+      on-profile: local
+travel:
+  cors:
+    local-origins-enabled: true

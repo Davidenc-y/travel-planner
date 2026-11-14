@@ -25,7 +25,8 @@ function LoginContent() {
   useEffect(() => {
     if (isAuthenticated) {
       const from = new URLSearchParams(window.location.search).get('from');
-      router.replace(from && from.startsWith('/') ? from : '/');
+      // CN-K8（INJ-9）：open redirect 校验——/^\/(?!\/)/ 拒协议相对外域（//evil.com），过站内路径
+      router.replace(from && /^\/(?!\/)/.test(from) ? from : '/');
     }
   }, [isAuthenticated, router]);
 
@@ -44,7 +45,8 @@ function LoginContent() {
       // F97：整页跳转（cookie 已写入，服务端 middleware 必然放行），
       // 避免客户端 router 导航与 middleware 竞争导致"停留在登录页、需手动刷新"
       const from = new URLSearchParams(window.location.search).get('from');
-      const target = from && from.startsWith('/') ? from : '/';
+      // CN-K8（INJ-9）：同上正则面
+      const target = from && /^\/(?!\/)/.test(from) ? from : '/';
       window.location.href = target;
     } catch (err: unknown) {
       const message = '登录失败: ' + getErrorMessage(err);

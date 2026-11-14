@@ -3,6 +3,8 @@ import type { NextRequest } from 'next/server';
 // RK-18/E-10：JWT exp 解析单源化（原本地 tokenExpired 与 lib/token.isTokenExpired 逐字等价；
 // 调用点 token && 守卫下 lib 版 !token→true 分支不可达，语义等价）
 import { isTokenExpired } from '@/lib/token';
+// CN-A1b：CSP 单源化（lib/csp-policy.js buildCsp；指令集/序与原数组逐指令一致）
+import { buildCsp } from '@/lib/csp-policy';
 
 /**
  * 路由守卫（F91）：未登录访问受保护页 → /login。
@@ -40,17 +42,15 @@ export function middleware(req: NextRequest) {
   const planningBase = process.env.NEXT_PUBLIC_API_PLANNING || 'http://localhost:8081';
   const knowledgeBase = process.env.NEXT_PUBLIC_API_KNOWLEDGE || 'http://localhost:8082';
   const streamBase = process.env.NEXT_PUBLIC_STREAM_BASE || 'http://localhost:8083';
-  const csp = [
-    "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'${isProduction ? '' : " 'unsafe-eval'"}`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: http://localhost:8082 http://192.168.253.129:9000",
-    `connect-src 'self' ws: wss: ${planningBase} ${knowledgeBase} ${streamBase}`,
-    "font-src 'self' data:",
-    "object-src 'none'",
-    "base-uri 'self'",
-    `report-uri ${planningBase}/api/v1/csp-report`,
-  ].join('; ');
+  // CN-A1b：CSP 收敛 buildCsp 单源（指令集/序与原数组逐字节一致，唯一差异=新增瓦片白名单
+  // 两域；env 推导保留并显式传入，reportUri 必传=buildCsp 对该参无默认值）。
+  const csp = buildCsp({
+    scriptSrc: `'self' 'nonce-${nonce}'${isProduction ? '' : " 'unsafe-eval'"}`,
+    reportUri: `${planningBase}/api/v1/csp-report`,
+    planningBase,
+    knowledgeBase,
+    streamBase,
+  });
 
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-nonce', nonce); // 传递给 RSC/SSR 层（如需在组件内引用 nonce）

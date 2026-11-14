@@ -10,7 +10,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>BU-12②：trace 三镜像键（trace-enabled/store/buffer-size）已删——真面=agentic.trace.*
  * （AgenticTraceProperties 单源）；本类不再镜像业务/他模块键域。
- * （历史声明面曾镜像 {@code 宿主侧旧键*} 键域缺省，BO-2b：legacy TraceProperties 已删，
+ * （历史声明面曾镜像 {@code 迁移期旧键*} 键域缺省，BO-2b：legacy TraceProperties 已删，
  * 不删——红线⑬ 精神）。cancellation 通道旋钮留旧类（跨实例广播为部署面配置，暂不纳入
  * 框架声明面）。既有部署旧键经 BG-5 兼容层双读继续生效（§六披露）。</p>
  *

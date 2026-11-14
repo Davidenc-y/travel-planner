@@ -1,10 +1,10 @@
-package com.travel.common.config;
+package com.agentic.framework.core.config;
 
 /**
  * CK-E3：prod profile 必填 fail-fast——NACOS_ADDR 通用恒检 + 各服务自声明 travel.common.prod-required-keys。
  * 非 prod profile 零影响；travel.common.prod-required-guard.enabled=false 可关。
  * 注册：travel-common/src/main/resources/META-INF/spring.factories
- *   org.springframework.boot.env.EnvironmentPostProcessor=com.travel.common.config.ProdRequiredConfigGuard
+ *   org.springframework.boot.env.EnvironmentPostProcessor=com.agentic.framework.core.config.ProdRequiredConfigGuard
  */
 public class ProdRequiredConfigGuard implements org.springframework.boot.env.EnvironmentPostProcessor {
 

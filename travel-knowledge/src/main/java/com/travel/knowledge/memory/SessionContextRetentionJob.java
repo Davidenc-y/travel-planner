@@ -21,7 +21,7 @@ import java.time.format.DateTimeFormatter;
  * {@code yyyy-MM-dd'T'HH:mm:ss}（写入链 SessionKnowledgeWriter:38 ISO 定宽，字典序比较正确；
  * 预检=样本格式一致性，混格式=P0 上报流）生成；ES deleteByQuery(session_context, range
  * createdAt &lt; cutoff, batchSize 500) + Milvus delete(expr createdAt &lt; "cutoff"——VarChar
- * 字典序，常量入参过 MilvusExprBuilder 形 API)；两侧计数对账日志，单轮上限 5000 文档防洪。
+ * 字典序，常量入参过 MilvusExprs 形 API)；两侧计数对账日志，单轮上限 5000 文档防洪。
  * 建议值 30d；实跑=审计段（先 dry 统计各龄段条数）。</p>
  *
  * @author david_ency
@@ -74,7 +74,7 @@ public class SessionContextRetentionJob {
 
     /** Milvus expr（包级可见=单测断言面；常量入参过 builder 形 sanitize——E-148 唯一入口不变式）。 */
     static String milvusExpr(String cutoff) {
-        return "createdAt < \"" + com.agentic.framework.rag.support.query.MilvusExprBuilder
+        return "createdAt < \"" + com.agentic.framework.rag.support.query.MilvusExprs
                 .sanitize("createdAt", cutoff) + "\"";
     }
 

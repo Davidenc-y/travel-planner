@@ -784,6 +784,63 @@ a mandatory re-briefing (方案 §〇 retrospective) first** — the axis is clo
 
 **冒烟唯一入口声明**：`restart.sh` 为本地冒烟起停唯一入口（环境装载=allexport 判例；勿散起 `java -jar` 以免凭据面漂移）。
 
+## 12. New Business 15-Minute Onboarding (CN-F7)
+
+> CN-F7 一页接入手册：从零到 boot 冒烟通过的最短路径。前置=JDK 21 + Maven + Docker（MySQL/Redis/ES/Milvus）。
+
+### ① Namespace（三态派生，单键）
+
+```yaml
+agentic:
+  namespace: mybiz        # 键域前缀（缺省 travel；Redis 键/ES 索引/Milvus collection 全量随 ns）
+```
+
+框架侧自动派生：`AgenticNamespace.resolve(env)`；业务侧旧键经 NamespaceBridge 投影（零改动兼容）。
+
+### ② 按需实现契约接口（plain @Component，组件扫描拾取）
+
+| 契约 | 模块 | 用途 | 生产参考实现 |
+|---|---|---|---|
+| Retriever | rag | 检索策略段 | NaiveRagStrategy / HybridRagStrategy |
+| EtlChannel | etl | ETL 通道 | CacheInvalidateEtlChannel |
+| WorkflowNode | workflow | ReAct 节点 | 四 ReAct agents |
+| MemorySlot | memory | 记忆槽位 | （SPI 面） |
+| TraceStore | trace | 轨迹存储 | mysql/log 两态 |
+| EventBusPort | etl | 事件总线 | RedisStreamEventBus（+rabbit 面 E5） |
+| RoutingStrategy | gateway | 模型路由 | RoleRoutingStrategy（CN-H2 单实现裁定：生产唯一实现，防推测面漂移） |
+| ReadOnlyDataSourceProvider | structquery | 只读数据源 | knowledge ReadonlyDataSourceConfig |
+
+完整 24 种契约清单见 `ci/arch-check.sh` E-67 SPI 活化度报告输出。
+
+### ③ agentic.* 键（@ConfigurationProperties 声明面，@Value 桥接面）
+
+- 前缀纪律（E-71）：框架侧一律 `agentic.<module>.*`（`prefix = "..."` 等号带空格形态）
+- 必填防线：`travel.common.prod-required-keys` / `agentic.common.prod-required-keys`（双键桥=存量部署兼容；prod profile fail-fast，CK-E3）
+- 开关回退：`*.enabled=false` 一键回退=铁律 7
+
+### ④ META-INF/services（错误码映射）
+
+业务错误码若需跨服务透传映射，在 `src/main/resources/META-INF/services/` 注册映射器（错误码单一归属面，CK-B3 无重用纪律）。
+
+### ⑤ Marker 类（SPI 活化度报告锚）
+
+空 marker 类（如 `public class MyRagMarker {}`）放对应模块包下——`ci/arch-check.sh` E-67 SPI 活化度报告按 marker 计数（BM 系判据：SPI 有生产实现即活）。
+
+### ⑥ prod-required-keys 声明
+
+prod profile 启动前置自声明（EnvironmentPostProcessor fail-fast，CK-E3）：
+
+```yaml
+travel:
+  common:
+    prod-required-keys: MY_DB_HOST,MY_API_KEY
+```
+
+### 冒烟
+
+`bash scripts/restart.sh`（本地冒烟唯一入口；allexport 环境装载）→ 服务健康端点 200 → 完成。
+
+
 ## License
 
 All Rights Reserved

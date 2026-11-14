@@ -37,14 +37,14 @@ public class ChatCancellationPubSubConfig {
             RedisConnectionFactory connectionFactory,
             TurnCancellationSubscriber subscriber,
             ChatCancellationPubSubProperties props,
-            ObjectProvider<CancellationListenerObserver> cancellationObserverProvider,
+            ObjectProvider<CancellationObservabilityPort> cancellationObserverProvider,
             Environment environment) {
         RedisMessageListenerContainer container =
                 buildContainer(connectionFactory, subscriber, props.getChannel());
         ChatCancellationListenerLifecycle lifecycle = new ChatCancellationListenerLifecycle(container);
         // AK-1d：观测面挂接（ObjectProvider 软化——窄测试上下文缺 bean=降级跳过，
         // 生产面 EventConsumerRegistry 经组件扫描必在）
-        CancellationListenerObserver observer = cancellationObserverProvider.getIfAvailable();
+        CancellationObservabilityPort observer = cancellationObserverProvider.getIfAvailable();
         if (observer != null) {
             // BN-3（R3 定版）：第三参=观测展示键"传参字面量"非配置读取——改 AgenticNamespace
             // 拼接（ns+".chat.cancellation.enabled"；ns=travel 下与原值逐字节等价；

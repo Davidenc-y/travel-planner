@@ -7,6 +7,7 @@ import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 /**
@@ -27,7 +28,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
  */
 @Slf4j
 @Configuration
-@ConditionalOnProperty(name = "travel.eventbus.type", havingValue = "rabbit")
+@ConditionalOnExpression("'${travel.eventbus.mode:redis}'.equals('rabbit') || '${travel.eventbus.mode:redis}'.equals('dual') || '${travel.eventbus.type:redis}'.equals('rabbit')")
 public class RabbitEventBusConfig {
 
     /** rabbit 通道名（StreamBridge 目标 binding；队列拓扑与实弹归审计，见 RabbitMQ实弹手册） */
@@ -42,20 +43,44 @@ public class RabbitEventBusConfig {
      * 默认 type=redis 时本配置零装配、唯一 Bean=RedisStreamEventBus（注入无歧义）。
      */
     @Bean
-    @Primary
-    public EventBusPort rabbitEventBus(StreamBridge streamBridge) {
-        return new RabbitEventBus(streamBridge);
+    // CN-E5：@Primary 移除——DualEventBus @Primary 路由按 mode（本 bean 降为普通 bean 供 Dual 组装）
+    public EventBusPort rabbitEventBus(StreamBridge streamBridge,
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistry) {
+        return new RabbitEventBus(streamBridge, meterRegistry.getIfAvailable());
     }
 
     /**
      * rabbit 通道实现：信封 JSON → StreamBridge 发 travel-event。
+     *
+     * <p>CN-E4：发端观测留痕——发送失败/异常双计数（travel.eventbus.rabbit.publish.fail/
+     * .exception，MeterRegistry 可选=null 安全）+WARN 既有面保留；javadoc 披露
+     * publisher-confirm=none 语义边界（StreamBridge 默认不等 broker confirm——影子期
+     * Redis 兜底语义不变；rabbit-only 收尾窗再评估 correlated confirm——BA §⑦ 先例）。</p>
      */
     static class RabbitEventBus implements EventBusPort {
 
         private final StreamBridge streamBridge;
 
-        RabbitEventBus(StreamBridge streamBridge) {
+        private final io.micrometer.core.instrument.MeterRegistry meterRegistry;
+
+        RabbitEventBus(StreamBridge streamBridge,
+                io.micrometer.core.instrument.MeterRegistry meterRegistry) {
             this.streamBridge = streamBridge;
+            this.meterRegistry = meterRegistry;
+        }
+
+        private void increment(String counter, String outcome) {
+            if (meterRegistry == null) {
+                return;
+            }
+            try {
+                io.micrometer.core.instrument.Counter.builder(counter)
+                        .tag("outcome", outcome)
+                        .register(meterRegistry)
+                        .increment();
+            } catch (Exception ignored) {
+                // 观测失败不阻断发布主流程（best-effort）
+            }
         }
 
         @Override
@@ -65,11 +90,13 @@ public class RabbitEventBusConfig {
                 if (!sent) {
                     log.warn("[RabbitEventBus] StreamBridge 发送失败（未路由到 binding）: type={}, key={}",
                             envelope.type(), envelope.key());
+                    increment("travel.eventbus.rabbit.publish", "not_routed");
                 }
                 return sent;
             } catch (Exception e) {
                 log.warn("[RabbitEventBus] 发送异常（调用方回退同步执行）: type={}, key={}, error={}",
                         envelope.type(), envelope.key(), e.getMessage());
+                increment("travel.eventbus.rabbit.publish", "exception");
                 return false;
             }
         }

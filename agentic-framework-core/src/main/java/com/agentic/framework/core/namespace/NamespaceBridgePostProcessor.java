@@ -248,24 +248,9 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
      * → {@code agentic.etl.scan-interval-ms}（R6 语义映射表 batch-size↔scanBatchSize 异名对）。
      */
     private static String rewriteTarget(String target) {
-        if (target.startsWith("agentic.llm.")) {
-            return "agentic.memory." + target.substring("agentic.".length());
-        }
-        if (target.startsWith("agentic.rag.rag.")) {
-            return "agentic.rag." + target.substring("agentic.rag.rag.".length());
-        }
-        if (target.startsWith("agentic.chat.stream.")) {
-            return "agentic.stream." + target.substring("agentic.chat.stream.".length());
-        }
-        if (target.equals("agentic.etl.change-scan.enabled")) {
-            return "agentic.etl.scan-enabled";
-        }
-        if (target.equals("agentic.etl.change-scan.batch-size")) {
-            return "agentic.etl.scan-batch-size";
-        }
-        if (target.equals("agentic.etl.change-scan.interval-ms")) {
-            return "agentic.etl.scan-interval-ms";
-        }
+        // CN-I1 审计实删（2026-11-14）：四段位重写规则退役——committed 面（I1 预检 LIVE-KEY=0）
+        // 与 Nacos 六 dataId 快照（本日审计逐键核验零残留）双面清空，历史环境兼容使命完成；
+        // identity 映射成为唯一路径（rewriteTarget(name)==name 恒真，段位重写族闭账）。
         return target;
     }
 

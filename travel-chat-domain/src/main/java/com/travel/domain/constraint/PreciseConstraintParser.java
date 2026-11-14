@@ -27,24 +27,39 @@ import java.util.concurrent.TimeoutException;
 @Component
 public class PreciseConstraintParser {
 
+    /** CN-F0②（E-86）：类共享静态 MAPPER（FAIL_ON_UNKNOWN_PROPERTIES=true 配置面保持）。 */
+    private static final ObjectMapper SHARED_MAPPER = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
+
     private static final long TIMEOUT_MS = 3_000L;
 
     private final ChatModel lightModel;
     private final PromptTemplates promptTemplates;
     private final ObjectMapper mapper;
 
+    /** CN-K1a：用户段围栏开关（同 ChatIntentClassifier 面——committed true/码内默认 false 兜底）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    private boolean userFenceEnabled;
+
+    /** 开关覆盖面（包级=单测直设）。 */
+    void setUserFenceEnabled(boolean enabled) {
+        this.userFenceEnabled = enabled;
+    }
+
     public PreciseConstraintParser(ChatModel lightModel, PromptTemplates promptTemplates) {
         this.lightModel = lightModel;
         this.promptTemplates = promptTemplates;
-        this.mapper = new ObjectMapper()
-                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
+        // CN-F0②（E-86）：类共享静态 MAPPER 赋值（每实例构造 retired，R22 四形态）
+        this.mapper = SHARED_MAPPER;
     }
 
     /** 抽取入口（fail-closed：永不抛出，异常/超时/畸形/越界=empty()）。 */
     public ConstraintSpec parse(String query) {
         try {
+            // CN-K1a：用户段围栏统一（QU 面先例同款——fenceOn=false=字节等值；null 先归一空串）
             String prompt = promptTemplates.load("constraint_extract")
-                    .replace("{QUERY}", query == null ? "" : query);
+                    .replace("{QUERY}", com.travel.domain.agent.UserFence
+                            .wrap(userFenceEnabled, query == null ? "" : query));
             var future = java.util.concurrent.CompletableFuture
                     .supplyAsync(() -> lightModel.call(new Prompt(prompt)))
                     .orTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS);

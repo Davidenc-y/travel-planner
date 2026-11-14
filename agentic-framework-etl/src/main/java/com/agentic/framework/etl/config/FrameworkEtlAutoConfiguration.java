@@ -19,7 +19,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 /**
  * 框架 ETL 装配（BE-8 壳，BF-9 实质化，BG-4a 条件化；E-68/E-70）。
  *
- * <p>Properties 通道：原 EtlChangeScanProperties（{@code 宿主侧旧键*} 既有键绑定）
+ * <p>Properties 通道：原 EtlChangeScanProperties（{@code 迁移期旧键*} 既有键绑定）
  * 注册迁至本类 @EnableConfigurationProperties（原 @Component 走 knowledge 扫描退役）；
  * BO-2b（E-103②）：业务消费方 EtlChangeScanService 已迁 AgenticEtlProperties（R6 异名对
  * 经桥接三精确规则等价），legacy 注册撤除（零注入+注册点单化双核验）。

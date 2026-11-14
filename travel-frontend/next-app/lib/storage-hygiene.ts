@@ -7,6 +7,9 @@ import { isTokenExpired } from './token';
 
 export const ACCESS_TOKEN_KEY = 'accessToken';
 export const REFRESH_TOKEN_KEY = 'refreshToken';
+/** CN-K6a：跨标签登出广播哨兵键（logout 写入后立即清除=storage 事件瞬时面；
+ *  refreshToken 键在 cookie 通道本就不写=旧广播面失效——哨兵键承载双模式广播）。 */
+export const LOGOUT_SENTINEL_KEY = 'logout-sentinel';
 
 export interface TokenStorage {
   getItem(key: string): string | null;
@@ -33,14 +36,15 @@ export function sweepExpired(storage?: TokenStorage | null): SweepResult {
 }
 
 /**
- * storage 事件判定：其他标签页移除 refreshToken（newValue 为 null）→ 登出广播；
- * 新增/改值（登录动作）与其他键均不触发。
+ * CN-K6a：storage 事件判定——其他标签页写 logout-sentinel（newValue 非空）→ 登出广播；
+ * 其他键不触发。（旧面=refreshToken 移除判定：cookie 通道不写 refreshToken=广播失效，
+ * 哨兵键双模式覆盖；登出后 sentinel 立即清除=下次 storage 事件不误触发。）
  */
 export function isLogoutBroadcast(e: { key: string | null; newValue: string | null }): boolean {
-  return e.key === REFRESH_TOKEN_KEY && e.newValue === null;
+  return e.key === LOGOUT_SENTINEL_KEY && e.newValue !== null;
 }
 
-/** 跨标签登出监听：其他标签页登出（refreshToken 被移除）时回调 cb；返回退订函数。 */
+/** 跨标签登出监听：其他标签页登出（logout-sentinel 写入）时回调 cb；返回退订函数。 */
 export function watchLogout(cb: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   const handler = (e: StorageEvent) => {

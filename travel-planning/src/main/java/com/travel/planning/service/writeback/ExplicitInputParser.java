@@ -141,12 +141,68 @@ public class ExplicitInputParser {
         return null;
     }
 
+    /**
+     * CN-B2a：days 权威源=生成内容 days 数组长度（E-173）。
+     * 兼容根级 days 与 routePlan.days 两形态（与 extractStartDate 同口径——预检适配）；
+     * 空/非数组/解析异常返回 -1（调用方按 >0 判定回退用户输入正则面；空数组返回 0 亦非主源）。
+     */
+    public int parseDaysFromRoutePlan(String routePlanJson) {
+        if (routePlanJson == null || routePlanJson.isBlank()) {
+            return -1;
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode root = objectMapper.readTree(routePlanJson);
+            com.fasterxml.jackson.databind.JsonNode days = root.path("days");
+            if (!days.isArray()) {
+                days = root.path("routePlan").path("days");
+            }
+            return days.isArray() ? days.size() : -1;
+        } catch (Exception e) {
+            log.debug("[ItineraryWriteback] routePlan days 长度解析降级: {}", e.getMessage());
+            return -1;
+        }
+    }
+
     public Integer parseDays(String input) {
         return parseProps.parseDays(input);
     }
 
     public String parseDestination(String input) {
         return parseProps.parseDestination(input);
+    }
+
+    /**
+     * CN-B2b：目的地白名单主源（E-173 同族：白名单优先、正则兜底）——对 ChatWordLists
+     * 注入的 fact.cities 全量做最长命中扫描。命中返回城市名；未命中返回 null（调用方
+     * 回退 parseDestination 正则面）。不受 cityNameMaxLen 约束（该键仅约束兜底路径）。
+     * 剥后缀口径（预检适配③）：市/地区 结尾剥除归一；盟为专名组成部分保留
+     * （锡林郭勒盟/兴安盟/阿拉善盟——与方案钉死样例"锡林郭勒盟5日游→锡林郭勒盟"一致）。
+     */
+    public String parseDestinationWhitelist(String input) {
+        if (input == null || input.isBlank()) {
+            return null;
+        }
+        List<String> cities = chatWordLists == null
+                ? List.of() : chatWordLists.getFact().getCities();
+        String best = null;
+        for (String city : cities) {
+            if (city == null || city.isBlank() || !input.contains(city)) {
+                continue;
+            }
+            if (best == null || city.length() > best.length()) {
+                best = city;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        if (best.endsWith("地区")) {
+            return best.substring(0, best.length() - 2);
+        }
+        if (best.endsWith("市")) {
+            return best.substring(0, best.length() - 1);
+        }
+        return best;
     }
 
     public BigDecimal parseBudget(String input) {

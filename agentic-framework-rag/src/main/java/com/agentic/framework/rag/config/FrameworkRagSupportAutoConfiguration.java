@@ -50,7 +50,7 @@ public class FrameworkRagSupportAutoConfiguration {
         return new QueryTtlCache(properties);
     }
 
-    /** CM-E10：HedgeInFlightRegistry。 */
+    /** CM-E10：HedgeInFlightRegistry&lt;T extends RetrievedDoc&gt; 装配（泛型定界注明——E-98 注释形态规范）。 */
     @Bean
     @ConditionalOnMissingBean
     public HedgeInFlightRegistry<?> hedgeInFlightRegistry() {

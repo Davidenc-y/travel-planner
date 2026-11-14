@@ -5,7 +5,7 @@ package com.agentic.framework.stream.cancellation;
  * 的直接依赖——fw 定义观测契约，业务侧桥接 bean 委托 EventConsumerRegistry 保观测面；
  * 缺省 no-op 由 FrameworkWorkflowAutoConfiguration 供给）。
  */
-public interface CancellationListenerObserver {
+public interface CancellationObservabilityPort {
 
     /** 生命周期注册（组/名/开关键/start/stop——EventConsumerRegistry.register 同形） */
     void register(String group, String name, String enabledKey, Runnable start, Runnable stop);

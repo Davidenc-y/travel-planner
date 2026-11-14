@@ -115,6 +115,7 @@ public class KnowledgeClientSelector {
             return new PortAdapter(
                     productionEntryFactory(),
                     (ragType, query, topK) -> delegate.search(ragType, query, topK),
+                    delegate::searchWithConstraints,
                     delegate::writeSessionContext,
                     delegate::searchSessionContext,
                     delegate::findSessionContextByPrefix,
@@ -126,6 +127,7 @@ public class KnowledgeClientSelector {
         return new PortAdapter(
                 productionEntryFactory(),
                 delegate::search,
+                delegate::searchWithConstraints,
                 delegate::writeSessionContext,
                 delegate::searchSessionContext,
                 delegate::findSessionContextByPrefix,
@@ -148,6 +150,16 @@ public class KnowledgeClientSelector {
     interface SearchFn {
         R<List<SearchResultDTO>> search(
                 String ragType, String query, int topK);
+    }
+
+    /** CN-D1a：约束检索委托面（port 第七方法；签名与 port 逐字对齐）。 */
+    @FunctionalInterface
+    interface SearchWithConstraintsFn {
+        R<List<SearchResultDTO>> searchWithConstraints(
+                String ragType, String query, int topK,
+                String ticketPriceMax, String ratingMin,
+                String openHoursAfter, String openHoursBefore,
+                String constraintTopN, String sortBy);
     }
 
     @FunctionalInterface
@@ -176,6 +188,7 @@ public class KnowledgeClientSelector {
     static final class PortAdapter implements KnowledgeSearchPort {
         private final EntryFactory entryFactory;
         private final SearchFn searchFn;
+        private final SearchWithConstraintsFn searchWithConstraintsFn;
         private final WriteFn writeFn;
         private final SearchSessionFn searchSessionFn;
         private final FindPrefixFn findPrefixFn;
@@ -183,11 +196,13 @@ public class KnowledgeClientSelector {
         private final CityCountsFn cityCountsFn;
 
         PortAdapter(EntryFactory entryFactory, SearchFn searchFn,
+                SearchWithConstraintsFn searchWithConstraintsFn,
                 WriteFn writeFn,
                 SearchSessionFn searchSessionFn, FindPrefixFn findPrefixFn, DeletePrefixFn deletePrefixFn,
                 CityCountsFn cityCountsFn) {
             this.entryFactory = entryFactory;
             this.searchFn = searchFn;
+            this.searchWithConstraintsFn = searchWithConstraintsFn;
             this.writeFn = writeFn;
             this.searchSessionFn = searchSessionFn;
             this.findPrefixFn = findPrefixFn;
@@ -200,6 +215,21 @@ public class KnowledgeClientSelector {
                 String ragType, String query, int topK) {
             return callGuarded(entryFactory, LOGICAL_SEARCH,
                     () -> searchFn.search(ragType, query, topK),
+                    () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
+                            KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
+        }
+
+        /** CN-D1a：约束检索第七方法（callGuarded 同构降级面）。 */
+        @Override
+        public R<List<SearchResultDTO>> searchWithConstraints(
+                String ragType, String query, int topK,
+                String ticketPriceMax, String ratingMin,
+                String openHoursAfter, String openHoursBefore,
+                String constraintTopN, String sortBy) {
+            return callGuarded(entryFactory, LOGICAL_SEARCH,
+                    () -> searchWithConstraintsFn.searchWithConstraints(ragType, query, topK,
+                            ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore,
+                            constraintTopN, sortBy),
                     () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
                             KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }

@@ -1,5 +1,6 @@
 package com.travel.gateway.security;
 
+import com.agentic.framework.core.namespace.AgenticNamespaceKeys;
 import com.travel.common.auth.TokenAuthService;
 import com.agentic.framework.core.AgenticNamespace;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +44,7 @@ public class ReactiveJwtAuthFilter implements WebFilter {
     private final TokenAuthService tokenAuthService;
     private final ReactiveStringRedisTemplate redisTemplate;
     /** BU-14③：ns 拼接键域（与 Registry/宿主同 ns；缺省 travel 逐字节等价 planning 键形） */
-    @Value("${agentic.namespace:travel}")
+    @Value("${agentic.namespace}")
     private String namespace = "travel";
 
     @Override

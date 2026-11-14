@@ -1,5 +1,6 @@
 package com.travel.planning.controller;
 
+import com.agentic.framework.core.namespace.AgenticNamespaceKeys;
 import com.agentic.framework.async.core.ExecutorRegistry;
 import com.agentic.framework.async.core.PoolSnapshot;
 import com.agentic.framework.core.AgenticNamespace;
@@ -12,7 +13,7 @@ import com.travel.planning.service.AdminAccessService;
 import com.travel.planning.service.admin.DataQualityService;
 import com.travel.planning.service.admin.ReliabilityStatsService;
 import com.travel.planning.service.admin.TurnLatencyService;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -50,7 +51,7 @@ public class AdminReliabilityController {
     /** RK-13/D-5：RAG 质量指标 Redis 读（BK-4a：前缀经配置键 agentic.memory.rag-quality.key-prefix 双上下文同值，缺省=chat-domain 写侧现值）。 */
     @org.springframework.beans.factory.annotation.Value("${agentic.memory.rag-quality.key-prefix:travel:rag:metrics:}")
     private String ragQualityKeyPrefix;
-    @org.springframework.beans.factory.annotation.Value("${agentic.namespace:travel}")
+    @org.springframework.beans.factory.annotation.Value("${agentic.namespace}")
     private String namespace = "travel";
     private final StringRedisTemplate stringRedisTemplate;
     /** AL-3（GL-3）：事件消费者注册中心（AR-5 计数器的进程内读取面，travel-common @Component 既有装配）。 */

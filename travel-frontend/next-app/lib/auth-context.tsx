@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { authApi, setSuppressAuthRedirect } from './api';
+import { setAccessTokenMemory, getAccessTokenMemory, silentRefresh } from './api/http';
 import { userApi } from './api';
 import { toast } from 'sonner';
 import { isTokenExpired } from './token';
@@ -62,9 +63,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (sweepExpired() === 'swept') {
       clearAuthCookie();
     }
-    const savedToken = localStorage.getItem('accessToken');
+    // CN-K6a：挂载恢复=cookie 读取面（内存 token 刷新即失，cookie 双写承载恢复+middleware
+    // 守卫双职责）；旧会话遗留 localStorage accessToken/refreshToken 同步清理（K6a 清理面）
+    const m = document.cookie.match(/(?:^|; )accessToken=([^;]*)/);
+    const savedToken = m ? decodeURIComponent(m[1]) : getAccessTokenMemory();
     const savedUserId = localStorage.getItem('userId');
     const savedUsername = localStorage.getItem('username');
+    localStorage.removeItem('accessToken'); // CN-K6a：旧会话遗留清理（降级面 cookie 缺时=未登录）
+    localStorage.removeItem('refreshToken'); // CN-K6a：legacy refreshToken 存储退役清理
+    if (!savedToken && typeof window !== 'undefined' && localStorage.getItem('refreshViaCookie') === 'true') {
+      // CN-K6b：静默刷新——内存/cookie 均无 access 且 refresh cookie 通道在场（CK-E6 标记）
+      // →复用 tryRefresh 单飞静默拉新（成功=cookie 同步+userId/username 落盘恢复登录态；
+      // 失败=clearAuth 清态，未认证面交页面守卫；authLoading 期间页面守卫不判定）
+      silentRefresh()
+        .then((tok) => {
+          if (tok) {
+            setToken(tok);
+            const uid = localStorage.getItem('userId');
+            const uname = localStorage.getItem('username');
+            if (uid) setUserId(Number(uid));
+            if (uname) setUsername(uname);
+            applyMe();
+          }
+        })
+        .catch(() => {})
+        .finally(() => setAuthLoading(false));
+      return; // 静默分支独立收尾 authLoading（不走下方同步收尾）
+    }
     if (savedToken && savedUserId) {
       // F95：进入任意页面先校验 accessToken 是否过期；过期则清理并回首页未登录态
       if (isTokenExpired(savedToken)) {
@@ -96,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = (token: string, refreshToken: string, userId: number, username: string) => {
-    localStorage.setItem('accessToken', token);
+    setAccessTokenMemory(token); // CN-K6a：内存单源（localStorage accessToken 写退役——XSS 窃取面闭合）
     // CK-E6：cookie 通道（applyAuthResponseMode 抹空 refreshToken）→跳过持久化（HttpOnly 承载）
     if (refreshToken) {
       localStorage.setItem('refreshToken', refreshToken);
@@ -136,13 +161,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // M5-1：登出期间抑制 401 拦截器跳登录，避免登出请求/在途请求的 401 覆盖首页跳转
     setSuppressAuthRedirect(true);
     // F87：通知后端注销 Redis refreshToken（best-effort，失败仅清本地）
-    if (typeof window !== 'undefined' && localStorage.getItem('accessToken')) {
+    if (typeof window !== 'undefined' && getAccessTokenMemory()) { // CN-K6a：内存单源门
       authApi.logout()
         .catch(() => {})
         .finally(() => setSuppressAuthRedirect(false));
     }
     clearLocalAuth();
     clearAuthCookie();
+    // CN-K6a：跨标签登出广播（盲审补）——sentinel 键 storage 事件=各标签 watchLogout 收敛
+    // 内存态（refreshToken 键在 cookie 通道本就不写=旧广播面失效）；登出后立即清 sentinel
+    // 防下次 storage 事件误触发
+    localStorage.setItem('logout-sentinel', String(Date.now()));
+    localStorage.removeItem('logout-sentinel');
+    setAccessTokenMemory(null);
     setToken(null);
     setUserId(null);
     setUsername(null);

@@ -2,7 +2,7 @@ package com.travel.planning.controller;
 
 import com.agentic.framework.cache.core.RedisKeyRegistry;
 import com.travel.planning.service.AdminAccessService;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import com.travel.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

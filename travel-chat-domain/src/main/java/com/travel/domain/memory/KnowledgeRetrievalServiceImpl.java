@@ -69,9 +69,26 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
      * 失败/空返回 "[]"，不阻断流程。
      */
     public String retrieveCandidates(String query, int topK) {
+        return retrieveCandidatesWithConstraints(query, topK, null);
+    }
+
+    /** CN-D1b：约束检索主实现（spec=null=无参面逐字委托；filter/abstain/degrade 全复用）。 */
+    @Override
+    public String retrieveCandidatesWithConstraints(String query, int topK,
+                                                    com.travel.domain.constraint.ConstraintSpec spec) {
         try {
             // H-1：聊天/行程规划链路改走 auto 自主路由（原先硬编码 hybrid 旁路了三层路由系统）
-            var resp = knowledgeClient.search("auto", query, Math.max(1, Math.min(topK, 10)));
+            // CN-D1b：spec present → Port 第七方法六参（freeOnly 无参数位=悬空，QU 面承接；
+            // null 参数 Feign 不发 query=服务端缺省零行为）
+            var resp = (spec != null && spec.present())
+                    ? knowledgeClient.searchWithConstraints("auto", query,
+                            Math.max(1, Math.min(topK, 10)),
+                            spec.ticketPriceMax() == null ? null : spec.ticketPriceMax().toPlainString(),
+                            spec.ratingMin() == null ? null : spec.ratingMin().toPlainString(),
+                            spec.openHoursAfter(), spec.openHoursBefore(),
+                            spec.topN() == null ? null : String.valueOf(spec.topN()),
+                            spec.sortBy())
+                    : knowledgeClient.search("auto", query, Math.max(1, Math.min(topK, 10)));
             if (resp == null || resp.getData() == null || resp.getData().isEmpty()) {
                 log.warn("[KnowledgeRetrieval] 检索为空: query={}", query);
                 // AK-4b：降级字面量/话术收口至策略对象（reason/模板逐字等价，P0⑲ 挂接层）

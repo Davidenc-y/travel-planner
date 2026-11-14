@@ -39,13 +39,24 @@ public class ChatIntentClassifier {
     // M18-1：意图词表单源（travel.chat.word-lists.intents，Map 注入）
     private final ChatWordLists wordLists;
     /** 意图 LRU 缓存（access-order，容量由配置 cacheSize 控制） */
-    private final Map<String, ChatIntent> cache;
+    /** CN-F10：LruTtlCache 组合（纯容量 LRU 语义等价）。 */
+    private final com.agentic.framework.core.util.LruTtlCache<String, ChatIntent> cache;
 
     /** CL-E1：约束管线总闸（travel.precise-constraint.enabled，committed false=观测期；
      *  true=触发词命中硬路由 PRECISE_CONSTRAINT；默认 false=零路由零行为）。 */
     @org.springframework.beans.factory.annotation.Value(
             "${travel.precise-constraint.enabled:false}")
     private boolean preciseConstraintEnabled;
+
+    /** CN-K1a：用户段围栏开关（travel.guard.user-fence.enabled，committed true=CK-D7 翻真；
+     *  码内默认 false=键缺省兜底字节等值；包级 setter=单测直设面——QU 面 :97 先例同款）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    private boolean userFenceEnabled;
+
+    /** 开关覆盖面（包级=单测直设）。 */
+    void setUserFenceEnabled(boolean enabled) {
+        this.userFenceEnabled = enabled;
+    }
 
     // M7-6：意图分类为高频短输出 → light 角色（注册表默认 qwen-flash），避免旗舰模型成本浪费
     /** S-B6a：Span 采集挂点（Z-4e：构造注入统一——SpanCollector 为 @Component bean，注入语义与 optional setter 等价） */
@@ -61,12 +72,8 @@ public class ChatIntentClassifier {
         this.promptTemplates = promptTemplates;
         this.wordLists = wordLists;
         this.spanCollector = spanCollector;
-        this.cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<String, ChatIntent> eldest) {
-                return properties.getCacheSize() > 0 && size() > properties.getCacheSize();
-            }
-        });
+        this.cache = new com.agentic.framework.core.util.LruTtlCache<>(
+            Math.max(1, properties.getCacheSize()), Long.MAX_VALUE / 4); // CN-F10：近永不过期（MAX 溢出面规避）
     }
 
     /**
@@ -223,7 +230,9 @@ public class ChatIntentClassifier {
      */
     private ChatIntent extractByLlm(String query) {
         try {
-            String prompt = promptTemplates.intentClassify().formatted(query);
+            // CN-K1a：用户段围栏统一（QU 面先例同款——UserFence.wrap 单源；fenceOn=false=字节等值）
+            String prompt = promptTemplates.intentClassify()
+                    .formatted(com.travel.domain.agent.UserFence.wrap(userFenceEnabled, query));
             String response = chatModel.call(prompt);
             String json = extractJson(response);
             if (json == null) {

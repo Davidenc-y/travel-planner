@@ -7,7 +7,7 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 框架流式配置属性（BG-2，前缀 {@code agentic.stream.*}——E-71 全覆盖铁律）。
  *
- * <p>面向新部署的声明面，缺省值镜像既有 {@code 宿主侧旧键*} 键域缺省
+ * <p>面向新部署的声明面，缺省值镜像既有 {@code 迁移期旧键*} 键域缺省
  * （BO-2b：legacy ChatStreamProperties 已删除，旧键经 NamespaceBridge 投影续命——
  * agentic.chat.stream.* 重写剥离 chat 段后由此类承接）。planningGraphStreamEnabled
  * 为业务侧开关不纳入框架声明面（R7 业务载体）。</p>

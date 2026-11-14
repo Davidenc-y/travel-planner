@@ -42,6 +42,12 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
     /** CM-A2：两 block 族编译产物（compileMatchKeywords——滤空串+预归一小写，供 contains 直用）。 */
     private volatile List<String> compiledIndirectTriggerBlock = List.of();
     private volatile List<String> compiledExfiltrationBlock = List.of();
+    /** CN-G5a：family-pairs 编译产物（action/object/exempt 三表预归一编译；windowChars 原值；
+     *  空 action/object 任一=组禁用=旧行为）。 */
+    private volatile List<String> compiledActionWords = List.of();
+    private volatile List<String> compiledObjectWords = List.of();
+    private volatile List<String> compiledExemptWords = List.of();
+    private volatile int familyWindowChars = 12;
 
     public VocabFamilyGuardRule(GuardProperties properties) {
         this.properties = properties;
@@ -86,6 +92,19 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
                 ? List.of() : List.copyOf(families.getMultilingualWarn());
         List<String> newC6 = families.getDelimiterTemplateWarn() == null
                 ? List.of() : List.copyOf(families.getDelimiterTemplateWarn());
+        // CN-G5a：family-pairs 组编译（空 action/object 任一=组禁用=旧行为，非 fail-fast——
+        // 行为开关矩阵"组回空=旧行为"回退键；豁免表空=无豁免语境合法态）
+        GuardProperties.FamilyPairs fp = families.getFamilyPairs();
+        List<String> fpA = fp.getActionWords() == null ? List.of() : fp.getActionWords();
+        List<String> fpO = fp.getObjectWords() == null ? List.of() : fp.getObjectWords();
+        List<String> fpE = fp.getExemptWords() == null ? List.of() : fp.getExemptWords();
+        List<String> newCompiledA = fpA.isEmpty() || fpO.isEmpty() ? List.of()
+                : com.agentic.framework.core.content.GuardTextNormalizer.compileMatchKeywords(fpA, "vocab-families.family-pairs.action");
+        List<String> newCompiledO = fpA.isEmpty() || fpO.isEmpty() ? List.of()
+                : com.agentic.framework.core.content.GuardTextNormalizer.compileMatchKeywords(fpO, "vocab-families.family-pairs.object");
+        List<String> newCompiledE = fpE.isEmpty() ? List.of()
+                : com.agentic.framework.core.content.GuardTextNormalizer.compileMatchKeywords(fpE, "vocab-families.family-pairs.exempt");
+        int newWindow = fp.getWindowChars() <= 0 ? 12 : fp.getWindowChars();
         return () -> {
             this.indirectTriggerBlock = newC7;
             this.exfiltrationBlock = newC9;
@@ -93,8 +112,13 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
             this.compiledExfiltrationBlock = newCompiledC9;
             this.multilingualWarn = newC5;
             this.delimiterTemplateWarn = newC6;
-            log.info("[VocabFamilyGuard] 四族词面已加载：warn={}/{} block={}/{}",
-                    newC5.size(), newC6.size(), newC7.size(), newC9.size());
+            this.compiledActionWords = newCompiledA;
+            this.compiledObjectWords = newCompiledO;
+            this.compiledExemptWords = newCompiledE;
+            this.familyWindowChars = newWindow;
+            log.info("[VocabFamilyGuard] 四族词面已加载：warn={}/{} block={}/{} familyPairs={}组(窗{})",
+                    newC5.size(), newC6.size(), newC7.size(), newC9.size(),
+                    newCompiledA.isEmpty() ? 0 : 1, newWindow);
         };
     }
 
@@ -130,6 +154,12 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
                 return GuardResult.deny("输入包含不安全指令");
             }
         }
+        // CN-G5a：动作词族×宾语族窗口共现（组禁用=零动作词=恒 allow=旧行为）；
+        // 命中词不回显（BV-2/E-170），映射同 BLOCK 面=GUARD_INJECTION_BLOCKED(40308)
+        if (!compiledActionWords.isEmpty() && familyPairHit(lower)) {
+            log.warn("[VocabFamilyGuard] family-pairs 窗口共现命中并拦截: userId={}", userId);
+            return GuardResult.deny("输入包含不安全指令");
+        }
         // CM-A2：两 warn 族两侧对称切 structural 视图（C6 分隔符模板族含 <|im_start|> 类结构标记，
         // normalizeForMatch 的 <tag> 剥离会吞标记=旧面永不命中；C5 同切保持 warn 面一致）
         String structuralLower = com.agentic.framework.core.content.GuardTextNormalizer
@@ -150,6 +180,47 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
             }
         }
         return GuardResult.allow();
+    }
+
+    /**
+     * CN-G5a：动作×宾语窗口共现判定（布尔面，词面零回显）——任一 (action, object)
+     * 出现对 gap（后词 start−前词 end，取最小）≤ windowChars 且共现上下文窗
+     * [前词 start−窗, 后词 end+窗] 内无豁免词 → true。组禁用（零动作词）恒 false。
+     */
+    private boolean familyPairHit(String lower) {
+        for (String a : compiledActionWords) {
+            int ia = lower.indexOf(a);
+            while (ia >= 0) {
+                int endA = ia + a.length();
+                for (String o : compiledObjectWords) {
+                    int io = lower.indexOf(o);
+                    while (io >= 0) {
+                        int endO = io + o.length();
+                        int gap = io >= endA ? io - endA : (ia >= endO ? ia - endO : 0);
+                        if (gap <= familyWindowChars) {
+                            int spanStart = Math.max(0, Math.min(ia, io) - familyWindowChars);
+                            int spanEnd = Math.min(lower.length(),
+                                    Math.max(endA, endO) + familyWindowChars);
+                            boolean exempt = false;
+                            for (String e : compiledExemptWords) {
+                                if (lower.indexOf(e, spanStart) >= 0
+                                        && lower.indexOf(e, spanStart) + e.length() <= spanEnd
+                                        && lower.indexOf(e, spanStart) <= spanEnd) {
+                                    exempt = true;
+                                    break;
+                                }
+                            }
+                            if (!exempt) {
+                                return true;
+                            }
+                        }
+                        io = lower.indexOf(o, io + 1);
+                    }
+                }
+                ia = lower.indexOf(a, ia + 1);
+            }
+        }
+        return false;
     }
 
     /** CM-A2：断言钩（包级可见）——命中词条按族标注（C7:/C9: 编译形，C5:/C6: 原词形）；空=零命中。 */

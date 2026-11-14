@@ -8,7 +8,9 @@ import com.agentic.framework.core.content.GuardTextNormalizer;
 /**
  * CK-D5：编码混淆试探解码规则（base64 / hex / percent / uXXXX 四形态）——解码产物作匹配副本判定，
  * 原文不改（PromptInjectionRule:73-74 check-copy 同律）；仅 block 不 warn；命中词不回显（BV-2 判例）。
- * 键 travel.guard.obfuscation-decode.enabled 默认 false（E-164 三件套）。GuardService List 自动收集。
+ * 键 travel.guard.obfuscation-decode.enabled（E-164 三件套；CN-G6 committed false→true=
+ * 审计代行 2026-11-14 授权与 Nacos 对齐，码内 @Value 默认值 false 保留=键缺省兜底面）。
+ * GuardService List 自动收集。
  */
 @org.springframework.stereotype.Component
 public class ObfuscationDecodeRule implements GuardRule {

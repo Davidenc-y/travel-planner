@@ -53,7 +53,10 @@ echo "E-106 gate: framework pom travel-* coordinates = 0 (BR-2 FAIL-gate)"
 # ④ E-67 SPI 活化度（闸门 B 起硬门：每 SPI ≥1 生产 implements；WorkflowNode 在册+活化）
 #   BW-12 修订（2026-10-20，执行段 E-118 留档）：Retriever SPI 已随 BW-9a 死角色终清删除
 #   （RagDispatcher.retrieversBySegment 零检索调用实证+Naive/Hybrid 面删除），门清单同步去 Retriever。
-for spi in GatePolicy EtlChannel MemorySlot; do
+#   CN 审计修订（2026-11-14，audit-fix）：MemorySlot SPI 已随 CL-C6 用户裁决（2026-11-04）
+#   接口+契约测试+implements 面全删（CN-I1 复核=全仓仅 DefaultMemoryFacade javadoc 一处提及），
+#   门清单同步去 MemorySlot——门陈旧 vs 既定退役裁决，非代码违规。
+for spi in GatePolicy EtlChannel; do
   n=$(grep -rlE "implements [^;{]*\b$spi\b" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | wc -l || true)
   echo "E-67 gate: SPI $spi implements=$n"
   [ "$n" -ge 1 ] || { echo "E-67 SPI activation violation: $spi has 0 production implements"; FAIL=1; }
@@ -228,7 +231,10 @@ echo "E-94b gate: travel-prefixed bean method names in com.agentic.*=0"
 python - <<'PYEOF' || FAIL=1
 import re, sys, glob
 LEGACY_FAMILIES = ('travel.trace', 'travel.etl.change-scan', 'travel.ai.model-registry',
-                   'travel.rag.web-search', 'travel.chat.stream', 'travel.chat.cancellation')
+                   'travel.rag.web-search', 'travel.chat.stream', 'travel.chat.cancellation',
+                   # CN 审计修订（2026-11-14，audit-fix）：F6 Guard 下沉携带的 legacy 双键桥键名引注
+                   # （agentic.common.*+travel.common.* 双读=键名字符串引用形态，同 R6 白名单族）
+                   'travel.common.prod-required')
 hits = []
 for path in sorted(glob.glob('agentic-framework-*/src/main/**/*.java', recursive=True)):
     code = open(path, encoding='utf-8', errors='replace').read()
@@ -323,7 +329,7 @@ grep -q "class HedgeInFlightRegistry<T extends RetrievedDoc>" \
   agentic-framework-rag/src/main/java/com/agentic/framework/rag/support/misc/HedgeInFlightRegistry.java \
   || { echo "E-98 violation: HedgeInFlightRegistry not bounded to RetrievedDoc"; FAIL=1; }
 e98_raw=$(grep -rnE "HedgeInFlightRegistry[^<A-Za-z]" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null \
-  | grep -v ":import " | grep -vE ":[0-9]+: *\*" | grep -vE ":[0-9]+: *//" | wc -l || true)
+  | grep -v ":import " | grep -vE ":[0-9]+: */?\*" | grep -vE ":[0-9]+: *//" | wc -l || true)
 [ "$e98_raw" -eq 0 ] || { echo "E-98 raw-type injection violation: $e98_raw"; grep -rnE "HedgeInFlightRegistry[^<A-Za-z]" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v ":import " | grep -vE ":[0-9]+: *\*" | grep -vE ":[0-9]+: *//"; FAIL=1; }
 echo "E-98 gate: HedgeInFlightRegistry bounded + raw-type injection in main=0 (BN-1)"
 

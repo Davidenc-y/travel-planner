@@ -111,7 +111,7 @@
     {
       "name": "agentic.rag.web-search.enrich-fields",
       "type": "java.util.List<java.lang.String>",
-      "description": "R4 镜像（BO-2b 补录）：触发补全的字段（缺省 openHours/ticketPrice）"
+      "description": "R4 镜像（BO-2b 补录）：触发补全的字段（缺省空=不触发补全——CN-F4c 口径）"
     },
     {
       "name": "agentic.rag.web-search.writeback-enabled",

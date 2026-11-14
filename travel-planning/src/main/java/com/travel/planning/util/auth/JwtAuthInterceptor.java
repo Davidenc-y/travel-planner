@@ -1,4 +1,4 @@
-package com.travel.planning.util;
+package com.travel.planning.util.auth;
 
 import com.travel.common.auth.TokenAuthService;
 import com.travel.common.exception.BusinessException;

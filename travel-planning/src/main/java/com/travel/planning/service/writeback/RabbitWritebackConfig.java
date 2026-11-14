@@ -64,7 +64,7 @@ import java.util.Map;
  */
 @Slf4j
 @Configuration
-@ConditionalOnProperty(name = "travel.eventbus.type", havingValue = "rabbit")
+@ConditionalOnProperty(name = "travel.eventbus.consume-from", havingValue = "rabbit")
 public class RabbitWritebackConfig {
 
 
@@ -157,13 +157,20 @@ public class RabbitWritebackConfig {
      * AK-1c：listener 装配时挂接 EventConsumerRegistry（观测面+真实容器启停协调）。
      * 两依赖均 ObjectProvider 软化：窄测试上下文（仅装配本类）缺 bean=降级跳过注册，
      * 生产面 EventConsumerRegistry 经 CommonMarker 组件扫描必在。
+     * CN-E3：RedisTemplate/Environment 新增注入——跨通道 SETNX 幂等（与 Redis 消费者
+     * 同键 {@code <streamKey>}:consumed:{eventId}}）+registry record 面接线。
      */
     @Bean
     public RabbitWritebackListener rabbitWritebackListener(ItinerarySliceWriter sliceWriter,
             ItineraryDetailCache itineraryDetailCache, GrayReleaseManager gray,
             ObjectProvider<EventConsumerRegistry> consumerRegistryProvider,
-            ObjectProvider<RabbitListenerEndpointRegistry> listenerRegistryProvider) {
-        RabbitWritebackListener listener = new RabbitWritebackListener(sliceWriter, itineraryDetailCache, gray);
+            ObjectProvider<RabbitListenerEndpointRegistry> listenerRegistryProvider,
+            org.springframework.data.redis.core.StringRedisTemplate redisTemplate,
+            org.springframework.core.env.Environment environment) {
+        RabbitWritebackListener listener = new RabbitWritebackListener(sliceWriter, itineraryDetailCache, gray,
+                redisTemplate,
+                com.agentic.framework.etl.event.RedisStreamEventBus.streamKeyOf(environment),
+                consumerRegistryProvider.getIfAvailable());
         EventConsumerRegistry consumerRegistry = consumerRegistryProvider.getIfAvailable();
         if (consumerRegistry != null) {
             consumerRegistry.register("rabbit", "writeback-rabbit", WritebackEventConsumer.GRAY_KEY,
@@ -245,12 +252,23 @@ public class RabbitWritebackConfig {
         private final ItinerarySliceWriter sliceWriter;
         private final ItineraryDetailCache itineraryDetailCache;
         private final GrayReleaseManager gray;
+        /** CN-E3：跨通道 SETNX 幂等面（与 Redis 消费者同键同 TTL）。 */
+        private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
+        /** CN-E3：stream 键（streamKeyOf 同源=consumed 键与 Redis 消费者逐字一致）。 */
+        private final String streamKey;
+        /** CN-E3：观测面（可选；record Consumed/Rejected 打点）。 */
+        private final EventConsumerRegistry consumerRegistry;
 
         RabbitWritebackListener(ItinerarySliceWriter sliceWriter,
-                ItineraryDetailCache itineraryDetailCache, GrayReleaseManager gray) {
+                ItineraryDetailCache itineraryDetailCache, GrayReleaseManager gray,
+                org.springframework.data.redis.core.StringRedisTemplate redisTemplate,
+                String streamKey, EventConsumerRegistry consumerRegistry) {
             this.sliceWriter = sliceWriter;
             this.itineraryDetailCache = itineraryDetailCache;
             this.gray = gray;
+            this.redisTemplate = redisTemplate;
+            this.streamKey = streamKey;
+            this.consumerRegistry = consumerRegistry;
         }
 
         @RabbitListener(queues = QUEUE, containerFactory = "rabbitWritebackContainerFactory")
@@ -287,14 +305,38 @@ public class RabbitWritebackConfig {
                 log.error("[WritebackDLQ] itineraryId 不可解析，reject 入死信: payload={}", payload);
                 throw new AmqpRejectAndDontRequeueException("unparseable itineraryId", parseError);
             }
+            // CN-E3：跨通道 SETNX 幂等三段式（与 WritebackEventConsumer 逐字同构——①hasKey
+            // 预检快速跳过②执行业务③终态 setIfAbsent TTL 24h；同键=跨通道去重）。
+            String eventId = envelope.eventId();
+            boolean hasEventId = eventId != null && !eventId.isBlank();
+            if (hasEventId) {
+                Boolean alreadyConsumed = redisTemplate.hasKey(streamKey + ":consumed:" + eventId);
+                if (Boolean.TRUE.equals(alreadyConsumed)) {
+                    if (consumerRegistry != null) {
+                        consumerRegistry.recordConsumed("writeback-rabbit");
+                    }
+                    log.info("[WritebackConsumer] eventId 跨通道重复消费去重 ACK: eventId={}", eventId);
+                    return;
+                }
+            }
             try {
                 // 业务处理逐字复用 Consumer.process 成功路径（幂等：切片写回+缓存 evict）
                 sliceWriter.writeAfterGenerated(sessionId, itineraryId, content);
                 if (itineraryDetailCache != null) {
                     itineraryDetailCache.evict(itineraryId);
                 }
+                if (hasEventId) {
+                    redisTemplate.opsForValue().setIfAbsent(streamKey + ":consumed:" + eventId,
+                            "1", WritebackEventConsumer.CONSUMED_TTL);
+                }
+                if (consumerRegistry != null) {
+                    consumerRegistry.recordConsumed("writeback-rabbit");
+                }
                 log.info("[WritebackConsumer] rabbit 通道事件已消费: itineraryId={}, eventId={}", itineraryId, envelope.eventId());
             } catch (Exception e) {
+                if (consumerRegistry != null) {
+                    consumerRegistry.recordRejected("writeback-rabbit");
+                }
                 // AZ-1：业务异常经容器工厂 spring-retry 重试（缺省 3 次、1s×2 倍退避、上限 10s），
                 // 耗尽后由 WritebackMessageRecoverer 委派 RepublishMessageRecoverer republish 入
                 // DLX/DLQ（原消息 ACK）。取舍披露=P0-AZ⑴：拦截器统一分类，AmqpReject 同样参与重试。

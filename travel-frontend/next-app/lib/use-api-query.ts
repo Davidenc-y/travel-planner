@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getErrorMessage } from '@/lib/api';
+// CN-A3：写后失效联动预取缓存（同前缀一并清除，防跨页陈旧预取）
+import { invalidatePrefetch } from '@/lib/prefetch';
 
 /**
  * R2/A2（front_design 11 §4-A2，决策 D-01=a）：自研轻量 GET 查询 hook（零依赖）。
@@ -165,8 +167,11 @@ export function invalidateSwr(prefix: string): number {
       removed += 1;
     }
   }
+  // CN-A3：预取缓存同前缀联动失效（返回预取删除条数；写入面零改动）
+  const prefetchRemoved = invalidatePrefetch(prefix);
   // BY-3b⑦（B7）：失效广播（挂载实例监听后 refetch；removed=0 不扰听者）
-  if (removed > 0 && typeof window !== 'undefined') {
+  // CN-A3：广播条件扩为 removed+prefetchRemoved>0（仅预取命中同样值得 refetch）
+  if (removed + prefetchRemoved > 0 && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('swr-invalidated', { detail: { prefix } }));
   }
   return removed;

@@ -63,6 +63,9 @@ public class ChatWordLists {
     /** 组5：偏好陈述触发词 + 消费风格映射词 */
     private Preference preference = new Preference();
 
+    /** CN-B4a：写回质量门词表（占位景点名族，yml quality-gate.* 单源；空表=安全降级） */
+    private QualityGate qualityGate = new QualityGate();
+
     /** 组6（M23b/E3）：偶然偏移（DETOUR）高频模式——与主线无关的提问主题词（观测期判定用） */
     private List<String> detour = new ArrayList<>();
 
@@ -82,6 +85,34 @@ public class ChatWordLists {
      *  同款契约词表；原 PreferenceVocabulary.INTEREST_WORDS 代码常量退役=E-169 单源）。
      *  空=parseInterests 跳过富化（非 fail-fast：兴趣解析=enrichment 面）。 */
     private List<String> interestWords = new ArrayList<>();
+
+    /** CN-G2b：城市别名镜像组（键 travel.chat.word-lists.city-aliases；canonical=
+     *  knowledge travel.rag.query-understanding.city-aliases，check_vocab_sync.py
+     *  双载体等值闸逐字锁齐——镜像允许改写面=canonical 单点维护后镜像同步）。
+     *  形态="别名=规范城"数组（与 QU 面 CL-C9 同款——Map 块绑定=loader 展平
+     *  converter 缺失面，故 raw 对载体）；解析视图=cityAliasMap() 懒解析。
+     *  空/缺键=别名面关闭（合法态，非 fail-fast——纯增强面，cities 原链兜底）。 */
+    private List<String> cityAliases = new ArrayList<>();
+
+    private volatile java.util.Map<String, String> cityAliasMapView;
+
+    /** CN-G2b：别名解析视图（懒解析+k=v 格式容错：无 '=' 项跳过=宽松非 fail；
+     *  语义与 QueryUnderstandingProperties#cityAliasMap 同构——两载体解析口径逐字一致）。 */
+    public java.util.Map<String, String> cityAliasMap() {
+        java.util.Map<String, String> parsed = cityAliasMapView;
+        if (parsed == null) {
+            java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+            for (String pair : cityAliases) {
+                int idx = pair.indexOf('=');
+                if (idx > 0 && idx < pair.length() - 1) {
+                    m.put(pair.substring(0, idx).trim(), pair.substring(idx + 1).trim());
+                }
+            }
+            parsed = java.util.Collections.unmodifiableMap(m);
+            cityAliasMapView = parsed;
+        }
+        return parsed;
+    }
 
     /** CL-E1：约束触发词单源（键 travel.chat.word-lists.constraint-trigger-words；总闸关=
      *  仅 trace 观测列零路由；空=观测面静默关=合法态）。 */
@@ -127,6 +158,14 @@ public class ChatWordLists {
         private List<String> stylePatterns = new ArrayList<>();
         /** CH-A3（H6/E-148）：party 词→规范值映射 yml 单源（原 PreferenceVocabulary.PARTY_CANONICAL 已删） */
         private Map<String, String> partyCanonical = new LinkedHashMap<>();
+    }
+
+    /** CN-B4a：写回质量门词表（占位景点名族；yml travel.chat.word-lists.quality-gate.* 单源）。 */
+    @Data
+    public static class QualityGate {
+        /** 占位景点名词表（待定/无/自由活动/行程结束/待确认/自主安排——02 §五 B4a 授权清单）；
+         *  空表=占位计数恒 0=质量门占位面安全降级（不 requireGroup，非必需组）。 */
+        private List<String> placeholderWords = new ArrayList<>();
     }
 
     @Data

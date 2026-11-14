@@ -1,6 +1,6 @@
 package com.travel.domain.config;
 
-import com.agentic.framework.stream.cancellation.CancellationListenerObserver;
+import com.agentic.framework.stream.cancellation.CancellationObservabilityPort;
 import com.agentic.framework.etl.event.EventConsumerRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,8 +12,8 @@ import org.springframework.context.annotation.Configuration;
 public class CancellationObserverBridgeConfiguration {
 
     @Bean
-    public CancellationListenerObserver cancellationListenerObserver(EventConsumerRegistry registry) {
-        return new CancellationListenerObserver() {
+    public CancellationObservabilityPort cancellationListenerObserver(EventConsumerRegistry registry) {
+        return new CancellationObservabilityPort() {
             @Override
             public void register(String group, String name, String enabledKey, Runnable start, Runnable stop) {
                 registry.register(group, name, enabledKey, start, stop);

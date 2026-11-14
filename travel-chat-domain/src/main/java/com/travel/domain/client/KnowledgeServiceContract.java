@@ -39,4 +39,10 @@ public interface KnowledgeServiceContract {
 
     /** AL-2b（GL-2）：城市语料计数（knowledge /api/v1/etl/city-counts）。 */
     R<Map<String, Integer>> cityCounts();
+
+    /** CN-D1a：约束参数检索重载（CM-F3 同名面；六约束参数 null=服务端缺省零行为）。 */
+    R<List<SearchResultDTO>> searchWithConstraints(String ragType, String query, int topK,
+                                                    String ticketPriceMax, String ratingMin,
+                                                    String openHoursAfter, String openHoursBefore,
+                                                    String constraintTopN, String sortBy);
 }

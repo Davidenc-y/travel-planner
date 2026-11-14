@@ -27,7 +27,10 @@ public record ModelDescriptor(
         boolean selectable,
         boolean enabled,
         Boolean enableThinking,
-        Boolean multiModel) {
+        Boolean multiModel,
+        /** CN-H1：嵌入维度上移（默认 1536 由消费面 EmbeddingConfig 兜底；null=未配。
+         *  与 Milvus 集合耦合——改值=全量重嵌入+集合重建，勿改语义锚）。 */
+        Integer dimensions) {
 
     public ModelDescriptor {
         roles = roles == null ? List.of() : List.copyOf(roles);
@@ -36,6 +39,6 @@ public record ModelDescriptor(
     public ModelDescriptor withEnabled(boolean enabled) {
         return new ModelDescriptor(key, provider, displayName, endpointMode, baseUrl,
                 apiKeyEnv, temperature, maxTokens, topP, timeoutSeconds, roles, selectable, enabled,
-                enableThinking, multiModel);
+                enableThinking, multiModel, dimensions);
     }
 }

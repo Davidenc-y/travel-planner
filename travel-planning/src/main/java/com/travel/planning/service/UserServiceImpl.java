@@ -1,5 +1,6 @@
 package com.travel.planning.service;
 
+import com.agentic.framework.core.namespace.AgenticNamespaceKeys;
 import com.travel.common.auth.TokenAuthService;
 import com.travel.common.entity.user.User;
 import com.travel.common.exception.BusinessException;
@@ -38,7 +39,7 @@ public class UserServiceImpl implements UserService {
     private final StringRedisTemplate redisTemplate;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    @Value("${agentic.namespace:travel}")
+    @Value("${agentic.namespace}")
     private String namespace = "travel";
     private static final long REFRESH_TOKEN_TTL_DAYS = 7;
     /** M5-1：邮箱格式（与前端一致） */

@@ -62,7 +62,7 @@ public class FrameworkCancellationAutoConfiguration {
             TurnCancellationRegistry registry,
             com.agentic.framework.stream.cancellation.ChatCancellationPubSubProperties properties,
             ObjectMapper objectMapper,
-            org.springframework.beans.factory.ObjectProvider<com.agentic.framework.stream.cancellation.CancellationListenerObserver> observerProvider) {
+            org.springframework.beans.factory.ObjectProvider<com.agentic.framework.stream.cancellation.CancellationObservabilityPort> observerProvider) {
         return new TurnCancellationSubscriber(registry, properties, objectMapper, observerProvider);
     }
 

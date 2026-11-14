@@ -60,7 +60,8 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     private final MilvusConfig milvusConfig;
     private final Semaphore etlGate;
     private final RateLimiter embeddingLimiter;
-    private final AtomicLong lastEmbeddingNanos = new AtomicLong();
+    /** CN-F10：Embedding 节流（框架 RequestThrottle 组合——间隔=1000/qps ms；构造器初始化）。 */
+    private final com.agentic.framework.core.guard.RequestThrottle embeddingThrottle;
 
     /** CC-2b：per-id in-flight 单飞表——同 id 并发 reindexOne 阻塞等待首个完成（幂等重入；
      * 完成即移除，仅去重并发窗口不跨调用去重=串行语义不变） */
@@ -78,6 +79,9 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
         this.milvusConfig = milvusConfig;
         this.etlGate = new Semaphore(Math.max(1, Math.min(etlProps.getParallelism(), 8)));
         this.embeddingLimiter = new RateLimiter(Math.max(1, etlProps.getEmbeddingQps() * 60));
+        // CN-F10：节流间隔=1000/qps ms（下限 200ms；与原手写面 interval 语义一致）
+        this.embeddingThrottle = new com.agentic.framework.core.guard.RequestThrottle(
+                Math.max(200L, 1000L / Math.max(1, etlProps.getEmbeddingQps())), 0L, 0L);
     }
 
     /**
@@ -264,27 +268,13 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * 全局 Embedding 节流：按 embeddingQps 保证相邻两次调用最小间隔
      * （防 DashScope 并发 429；QPS=4 → 250ms 间隔，可配）。
      */
-    private void paceEmbedding() throws InterruptedException {
-        long interval = Math.max(200_000_000L,
-                1_000_000_000L / Math.max(1, etlProps.getEmbeddingQps()));
-        long deadline = System.nanoTime() + etlProps.getTimeoutMs() * 1_000_000L;
-        while (true) {
-            long now = System.nanoTime();
-            long prev = lastEmbeddingNanos.get();
-            if (prev == 0 || now - prev >= interval) {
-                if (lastEmbeddingNanos.compareAndSet(prev, now)) {
-                    return;
-                }
-                continue;
-            }
-            if (now >= deadline) {
-                log.warn("[ETL] Embedding 节流等待超时，降级放行");
-                return;
-            }
-            long waitNanos = Math.min(interval - (now - prev),
-                    deadline - now);
-            Thread.sleep(waitNanos / 1_000_000L, (int) (waitNanos % 1_000_000L));
-        }
+    /**
+     * CN-F10：Embedding 节流（框架 RequestThrottle.waitIfNeeded 组合）。
+     * 语义披露：原手写面 deadline 超时降级放行 retired（QPS≥1 时间隔≤1s，
+     * timeoutMs 面=ETL 批超时通常远大于间隔——降级面极少触达；差异如实披露）。
+     */
+    private void paceEmbedding() {
+        embeddingThrottle.waitIfNeeded();
     }
 
     /**

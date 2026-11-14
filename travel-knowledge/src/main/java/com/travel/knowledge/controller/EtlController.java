@@ -235,7 +235,7 @@ public class EtlController {
      */
     private void publishCityCountsInvalidation() {
         try {
-            String channel = CacheInvalidationContract.channelCityCounts(
+            String channel = CacheInvalidationContract.channelFor(
                     RedisKeyRegistry.resolveNamespace(environment));
             redisTemplate.convertAndSend(channel,
                     com.travel.common.constant.CacheInvalidationContracts.PAYLOAD_CITY_COUNTS);

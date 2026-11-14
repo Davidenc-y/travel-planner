@@ -85,8 +85,9 @@ export function AnchorPanelWrapper({
       prevAnchorRef.current = { sid, ids: effectiveAnchorIds }; // 加载完成后首帧=锚定基线
       return;
     }
-    const added = effectiveAnchorIds.filter((x) => !prev.ids.includes(x));
-    const removed = prev.ids.filter((x) => !effectiveAnchorIds.includes(x));
+    const prevIds = prev.ids;
+    const added = effectiveAnchorIds.filter((x) => !prevIds.includes(x));
+    const removed = prevIds.filter((x) => !effectiveAnchorIds.includes(x));
     prevAnchorRef.current = { sid, ids: effectiveAnchorIds };
     if (added.length === 0 && removed.length === 0) return;
     const titleOf = (id: number) =>

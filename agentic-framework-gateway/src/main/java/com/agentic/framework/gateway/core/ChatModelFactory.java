@@ -127,7 +127,7 @@ public class ChatModelFactory {
      *
      * @return 规范化后的 baseUrl（null/空原样返回）
      */
-    static String normalizeOpenAiBaseUrl(String baseUrl) {
+    public static String normalizeOpenAiBaseUrl(String baseUrl) {
         if (baseUrl == null || baseUrl.isBlank()) {
             return baseUrl;
         }

@@ -14,10 +14,9 @@ server:
     accept-count: 200  # fix(v2.0.9.1): 100→200——80VU 极端并发下 OS backlog 溢出=全崩（L13），200 给 Sentinel 限流生效留出排队缓冲
 
 spring:
-  # CB-4b/CB-audit1：Redis 常态排除 Rabbit 自动装配（连接工厂零创建零拨号；Rabbit 实弹=移除本行）
-  autoconfigure:
-    exclude: org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
-
+  # CN-E1（E-172）：RabbitAutoConfiguration 静态 exclude 已删——单源化至
+  # EventbusExcludeEnvironmentPostProcessor（rabbitNeeded 三键判定：mode∈{rabbit,dual} ||
+  # consume-from==rabbit || type==rabbit 任一即不注入；全缺省=redis 语义注入 exclude 幂等）
   # AE-1a: Virtual Threads 键名修正（spring.threads.virtual.enabled 嵌套结构；AD-4b 平铺 virtual: true 为无效键=Boot 不识别，VT 从未生效）
   threads:
     virtual:
@@ -147,6 +146,10 @@ feign:
 
 # ============ 应用专属配置（进程独有） ============
 travel:
+  # CN-K7：CORS 本机 origin 附加开关 committed 载体（默认 false=生产硬化；
+  # 原零载体落 @Value 缺省 true；local profile 块=true 开发面；回退=revert）
+  cors:
+    local-origins-enabled: false
   # CK-E6（裁决 R-5）：HttpOnly refresh cookie 通道——CM-audit2 对齐：Nacos 生产=true（CK 审计
   # 浏览器四步实弹后保持开启态），committed 声明同步翻真（零行为变化=两面同值；冷克隆不再分叉）
   auth:
@@ -172,19 +175,21 @@ travel:
       ECONOMICAL: 0.6
       STANDARD: 1.0
       COMFORT: 1.8
+      LUXURY: 2.4 # CN-G4a：+LUXURY 档（style-patterns 豪华/轻奢 查无键=缺档静默放过校验缺陷闭合）
   # CH-A3（H8）：回写确定性解析词表 yml 单源（E-148：ItineraryWritebackProperties 码内默认已删
   # +@NotBlank/@NotEmpty fail-fast；值与原代码字面量逐字一致=行为等价红线；单引号 yml=反斜杠字面）
   itinerary-writeback:
     parse:
-      days-digit: '(\d{1,2})\s*(?:日游|天)'
-      days-cn: '(?<![第])([一二两三四五六七八九十]+)\s*(?:日游|天)'
+      # CN-B2c：误报防护——(?<![第]) 拒"第N天"序数面、(?!后|内|雨) 拒"天后/天内/天雨"续接面
+      days-digit: '(?<![第])(\d{1,2})\s*(?:日游|天)(?!后|内|雨)'
+      days-cn: '(?<![第])([一二两三四五六七八九十]+)\s*(?:日游|天)(?!后|内|雨)'
       dest-plan: '(?:规划|安排|推荐|设计)(?:一下|一个|一次)?\s*(?:[\u4e00-\u9fa5]{1,8}的)?\s*([\u4e00-\u9fa5]{2,10}?)\s*(?:的)?(?:\d{1,2}|[一二两三四五六七八九十]+)\s*(?:日游|天)'
       dest-go: '(?:去|到)([\u4e00-\u9fa5]{2,10}?)(?:玩|旅游|旅行|游玩|度假|，|,|\s|\d)'
       dest-leading: '^(?:[\u4e00-\u9fa5]{1,8}的)?([\u4e00-\u9fa5]{2,10}?)\s*(?:的)?(?:\d{1,2}|[一二两三四五六七八九十]+)\s*(?:日游|天)'
       budget: '预算\s*(?:约)?\s*(\d+(?:\.\d+)?)'
       city-blocklist: [避开人流, 宽窄巷子, 第一天, 第二天, 改到, 游玩, 把, 第, 到, 改, 的]
       city-name-min-len: 2
-      city-name-max-len: 4
+      city-name-max-len: 5 # CN-B2b/B2c：5 字兜底面（锡林郭勒盟级专名；白名单主源不受此限）
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
     startup-probe:
@@ -246,6 +251,9 @@ spring:
     activate:
       on-profile: local
 travel:
+  # CN-K7：local profile=CORS 本机 origin 附加开启（开发面；主文档默认 false=生产硬化）
+  cors:
+    local-origins-enabled: true
   lock:
     setnx:
       enabled: true

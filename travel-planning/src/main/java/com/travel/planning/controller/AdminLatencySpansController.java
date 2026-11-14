@@ -7,7 +7,7 @@ import com.travel.common.repository.AgentTraceMapper;
 import com.travel.common.result.R;
 import com.travel.common.util.JsonUtils;
 import com.travel.planning.service.AdminAccessService;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.GetMapping;

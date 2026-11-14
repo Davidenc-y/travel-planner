@@ -60,8 +60,11 @@ public final class StreamRouteSupport {
     /**
      * M8-9：把 Supervisor 规划结果按天切片写入当前会话知识。
      *
-     * <p>先按 seq 前缀 {@code itin:<sessionId>:} 删除旧版本（REFINE/重生成覆盖），
-     * 再写入新切片；任一步失败仅 WARN（残留旧切片只影响观测，不阻断主流程）。</p>
+     * <p>先按 seq 前缀 {@code itin:x:} 删除旧孤儿切片（REFINE/重生成覆盖；CN-B3c 死前缀
+     * 替换——旧 {@code itin:<sessionId>:} 与切片实际键 itin:{itineraryId}: / itin:x: 恒不
+     * 相交=自删恒空操作；chunkItinerary(...,null) 无行程 id 时新切片即写 itin:x: 面），
+     * 再写入新切片；任一步失败仅 WARN（残留旧切片只影响观测，不阻断主流程）。
+     * deleteBySeqPrefix 的 sessionId term 保证只清本会话，不误删他会话。</p>
      */
     public static void writeItineraryChunks(SessionKnowledgeWriter sessionKnowledgeWriter,
                                             SessionContextChunker sessionContextChunker,
@@ -75,7 +78,7 @@ public final class StreamRouteSupport {
             // state 的 routePlan 是 {"days":[...]}；chunkItinerary 期望 {"routePlan": {...}}
             String itineraryJson = trimmed.startsWith("{") && trimmed.contains("\"days\"")
                     ? "{\"routePlan\":" + trimmed + "}" : trimmed;
-            String prefix = "itin:" + sessionId + ":";
+            String prefix = "itin:x:"; // CN-B3c：死前缀替换（旧 itin:{sessionId}: 与切片键恒不相交）
             sessionKnowledgeWriter.deleteBySeqPrefix(sessionId, prefix);
             sessionKnowledgeWriter.writeAsync(sessionId,
                     sessionContextChunker.chunkItinerary(sessionId, itineraryJson, null));
@@ -95,6 +98,86 @@ public final class StreamRouteSupport {
                                           SpanCollector spanCollector,
                                           ChatIntent intent, Long userId, String sessionId,
                                           String userInput, String routePlanJson, String budgetJson) {
+        // CN-B4b：9 参旧签名保留委托（gate/词表缺省=仅结构门=旧行为语义；回退面）
+        return writebackIfEnabled(itineraryWritebackEnabled, itineraryVersionPort, spanCollector,
+                intent, userId, sessionId, userInput, routePlanJson, budgetJson,
+                java.util.List.of(), null);
+    }
+
+    /** CN-B4b 占位判定：name 空白或 ∈ 占位词表（B4a 度量同构口径）。 */
+    private static boolean isPlaceholderName(String name, java.util.List<String> placeholderWords) {
+        return name == null || name.isBlank()
+                || (placeholderWords != null && placeholderWords.contains(name));
+    }
+
+    /**
+     * CN-B4b：写回质量门软提示文案（覆盖率不足；CI-B4 disclose 样式——调用方追加到响应
+     * 尾部）。过门=null。gate=null=回退面恒 null。
+     */
+    public static String writebackQualityGateNotice(String routePlanJson,
+                                                    java.util.List<String> placeholderWords,
+                                                    com.travel.domain.config.QualityGateProperties gate) {
+        if (gate == null) {
+            return null;
+        }
+        var m = SupervisorResponseSupport.routePlanQualityMetrics(routePlanJson, placeholderWords);
+        if (m.validAttractionCount() < gate.getMinValidAttractions()) {
+            return "本次有效景点不足（仅 " + m.validAttractionCount()
+                    + " 个），暂未保存为正式行程。建议更换城市或减少天数后重试";
+        }
+        return null;
+    }
+
+    /** CN-B4b：质量门占位占比判定（分母=全部 attractions；全零结构面已由结构门拦截）。 */
+    private static boolean placeholderRatioExceeded(
+            SupervisorResponseSupport.RoutePlanQualityMetrics m,
+            com.travel.domain.config.QualityGateProperties gate) {
+        int total = m.validAttractionCount() + m.placeholderCount();
+        return total > 0
+                && (double) m.placeholderCount() / total > gate.getMaxPlaceholderRatio();
+    }
+
+    /** CN-B4c：ERROR 冲突阻断规则族（ItineraryConflictValidator 产出 rule 字面）。 */
+    private static final java.util.Set<String> BLOCKING_CONFLICT_RULES =
+            java.util.Set.of("DurationCapacity", "OpenHours", "TimeOverlap");
+
+    /** CN-B4c：ERROR 冲突阻断软提示文案（02 逐字）。 */
+    public static final String CONFLICT_BLOCK_NOTICE =
+            "检测到行程安排冲突（如单日安排过满），已暂缓保存";
+
+    /**
+     * CN-B4c：ERROR 冲突阻断判定（P1-03 用户裁决硬阻断面）——gate 开（errorConflictBlock
+     * 默认 true）且 validateConflicts 产出 severity=ERROR 且 rule∈阻断族 → 返回软提示文案；
+     * 其余（回退键 false/无 ERROR/端口缺失 null/解析失败 null）=放行 null。
+     */
+    public static String conflictBlockNotice(ArtifactConflictPort conflictPort,
+                                             String routePlanJson, String composed,
+                                             com.travel.domain.config.QualityGateProperties gate) {
+        if (gate == null || !gate.isErrorConflictBlock()) {
+            return null;
+        }
+        java.util.List<java.util.Map<String, String>> violations =
+                SupervisorResponseSupport.validateConflicts(conflictPort, routePlanJson, composed);
+        if (violations == null || violations.isEmpty()) {
+            return null;
+        }
+        for (java.util.Map<String, String> v : violations) {
+            if ("ERROR".equals(v.get("severity")) && v.get("rule") != null
+                    && BLOCKING_CONFLICT_RULES.contains(v.get("rule"))) {
+                return CONFLICT_BLOCK_NOTICE;
+            }
+        }
+        return null;
+    }
+
+    /** CN-B4b：11 参门面（词表+gate；缺省=旧语义）。 */
+    public static Long writebackIfEnabled(boolean itineraryWritebackEnabled,
+                                          ArtifactSyncPort itineraryVersionPort,
+                                          SpanCollector spanCollector,
+                                          ChatIntent intent, Long userId, String sessionId,
+                                          String userInput, String routePlanJson, String budgetJson,
+                                          java.util.List<String> placeholderWords,
+                                          com.travel.domain.config.QualityGateProperties gate) {
         final Long[] writtenIdHolder = {null}; // M23（P-D）：lambda 内赋值用数组持有
         if (!itineraryWritebackEnabled || itineraryVersionPort == null
                 || intent != ChatIntent.PLANNING && intent != ChatIntent.REFINE
@@ -118,6 +201,19 @@ public final class StreamRouteSupport {
                     "[ItineraryWriteback] 跳过回写（routePlan 未过质量门: days 空或 attractions 全空，退化内容不建版）: "
                             + "sessionId={}, intent={}", sessionId, intent);
             return null;
+        }
+        // CN-B4b：写回质量门三条件（结构面之上——有效景点下限+占位占比上限；committed
+        // 2/0.5 修复态，回退键 0/1.0=旧行为；占位判定=B4a 词表）。gate=null=旧语义直通。
+        if (gate != null) {
+            var m = SupervisorResponseSupport.routePlanQualityMetrics(routePlanJson, placeholderWords);
+            if (m.validAttractionCount() < gate.getMinValidAttractions()
+                    || placeholderRatioExceeded(m, gate)) {
+                log.warn("[ItineraryWriteback] 跳过回写（质量门: 有效景点={} 阈值={} 占位={} 占比阈值={}）: "
+                                + "sessionId={}, intent={}", m.validAttractionCount(),
+                        gate.getMinValidAttractions(), m.placeholderCount(),
+                        gate.getMaxPlaceholderRatio(), sessionId, intent);
+                return null;
+            }
         }
         // S-B6c：回写桥 span（requestId 取自既有 TraceContext 同线程读——不新增 ThreadLocal）
         String rid = com.agentic.framework.trace.core.TraceContext.active()

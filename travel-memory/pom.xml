@@ -21,6 +21,19 @@
         依赖方向：travel-memory → {travel-common, travel-core, agentic-framework-gateway}；
         chat-domain → travel-memory。不引入任何 Web Starter。</description>
 
+        <dependencyManagement>
+        <dependencies>
+            <!-- CN-F5②：agentic-bom import（框架坐标统一版本面） -->
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-bom</artifactId>
+                <version>1.0-SNAPSHOT</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- CA-audit8：摘要消毒复用框架 PromptSanitizers 单源（E-126：词表业务注入） -->
         <dependency>

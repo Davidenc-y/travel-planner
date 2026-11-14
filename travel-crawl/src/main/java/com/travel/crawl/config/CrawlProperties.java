@@ -296,9 +296,11 @@ public class CrawlProperties {
         private boolean pinDnsEnabled = true;
 
         /** CM-C4（E-164）：pinned 回退 fail-closed——true 时三处回退改计数+放弃该图
+         *  （CN-K4：committed false→true=审计代行 2026-11-14 授权；BY-4d：彻底修=
+         *  自定义 DnsResolver 列为不做项）
          *  （零域名直连=零二次外连，残余窗闭合）；false=域名直连原路径字节等价
          *  （默认 false=生产行为零变化，开启归审计段实测）。 */
-        private boolean pinFallbackFailClosed = false;
+        private boolean pinFallbackFailClosed = true; // CN-K4：false→true（committed 同值=G2a 单源载体语义；回退=两载体回 false）
     }
 
     @Data

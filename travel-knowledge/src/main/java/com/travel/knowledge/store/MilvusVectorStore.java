@@ -9,7 +9,7 @@ import io.milvus.param.dml.InsertParam;
 import io.milvus.param.dml.UpsertParam;
 import io.milvus.param.dml.SearchParam;
 import io.milvus.response.SearchResultsWrapper;
-import com.agentic.framework.rag.support.query.MilvusExprBuilder;
+import com.agentic.framework.rag.support.query.MilvusExprs;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -72,7 +72,7 @@ public class MilvusVectorStore {
                 client.delete(DeleteParam.newBuilder()
                         .withCollectionName(collection)
                         // CI-A2/E-150：裸拼 expr 收口经 builder（id in ["x"] ≡ id == "x" 单元素语义等价）
-                        .withExpr(MilvusExprBuilder.eq("id", docId))
+                        .withExpr(MilvusExprs.eq("id", docId))
                         .build());
             } catch (Exception de) {
                 log.warn("[MilvusStore] 回退 delete 失败（继续尝试 insert）: {}", de.getMessage());
@@ -83,7 +83,7 @@ public class MilvusVectorStore {
 
     /**
      * CK-E4：结构化双参检索面（注入面收口）——filterField/filterValue 经
-     * {@link MilvusExprBuilder#eq} 参数化构建（sanitize+MAX_VALUE_LENGTH 守卫内置）；
+     * {@link MilvusExprs#eq} 参数化构建（sanitize+MAX_VALUE_LENGTH 守卫内置）；
      * null/空白任一=无过滤（与原 expr 空白跳过语义等价）。新调用面禁用裸 expr 重载。
      */
     public List<SearchRow> search(String collection, List<Float> queryVector,
@@ -91,7 +91,7 @@ public class MilvusVectorStore {
                                   int topK, List<String> outFields, MetricType metric) {
         String expr = (filterField == null || filterField.isBlank()
                 || filterValue == null || filterValue.isBlank())
-                ? null : MilvusExprBuilder.eq(filterField, filterValue);
+                ? null : MilvusExprs.eq(filterField, filterValue);
         return doSearch(collection, queryVector, expr, topK, outFields, metric);
     }
 

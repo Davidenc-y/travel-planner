@@ -4,7 +4,9 @@ import { z } from 'zod';
  * M23c（E4）：偏好标签 schema——与原 /plan 表单字段同构（单源），
  * 后端 PreferenceTagsDTO 校验语义对齐（双端一致）。
  */
-export const INTEREST_OPTIONS = ['文化', '自然', '美食', '购物', '亲子', '休闲'] as const;
+// CN-G4b：+5 双载体同批扩（后端 interest-words G4a 同款词面逐字对齐=CL-C3 闸收口）；
+// 选项数≠选择数——max(6) 选择上限双端不变（PreferenceTagsDTO @Size(max=6) 对齐）
+export const INTEREST_OPTIONS = ['文化', '自然', '美食', '购物', '亲子', '休闲', '摄影', '徒步', '滑雪', '露营', '研学'] as const;
 export const PARTY_OPTIONS = ['独行', '情侣', '家庭', '朋友'] as const;
 
 export const preferenceTagsSchema = z.object({

@@ -223,6 +223,61 @@ public final class SupervisorResponseSupport {
         }
     }
 
+    /** CN-B4a：routePlan 质量度量（B4b 质量门三条件与软提示文案的数据面）。 */
+    public record RoutePlanQualityMetrics(
+            int placeholderCount,
+            int validAttractionCount,
+            int totalDays,
+            int daysWithValidAttraction) {
+    }
+
+    /**
+     * CN-B4a：解析 routePlan 质量度量——占位=景点 name ∈ placeholderWords（词表由调用方
+     * 从 ChatWordLists.getQualityGate().getPlaceholderWords() 传入——static 面参数传入
+     * 先例同 annotateGroundingWithCount；空名按占位计，披露）。解析失败=全零度量
+     * （totalDays=0，调用方按 validAttractionCount 门判定安全降级）。
+     */
+    public static RoutePlanQualityMetrics routePlanQualityMetrics(
+            String routePlanJson, java.util.List<String> placeholderWords) {
+        if (routePlanJson == null || routePlanJson.isBlank()) {
+            return new RoutePlanQualityMetrics(0, 0, 0, 0);
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode root =
+                    com.travel.common.util.JsonUtils.getMapper().readTree(routePlanJson);
+            com.fasterxml.jackson.databind.JsonNode days = root.path("days");
+            if (!days.isArray()) {
+                return new RoutePlanQualityMetrics(0, 0, 0, 0);
+            }
+            int placeholder = 0;
+            int valid = 0;
+            int daysWithValid = 0;
+            for (com.fasterxml.jackson.databind.JsonNode day : days) {
+                com.fasterxml.jackson.databind.JsonNode attractions = day.path("attractions");
+                boolean dayHasValid = false;
+                if (attractions.isArray()) {
+                    for (com.fasterxml.jackson.databind.JsonNode a : attractions) {
+                        String name = a.path("name").asText("");
+                        boolean isPlaceholder = name.isBlank()
+                                || (placeholderWords != null && placeholderWords.contains(name));
+                        if (isPlaceholder) {
+                            placeholder++;
+                        } else {
+                            valid++;
+                            dayHasValid = true;
+                        }
+                    }
+                }
+                if (dayHasValid) {
+                    daysWithValid++;
+                }
+            }
+            return new RoutePlanQualityMetrics(placeholder, valid, days.size(), daysWithValid);
+        } catch (Exception e) {
+            return new RoutePlanQualityMetrics(0, 0, 0, 0);
+        }
+    }
+
     public static boolean hasSectionOutput(OverAllState state) {
         return !toText(state.value("preference")).isBlank()
                 || !toText(state.value("attractions")).isBlank()

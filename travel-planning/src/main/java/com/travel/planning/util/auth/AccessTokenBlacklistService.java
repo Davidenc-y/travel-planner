@@ -1,5 +1,6 @@
-package com.travel.planning.util;
+package com.travel.planning.util.auth;
 
+import com.agentic.framework.core.namespace.AgenticNamespaceKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -38,7 +39,7 @@ public class AccessTokenBlacklistService {
 
     public AccessTokenBlacklistService(
             StringRedisTemplate redisTemplate,
-            @Value("${agentic.namespace:travel}") String namespace,
+            @Value("${agentic.namespace}") String namespace,
             @Value("${travel.auth.blacklist-fail-mode:strict}") String failMode) {
         this.redisTemplate = redisTemplate;
         this.keyPrefix = AgenticNamespace.of(namespace).prefix() + "jwt:blacklist:";

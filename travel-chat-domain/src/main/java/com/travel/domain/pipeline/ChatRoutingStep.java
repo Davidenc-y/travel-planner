@@ -303,7 +303,11 @@ public class ChatRoutingStep implements ChatPipelineStep {
     /**
      * BX-1b（F-4）：检索本轮城市优先——PLANNING 轮意图感知改写目的地上下文（路由层
      * ThreadLocal 源头，AttractionFilterAgent 零改动）：
-     * ① 本轮显式输入含 fact.cities 清单城（CH-A1 341→CI-B5 361→CJ-audit2 373）→ 用本轮城（同城/跨城皆然，本轮意图优先于锚定）；
+     * ① 本轮显式输入命中 city-aliases 别名∪fact.cities 清单城并集的最长命中
+     * （CN-G2b：别名键最长优先——"香格里拉"4 字压同文短城名→规范城映射直返；
+     * 同长城名优先=单字别名 contains 碰撞面免疫，"南京三日游"城名压"京"键；
+     * 未命中别名→cities 最长匹配 G1 同款，"张家界天门山"→张家界，清单序首中退役）
+     * → 用本轮城（同城/跨城皆然，本轮意图优先于锚定）；
      * ② 无清单城且锚定城不在本轮输入 → null 不前缀（清单外城如兰州=诚实空检索，
      * 禁锚定前缀串扰）；其余（REFINE/开关关/锚定城在本轮输入）=锚定现状不变。
      * T-1a 契约原样保留：锚定读取失败/无锚定按 null（新逻辑纯字符串运算不抛）。
@@ -314,10 +318,26 @@ public class ChatRoutingStep implements ChatPipelineStep {
             return dest;
         }
         String turnInput = turnExplicitInput(composed);
-        String turnCity = chatWordLists.getFact().getCities().stream()
-                .filter(c -> turnInput != null && turnInput.contains(c)).findFirst().orElse(null);
-        if (turnCity != null) {
+        // CN-G2b：别名∪清单城并集最长匹配（三面同款——G2a detectCity 联带修复同步）
+        String aliasBest = null;
+        for (Map.Entry<String, String> e : chatWordLists.cityAliasMap().entrySet()) {
+            if (turnInput != null && turnInput.contains(e.getKey())
+                    && (aliasBest == null || e.getKey().length() > aliasBest.length())) {
+                aliasBest = e.getKey();
+            }
+        }
+        String turnCity = null;
+        for (String c : chatWordLists.getFact().getCities()) {
+            if (turnInput != null && turnInput.contains(c)
+                    && (turnCity == null || c.length() > turnCity.length())) {
+                turnCity = c;
+            }
+        }
+        if (turnCity != null && (aliasBest == null || turnCity.length() >= aliasBest.length())) {
             return turnCity;
+        }
+        if (aliasBest != null) {
+            return chatWordLists.cityAliasMap().get(aliasBest);
         }
         if (dest != null && (turnInput == null || !turnInput.contains(dest))) {
             return null;

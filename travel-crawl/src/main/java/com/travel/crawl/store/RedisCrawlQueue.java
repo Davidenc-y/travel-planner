@@ -60,10 +60,14 @@ public class RedisCrawlQueue implements CrawlQueue {
         }
         try {
             String payload = mapper.writeValueAsString(items);
+            // CN-E8：XADD maxlen(10000).approximateTrimming(true)——流无界增长防面
+            // （先例实锚：WritebackDlqStore.java:61 / RedisStreamEventBus.java:75 同款）
             redis.opsForStream().add(
                     org.springframework.data.redis.connection.stream.StreamRecords
                             .string(Collections.singletonMap(FIELD, payload))
-                            .withStreamKey(STREAM));
+                            .withStreamKey(STREAM),
+                    org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
+                            .maxlen(10_000L).approximateTrimming(true));
             log.info("[CrawlQueue] Redis 入队: items={}", items.size());
         } catch (Exception e) {
             log.warn("[CrawlQueue] Redis 入队失败: {}", e.getMessage());
@@ -102,6 +106,8 @@ public class RedisCrawlQueue implements CrawlQueue {
     public void ack(String ref) {
         try {
             redis.opsForStream().acknowledge(STREAM, GROUP, ref);
+            // CN-E8：ack 后 XDEL 该 id——stream 长度收敛（pending 已清=条目无保留价值）
+            redis.opsForStream().delete(STREAM, ref);
         } catch (Exception e) {
             log.warn("[CrawlQueue] Redis ack 失败: {}", e.getMessage());
         }

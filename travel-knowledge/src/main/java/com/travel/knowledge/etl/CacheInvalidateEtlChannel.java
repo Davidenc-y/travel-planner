@@ -53,7 +53,7 @@ public class CacheInvalidateEtlChannel implements EtlChannel {
             // QueryTtlCache invalidateAll）。fail-open 契约不变：广播失败仅 WARN 不阻断。
             try {
                 String channel = com.agentic.framework.etl.core.CacheInvalidationContract
-                        .channelCityCounts(com.agentic.framework.cache.core.RedisKeyRegistry
+                        .channelFor(com.agentic.framework.cache.core.RedisKeyRegistry
                                 .resolveNamespace(environment));
                 redisTemplate.convertAndSend(channel,
                         com.travel.common.constant.CacheInvalidationContracts.PAYLOAD_CITY_COUNTS);

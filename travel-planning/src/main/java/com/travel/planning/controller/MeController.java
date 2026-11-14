@@ -7,7 +7,7 @@ import com.travel.planning.repository.UserMapper;
 import com.travel.planning.service.AdminAccessService;
 import com.travel.planning.service.admin.UserUsageStatsService;
 import com.travel.planning.service.UserService;
-import com.travel.planning.util.AuthUtils;
+import com.travel.planning.util.auth.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -9,15 +9,15 @@ import org.springframework.validation.annotation.Validated;
  * 框架 RAG 配置属性（BG-3，前缀 {@code agentic.rag.*}——E-71 全覆盖铁律；外观类）。
  *
  * <p>外观语义（方案 BG-3 修订）：只镜像跨旧类的顶层旋钮，细粒度字段仍归三旧类——
- * RagRetrievalProperties({@code 宿主侧旧键*})/QueryUnderstandingProperties
- * ({@code 宿主侧旧键*})
+ * RagRetrievalProperties({@code 迁移期旧键*})/QueryUnderstandingProperties
+ * ({@code 迁移期旧键*})
  * 保留不删（红线⑬ 禁删防断链），既有 @Autowired 注入点不受影响。缺省值与对应旧键缺省
  * 严格相等（语义镜像零漂移）。既有部署旧键经 BG-5 兼容层双读继续生效（§六：同一决策点
  * 禁混用两种机制）。web-search/source-registry 两附属前缀不纳入本外观面（后续批按需扩展）。</p>
- * QualityProperties({@code 宿主侧旧键*}) 已随 BK-1a 迁宿主业务模块（键名前缀不变，业务模块合法）。
+ * QualityProperties({@code 迁移期旧键*}) 已随 BK-1a 迁宿主业务模块（键名前缀不变，业务模块合法）。
  * RagRetrievalProperties/QueryUnderstandingProperties 亦已随 BK-1c 迁宿主业务模块（rag.config）；本类镜像字段经 BG-5 兼容层双读旧键继续生效。
  * R4（BO-2a）：webSearch 嵌套镜像新增（原"两附属前缀不纳入"裁定由 BO 批 R4 反转）——
- * WebSearchProperties({@code 宿主侧旧键*}) 字段逐字迁入含 ProviderProperties
+ * WebSearchProperties({@code 迁移期旧键*}) 字段逐字迁入含 ProviderProperties
  * 与行为方法；消费方迁移与 legacy 终删按 E-103 时序随 BO-2a 下半段/BO-2b。
  *
  * @author david_ency
@@ -105,7 +105,7 @@ public class AgenticRagProperties {
 
     /** CK-C3（G-23 遮蔽语义消灭）：检索增强单选键（键 agentic.rag.query.augmenter；
      *  技术名枚举 llm-expand|hyde|both|none 中立；默认 llm-expand=现行为；
-     *  业务面写 宿主侧旧键 经 NamespaceBridge 投影，N-2 Nacos 归审计段）。 */
+     *  业务面写 迁移期旧键 经 NamespaceBridge 投影，N-2 Nacos 归审计段）。 */
     private final QueryAugment queryAugment = new QueryAugment();
 
     public QueryAugment getQueryAugment() {
@@ -128,8 +128,12 @@ public class AgenticRagProperties {
     /** BW-10⑨：协衡 join 超时（键 agentic.rag.coalesce-join-timeout-ms，顶层=原键路径保持） */
     private long coalesceJoinTimeoutMs = 4000;
 
-    /** BW-10⑪：city attr 键名（键 agentic.rag.city-attr-key，默认=原硬编码） */
-    private String cityAttrKey = ""; // CM-E6：默认空化=图启用时空值 fail-fast 面（业务 kn.yml 显式 travel.rag.city-attr-key: city 承载现值）
+    /** BW-10⑪/CN-F3：primary attr 键名（键 travel.rag.primary-attr-key；旧键
+     * travel.rag.city-attr-key 双读桥一版本——合并 getter 兼容读，删除版本注明）。 */
+    private String primaryAttrKey = ""; // CM-E6：默认空化=图启用时空值 fail-fast 面（业务 kn.yml 显式承载现值）
+
+    /** CN-F3 旧键兼容载体（@ConfigurationProperties 绑 travel.rag.city-attr-key 面保留一版本）。 */
+    private String cityAttrKey = "";
 
     /** BW-10⑨：向量缓存（键 agentic.rag.embedding.*） */
     private final Embedding embedding = new Embedding();
@@ -153,12 +157,19 @@ public class AgenticRagProperties {
         this.coalesceJoinTimeoutMs = coalesceJoinTimeoutMs;
     }
 
+    /** CN-F3 双读桥合并 getter：新键优先，空则回落旧键（一版本后删旧载体+本桥）。 */
     public String getCityAttrKey() {
-        return cityAttrKey;
+        return primaryAttrKey != null && !primaryAttrKey.isBlank()
+                ? primaryAttrKey : cityAttrKey;
     }
 
-    public void setCityAttrKey(String cityAttrKey) {
-        this.cityAttrKey = cityAttrKey;
+    /** CN-F3：GraphKernel 消费面切换至本 getter（新键优先语义单点）。 */
+    public String getPrimaryAttrKey() {
+        return getCityAttrKey();
+    }
+
+    public void setPrimaryAttrKey(String primaryAttrKey) {
+        this.primaryAttrKey = primaryAttrKey;
     }
 
     public Embedding getEmbedding() {
@@ -240,9 +251,9 @@ public class AgenticRagProperties {
     }
 
     /**
-     * R4（BO-2a）：联网搜索兜底配置镜像——WebSearchProperties（{@code 宿主侧旧键*}）
+     * R4（BO-2a）：联网搜索兜底配置镜像——WebSearchProperties（{@code 迁移期旧键*}）
      * 字段逐字迁入（含缺省值/行为方法/ProviderProperties 嵌套，键域 agentic 化）。
-     * 桥接绑定链：宿主侧旧键* → NamespaceBridge 投影 → agentic.rag.web-search.*
+     * 桥接绑定链：迁移期旧键* → NamespaceBridge 投影 → agentic.rag.web-search.*
      * → 本嵌套类 relaxed binding（R4 关键行为断言锚定全链值等价）。
      */
     public static class WebSearch {
