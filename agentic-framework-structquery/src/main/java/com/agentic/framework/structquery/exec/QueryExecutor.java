@@ -46,6 +46,11 @@ public class QueryExecutor {
 
     private final QueryAuditPort auditPort;
 
+    /** CO-E2：查询执行池（AgenticExecutors 注册表可观测+ExecutorRegistryLifecycle @PreDestroy 全局停机；
+     *  原每 query newSingleThreadExecutor+finally shutdown=建池/销毁 churn 消灭）。 */
+    private final java.util.concurrent.ExecutorService queryPool =
+            com.agentic.framework.core.exec.AgenticExecutors.createVirtual("structquery-exec");
+
     private final RateLimiter rateLimiter;
 
     private final InMemoryExecFn inMemoryFn;
@@ -90,9 +95,11 @@ public class QueryExecutor {
         // ④执行（超时 queryTimeoutMs+行帽 maxRows；溢出行数=unknownCount）
         long timeoutMs = catalog.queryTimeoutMs();
         int maxRows = catalog.maxRows();
-        ExecutorService single = Executors.newSingleThreadExecutor();
+        ExecutorService single = queryPool; // CO-E2：字段化池（churn 消灭）
         List<StructQueryResult.Row> all;
-        try {
+        // CO-E2：原外层 try{...}finally{single.shutdown()} 拆除——池=注册表托管字段
+        // （ExecutorRegistryLifecycle @PreDestroy 全局停机）；内层 try-catch 超时/执行语义逐字保留。
+        {
             Callable<List<StructQueryResult.Row>> task = compiled.inMemoryFace()
                     ? () -> (inMemoryFn == null
                             ? List.<StructQueryResult.Row>of()
@@ -115,8 +122,6 @@ public class QueryExecutor {
                 }
                 throw ee;
             }
-        } finally {
-            single.shutdown();
         }
         long costMs = System.currentTimeMillis() - t0;
         int unknown = Math.max(0, all.size() - maxRows);

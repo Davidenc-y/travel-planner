@@ -129,6 +129,8 @@ travel:
     # CN-G6：false→true（审计代行 2026-11-14 授权——双面同值防漂移契约，单翻 chat 面=新漂移）
     output-scan:
       enabled: true
+      # CO-C7：脱敏处置态占位同值（E-158 双面防漂移；knowledge 进程消费面=静态披露）
+      action: redact
 
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
@@ -225,7 +227,7 @@ travel:
        天水, 武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西,
        银川, 石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田,
        伊犁, 塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
-       临高, 白沙, 昌江, 乐东, 保亭, 琼中]
+       临高, 白沙, 昌江, 乐东, 保亭, 琼中, 台中, 台南, 新北, 桃园, 基隆, 新竹, 嘉义 ]
       naive-friendly-keywords: [在哪, 怎么走, 是什么, 开门, 关门, 几点, 门票, 多少钱, 营业时间, 开放时间, 怎么买]
       self-rag-triggers: [你好, 谢谢, 哈哈, 随便, 介绍一下你自己, 嗯嗯, 都行, 无所谓]
       corrective-triggers: [详细介绍, 更准确, 不够详细, 重新搜, 不对, 错了, 再搜一次, 太简略, 展开讲]
@@ -255,7 +257,9 @@ travel:
         "阿尔山=兴安盟", "漠河=大兴安岭", "额济纳=阿拉善盟", "婺源=上饶", "昆山=苏州", "义乌=金华", "横店=金华", "乌镇=嘉兴",
         "庐山=九江", "梵净山=铜仁", "赤水=遵义",
         "锡林郭勒=锡林郭勒盟", "阿拉善=阿拉善盟", "兴安=兴安盟", "大理州=大理", "延边州=延边", "伊犁州=伊犁", "海南藏族自治州=海南州",
-        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "甬=宁波", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都"]
+        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "甬=宁波", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
+        # CO-F5：+8（山岳/水乡/景区→规范城；值域⊆fact.cities 预检过）
+        "泰山=泰安", "华山=渭南", "五台山=忻州", "普陀山=舟山", "千岛湖=杭州", "周庄=苏州", "西塘=嘉兴", "雪乡=牡丹江",]
       cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
         忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
         沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,
@@ -276,7 +280,7 @@ travel:
         武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西, 银川,
         石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田, 伊犁,
         塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
-        临高, 白沙, 昌江, 乐东, 保亭, 琼中]  # CI-B5：361 识别宇宙（源 city-list-recognition-361.txt；莱芜退役）
+        临高, 白沙, 昌江, 乐东, 保亭, 琼中, 台中, 台南, 新北, 桃园, 基隆, 新竹, 嘉义 ]  # CI-B5：361 识别宇宙（源 city-list-recognition-361.txt；莱芜退役）
       # CH-A2（H4+H4b）：type 词表 yml 单源（E-148：QueryUnderstandingProperties 码内实例
       # 初始化块已删+@PostConstruct fail-fast 非空六型；逐字照抄码内默认=行为等价红线；
       # A5 将扩展 HOTEL/TRANSPORT 两型）
@@ -330,6 +334,10 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
+  # CO-C6：MVC 本机 origin 附加开关（默认 false=不追加 localhost 通配——planning/gateway
+  # 同键同构；E-158 同批：local profile 块 true 承载开发态；WebConfig 门消费）
+  cors:
+    local-origins-enabled: false
 
 # ============ BD-2：SETNX 分布式锁开关（仅 local profile 激活；修订 2026-10-06 四问复审）============
 # 本地开发即真实生效（单实例拿锁必成功=零行为变化，双实例保护到位）；CI/容器形态维持缺省 false，
@@ -364,6 +372,9 @@ travel:
   lock:
     setnx:
       enabled: true
+  # CO-C6：local profile 开发态本机 origin 通配开启（E-158 与主文档 false 同键双面同批）
+  cors:
+    local-origins-enabled: true
 agentic:
   # CN-D10/D9 系：结构化查询 schema 声明面（agentic.structquery.* 新键授权 §四.④；
   # YmlSchemaCatalog 绑定载体=业务 yml 面；缺省空目录 fail-closed 语义不变——本块=
@@ -371,6 +382,10 @@ agentic:
   # （D10：haversine 模板列占位——ES geo_point 重嵌挂 W-1，javadoc 披露；LTE 面）。
   structquery:
     schemas:
+      # CO-C3a：SQL 面声明（catalog 级；值=SqlTemplateCompiler TEMPLATE_HEAD 硬编码逐字迁移——
+      # C3b 模板外置消费面；缺省空=SQL 面不可用 fail-closed 保持）
+      table-from-join: t_attraction a JOIN t_attraction_metric m ON m.attraction_id=a.id
+      select-columns: [a.id, m.rating, m.ticket_price, m.free_entry, m.open_hours]
       fields:
         rating:
           column: m.rating
@@ -383,6 +398,7 @@ agentic:
           type: decimal
           ops: [LTE]
           post-filter-only: true
+          sort-direction: asc # CO-C3b：InMemory 排序方向声明化后承载现升序行为（码内分派字面量退役）
         free_entry:
           column: m.free_entry
           type: int

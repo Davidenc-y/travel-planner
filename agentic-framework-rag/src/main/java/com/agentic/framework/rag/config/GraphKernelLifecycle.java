@@ -1,6 +1,6 @@
 package com.agentic.framework.rag.config;
 
-import com.agentic.framework.async.core.AgenticExecutors;
+import com.agentic.framework.core.exec.AgenticExecutors;
 import com.agentic.framework.rag.graph.GraphKernel;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.support.CronExpression;

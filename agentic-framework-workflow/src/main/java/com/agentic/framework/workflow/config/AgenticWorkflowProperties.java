@@ -54,6 +54,18 @@ public class AgenticWorkflowProperties {
         /** CK-B5：组合深度帽（agentic.workflow.task.max-depth，committed 默认 2=现 E-155 行为）。 */
         private int maxDepth = 2;
 
+        /** CO-E4：扇出帽（agentic.workflow.task.max-fanout，缺省 8——生产扇出 2<帽=零行为；
+         *  宿主构造点显式传参时生效）。 */
+        private int maxFanout = 8;
+
+        public int getMaxFanout() {
+            return maxFanout;
+        }
+
+        public void setMaxFanout(int maxFanout) {
+            this.maxFanout = maxFanout;
+        }
+
         public int getMaxDepth() {
             return maxDepth;
         }

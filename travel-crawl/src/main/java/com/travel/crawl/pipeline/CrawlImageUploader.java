@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
-import com.agentic.framework.async.core.AgenticExecutors;
+import com.agentic.framework.core.exec.AgenticExecutors;
 
 /**
  * 爬取图片入 MinIO（F104 P1 导入联动）：抓取后、写文件前，把高德图床 URL

@@ -59,7 +59,8 @@ public interface KnowledgeDiscoveryClient extends KnowledgeServiceContract {
             @RequestParam(value = "openHoursAfter", required = false) String openHoursAfter,
             @RequestParam(value = "openHoursBefore", required = false) String openHoursBefore,
             @RequestParam(value = "constraintTopN", required = false) String constraintTopN,
-            @RequestParam(value = "sortBy", required = false) String sortBy);
+            @RequestParam(value = "sortBy", required = false) String sortBy,
+            @RequestParam(value = "freeOnly", required = false) Boolean freeOnly); // CO-D1
 
     /** Phase C/F78：写入一条会话知识切片（knowledge /api/v1/memory/session-context）。 */
     @PostMapping("/api/v1/memory/session-context")

@@ -24,10 +24,18 @@ import java.util.Set;
 @Slf4j
 public class ModelRegistry {
 
-    private final Map<String, ModelDescriptor> byKey;
-    private final Map<String, List<ModelDescriptor>> byRole;
+    /** CO-H1a：volatile=热重建原子换引用面（rebuild 后读方立见新表）。 */
+    private volatile Map<String, ModelDescriptor> byKey;
+    private volatile Map<String, List<ModelDescriptor>> byRole;
 
-    public ModelRegistry(AgenticGatewayModelProperties.Registry properties, Environment environment) {
+        public ModelRegistry(AgenticGatewayModelProperties.Registry properties, Environment environment) {
+        rebuild(properties, environment);
+    }
+
+    /** CO-H1a：热重建公有 API（原子换 byKey/byRole 两 volatile 引用——key 重复 ISE/none 哨兵/
+     *  dualCarrierState 三语义逐字保留=构造逻辑原样搬入）。调用面=业务侧
+     *  AgenticModelRefreshListener（rebind+diff+条件重建）。 */
+    public void rebuild(AgenticGatewayModelProperties.Registry properties, Environment environment) {
         Map<String, ModelDescriptor> raw = new LinkedHashMap<>();
         for (ModelDescriptor d : properties.getModels()) {
             // CL-C7：none 哨兵=冷克隆占位（yml ${AI_EMBEDDING_MODEL:none} 缺 env 载体）——
@@ -178,5 +186,10 @@ public class ModelRegistry {
             return null;
         }
         return envValue.equals(propValue) ? "同值" : "异值";
+    }
+
+    /** CO-H1a：diff 比对面（byKey 快照 volatile 读——listener 重建前比对描述符集）。 */
+    public Map<String, ModelDescriptor> snapshotByKey() {
+        return byKey;
     }
 }

@@ -52,7 +52,7 @@ public class KnowledgeClientFallbackFactory implements FallbackFactory<Knowledge
         @Override
         public R<List<SearchResultDTO>> searchWithConstraints(String ragType, String query, int topK,
                 String ticketPriceMax, String ratingMin, String openHoursAfter, String openHoursBefore,
-                String constraintTopN, String sortBy) {
+                String constraintTopN, String sortBy, Boolean freeOnly) {
             return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
         }
 

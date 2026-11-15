@@ -14,10 +14,11 @@ import javax.sql.DataSource;
  * 占位绑定；**无任何字符串拼接用户输入面**（列名来自 SchemaCatalog 白名单
  * FieldSpec.column，值全走绑定参数表；jsqlparser 不引入=E-171 立法）。
  *
- * <p>固定模板（02 §五 D9a 逐字）：{@code SELECT a.id, m.rating, m.ticket_price,
- * m.free_entry, m.open_hours FROM t_attraction a JOIN t_attraction_metric m
- * ON m.attraction_id=a.id WHERE <白名单条件片段> ORDER BY <白名单排序列> LIMIT ?}。
- * supports=只读源可用（D8 provider 只读源非 null；缺配=false → D6 择优落到 InMemory）。
+ * <p>模板头=声明组装（CO-C3b：{@code SELECT <catalog.selectColumns()> FROM
+ * <catalog.tableFromJoin()> WHERE <白名单条件片段> ORDER BY <白名单排序列> LIMIT ?}——
+ * 框架零业务表/列字面量，声明载体=业务 yml schema 块）。
+ * supports=四重收缩（只读源+声明齐+谓词无 COVERS+谓词无 distance_km，方法 javadoc 披露；
+ * 缺一=false → D6 择优落 InMemory/ES 面）。
  * 执行=调用方（D6 sqlFn/D9c 接线）经 {@link ReadOnlyDataSourceProvider}+JdbcTemplate
  * 以绑定参数表执行。</p>
  */
@@ -25,12 +26,8 @@ public class SqlTemplateCompiler implements SpecCompiler {
 
     public static final String NAME = "sql";
 
-    /** 固定模板五列（attraction 面逐字；白名单列映射经 catalog.field().column()）。 */
-    private static final String TEMPLATE_HEAD =
-            "SELECT a.id, m.rating, m.ticket_price, m.free_entry, m.open_hours"
-                    + " FROM t_attraction a JOIN t_attraction_metric m"
-                    + " ON m.attraction_id=a.id";
-
+    /** CO-C3b：模板头外置——SELECT 列/FROM-JOIN 段全由 catalog 声明组装（C3a yml 载体；
+     *  原硬编码 TEMPLATE_HEAD 退役=框架模块零业务字面量）。 */
     private static final String TEMPLATE_TAIL = " LIMIT ?";
 
     private static final int DEFAULT_TOP_N = 10;
@@ -54,14 +51,40 @@ public class SqlTemplateCompiler implements SpecCompiler {
         }
     }
 
+    /** CO-C3b：supports 四重收缩——①只读源在场②声明齐（selectColumns/tableFromJoin 缺空=
+     *  SQL 面不可用，C3a 声明载体）③谓词无 COVERS（值"after,before"双值形态与单占位 BETWEEN
+     *  不兼容——InMemory/ES 面承载）④谓词无 distance_km（haversine 未实现=CP 批 U7 前置，
+     *  yml 占位列非真列）。E-176：supports=true 的产物必有执行通道（sql 槽 D6/D9c 接线）。 */
     @Override
     public boolean supports(SchemaCatalog catalog, StructQuerySpec spec) {
-        return readOnlySourceAvailable();
+        if (!readOnlySourceAvailable()) {
+            return false;
+        }
+        if (catalog == null || catalog.selectColumns().isEmpty()
+                || catalog.tableFromJoin() == null || catalog.tableFromJoin().isBlank()) {
+            return false;
+        }
+        List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
+                ? List.of() : spec.predicates();
+        for (StructQuerySpec.Predicate p : predicates) {
+            if (p.op() == StructQuerySpec.Op.COVERS) {
+                return false;
+            }
+            if ("distance_km".equals(p.field())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
     public CompiledQuery compile(SchemaCatalog catalog, StructQuerySpec spec) {
-        StringBuilder sql = new StringBuilder(TEMPLATE_HEAD);
+        if (catalog == null) {
+            throw new IllegalStateException("compile-face catalog required (declared head assembly)");
+        }
+        StringBuilder sql = new StringBuilder("SELECT ")
+                .append(String.join(", ", catalog.selectColumns()))
+                .append(" FROM ").append(catalog.tableFromJoin());
         List<Object> bindings = new ArrayList<>();
         List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
                 ? List.of() : spec.predicates();

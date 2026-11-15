@@ -1,4 +1,22 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.guard;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.travel.domain.service.support.ModelQuotaExceptionSupport;
 import lombok.extern.slf4j.Slf4j;
@@ -30,18 +48,18 @@ import java.util.regex.Pattern;
  * BS-6 18 键族），取不到时用 {@link #TICKET_FALLBACK} 常量；餐饮/交通固定系数常量
  * （方案"常量入 PromptTemplates 或配置"——本轮以类常量落地，配置化留评估注记）。
  * preference=空结构 JSON（下游 supervisor 空偏好容忍，BK 系列先例）。
- * SupervisorResponseFormatter.formatBudget 对非对象文本原样回显=结构安全网。</p>
+ * com.travel.domain.agent.render.SupervisorResponseFormatter.formatBudget 对非对象文本原样回显=结构安全网。</p>
  */
 @Slf4j
 public class RateLimitDegradeInterceptor extends ModelInterceptor {
 
     /** 降级估算常量（BU-2b 定版；配置化=评估注记留方案 §四 BU-2⑤ 同节）。 */
-    static final double TICKET_FALLBACK = 0d;
-    static final double MEAL_PER_DAY = 100d;
-    static final double TRANSPORT_PER_DAY = 50d;
+    public static final double TICKET_FALLBACK = 0d;
+    public static final double MEAL_PER_DAY = 100d;
+    public static final double TRANSPORT_PER_DAY = 50d;
     /** 缺省估算天数（请求面无可解析天数时）。 */
-    static final int DEFAULT_DAYS = 3;
-    static final String DEGRADED_NOTE = "（限流降级估算，非模型实估）";
+    public static final int DEFAULT_DAYS = 3;
+    public static final String DEGRADED_NOTE = "（限流降级估算，非模型实估）";
 
     private static final Pattern TICKET_PRICE = Pattern.compile("\"ticketPrice\"\\s*:\\s*(\\d+(?:\\.\\d+)?)");
     private static final Pattern DAYS = Pattern.compile("(\\d+)\\s*天");
@@ -94,7 +112,7 @@ public class RateLimitDegradeInterceptor extends ModelInterceptor {
     }
 
     /** 降级文本：budget=结构化 JSON（票价尽量实取求和）；preference=空结构。 */
-    String payload(ModelRequest request) {
+    public String payload(ModelRequest request) {
         if (mode == DegradeMode.PREFERENCE) {
             return "{\"degraded\":true,\"note\":\"" + DEGRADED_NOTE + "\"}";
         }

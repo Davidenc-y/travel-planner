@@ -31,7 +31,10 @@ public class ChatModelFactory {
 
     private final AgenticGatewayModelProperties.Registry properties;
     private final Environment environment;
-    private final ConcurrentMap<String, ChatModel> cache = new ConcurrentHashMap<>();
+    /** CO-H1b：缓存键=ModelDescriptor（record 值等价——描述符不变=同实例复用〔行为等价红线〕，
+     *  任一字段变=新实例构建〔热更最后一公里：同 key 换描述符陈旧实例命中根除〕）；
+     *  实例数=配置版本数天然有界。 */
+    private final ConcurrentMap<ModelDescriptor, ChatModel> cache = new ConcurrentHashMap<>();
 
     public ChatModelFactory(AgenticGatewayModelProperties.Registry properties, Environment environment) {
         this.properties = properties;
@@ -39,10 +42,10 @@ public class ChatModelFactory {
     }
 
     public ChatModel obtain(ModelDescriptor descriptor) {
-        return cache.computeIfAbsent(descriptor.key(), key -> {
+        return cache.computeIfAbsent(descriptor, d -> {
             log.info("[ChatModelFactory] 首次构建模型: key={}, provider={}, baseUrl={}",
-                    key, descriptor.provider(), descriptor.baseUrl());
-            return create(descriptor);
+                    d.key(), d.provider(), d.baseUrl());
+            return create(d);
         });
     }
 

@@ -2,6 +2,7 @@ package com.travel.knowledge.security;
 
 import com.travel.common.config.GrayFlags;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.web.support.InternalTokenSupport;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -24,24 +25,24 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class InternalTokenInterceptor implements HandlerInterceptor {
 
-    private final String internalToken;
+    /** CO-E5：校验段委托 travel-common InternalTokenSupport（RK-16 单点——CE-D4① 常量时间
+     *  比较+40101 语义单源）；拦截器壳保留（Spring MVC 注册面不动）。 */
+    private final InternalTokenSupport internalTokenSupport;
 
-    public InternalTokenInterceptor(@Value("${travel.internal.token:}") String internalToken) {
-        this.internalToken = internalToken;
+    public InternalTokenInterceptor(InternalTokenSupport internalTokenSupport) {
+        this.internalTokenSupport = internalTokenSupport;
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         String header = request.getHeader(GrayFlags.HEADER_INTERNAL_TOKEN);
-        // CE-D4①：MessageDigest.isEqual 常量时间比较（拒绝语义与日志逐字保持）
-        boolean ok = internalToken != null && !internalToken.isBlank() && header != null
-                && java.security.MessageDigest.isEqual(
-                        internalToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        header.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        if (!ok) {
+        try {
+            internalTokenSupport.requireValid(header);
+        } catch (BusinessException e) {
+            // 可观测面逐字保持（委托不改变日志/异常）：WARN 先于异常=原时序
             log.warn("[InternalAuth] 拒绝管理面调用: uri={}, tokenPresent={}",
                     request.getRequestURI(), header != null && !header.isBlank());
-            throw new BusinessException(40101, "内部调用凭证缺失或不匹配");
+            throw e;
         }
         return true;
     }

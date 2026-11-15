@@ -61,6 +61,8 @@ export const ATTRACTION_TYPE_LABELS: Record<string, string> = {
   SHOPPING: '购物',
   FAMILY: '亲子',
   LEISURE: '休闲',
+  HOTEL: '住宿', // CO-F4：双端语义对齐（后端 type-keywords 已有两型，前端现显示“其他”）
+  TRANSPORT: '交通', // CO-F4：同上
 };
 
 /** 聊天流式 Markdown 渲染开关的 localStorage key（09 C-02 守卫三） */

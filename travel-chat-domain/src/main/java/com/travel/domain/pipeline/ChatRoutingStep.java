@@ -7,7 +7,7 @@ import com.travel.domain.service.support.ModelQuotaExceptionSupport;
 import com.travel.domain.service.support.ResponseTexts;
 
 
-import com.travel.domain.agent.DestinationContext;
+import com.travel.domain.agent.support.DestinationContext;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.config.ChatWordLists;
 import com.travel.common.prompt.Markers;
@@ -132,7 +132,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
                              List<Map<String, Object>> sessionHits,
                              TurnCancellation cancellation) {
         // T-1a：入口设锚定目的地上下文（supervisor 执行器同线程读取→metadata 跨线程传递），finally 清理
-        return DestinationContext.runWith(currentDestination(userId, sessionId, intent, composed), () -> {
+        return com.travel.domain.agent.support.DestinationContext.runWith(currentDestination(userId, sessionId, intent, composed), () -> {
         TurnCancellation cancel = cancellation == null ? TurnCancellation.NOOP : cancellation;
         long routeStart = System.currentTimeMillis();
         RouteResult out;
@@ -206,7 +206,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
                                          java.util.Map<String, String> resumeSeed,
                                          String clientMessageId) {
         // T-1a：入口设锚定目的地上下文（supervisor 执行器同线程读取→metadata 跨线程传递），finally 清理
-        return DestinationContext.runWith(currentDestination(userId, sessionId, intent, composed), () -> {
+        return com.travel.domain.agent.support.DestinationContext.runWith(currentDestination(userId, sessionId, intent, composed), () -> {
         Consumer<String> sink = tokenSink == null ? t -> { } : tokenSink;
         BiConsumer<String, String> think = thinkingSink == null ? (s, m) -> { } : thinkingSink;
         long routeStart = System.currentTimeMillis();

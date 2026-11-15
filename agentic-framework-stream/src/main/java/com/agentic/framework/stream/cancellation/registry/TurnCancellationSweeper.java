@@ -4,7 +4,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import com.agentic.framework.stream.cancellation.TurnCancellation;
 
-import com.agentic.framework.async.core.AgenticExecutors;
+import com.agentic.framework.core.exec.AgenticExecutors;
 import com.agentic.framework.stream.config.AgenticStreamProperties;
 
 import java.util.concurrent.ScheduledExecutorService;

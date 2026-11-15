@@ -5,7 +5,7 @@ import com.travel.domain.config.AgentModelResolver;
 import com.agentic.framework.workflow.core.WorkflowNode;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
-import com.travel.domain.agent.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
 import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
 import lombok.extern.slf4j.Slf4j;

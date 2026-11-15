@@ -1,17 +1,35 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.executors;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorTraceSupport;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
-import com.travel.domain.agent.PlanningHeuristics;
+import com.travel.domain.agent.support.PlanningHeuristics;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.travel.domain.service.support.NodeOutputDegradeFilter;
-import com.travel.domain.agent.DestinationContext;
+import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
 import com.agentic.framework.stream.cancellation.TurnCancellation;
@@ -44,11 +62,13 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  * 等待前后检查/根因解包上抛）、熔断三态降级均原样保留。</p>
  *
  * <p>T-5b 降级注明：阻塞路径<b>不接</b>子代理结果台账捕获——中断时阻塞执行无逐节点
- * 状态访问点，台账为空 → 同键重试回退整图重跑（现状行为，已设计降级）；流式为
- * 默认路径（planning-graph-stream-enabled=true），捕获在 {@link SupervisorStreamExecutor}。</p>
+ * 状态访问点，台账为空 → 同键重试回退整图重跑（现状行为，已设计降级）。CO-E4 注释订正
+ * （supersede 原"流式为默认路径（enabled=true）"错报——committed planning-graph-stream=false）：
+ * 流式=planning-graph-stream 键控，当前 committed false=阻塞并行管线为现役路径，捕获在
+ * {@link SupervisorStreamExecutor}（翻 true 前须先接流式执行器并行管线，见 yml 键注释披露）。</p>
  */
 @Slf4j
-final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
+public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
 
     private final CircuitBreaker.Registry circuitBreakerRegistry;
     private final PromptTemplates promptTemplates;
@@ -76,7 +96,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     private volatile com.travel.domain.memory.ResumeBinding resumeBinding;
 
     /** CM-A7：台账绑定注入（轮面作用域——旧签名入口先置 (null,null) 清残留）。 */
-    void setResultLedger(com.travel.domain.memory.SupervisorResultLedger ledger,
+    public void setResultLedger(com.travel.domain.memory.SupervisorResultLedger ledger,
                          com.travel.domain.memory.ResumeBinding binding) {
         this.resumeResultLedger = ledger;
         this.resumeBinding = binding;
@@ -85,7 +105,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** BZ-1：确定性尾链单元（route→budget 顺序直调；闸门开且预执行产出一键以上时接管图内路由）。 */
     private volatile List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> sequentialTailUnits = List.of();
 
-    SupervisorGraphExecutor(TokenUsageInterceptor tokenUsageInterceptor,
+    public SupervisorGraphExecutor(TokenUsageInterceptor tokenUsageInterceptor,
                             CircuitBreaker.Registry circuitBreakerRegistry,
                             PromptTemplates promptTemplates,
                             DirectAnswerExecutor directAnswerExecutor,
@@ -106,7 +126,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     }
 
     /** CI-E3：组合面三新语义键注入（optional；null=两键关=字节等价）。 */
-    void setWorkflowProperties(com.agentic.framework.workflow.config.AgenticWorkflowProperties props) {
+    public void setWorkflowProperties(com.agentic.framework.workflow.config.AgenticWorkflowProperties props) {
         this.workflowProperties = props;
     }
 
@@ -131,7 +151,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * F64/B2：userId 写入 RunnableConfig.metadata，供画像工具（get_user_profile /
      * save_user_profile）从 ToolContext 读取，不依赖 LLM 传参。</p>
      */
-    TravelSupervisorAgent.PlanningResult executePlanningWithUsage(
+    public TravelSupervisorAgent.PlanningResult executePlanningWithUsage(
             SupervisorAgent supervisor, String userInput, Long userId,
             TurnCancellation cancellation) throws Exception {
         log.info("开始执行行程规划: input={}, userId={}", userInput, userId);
@@ -174,9 +194,9 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 configBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
             }
             // T-1：锚定目的地经 metadata 跨线程传递（调用线程读 DestinationContext，E-48 合规）
-            String destination = DestinationContext.routed();
+            String destination = com.travel.domain.agent.support.DestinationContext.routed();
             if (destination != null && !destination.isBlank()) {
-                configBuilder.addMetadata(DestinationContext.DESTINATION_METADATA_KEY, destination);
+                configBuilder.addMetadata(com.travel.domain.agent.support.DestinationContext.DESTINATION_METADATA_KEY, destination);
             }
             // BZ-2a：阻塞图与图流对齐——请求级模型经 metadata 传播（并行子单元 config 拷贝继承，
             // ModelRouteInterceptor 据此在模型调用线程恢复 ModelRoutingContext）
@@ -188,7 +208,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             cancelActiveComposites(cancel);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
             cancel.throwIfCancelled();
             String budgetIntent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
-            // CJ-D5：静态助手退役→实例注入面（AbstractSupervisorExecutor.budgetPresets，yml 覆盖生效）
+            // CJ-D5：静态助手退役→实例注入面（com.travel.domain.agent.executors.AbstractSupervisorExecutor.budgetPresets，yml 覆盖生效）
             long wallSeconds = budgetPresets.clampWallSeconds(
                     budgetIntent, TravelSupervisorAgent.MAX_EXECUTION_SECONDS);
             // BZ-audit2：墙钟截止贯穿并行管线（预算重试墙感知守卫；PLANNING 档墙实测 45s）
@@ -198,7 +218,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                     () -> ModelRoutingContext.runWith(model,
                             () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs, cancel)),
-                            e -> !CircuitExemptions.exemptFromCircuit(e)));
+                            e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e)));
             OverAllState finalState = future.get()
                     .orElseThrow(() -> new IllegalStateException("Supervisor 未返回最终状态"));
             // M6-42：等待期间发生取消 → 立即终止，不进入重试/直答/落库
@@ -208,7 +228,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // （保守上界非真实首 token，口径见 recordBlockingTtft javadoc）；置于取消
             // 检查之后，取消轮不落 TTFT
             recordBlockingTtft(traceSupport, start, requestId);
-            String result = SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
+            String result = com.travel.domain.agent.render.SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
             long[] mainUsage = tokenUsageInterceptor.peek(requestId);
             long totalTokens = tokenUsageInterceptor.endAndGet(requestId);
             turnTokenSpend.merge(scopeKey, totalTokens, Long::sum); // W-2b：轮已耗累计入台账
@@ -218,7 +238,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // 预算/规划被跳过）；仍空才走 F66 直答兜底。
             // F85：回顾类请求（"上次/之前安排了哪些景点"）是合法 FINISH，跳过整图重试直接直答，
             // 避免白耗一次完整图执行（F82 两档之外的第三类，见 F85 3.5 边界说明）。
-            if (!SupervisorResponseSupport.hasSectionOutput(finalState)
+            if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)
                     && planningHeuristics.looksLikePlanningRequest(userInput)
                     && !planningHeuristics.isRecallQuery(userInput)) {
                 // M6-42：整图重试前检查取消
@@ -234,9 +254,9 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 if (userId != null) {
                     retryBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
                 }
-                String retryDestination = DestinationContext.routed();
+                String retryDestination = com.travel.domain.agent.support.DestinationContext.routed();
                 if (retryDestination != null && !retryDestination.isBlank()) {
-                    retryBuilder.addMetadata(DestinationContext.DESTINATION_METADATA_KEY,
+                    retryBuilder.addMetadata(com.travel.domain.agent.support.DestinationContext.DESTINATION_METADATA_KEY,
                             retryDestination);
                 }
                 try {
@@ -247,13 +267,13 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                                     () -> ModelRoutingContext.runWith(model,
                                             () -> invokeSupervisorSafely(
                                                     supervisor, userInput, retryBuilder.build(), deadlineMs, cancel)),
-                                    e -> !CircuitExemptions.exemptFromCircuit(e)));
+                                    e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e)));
                     cancel.throwIfCancelled();
                     Optional<OverAllState> retried = retryFuture.get();
                     cancel.throwIfCancelled();
-                    if (retried.isPresent() && SupervisorResponseSupport.hasSectionOutput(retried.get())) {
+                    if (retried.isPresent() && com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(retried.get())) {
                         finalState = retried.get();
-                        result = SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
+                        result = com.travel.domain.agent.render.SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
                         long[] retryUsage = tokenUsageInterceptor.peek(retryRequestId);
                         long retryTokens = tokenUsageInterceptor.endAndGet(retryRequestId);
                         totalTokens += retryTokens;
@@ -277,7 +297,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // 用主模型基于组合输入直答，避免返回兜底"抱歉，未能生成行程规划"。
             // （20:18 实测"我的旅行画像里有什么？"→ supervisor_next=[FINISH]，preference/attractions
             //  /routePlan/budgetEstimate 全为 0，B2 画像问答不可达。）
-            if (!SupervisorResponseSupport.hasSectionOutput(finalState)) {
+            if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)) {
                 try {
                     // M6-42：直答兜底前检查取消（不再发起新的 LLM 调用）
                     cancel.throwIfCancelled();
@@ -318,16 +338,16 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             + "输出: preference={}, attractions={}, routePlan={}, budgetEstimate={}, tokens={}",
                     cost, result != null ? result.length() : 0,
                     finalState.value("supervisor_next").orElse("N/A"),
-                    SupervisorResponseSupport.textLen(finalState, "preference"),
-                    SupervisorResponseSupport.textLen(finalState, "attractions"),
-                    SupervisorResponseSupport.textLen(finalState, "routePlan"),
-                    SupervisorResponseSupport.textLen(finalState, "budgetEstimate"),
+                    com.travel.domain.agent.render.SupervisorResponseSupport.textLen(finalState, "preference"),
+                    com.travel.domain.agent.render.SupervisorResponseSupport.textLen(finalState, "attractions"),
+                    com.travel.domain.agent.render.SupervisorResponseSupport.textLen(finalState, "routePlan"),
+                    com.travel.domain.agent.render.SupervisorResponseSupport.textLen(finalState, "budgetEstimate"),
                     totalTokens);
             traceSupport.applyTracePath(finalState);
             // M8-9：最终 state 的 routePlan JSON 随结果返回（供会话知识 itinerary_day 切片写入）
             // BZ-3a（R4-6）：直取+抢救+质量门合一，原 M20-1 同构块收敛为单调用
-            String routePlanJson = SupervisorResponseSupport.resolveRoutePlanJson(finalState);
-            String budgetJson = SupervisorResponseSupport.toText(
+            String routePlanJson = com.travel.domain.agent.render.SupervisorResponseSupport.resolveRoutePlanJson(finalState);
+            String budgetJson = com.travel.domain.agent.render.SupervisorResponseSupport.toText(
                     finalState.value("budgetEstimate"));
             return new TravelSupervisorAgent.PlanningResult(
                     result, totalTokens, routePlanJson, budgetJson);
@@ -382,7 +402,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * 而非真实首 token（窄口径在流式路径 {@link SupervisorStreamExecutor} 双源
      * resolveTtft）；整图重试/直答兜底发生在打点之后，不回改此值（first-wins 语义）。</p>
      */
-    static void recordBlockingTtft(com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
+    public static void recordBlockingTtft(com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
                                    long start, String requestId) {
         long ttft = System.currentTimeMillis() - start;
         traceSupport.applyTraceTtft(ttft);
@@ -615,10 +635,10 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             if (text == null || text.isBlank()) {
                 continue;
             }
-            if (DegradeMarkers.MARKERS.stream().anyMatch(text::contains)) {
+            if (com.travel.domain.agent.support.DegradeMarkers.MARKERS.stream().anyMatch(text::contains)) {
                 continue; // 降级文案不入库
             }
-            if ("routePlan".equals(outputKey) && !SupervisorResponseSupport.isWellFormedRoutePlan(text)) {
+            if ("routePlan".equals(outputKey) && !com.travel.domain.agent.render.SupervisorResponseSupport.isWellFormedRoutePlan(text)) {
                 continue;
             }
             if ("attractions".equals(outputKey) && !isNonEmptyJsonArray(text)) {
@@ -632,7 +652,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     }
 
     /** CM-A7：非空 JSON 数组判定（attractions 合格面；围栏剥离+解析容错，非法=不合格）。 */
-    static boolean isNonEmptyJsonArray(String text) {
+    public static boolean isNonEmptyJsonArray(String text) {
         try {
             com.fasterxml.jackson.databind.JsonNode node = com.travel.common.util.JsonUtils.getMapper()
                     .readTree(com.travel.common.util.AgentOutputUtils.stripCodeFence(text));
@@ -643,7 +663,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     }
 
     /** CM-A7：JSON 不含 error 键判定（budgetEstimate 合格面；非法/非对象=不合格）。 */
-    static boolean isJsonWithoutErrorKey(String text) {
+    public static boolean isJsonWithoutErrorKey(String text) {
         try {
             com.fasterxml.jackson.databind.JsonNode node = com.travel.common.util.JsonUtils.getMapper()
                     .readTree(com.travel.common.util.AgentOutputUtils.stripCodeFence(text));
@@ -676,7 +696,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
 
     /** BZ-1：上游产物→下游输入增强段。BZ-2d：XML 风格定界+真换行（修复字面 \n 缺陷），
      * 正文含 {@code <section} 字样一律转义=标题欺骗收敛（R3-5：下游 .st 零联动）。包私有=格式直测缝。 */
-    static String buildContextSections(
+    public static String buildContextSections(
             java.util.Map<String, Object> outputs,
             List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
         StringBuilder sb = new StringBuilder();
@@ -692,7 +712,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     }
 
     /** BZ-2d：正文出现的 {@code <section} 开标记转义，防内容伪造节边界。 */
-    static String escapeSectionBody(String text) {
+    public static String escapeSectionBody(String text) {
         return text.replace("<section", "&lt;section");
     }
 
@@ -700,9 +720,9 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     private static final double BUDGET_OVERRUN_RATIO = 1.2;
 
     /** BZ-2c（R11-2）：重试判定三态——1=超支触发 / 0=未超支直通 / -1=解析失败或预算缺失跳过。 */
-    static final int BUDGET_RETRY_TRIGGERED = 1;
-    static final int BUDGET_RETRY_PASS = 0;
-    static final int BUDGET_RETRY_SKIP = -1;
+    public static final int BUDGET_RETRY_TRIGGERED = 1;
+    public static final int BUDGET_RETRY_PASS = 0;
+    public static final int BUDGET_RETRY_SKIP = -1;
 
     /** BZ-2c（R1-1 ④）：预算重试反馈文案——CK-D2a：yml 单源（travel.chat.supervisor.budget-retry-feedback，
      *  committed yml:367 在位）；CL-C10/E-169：码面长默认删（缺键=启动失败 fail-fast）。
@@ -715,7 +735,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     private String budgetRetryFeedbackTemplate;
 
     /** CM-audit3：模板真接线面（AR-1 同款：new 构造经 Agent bean @Value 下传）。 */
-    void setBudgetRetryFeedbackTemplate(String template) {
+    public void setBudgetRetryFeedbackTemplate(String template) {
         this.budgetRetryFeedbackTemplate = template;
     }
 
@@ -724,7 +744,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * 超支判定 {@code totalCost > 1.2 * budget && budget > 0}（R1-1 ⑤）；
      * totalCost/preference 非法或 budget 缺失/null → SKIP（fail-safe 直通，R1-1 补例）。
      */
-    static int budgetOverrunState(java.util.Map<String, Object> outputs) {
+    public static int budgetOverrunState(java.util.Map<String, Object> outputs) {
         double total = numericField(outputs.get("budgetEstimate"), "totalCost");
         double budget = numericField(outputs.get("preference"), "budget");
         if (total < 0 || budget < 0) {
@@ -736,7 +756,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
 
     /** BZ-2c（R11-2）：重试反馈段文本（真换行定界，供尾链重跑输入增强）。 */
     /** BZ-audit3：字符串数值字段的前导数字提取（"500"/"500元"→500.0）。 */
-    static final java.util.regex.Pattern NUMERIC_HEAD =
+    public static final java.util.regex.Pattern NUMERIC_HEAD =
             java.util.regex.Pattern.compile("^\\s*([0-9]+(?:\\.[0-9]+)?)");
 
     /** BZ-audit4：观测日志用原始值截断（120 字符）。 */
@@ -751,9 +771,9 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     }
 
     /** BZ-audit2：预算重试两尾步的墙钟预留（ms）——余量不足跳过重试保整轮完成。 */
-    static final long BUDGET_RETRY_RESERVE_MS = 20_000L;
+    public static final long BUDGET_RETRY_RESERVE_MS = 20_000L;
 
-    static String budgetFeedback(double total, double budget, String ymlTemplate) {
+    public static String budgetFeedback(double total, double budget, String ymlTemplate) {
         // CL-C10/E-169：FALLBACK 常量删——yml 单源，空=ISE（缺配置 fail-fast 非静默回退）
         if (ymlTemplate == null || ymlTemplate.isBlank()) {
             throw new IllegalStateException(
@@ -804,7 +824,7 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * preference/attractions/routePlan/budgetEstimate=REPLACE——键面=四节点 outputKey()
      * 契约实测名）。包内可见=注册断言单测直验面（keyStrategies() 访问器）。
      */
-    OverAllState buildParallelInitialState(String userInput) {
+    public OverAllState buildParallelInitialState(String userInput) {
         // BZ-1 根因修正：vendor OverAllState.input() 不写 data 面（javap 实证：仅策略键
         // 过滤回路），初始 messages 须经 updateState 落 data——否则主代理消息视图缺用户
         // 问题（仅注入的两条 AssistantMessage），路由行为失稳（实弹二轮 preference 16 次
@@ -821,13 +841,13 @@ final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         return state;
     }
     /** BZ-1：并行预执行单元注入（构造后 setter，形态沿 setBudgetPresets 父类先例；本类包内可见）。 */
-    void setParallelPreExecutionUnits(
+    public void setParallelPreExecutionUnits(
             List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
         this.parallelPreExecutionUnits = List.copyOf(units);
     }
 
     /** BZ-1：尾链单元注入（route_arrangement → budget_estimation 顺序）。 */
-    void setSequentialTailUnits(
+    public void setSequentialTailUnits(
             List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
         this.sequentialTailUnits = List.copyOf(units);
     }

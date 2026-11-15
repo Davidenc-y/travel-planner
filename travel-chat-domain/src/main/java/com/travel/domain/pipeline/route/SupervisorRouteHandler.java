@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import com.travel.domain.agent.StreamRouteSupport;
+import com.travel.domain.agent.executors.StreamRouteSupport;
 import com.travel.common.config.ChatIntent;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -164,16 +164,23 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         this.outputSanitizer = outputSanitizer;
     }
 
-    /** CL-B1：compose-exit 扫描（观察期=WARN 标记不截断；hitFragment=词条非原文不回显）。 */
-    private void scanOutput(String response, String face) {
+    /** CL-B1：compose-exit 扫描（CO-C7：observe 态=WARN 标记原样返回；redact 态=命中文本
+     *  先 redact 再返回；hitFragment=词条非原文不回显；WARN 文案按 action 分支=E-170）。 */
+    private String scanOutput(String response, String face) {
         if (outputSanitizer == null || response == null || response.isBlank()) {
-            return;
+            return response;
         }
         var result = outputSanitizer.scan(response);
         if (!result.clean()) {
+            if (outputSanitizer.redactAction()) {
+                log.warn("[OutputScan] {} 输出面命中外泄词族（已脱敏）: family={}",
+                        face, result.family());
+                return outputSanitizer.redact(response);
+            }
             log.warn("[OutputScan] {} 输出面命中外泄词族（观察期不截断）: family={}",
                     face, result.family());
         }
+        return response;
     }
 
     @Autowired(required = false)
@@ -291,22 +298,22 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             aiTokens = result.totalTokens();
             // M8-2 引用校验 + S-D1 未命中标注 + S-D2 幻觉计数（AA-7：共用段收敛
             // StreamRouteSupport，方法体逐字搬运）
-            response = com.travel.domain.agent.StreamRouteSupport.annotateGroundingWithCount(
+            response = com.travel.domain.agent.executors.StreamRouteSupport.annotateGroundingWithCount(
                     groundingChecker, composed, response, ragQualityCounters);
             // M8-6：REFINE 保留性观测（原行程 vs 新输出静默丢失率写 trace）
             if (intent == ChatIntent.REFINE) {
-                com.travel.domain.agent.SupervisorResponseSupport.recordRetention(
+                com.travel.domain.agent.render.SupervisorResponseSupport.recordRetention(
                         groundingChecker, sessionHits, response);
             }
             // M8-9：行程生成后写入 itinerary_day 切片（REFINE 覆盖旧版本）
             // CI-B4：消费返回值——disclose=true 时最终响应尾部追加冲突软提示（false=原样）
             response = observeConflictIfEnabled(composed, response, result.routePlanJson());
             // CN-B4b：质量门软提示前置——拒绝=追加文案+零写回零切片（L-1 退化入库面同律）
-            String qualityNotice = com.travel.domain.agent.StreamRouteSupport.writebackQualityGateNotice(
+            String qualityNotice = com.travel.domain.agent.executors.StreamRouteSupport.writebackQualityGateNotice(
                     result.routePlanJson(), placeholderWords(), qualityGateProperties);
             // CN-B4c：ERROR 冲突硬阻断（P1-03 裁决；errorConflictBlock 默认 true）
             String conflictNotice = qualityNotice == null
-                    ? com.travel.domain.agent.StreamRouteSupport.conflictBlockNotice(
+                    ? com.travel.domain.agent.executors.StreamRouteSupport.conflictBlockNotice(
                             itineraryConflictPort, result.routePlanJson(), composed, qualityGateProperties)
                     : null;
             String blockingNotice = qualityNotice != null ? qualityNotice : conflictNotice;
@@ -320,7 +327,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                         result.routePlanJson(), result.budgetJson());
             }
         }
-        scanOutput(response, "compose-exit"); // CL-B1：最终响应组装后单点扫描（观察期）
+        response = scanOutput(response, "compose-exit"); // CL-B1：最终响应组装后单点扫描（CO-C7：redact 态返回脱敏文本）
         return new ChatRoutingStep.RouteResult(response, aiTokens, false, writtenItineraryId);
     }
 
@@ -376,17 +383,17 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 // 流式默认路径缺失，与阻塞 route() default 分支不对齐）。
                 // 仅改最终全文/落库文本（SSE 已发出 token 无法追溯），实弹归待审计
                 // AA-7：引用校验+标注+计数共用段收敛 StreamRouteSupport（逐字搬运）
-                String annotatedAnswer = com.travel.domain.agent.StreamRouteSupport.annotateGroundingWithCount(
+                String annotatedAnswer = com.travel.domain.agent.executors.StreamRouteSupport.annotateGroundingWithCount(
                         groundingChecker, composed, r.answer(), ragQualityCounters);
                 // CI-B4：消费返回值——disclose=true 时最终全文尾部追加冲突软提示（false=原样）
                 annotatedAnswer = observeConflictIfEnabled(composed, annotatedAnswer, r.routePlanJson());
                 // CN-B4b：流式镜像（阻塞面同口径——notice 拒绝=追加+零写回零切片）
-                String qualityNotice = com.travel.domain.agent.StreamRouteSupport.writebackQualityGateNotice(
+                String qualityNotice = com.travel.domain.agent.executors.StreamRouteSupport.writebackQualityGateNotice(
                         r.routePlanJson(), placeholderWords(), qualityGateProperties);
                 Long writtenId;
                 // CN-B4c：流式镜像（notice 链扩展——ERROR 冲突阻断同律）
                 String conflictNotice = qualityNotice == null
-                        ? com.travel.domain.agent.StreamRouteSupport.conflictBlockNotice(
+                        ? com.travel.domain.agent.executors.StreamRouteSupport.conflictBlockNotice(
                                 itineraryConflictPort, r.routePlanJson(), composed, qualityGateProperties)
                         : null;
                 String blockingNotice = qualityNotice != null ? qualityNotice : conflictNotice;
@@ -400,7 +407,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                     writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
                             r.routePlanJson(), r.budgetJson());
                 }
-                scanOutput(annotatedAnswer, "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（观察期）
+                annotatedAnswer = scanOutput(annotatedAnswer, "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（CO-C7：redact 态返回脱敏文本）
                 return new ChatRoutingStep.StreamRouteResult(annotatedAnswer, r.totalTokens(),
                         r.fallback(), true, writtenId);
             } catch (InterruptedException e) {
@@ -499,7 +506,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
      * StreamRouteSupport 逐字搬运，本委托行为零变）。
      */
     private void writeItineraryChunks(String sessionId, String routePlanJson) {
-        com.travel.domain.agent.StreamRouteSupport.writeItineraryChunks(sessionKnowledgeWriter, sessionContextChunker,
+        com.travel.domain.agent.executors.StreamRouteSupport.writeItineraryChunks(sessionKnowledgeWriter, sessionContextChunker,
                 sessionId, routePlanJson);
     }
 
@@ -509,7 +516,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
      */
     private Long writebackIfEnabled(ChatIntent intent, Long userId, String sessionId,
                                     String userInput, String routePlanJson, String budgetJson) {
-        return StreamRouteSupport.writebackIfEnabled(itineraryWritebackEnabled,
+        return com.travel.domain.agent.executors.StreamRouteSupport.writebackIfEnabled(itineraryWritebackEnabled,
                 itineraryVersionPort, spanCollector, intent, userId, sessionId, userInput, routePlanJson, budgetJson,
                 placeholderWords(), qualityGateProperties);
     }
@@ -519,7 +526,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
      * 逐字搬运，本委托行为零变）。CI-B4：改返 responseText（disclose 时可能附加提示行）。
      */
     private String observeConflictIfEnabled(String composed, String responseText, String routePlanJson) {
-        return com.travel.domain.agent.StreamRouteSupport.observeConflictIfEnabled(conflictObserveEnabled,
+        return com.travel.domain.agent.executors.StreamRouteSupport.observeConflictIfEnabled(conflictObserveEnabled,
                 itineraryConflictPort, composed, routePlanJson, responseText, conflictDiscloseEnabled);
     }
 

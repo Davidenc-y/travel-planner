@@ -53,8 +53,9 @@ public class WebConfig implements WebMvcConfigurer {
                 .maxAge(3600);
     }
 
-    /** BW-10⑭：本机 origin 附加开关（默认 true=原恒加行为） */
-    @org.springframework.beans.factory.annotation.Value("${travel.cors.local-origins-enabled:true}")
+    /** BW-10⑭：本机 origin 附加开关（CO-C6：默认 true→false 对齐 committed yml false——
+     *  E-175 码内默认与 committed 值同值律顺带对齐；local profile 块 true 承载开发态） */
+    @org.springframework.beans.factory.annotation.Value("${travel.cors.local-origins-enabled:false}")
     private boolean localOriginsEnabled;
 
     private String[] mergeOrigins() {

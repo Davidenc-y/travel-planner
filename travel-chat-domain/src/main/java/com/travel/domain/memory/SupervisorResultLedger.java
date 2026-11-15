@@ -145,7 +145,7 @@ public class SupervisorResultLedger {
 
     /**
      * String 归一化——禁止 Optional[...] 字面量入库（行程路径快照归一化先例；
-     * T-5b 侧已先经 SupervisorResponseSupport.toText，此处兜底防双层包装）。
+     * T-5b 侧已先经 com.travel.domain.agent.render.SupervisorResponseSupport.toText，此处兜底防双层包装）。
      * 空串/Optional.empty/纯空白 → null（不入库）。
      */
     static String normalize(String text) {

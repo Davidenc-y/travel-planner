@@ -1,8 +1,8 @@
 package com.agentic.framework.async.config;
 
-import com.agentic.framework.async.core.AgenticExecutors;
-import com.agentic.framework.async.core.ExecutorRegistry;
-import com.agentic.framework.async.core.ExecutorRegistryLifecycle;
+import com.agentic.framework.core.exec.AgenticExecutors;
+import com.agentic.framework.core.exec.ExecutorRegistry;
+import com.agentic.framework.core.exec.ExecutorRegistryLifecycle;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;

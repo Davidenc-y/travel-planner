@@ -159,7 +159,7 @@ public class KnowledgeClientSelector {
                 String ragType, String query, int topK,
                 String ticketPriceMax, String ratingMin,
                 String openHoursAfter, String openHoursBefore,
-                String constraintTopN, String sortBy);
+                String constraintTopN, String sortBy, Boolean freeOnly); // CO-D1
     }
 
     @FunctionalInterface
@@ -219,17 +219,17 @@ public class KnowledgeClientSelector {
                             KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }
 
-        /** CN-D1a：约束检索第七方法（callGuarded 同构降级面）。 */
+        /** CN-D1a：约束检索第七方法（callGuarded 同构降级面；CO-D1 十参透传）。 */
         @Override
         public R<List<SearchResultDTO>> searchWithConstraints(
                 String ragType, String query, int topK,
                 String ticketPriceMax, String ratingMin,
                 String openHoursAfter, String openHoursBefore,
-                String constraintTopN, String sortBy) {
+                String constraintTopN, String sortBy, Boolean freeOnly) {
             return callGuarded(entryFactory, LOGICAL_SEARCH,
                     () -> searchWithConstraintsFn.searchWithConstraints(ragType, query, topK,
                             ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore,
-                            constraintTopN, sortBy),
+                            constraintTopN, sortBy, freeOnly),
                     () -> R.fail(KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_CODE,
                             KnowledgeClientFallbackFactory.KNOWLEDGE_UNAVAILABLE_MESSAGE));
         }

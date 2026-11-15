@@ -23,7 +23,7 @@ public class NodeOutputDegradeFilter implements com.agentic.framework.core.conte
 
     /** CL-B4/E-169：占位文案唯一常量源=DegradeMarkers（本类原字面量已删）。 */
     private static final String DEGRADED_PLACEHOLDER =
-            com.travel.domain.agent.DegradeMarkers.DEGRADED_PLACEHOLDER;
+            com.travel.domain.agent.support.DegradeMarkers.DEGRADED_PLACEHOLDER;
 
     /** BY-4f：行首异常行正则——类名前缀形态（GatewayException:/HttpServerErrorException:/Error:
      * 及 FQCN 简名/包名形态）与原裸 "Exception: " 同式；[\p{Zs}\t ]* 容忍全角空格等

@@ -1,8 +1,8 @@
 package com.travel.planning.controller;
 
 import com.agentic.framework.core.namespace.AgenticNamespaceKeys;
-import com.agentic.framework.async.core.ExecutorRegistry;
-import com.agentic.framework.async.core.PoolSnapshot;
+import com.agentic.framework.core.exec.ExecutorRegistry;
+import com.agentic.framework.core.exec.PoolSnapshot;
 import com.agentic.framework.core.AgenticNamespace;
 import com.travel.common.config.GrayReleaseManager;
 import com.agentic.framework.etl.event.EventConsumerRegistry;

@@ -10,6 +10,10 @@ import org.springframework.stereotype.Component;
  * <p>committed 默认 = 2 / 0.5 / true（缺陷修复态，02 复审定版：P1-03 用户裁决硬阻断+
  * 目标优先原则）；回退值 = 0 / 1.0 / false（旧行为一键回退）。非迁移场景的原生定值
  * （E-169 不适用）；灰度 carrier=Nacos 同键。</p>
+ *
+ * <p>CO-C1（2026-11-14）：committed yml 载体已同步上移至本前缀（原嵌 supervisor 节下=
+ * 错位死载体，绑定恒落类内默认——值等价零行为差纯载体修正）；Nacos 真载体前缀归审计段
+ * 核对（快照零命中离线不可定谳）。</p>
  */
 @Data
 @Component

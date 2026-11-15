@@ -44,7 +44,9 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AttractionEnricher implements com.agentic.framework.rag.strategy.ResultEnricherPort<com.travel.knowledge.rag.model.SearchResult> {
+public class AttractionEnricher {
+    // CO-C5：ResultEnricherPort implements 子句删除（端口零注入面=全仓仅本类引用；enrich
+    // 方法保留为类内公有方法——模板直通语义不变，Port 接口随死面删除）
 
     private final AttractionMapper attractionMapper;
     private final com.travel.knowledge.repository.AttractionMetricMapper metricMapper;
@@ -96,7 +98,7 @@ public class AttractionEnricher implements com.agentic.framework.rag.strategy.Re
      * 按 docId（= t_attraction.id 字符串）批量回查事实源，补全结构化字段。
      * 关闭开关（travel.rag.enrichment.enabled=false）时原样直通（回滚开关）。
      */
-    @Override
+    /** CO-C5：原 Port 接口方法实现保留为类内公有方法（模板直通语义不变）。 */
     public List<SearchResult> enrich(List<SearchResult> results) {
         if (results == null || results.isEmpty() || !properties.isEnabled()) {
             return results;

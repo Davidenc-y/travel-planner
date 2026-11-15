@@ -54,7 +54,7 @@ public class ChatBudgetPresets {
     }
 
     /**
-     * S-C2c + CJ-D5：墙钟 clamp 改实例方法（bean 注入面——AbstractSupervisorExecutor.budgetPresets
+     * S-C2c + CJ-D5：墙钟 clamp 改实例方法（bean 注入面——com.travel.domain.agent.executors.AbstractSupervisorExecutor.budgetPresets
      * 已有 @Autowired(required=false) 注入，Graph/Stream 同款；yml 覆盖对实例路径生效）。
      * **intent 未分类（null/空）→ 原样返回**（只紧不松，E-33 式）。
      */

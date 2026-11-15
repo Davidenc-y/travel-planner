@@ -57,7 +57,11 @@ public class InMemoryCompiler implements SpecCompiler {
         if (spec.sortBy() != null) {
             var fs = catalog == null ? null : catalog.field(spec.sortBy());
             String column = fs != null && fs.column() != null ? fs.column() : spec.sortBy();
-            if ("ticket_price".equals(spec.sortBy())) {
+            // CO-C3b：排序方向声明化（FieldDef.sortDirection；缺省 desc=rating 现行为；
+            // ticket_price 现升序由 yml 声明 sort-direction: asc 承载=码内分派字面量退役）
+            String direction = fs != null && fs.sortDirection() != null
+                    ? fs.sortDirection() : "desc";
+            if ("asc".equalsIgnoreCase(direction)) {
                 out = sortByPriceAsc(out, column);
             } else {
                 out = sortByDesc(out, column);

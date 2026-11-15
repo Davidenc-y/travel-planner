@@ -87,7 +87,8 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                             spec.ratingMin() == null ? null : spec.ratingMin().toPlainString(),
                             spec.openHoursAfter(), spec.openHoursBefore(),
                             spec.topN() == null ? null : String.valueOf(spec.topN()),
-                            spec.sortBy())
+                            spec.sortBy(),
+                            spec.freeOnly()) // CO-D1：传输落点接通（supersede CN-D1b QU 面承接裁定）
                     : knowledgeClient.search("auto", query, Math.max(1, Math.min(topK, 10)));
             if (resp == null || resp.getData() == null || resp.getData().isEmpty()) {
                 log.warn("[KnowledgeRetrieval] 检索为空: query={}", query);

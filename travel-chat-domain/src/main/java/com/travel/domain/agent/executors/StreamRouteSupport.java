@@ -1,4 +1,22 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.executors;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.travel.common.config.ChatIntent;
 import com.travel.common.trace.SpanCollector;
@@ -25,7 +43,7 @@ public final class StreamRouteSupport {
     }
 
     /** S-D2 计数依赖（原 ChatRoutingStep 私有工具逐字搬运）。 */
-    static int countOccurrences(String text, String mark) {
+    public static int countOccurrences(String text, String mark) {
         if (text == null || text.isEmpty()) {
             return 0;
         }
@@ -44,9 +62,9 @@ public final class StreamRouteSupport {
     public static String annotateGroundingWithCount(GroundingChecker groundingChecker,
                                                     String composed, String answer,
                                                     RagQualityCounters ragQualityCounters) {
-        SupervisorResponseSupport.recordGrounding(groundingChecker, composed, answer);
+        com.travel.domain.agent.render.SupervisorResponseSupport.recordGrounding(groundingChecker, composed, answer);
         String beforeAnnotate = answer;
-        String annotatedAnswer = SupervisorResponseSupport.annotateGrounding(
+        String annotatedAnswer = com.travel.domain.agent.render.SupervisorResponseSupport.annotateGrounding(
                 groundingChecker, composed, answer);
         // S-D2：幻觉标注计数入 Redis metrics 族（RK-13 通道）
         String mark = new com.travel.domain.guard.AttractionGroundingChecker().unknownSourceMark(); // CK-C5：经接口方法取值（框架常量已删）
@@ -120,7 +138,7 @@ public final class StreamRouteSupport {
         if (gate == null) {
             return null;
         }
-        var m = SupervisorResponseSupport.routePlanQualityMetrics(routePlanJson, placeholderWords);
+        var m = com.travel.domain.agent.render.SupervisorResponseSupport.routePlanQualityMetrics(routePlanJson, placeholderWords);
         if (m.validAttractionCount() < gate.getMinValidAttractions()) {
             return "本次有效景点不足（仅 " + m.validAttractionCount()
                     + " 个），暂未保存为正式行程。建议更换城市或减少天数后重试";
@@ -130,7 +148,7 @@ public final class StreamRouteSupport {
 
     /** CN-B4b：质量门占位占比判定（分母=全部 attractions；全零结构面已由结构门拦截）。 */
     private static boolean placeholderRatioExceeded(
-            SupervisorResponseSupport.RoutePlanQualityMetrics m,
+            com.travel.domain.agent.render.SupervisorResponseSupport.RoutePlanQualityMetrics m,
             com.travel.domain.config.QualityGateProperties gate) {
         int total = m.validAttractionCount() + m.placeholderCount();
         return total > 0
@@ -157,7 +175,7 @@ public final class StreamRouteSupport {
             return null;
         }
         java.util.List<java.util.Map<String, String>> violations =
-                SupervisorResponseSupport.validateConflicts(conflictPort, routePlanJson, composed);
+                com.travel.domain.agent.render.SupervisorResponseSupport.validateConflicts(conflictPort, routePlanJson, composed);
         if (violations == null || violations.isEmpty()) {
             return null;
         }
@@ -196,7 +214,7 @@ public final class StreamRouteSupport {
         }
         // BZ-3a 守卫②：建版前质量门——退化内容（days 空或 attractions 全空）不建版 skip+WARN
         // （L-1 遗留：降级轮退化内容曾入库成版；正常内容零误伤=days+attractions 全在才过）
-        if (!SupervisorResponseSupport.isWellFormedRoutePlan(routePlanJson)) {
+        if (!com.travel.domain.agent.render.SupervisorResponseSupport.isWellFormedRoutePlan(routePlanJson)) {
             log.warn(
                     "[ItineraryWriteback] 跳过回写（routePlan 未过质量门: days 空或 attractions 全空，退化内容不建版）: "
                             + "sessionId={}, intent={}", sessionId, intent);
@@ -205,7 +223,7 @@ public final class StreamRouteSupport {
         // CN-B4b：写回质量门三条件（结构面之上——有效景点下限+占位占比上限；committed
         // 2/0.5 修复态，回退键 0/1.0=旧行为；占位判定=B4a 词表）。gate=null=旧语义直通。
         if (gate != null) {
-            var m = SupervisorResponseSupport.routePlanQualityMetrics(routePlanJson, placeholderWords);
+            var m = com.travel.domain.agent.render.SupervisorResponseSupport.routePlanQualityMetrics(routePlanJson, placeholderWords);
             if (m.validAttractionCount() < gate.getMinValidAttractions()
                     || placeholderRatioExceeded(m, gate)) {
                 log.warn("[ItineraryWriteback] 跳过回写（质量门: 有效景点={} 阈值={} 占位={} 占比阈值={}）: "
@@ -263,7 +281,7 @@ public final class StreamRouteSupport {
             return responseText;
         }
         java.util.List<java.util.Map<String, String>> violations =
-                SupervisorResponseSupport.recordChatConflict(
+                com.travel.domain.agent.render.SupervisorResponseSupport.recordChatConflict(
                         itineraryConflictPort, routePlanJson, composed);
         if (violations == null || violations.isEmpty() || !discloseConflicts) {
             return responseText;

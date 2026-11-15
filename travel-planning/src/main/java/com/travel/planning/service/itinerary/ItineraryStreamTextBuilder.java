@@ -40,7 +40,7 @@ public final class ItineraryStreamTextBuilder {
                             sb.append("（").append(av.getTimeSlot()).append("）");
                         }
                         if (av.getCost() != null) {
-                            sb.append(" ").append(com.travel.domain.agent.SectionLabels.get("cost")).append("：").append(av.getCost());
+                            sb.append(" ").append(com.travel.domain.agent.render.SectionLabels.get("cost")).append("：").append(av.getCost());
                         }
                         if (av.getNotes() != null && !av.getNotes().isBlank()) {
                             sb.append(" ").append(av.getNotes());
@@ -49,15 +49,15 @@ public final class ItineraryStreamTextBuilder {
                     }
                 }
                 if (dp.getTransportMode() != null && !dp.getTransportMode().isBlank()) {
-                    sb.append(com.travel.domain.agent.SectionLabels.get("transport")).append("：").append(dp.getTransportMode()).append("\n");
+                    sb.append(com.travel.domain.agent.render.SectionLabels.get("transport")).append("：").append(dp.getTransportMode()).append("\n");
                 }
                 if (dp.getHotelSuggestion() != null && !dp.getHotelSuggestion().isBlank()) {
-                    sb.append(com.travel.domain.agent.SectionLabels.get("hotel")).append("：").append(dp.getHotelSuggestion()).append("\n");
+                    sb.append(com.travel.domain.agent.render.SectionLabels.get("hotel")).append("：").append(dp.getHotelSuggestion()).append("\n");
                 }
             }
         }
         if (dto.getEstimatedCost() != null) {
-            sb.append("\n【预算】").append(com.travel.domain.agent.SectionLabels.get("total-cost")).append("：").append(dto.getEstimatedCost()).append("\n");
+            sb.append("\n【预算】").append(com.travel.domain.agent.render.SectionLabels.get("total-cost")).append("：").append(dto.getEstimatedCost()).append("\n");
         }
         return sb.toString();
     }

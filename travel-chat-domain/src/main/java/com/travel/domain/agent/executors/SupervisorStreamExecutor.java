@@ -1,10 +1,28 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.executors;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorTraceSupport;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
-import com.travel.domain.agent.PlanningHeuristics;
+import com.travel.domain.agent.support.PlanningHeuristics;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.agentic.framework.workflow.supervisor.DedupSubAgentHook;
 import com.alibaba.cloud.ai.graph.NodeOutput;
@@ -14,7 +32,7 @@ import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
 import com.agentic.framework.core.guard.CircuitBreaker;
 import com.agentic.framework.gateway.spi.ModelRoutingContext;
 import com.travel.domain.service.support.NodeOutputDegradeFilter;
-import com.travel.domain.agent.DestinationContext;
+import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.memory.SupervisorResultLedger;
 import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
@@ -51,7 +69,7 @@ import java.util.function.Consumer;
  * {@link DirectAnswerExecutor#callDirect}（withBreaker=false，与迁移前一致）。</p>
  */
 @Slf4j
-final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
+public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
 
     private final CircuitBreaker.Registry circuitBreakerRegistry;
     private final PromptTemplates promptTemplates;
@@ -66,7 +84,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
     /** T-5b：台账开关（false=零捕获零清理，行为等价现状） */
     private final boolean resumeLedgerEnabled;
 
-    SupervisorStreamExecutor(TokenUsageInterceptor tokenUsageInterceptor,
+    public SupervisorStreamExecutor(TokenUsageInterceptor tokenUsageInterceptor,
                              CircuitBreaker.Registry circuitBreakerRegistry,
                              PromptTemplates promptTemplates,
                              DirectAnswerExecutor directAnswerExecutor,
@@ -106,7 +124,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
     }
 
     @Autowired(required = false)
-    void setFingerprinter(ActionFingerprinter fingerprinter) {
+    public void setFingerprinter(ActionFingerprinter fingerprinter) {
         this.fingerprinter = fingerprinter;
     }
 
@@ -118,7 +136,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      * 节点名经 nodeThinking 输出（thinking 事件），最终回答经 tokenSink 分块输出。
      * 任何异常/空状态由调用方（ChatRoutingStep）降级回阻塞路径。</p>
      */
-    TravelSupervisorAgent.StreamPlanningResult streamPlanningWithUsage(
+    public TravelSupervisorAgent.StreamPlanningResult streamPlanningWithUsage(
             SupervisorAgent supervisor, String userInput, Long userId, String sessionId,
             BiConsumer<String, String> nodeThinking,
             Consumer<String> tokenSink,
@@ -128,7 +146,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
     }
 
     /** T-5c：resumeSeed 非空时走框架 Map 入口种子化 state（DedupSubAgentHook 既有语义自动短路）。 */
-    TravelSupervisorAgent.StreamPlanningResult streamPlanningWithUsage(
+    public TravelSupervisorAgent.StreamPlanningResult streamPlanningWithUsage(
             SupervisorAgent supervisor, String userInput, Long userId, String sessionId,
             BiConsumer<String, String> nodeThinking,
             Consumer<String> tokenSink,
@@ -175,9 +193,9 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                 configBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
             }
             // T-1：锚定目的地经 metadata 跨线程传递（调用线程读 DestinationContext，E-48 合规）
-            String destination = DestinationContext.routed();
+            String destination = com.travel.domain.agent.support.DestinationContext.routed();
             if (destination != null && !destination.isBlank()) {
-                configBuilder.addMetadata(DestinationContext.DESTINATION_METADATA_KEY, destination);
+                configBuilder.addMetadata(com.travel.domain.agent.support.DestinationContext.DESTINATION_METADATA_KEY, destination);
             }
             RunnableConfig config = configBuilder.build();
             AtomicReference<OverAllState> lastState = new AtomicReference<>();
@@ -186,7 +204,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             Flux<NodeOutput> flux = circuitBreakerRegistry.of("supervisor").call(
                     "supervisor", () -> streamSupervisorSafely(supervisor, userInput,
                             resumeSeed, config),
-                    e -> !CircuitExemptions.exemptFromCircuit(e));
+                    e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e));
             // M9-3c：同节点执行次数观测（图流成本治理第③层）
             Map<String, Integer> nodeExecutionCounts = new ConcurrentHashMap<>();
             long[] firstOutputAt = {0}; // S-B7：首 node 输出事件=图流首 token 等价打点
@@ -203,7 +221,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                     nodeExecutionCounts.merge(out.node(), 1, Integer::sum);
                     OverAllState os = out.state();
                     if (os != null) {
-                        String outputText = SupervisorResponseSupport.toText(os.value(out.node()));
+                        String outputText = com.travel.domain.agent.render.SupervisorResponseSupport.toText(os.value(out.node()));
                         captureNodeOutput(sessionId, cancel.clientMessageId(),
                                 out.node(), outputText, os); // T-5b（审计修复：按 outputKey 轮询 state）
                         int keyCount = os.data() == null ? 0 : os.data().size();
@@ -233,7 +251,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             if (finalState == null) {
                 throw new IllegalStateException("图流未返回最终状态");
             }
-            String result = SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
+            String result = com.travel.domain.agent.render.SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
             // M6-22：先 peek 再 endAndGet，补齐图流路径的追溯 token 写入（与阻塞路径对齐）；
             // NodeOutput.tokenUsage 仅作拦截器失效时的兜底（M6-21 证明其口径不可信）。
             long[] streamUsage = tokenUsageInterceptor.peek(requestId);
@@ -258,7 +276,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             traceSupport.applyTracePath(finalState);
 
             // F77/B4-2：四键全空且疑似规划 → 整图重试一次；仍空走直答兜底（镜像阻塞路径语义）
-            if (!SupervisorResponseSupport.hasSectionOutput(finalState)
+            if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)
                     && planningHeuristics.looksLikePlanningRequest(userInput)
                     && !planningHeuristics.isRecallQuery(userInput)) {
                 // M6-40：整图重试前检查取消
@@ -278,9 +296,9 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                     if (userId != null) {
                         retryBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
                     }
-                    String retryDestination = DestinationContext.routed();
+                    String retryDestination = com.travel.domain.agent.support.DestinationContext.routed();
                     if (retryDestination != null && !retryDestination.isBlank()) {
-                        retryBuilder.addMetadata(DestinationContext.DESTINATION_METADATA_KEY,
+                        retryBuilder.addMetadata(com.travel.domain.agent.support.DestinationContext.DESTINATION_METADATA_KEY,
                                 retryDestination);
                     }
                     AtomicReference<OverAllState> retryState = new AtomicReference<>();
@@ -288,7 +306,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                     Flux<NodeOutput> retryFlux = circuitBreakerRegistry.of("supervisor").call(
                             "supervisor", () -> streamSupervisorSafely(
                                     supervisor, userInput, resumeSeed, retryBuilder.build()),
-                            e -> !CircuitExemptions.exemptFromCircuit(e));
+                            e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e));
                     ReactiveBlockSupport.blockUntilDone(retryFlux, out -> {
                         if (out.node() != null) {
                             nodeExecutionCounts.merge(out.node(), 1, Integer::sum);
@@ -302,9 +320,9 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                         }
                     }, cancel, budgetWallSeconds());
                     OverAllState retried = retryState.get();
-                    if (retried != null && SupervisorResponseSupport.hasSectionOutput(retried)) {
+                    if (retried != null && com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(retried)) {
                         finalState = retried;
-                        result = SupervisorResponseSupport.buildFinalResponse(retried, degradeFilter::filter);
+                        result = com.travel.domain.agent.render.SupervisorResponseSupport.buildFinalResponse(retried, degradeFilter::filter);
                         long[] retryUsage = tokenUsageInterceptor.peek(retryRequestId);
                         long retryInterceptor = tokenUsageInterceptor.endAndGet(retryRequestId);
                         turnTokenSpend.merge(scopeKey, retryInterceptor, Long::sum); // W-2b：重试轮已耗累计入台账
@@ -330,7 +348,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                             String.valueOf(e.getMessage()));
                 }
             }
-            if (!SupervisorResponseSupport.hasSectionOutput(finalState)) {
+            if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)) {
                 // M6-42：图流直答兜底前检查取消（不再发起新的 LLM 调用）
                 cancel.throwIfCancelled();
                 ChatResponse direct = directAnswerExecutor.callDirect(
@@ -345,7 +363,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                     if (direct.getMetadata() != null && direct.getMetadata().getUsage() != null) {
                         Usage u = direct.getMetadata().getUsage();
                         totalTokens += u.getTotalTokens() != null ? u.getTotalTokens() : 0;
-                        DirectAnswerExecutor.applyDirectTokens(direct);
+                        com.travel.domain.agent.executors.DirectAnswerExecutor.applyDirectTokens(direct);
                     }
                 }
             }
@@ -369,8 +387,8 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                     result == null ? 0 : result.length(), totalTokens);
             // M8-9：最终 state 的 routePlan JSON 随结果返回（供会话知识 itinerary_day 切片写入）
             // BZ-3a（R4-6）：直取+抢救+质量门合一，原 M20-1 同构块收敛为单调用
-            String routePlanJson = SupervisorResponseSupport.resolveRoutePlanJson(finalState);
-            String budgetJson = SupervisorResponseSupport.toText(
+            String routePlanJson = com.travel.domain.agent.render.SupervisorResponseSupport.resolveRoutePlanJson(finalState);
+            String budgetJson = com.travel.domain.agent.render.SupervisorResponseSupport.toText(
                     finalState.value("budgetEstimate"));
             // T-5b：轮次正常完成 best-effort 单清（防陈旧；中断/异常上抛不经过此处
             // =台账保留供同键重试种子；fail-open 在 ledger 内）
@@ -399,7 +417,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      * ④调用图动态重访（同节点第二次出现）。只读快照（F84：不读原始 state 对象引用）。
      * 包内可见便于回放单测。
      */
-    static boolean isOscillating(ActionFingerprinter fingerprinter, String requestId, String node,
+    public static boolean isOscillating(ActionFingerprinter fingerprinter, String requestId, String node,
                                  Map<String, Integer> nodeVisits,
                                  Map<String, Integer> nodeHashes,
                                  Map<String, Integer> nodeStateKeyCounts,
@@ -422,7 +440,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      * T-5d：流起始逐复用代理发 thinking 事件——固定图执行顺序（偏好→景点→路线→预算）
      * 只发种子命中的键；nodeThinking 空安全。包级=单测直连。
      */
-    static void emitReuseThinking(BiConsumer<String, String> nodeThinking,
+    public static void emitReuseThinking(BiConsumer<String, String> nodeThinking,
                                   Map<String, String> resumeSeed) {
         if (nodeThinking == null || resumeSeed == null || resumeSeed.isEmpty()) {
             return;
@@ -443,7 +461,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      * U-1b：TTFT 三态解析——NodeOutput 首事件优先，其次 thinking 首回调 fallback，
      * 双源皆缺=-1（调用方 ttft>=0 才写）。包级=单测直连（S-C1 isOscillating 先例）。
      */
-    static long resolveTtft(long firstOutputAt, long thinkingFirstAt, long start) {
+    public static long resolveTtft(long firstOutputAt, long thinkingFirstAt, long start) {
         if (firstOutputAt > 0) {
             return firstOutputAt - start;
         }
@@ -457,7 +475,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      * U-1b：thinking 首响打点包装——首次 accept 记 thinkingFirstAt（first-wins 不被后续覆盖），
      * 委托空安全（nodeThinking 缺位时仅打点不外发）。包级=单测直连。
      */
-    static BiConsumer<String, String> wrapThinkingStamp(BiConsumer<String, String> delegate,
+    public static BiConsumer<String, String> wrapThinkingStamp(BiConsumer<String, String> delegate,
                                                         long[] thinkingFirstAt) {
         return (stage, msg) -> {
             if (thinkingFirstAt[0] == 0) {
@@ -470,7 +488,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
     }
 
     /** T-5d：outputKey→中文友好名（未知键返回 null 跳过）。 */
-    static String friendlyOutputKey(String outputKey) {
+    public static String friendlyOutputKey(String outputKey) {
         if (outputKey == null) {
             return null;
         }
@@ -488,7 +506,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      * ∧文本非空；包级可见=单测直连）。clientMessageId 空（无幂等键轮次）跳过——
      * 台账按 {sessionId}:{clientMessageId} 键控，无键轮次无从重试。
      */
-    void captureNodeOutput(String sessionId, String clientMessageId,
+    public void captureNodeOutput(String sessionId, String clientMessageId,
                            String node, String outputText, OverAllState state) {
         if (!resumeLedgerEnabled || resultLedger == null
                 || sessionId == null || sessionId.isBlank()
@@ -503,7 +521,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
         // 子代理节点不独立出现——去掉节点名门控，纯按 outputKey 轮询（state 随 supervisor
         // 节点增量 yield 而累积，轮询本身已足够精确且幂等）
         for (String outputKey : SupervisorResultLedger.NODE_TO_OUTPUT_KEY.values()) {
-            String text = SupervisorResponseSupport.toText(state.value(outputKey));
+            String text = com.travel.domain.agent.render.SupervisorResponseSupport.toText(state.value(outputKey));
             if (text != null && !text.isBlank()) {
                 resultLedger.record(sessionId, clientMessageId, outputKey, text);
             }
@@ -552,7 +570,7 @@ final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
      * 路径的 state 键名假设，实弹验收⑤覆盖；不符时台账回合回退 full-rerun）。
      * 包级=单测直连。javap 实证框架 Agent.stream(Map, RunnableConfig) 重载存在。
      */
-    static Map<String, Object> buildSeededInput(String userInput, Map<String, String> resumeSeed) {
+    public static Map<String, Object> buildSeededInput(String userInput, Map<String, String> resumeSeed) {
         Map<String, Object> seeded = new java.util.HashMap<>(resumeSeed);
         // CJ-E4：seeded input 面不围栏——图输入键组装（下游 prompt 组装点在模板面），此面围栏
         // 会双重包裹；围栏埋点=DirectAnswerExecutor 用户段 prompt 拼装处+QU。

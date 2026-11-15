@@ -1,4 +1,22 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.render;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.agentic.framework.workflow.supervisor.IntentHeuristics;
 import com.travel.common.prompt.Markers;
@@ -69,7 +87,7 @@ public final class SupervisorResponseSupport {
             String filtered = sectionFilter.apply(fallback);
             fallback = filtered == null ? "" : filtered;
         }
-        return fallback.isBlank() ? DegradeMarkers.PLANNING_FALLBACK : fallback;
+        return fallback.isBlank() ? com.travel.domain.agent.support.DegradeMarkers.PLANNING_FALLBACK : fallback;
     }
 
     /** BZ-1d：段供给——strip→filter→键控 format→空白判 null（原 addSection 管线收敛为 supplier）。 */
@@ -89,7 +107,7 @@ public final class SupervisorResponseSupport {
             if (cleaned.isBlank()) {
                 return null;
             }
-            String formatted = SupervisorResponseFormatter.format(key, cleaned);
+            String formatted = com.travel.domain.agent.render.SupervisorResponseFormatter.format(key, cleaned);
             return formatted != null ? formatted : cleaned;
         });
     }
@@ -200,7 +218,7 @@ public final class SupervisorResponseSupport {
 
     /** BZ-3a：routePlan 建版质量门——days 数组非空且至少一个 day 的 attractions 非空；
      * 解析失败/缺结构=退化（false）。attractions 层级=day 内（SessionContextChunker 同构）。 */
-    static boolean isWellFormedRoutePlan(String routePlanJson) {
+    public static boolean isWellFormedRoutePlan(String routePlanJson) {
         if (routePlanJson == null || routePlanJson.isBlank()) {
             return false;
         }

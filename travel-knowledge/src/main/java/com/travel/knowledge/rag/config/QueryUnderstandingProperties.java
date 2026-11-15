@@ -58,9 +58,11 @@ public class QueryUnderstandingProperties {
     private List<String> locateWords = new ArrayList<>();
 
     /** CL-C9：后缀单源（键 travel.rag.query-understanding.city-suffixes，committed 显式值=单源载体；
-     *  码内默认=同值兜底〔ChatWordLists 缺省词保底先例同构〕——直构/冷绑定零破坏；
-     *  yml 显式空表绑定覆盖默认→消费面 ISE fail-fast=E-148 抓配置错误面）。 */
-    private List<String> citySuffixes = java.util.List.of("自治区", "自治州", "林区", "地区", "盟", "州", "市"); // CN-G2a：+单字州
+     *  CO-C2（2026-11-14）：码内默认空化=E-175 三选一取③删默认走 fail-fast（原"同值兜底"缺
+     *  等值闸且已真漂移——默认 7 项缺 yml 首项"特别行政区"；E-148 同款：cities/locateWords
+     *  已先行空化+@NotEmpty）；直构/冷绑定路径空表→消费面 suffixes() ISE 显性失败优于静默缺词；
+     *  bean 路径 yml committed 8 项恒覆盖零行为变化）。 */
+    private List<String> citySuffixes = new ArrayList<>();
 
     /** CL-C9：城市别名 raw 对（键 travel.rag.query-understanding.city-aliases，形态="别名=规范城"数组——
      *  Map 块绑定=loader 展平 converter 缺失面+k=v 披露；解析视图=cityAliasMap() 懒解析）。 */

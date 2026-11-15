@@ -44,8 +44,8 @@ public class TurnLifecycleServiceImpl implements TurnLifecycleService {
     private final TurnCancellationRegistry cancellationRegistry;
     private final TurnCancellationBroadcaster cancellationBroadcaster;
 
-    /** T-5c：恢复注入开关（默认关=E-33 纯净；与 ChatService 同键同默认） */
-    @Value("${travel.chat.supervisor.resume-ledger.enabled:false}")
+    /** T-5c：恢复注入开关（CO-B1：默认 true 与 committed yml 等值——Nacos 压 false 仍可关=回退通道保留） */
+    @Value("${travel.chat.supervisor.resume-ledger.enabled:true}")
     private boolean resumeLedgerEnabled = false;
 
     /** T-5c：子代理结果台账（optional 注入，null=零决策零注入） */

@@ -1,4 +1,5 @@
 org.springframework.context.ApplicationContextInitializer=\
 com.agentic.framework.core.namespace.NamespaceBridgeInitializer
 
-org.springframework.boot.env.EnvironmentPostProcessor=\n  com.agentic.framework.core.config.ProdRequiredConfigGuard
+org.springframework.boot.env.EnvironmentPostProcessor=\
+com.agentic.framework.core.config.ProdRequiredConfigGuard

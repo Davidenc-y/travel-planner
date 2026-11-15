@@ -5,9 +5,6 @@ import com.agentic.framework.core.content.GuardProperties;
 import com.agentic.framework.core.content.PromptSanitizers;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.boot.context.properties.bind.Bindable;
-import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.core.env.Environment;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,11 +23,11 @@ import java.util.regex.Pattern;
 @Configuration
 public class KnowledgeSanitizerWiring {
 
+    /** CO-E3：GuardProperties 绑定段上提 core.FrameworkCoreGuardAutoConfiguration——
+     *  本面改注入 core bean（@ConditionalOnMissingBean 双保险下 core 提供）；业务段
+     *  （patterns 构建=词表面）保留。 */
     @Bean
-    public ContentSanitizerPort contentSanitizerPort(Environment environment) {
-        GuardProperties properties = Binder.get(environment)
-                .bind("agentic.guard", Bindable.of(GuardProperties.class))
-                .orElseGet(GuardProperties::new);
+    public ContentSanitizerPort contentSanitizerPort(GuardProperties properties) {
         List<Pattern> patterns = new ArrayList<>();
         GuardProperties.PromptInjection injection = properties.getPromptInjection();
         if (injection != null) {

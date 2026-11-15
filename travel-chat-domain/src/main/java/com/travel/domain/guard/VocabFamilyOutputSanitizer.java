@@ -38,8 +38,47 @@ public class VocabFamilyOutputSanitizer implements OutputSanitizerPort {
     }
 
     public VocabFamilyOutputSanitizer(GuardProperties guardProperties, boolean enabled) {
+        this(guardProperties, enabled, "observe"); // 二参兼容构造=observe 态（CO-C7 委托）
+    }
+
+    /** CO-C7：脱敏处置态（键 travel.guard.output-scan.action=observe|redact；observe=现行为字节等价回退）。 */
+    private final String action;
+
+    /** CO-C7 三参构造（GuardDomainConfig bean 接线；二参构造委托=observe 态兼容）。 */
+    public VocabFamilyOutputSanitizer(GuardProperties guardProperties, boolean enabled, String action) {
         this.guardProperties = guardProperties;
         this.enabled = enabled;
+        this.action = action == null ? "observe" : action;
+    }
+
+    @Override
+    public boolean redactAction() {
+        return "redact".equalsIgnoreCase(action);
+    }
+
+    /** CO-C7：redact 实现——全词族扫描（非首命中即返），命中词原文出现处替换 ▇▇▇
+     *  （removal-only，E-127：遮蔽=删除字面不注入新语义；regex quote+大小写不敏感；
+     *  归一形态变体 scan 面标记、redact 面不遮=修订③-7 披露——全形态遮蔽需
+     *  PromptSanitizers 偏移映射=CP 候选）。 */
+    @Override
+    public String redact(String modelOutput) {
+        if (!redactAction() || !enabled || modelOutput == null || modelOutput.isBlank()) {
+            return modelOutput; // observe 态 redact 面=原样返回（回退面语义自洽）
+        }
+        List<String> live = guardProperties.getVocabFamilies().getExfiltrationBlock();
+        if (live == null || live.isEmpty()) {
+            return modelOutput;
+        }
+        String out = modelOutput;
+        for (String kw : compiledForCurrentVocab()) {
+            String rawKw = live.stream()
+                    .filter(w -> w != null && !w.isBlank()
+                            && GuardTextNormalizer.normalizeForMatch(w).toLowerCase().equals(kw))
+                    .findFirst()
+                    .orElse(kw);
+            out = out.replaceAll("(?i)" + java.util.regex.Pattern.quote(rawKw), "▇▇▇");
+        }
+        return out;
     }
 
     @Override

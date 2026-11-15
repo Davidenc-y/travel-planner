@@ -3,7 +3,7 @@ package com.agentic.framework.trace.core;
 import com.agentic.framework.trace.core.TtftChannel;
 import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.trace.config.AgenticTraceProperties;
-import com.agentic.framework.async.core.AgenticExecutors;
+import com.agentic.framework.core.exec.AgenticExecutors;
 import com.agentic.framework.trace.spi.TraceSpan;
 import com.agentic.framework.trace.spi.SpanSink;
 import com.agentic.framework.trace.spi.SpanToken;

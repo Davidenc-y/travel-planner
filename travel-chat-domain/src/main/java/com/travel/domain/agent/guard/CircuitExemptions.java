@@ -1,4 +1,22 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.guard;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.agentic.framework.gateway.guard.LLMBudgetGuard.LLMBudgetExceededException;
 import com.agentic.framework.stream.cancellation.TurnInterruptedException;
@@ -15,13 +33,13 @@ import com.agentic.framework.stream.cancellation.TurnInterruptedException;
  * 豁免判定必须走 cause 链遍历（depth≤12，同 ModelCircuitGuard.shouldCountFailure 形态），
  * 禁只判顶层类型。判定方向为"豁免"（调用方传 {@code e -> !exemptFromCircuit(e)} 作 countFailure）。</p>
  */
-final class CircuitExemptions {
+public final class CircuitExemptions {
 
     private CircuitExemptions() {
     }
 
     /** 预算拒绝/用户取消沿 cause 链命中即豁免（不计熔断失败）。 */
-    static boolean exemptFromCircuit(Throwable e) {
+    public static boolean exemptFromCircuit(Throwable e) {
         Throwable cur = e;
         int depth = 0;
         while (cur != null && depth < 12) {

@@ -64,7 +64,8 @@ public class RagController {
             @RequestParam(required = false) String openHoursAfter,
             @RequestParam(required = false) String openHoursBefore,
             @RequestParam(required = false) String constraintTopN,
-            @RequestParam(required = false) String sortBy) {
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) Boolean freeOnly) { // CO-D1：传输落点（缺省 null=旧行为）
         // G-2：输入护栏——空/超长/控制字符统一友好拒绝（不暴露内部细节，与前端 input-guard 对齐）
         if (query == null || query.isBlank()) {
             return R.fail(40001, "查询内容为空");
@@ -85,7 +86,8 @@ public class RagController {
         String type = (ragType == null || ragType.isBlank()) ? "auto" : ragType;
         // CM-F2：参数前置构建+约束 dispatch 重载（旁路缓存+前置过滤）；post-retrieval 链保留=兜底
         var params = com.travel.knowledge.rag.support.ConstraintRequestParams.of(
-                ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore, constraintTopN, sortBy);
+                ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore, constraintTopN, sortBy,
+                freeOnly); // CO-D1：透传（删 of 内 null 硬编码）
         List<SearchResult> results = sanitizeCards(
                 attractionService.search(trimmed, type, topK, params));
         java.util.function.Function<SearchResult, java.math.BigDecimal> priceOf =

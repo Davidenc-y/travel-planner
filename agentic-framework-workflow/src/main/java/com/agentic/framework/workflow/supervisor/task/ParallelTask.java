@@ -36,7 +36,17 @@ public final class ParallelTask implements TaskComponent {
 
     /** 扁平便捷构造（无命名空间；帽=committed 默认 2=E-155 现行为）。 */
     public ParallelTask(List<TaskComponent> children, int myDepth) {
-        this("", children, myDepth, 2);
+        this("", children, myDepth, 2); // CO-E4：扇出帽经 4+1 参显式构造生效（缺省委托=帽 8 形态由显式构造承载）
+    }
+
+    /** CO-E4：扇出帽构造（children,myDepth,maxDepth,maxFanout——旧构造器委托默认 8=零调用点破坏；
+     *  children.size()>maxFanout→构造期 ISE=并行缺口①守卫；生产扇出 2<帽 8=零行为）。 */
+    public ParallelTask(List<TaskComponent> children, int myDepth, int maxDepth, int maxFanout) {
+        this("", children, myDepth, maxDepth);
+        if (children != null && children.size() > maxFanout) {
+            throw new IllegalStateException(
+                    "parallel fanout exceeded: children=" + children.size() + " > maxFanout=" + maxFanout);
+        }
     }
 
     /** CK-B5：命名空间省略+帽显式构造（调用点面：new ParallelTask(children, myDepth, maxDepth)）。 */
@@ -116,6 +126,6 @@ public final class ParallelTask implements TaskComponent {
     /** 虚拟线程执行器（本地同构=ParallelPreExecutor.ExecutorsHolder 同形态；E-87 统一注册纳管）。 */
     private static final class TaskExecutorsHolder {
         static final java.util.concurrent.ExecutorService EXECUTOR =
-                com.agentic.framework.async.core.AgenticExecutors.createVirtual("parallel-composite");
+                com.agentic.framework.core.exec.AgenticExecutors.createVirtual("parallel-composite");
     }
 }

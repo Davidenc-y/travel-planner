@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
-import com.agentic.framework.async.core.AgenticExecutors;
+import com.agentic.framework.core.exec.AgenticExecutors;
 
 /**
  * M8-5：web_enrich 数据回写闭环（联网搜索退化为一次性补全工具）。

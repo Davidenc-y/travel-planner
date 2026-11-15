@@ -111,4 +111,38 @@ public final class TraceContext {
     public static void clear() {
         HOLDER.remove();
     }
+
+    /** CO-E6：异步段上下文搬运（Runnable 形态）——捕获当前 Holder→子线程 set→finally 恢复/清理；
+     *  ThreadLocal 语义维持=纯线程局部搬运不新建 Holder（键控并发律合规：无共享可变态，
+     *  子线程只读消费场景）。captured=null（无 trace 上下文）=任务原样执行零行为。 */
+    public static Runnable propagate(Runnable task) {
+        Holder captured = HOLDER.get();
+        if (captured == null) {
+            return task;
+        }
+        return () -> {
+            HOLDER.set(captured);
+            try {
+                task.run();
+            } finally {
+                HOLDER.remove();
+            }
+        };
+    }
+
+    /** CO-E6：异步段上下文搬运（Supplier 形态——supplyAsync 带返回值调用点）。 */
+    public static <T> java.util.function.Supplier<T> propagate(java.util.function.Supplier<T> task) {
+        Holder captured = HOLDER.get();
+        if (captured == null) {
+            return task;
+        }
+        return () -> {
+            HOLDER.set(captured);
+            try {
+                return task.get();
+            } finally {
+                HOLDER.remove();
+            }
+        };
+    }
 }

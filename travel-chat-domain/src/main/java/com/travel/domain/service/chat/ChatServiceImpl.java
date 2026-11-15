@@ -119,9 +119,10 @@ public class ChatServiceImpl implements ChatService {
     private final com.travel.memory.facade.MemoryFacade memoryFacade;
     private final com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort;
 
-    /** T-5c：恢复注入开关（默认关=E-33 纯净；审计相灰度开启） */
+    /** T-5c：恢复注入开关（CO-B1：默认 true 与 committed yml 等值——E-33 缺省关保护对象已消失
+     *  （T-5 八项验收达标+灰度期已过）；Nacos 压 false 仍可关=回退通道保留；负证据日志见协调器） */
     @org.springframework.beans.factory.annotation.Value(
-            "${travel.chat.supervisor.resume-ledger.enabled:false}")
+            "${travel.chat.supervisor.resume-ledger.enabled:true}")
     private boolean resumeLedgerEnabled = false;
 
     /** T-5c：子代理结果台账（optional 注入，null=零决策零注入） */
@@ -543,7 +544,7 @@ public class ChatServiceImpl implements ChatService {
 
     /** CN-F1：doneExtras("itineraryId") 抽取（DoneKeys 常量单源；null/缺键=null 兼容）。 */
     private static Long extractItineraryId(java.util.Map<String, Object> doneExtras) {
-        Object v = doneExtras == null ? null : doneExtras.get(com.travel.domain.agent.DoneKeys.ITINERARY_ID);
+        Object v = doneExtras == null ? null : doneExtras.get(com.travel.domain.agent.support.DoneKeys.ITINERARY_ID);
         return v instanceof Number n ? n.longValue() : null;
     }
 }

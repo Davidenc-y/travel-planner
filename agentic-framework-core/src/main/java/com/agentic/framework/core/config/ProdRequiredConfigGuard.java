@@ -1,10 +1,14 @@
 package com.agentic.framework.core.config;
 
 /**
- * CK-E3：prod profile 必填 fail-fast——NACOS_ADDR 通用恒检 + 各服务自声明 travel.common.prod-required-keys。
- * 非 prod profile 零影响；travel.common.prod-required-guard.enabled=false 可关。
- * 注册：travel-common/src/main/resources/META-INF/spring.factories
- *   org.springframework.boot.env.EnvironmentPostProcessor=com.agentic.framework.core.config.ProdRequiredConfigGuard
+ * CK-E3：prod profile 必填 fail-fast——NACOS_ADDR 通用恒检 + 各服务自声明必填键（双读：
+ * agentic.common.prod-required-keys 优先 + travel.common.prod-required-keys 回落，CL-C5）。
+ * 非 prod profile 零影响；guard.enabled 双读可关（CO-C4：agentic.common 前缀优先 +
+ * travel.common 前缀回落——与 keys 双读同款对称）。
+ * 注册（CO-C4 订正：注册点在 agentic-framework-core，travel-common 空 spring.factories 已删）：
+ * agentic-framework-core/src/main/resources/META-INF/spring.factories
+ *   org.springframework.boot.env.EnvironmentPostProcessor=\
+ *   com.agentic.framework.core.config.ProdRequiredConfigGuard
  */
 public class ProdRequiredConfigGuard implements org.springframework.boot.env.EnvironmentPostProcessor {
 
@@ -16,7 +20,11 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
         if (!java.util.Arrays.asList(env.getActiveProfiles()).contains("prod")) {
             return;
         }
-        if ("false".equalsIgnoreCase(env.getProperty("travel.common.prod-required-guard.enabled", "true"))) {
+        // CO-C4：开关双读（与 :26-27 keys 双读同款对称）——新键 agentic.common 前缀优先，
+        // 旧键 travel.common 前缀回落（存量部署/Nacos 载体零破坏；两键冲突=新键优先）。
+        String guardSwitch = env.getProperty("agentic.common.prod-required-guard.enabled",
+                env.getProperty("travel.common.prod-required-guard.enabled", "true"));
+        if ("false".equalsIgnoreCase(guardSwitch)) {
             return;
         }
         java.util.TreeSet<String> required = new java.util.TreeSet<>();

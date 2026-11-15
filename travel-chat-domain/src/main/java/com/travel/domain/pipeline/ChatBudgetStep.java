@@ -246,7 +246,8 @@ public class ChatBudgetStep implements ChatPipelineStep {
         boolean needRetrieval = needsKnowledgeRetrievalByIntent(intent);
         // CN-D1b：约束解析前置（PRECISE_CONSTRAINT 面）——parse 内建 3s 超时；失败降级
         // 无参检索+WARN（02 逐字）。spec.present() 才走约束检索（retrieveCandidatesWithConstraints
-        // 内部再分流；freeOnly 无传输落点=QU 面承接，javadoc 见 KnowledgeRetrievalService）。
+        // 内部再分流；CO-D1：freeOnly 传输落点已接通=Port 第十参透传 spec.freeOnly——
+        // supersede 原"无传输落点=QU 面承接"过渡裁定，javadoc 见 KnowledgeRetrievalService）。
         final com.travel.domain.constraint.ConstraintSpec constraintSpec;
         if (intent == ChatIntent.PRECISE_CONSTRAINT && needRetrieval && preciseConstraintParser != null) {
             com.travel.domain.constraint.ConstraintSpec parsed = null;
@@ -264,7 +265,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
         }
         // CK-A3（G-13 幻觉断链修复）：直答检索放行——FUNCTIONAL+定位词（A1 词表复用）经既有
         // 「候选」段通道进组合输入（DirectRouteHandler 直答消费 ctx.composed()=候选随组合文本
-        // 接地；与 PLANNING 同一通道=结构一致；候选处于 UserFence.wrap 包裹内=间接注入安全面，
+        // 接地；与 PLANNING 同一通道=结构一致；候选处于 com.travel.domain.agent.support.UserFence.wrap 包裹内=间接注入安全面，
         // 设计披露并采纳）。top-k 独立键=规划面 attraction-candidates-top-k 不受影响。
         boolean directAnswerRetrieval = directAnswerRetrievalEligible(intent, message);
         if (directAnswerRetrieval) {
@@ -272,10 +273,9 @@ public class ChatBudgetStep implements ChatPipelineStep {
         }
         // CA-3c：裸 supplyAsync 收敛 LlmCallRunner 无超时重载（R14-1——禁 orTimeout(0)；
         // commonPool 显式传递=执行器语义等价，命名观测+异常统一日志）
-        java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
-                ? com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-candidates",
-                        java.util.concurrent.ForkJoinPool.commonPool(),
-                        () -> constraintSpec != null
+        // CO-E6：异步段 trace 搬运（捕获/回放——观测面修复，S-4；lambda 提局部变量=嵌套三元解析歧义规避）
+        java.util.function.Supplier<String> candidatesTask = com.agentic.framework.trace.core.TraceContext
+                .propagate(() -> constraintSpec != null
                         ? knowledgeRetrievalService.retrieveCandidatesWithConstraints(
                         message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
                         directAnswerRetrieval ? directAnswerRetrievalTopK
@@ -284,13 +284,17 @@ public class ChatBudgetStep implements ChatPipelineStep {
                         : knowledgeRetrievalService.retrieveCandidates(
                         message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
                         directAnswerRetrieval ? directAnswerRetrievalTopK
-                                : ragInjectionProperties.getAttractionCandidatesTopK()))
+                                : ragInjectionProperties.getAttractionCandidatesTopK()));
+        java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
+                ? com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-candidates",
+                        java.util.concurrent.ForkJoinPool.commonPool(), candidatesTask)
                 : java.util.concurrent.CompletableFuture.completedFuture("[]");
         java.util.concurrent.CompletableFuture<List<Map<String, Object>>> sessionHitsFuture =
                 com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-session-hits",
                         java.util.concurrent.ForkJoinPool.commonPool(),
+                        com.agentic.framework.trace.core.TraceContext.propagate(
                         () -> sessionKnowledgeWriter.searchStructured(
-                        sessionId, message, ragInjectionProperties.getSessionContextTopK()));
+                        sessionId, message, ragInjectionProperties.getSessionContextTopK())));
         String candidates;
         List<Map<String, Object>> sessionHits;
         try {

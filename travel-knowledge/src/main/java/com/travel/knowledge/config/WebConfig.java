@@ -52,8 +52,17 @@ public class WebConfig implements WebMvcConfigurer {
                 .maxAge(3600);
     }
 
+    /** CO-C6：本机 origin 附加开关（默认 false=不追加 localhost 通配——与 planning/gateway
+     *  同键同构；载体=kn yml travel.cors 节+local profile true 双位，E-158 同批；
+     *  true=原恒加行为回退键）。 */
+    @Value("${travel.cors.local-origins-enabled:false}")
+    private boolean localOriginsEnabled;
+
     private String[] mergeOrigins() {
         String[] exact = allowedOrigins.split(",");
+        if (!localOriginsEnabled) {
+            return exact; // CO-C6：门关=精确来源列表（与 planning WebConfig 同构）
+        }
         String[] all = new String[exact.length + 2];
         System.arraycopy(exact, 0, all, 0, exact.length);
         all[exact.length] = "http://localhost:*";

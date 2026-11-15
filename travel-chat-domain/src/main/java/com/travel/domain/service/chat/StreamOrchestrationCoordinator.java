@@ -111,12 +111,19 @@ public class StreamOrchestrationCoordinator {
      *  "开关永不生效"根源清除（该开关自 BW-audit1 起经多批触碰从未生效的反复面终收口）。
      *  直构路径经 {@link #setResumeLedgerEnabled(boolean)} 由 ChatServiceImpl 既有 @Value 字段
      *  赋值=两路径读同一 yml 键（单一事实源；禁构造参数=BW-audit1 boot 断判例）。 */
-    @org.springframework.beans.factory.annotation.Value("${travel.chat.supervisor.resume-ledger.enabled:false}")
+    @org.springframework.beans.factory.annotation.Value("${travel.chat.supervisor.resume-ledger.enabled:true}")
     private boolean resumeLedgerEnabled = false;
 
     /** CM-A6：直构路径赋值面（ChatServiceImpl.ensureCoordinator 直构后调用；包可见=同包单测直验）。 */
     void setResumeLedgerEnabled(boolean resumeLedgerEnabled) {
         this.resumeLedgerEnabled = resumeLedgerEnabled;
+    }
+
+    /** CO-B1：启动期负证据一次（false=Nacos 压键或旧包暴露面——R-F1 断点续跑不生效的运行时根因
+     *  取证位；bean 路径 @Value 注入后触发，直构路径由 setResumeLedgerEnabled 赋值无启动日志）。 */
+    @jakarta.annotation.PostConstruct
+    void logResumeLedgerStartup() {
+        log.info("[ResumeLedger] enabled={}（false=Nacos 压键或旧包暴露面）", resumeLedgerEnabled);
     }
 
 
@@ -430,6 +437,12 @@ public class StreamOrchestrationCoordinator {
                     log.debug("[ResumeLedger] decision=stale-skipped reason=断点不在（非重试轮）: sessionId={}",
                             sessionId);
                 }
+            } else {
+                // CO-B1：负证据门（false 分支 DEBUG 防每请求刷屏；启动期一次 INFO 见
+                // logResumeLedgerStartup——false=Nacos 压键或旧包暴露面）
+                log.debug("[ResumeLedger] decision=gate-off enabled={} ledgerNull={} noopListener={} sessionId={}",
+                        resumeLedgerEnabled, supervisorResultLedger == null,
+                        l == ChatProgressListener.NOOP, sessionId);
             }
             if (resumeSeed != null) {
                 composed = ChatService.insertResumeSection(composed, resumeSeed);

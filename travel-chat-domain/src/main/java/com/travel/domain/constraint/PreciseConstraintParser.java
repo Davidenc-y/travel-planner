@@ -58,7 +58,7 @@ public class PreciseConstraintParser {
         try {
             // CN-K1a：用户段围栏统一（QU 面先例同款——fenceOn=false=字节等值；null 先归一空串）
             String prompt = promptTemplates.load("constraint_extract")
-                    .replace("{QUERY}", com.travel.domain.agent.UserFence
+                    .replace("{QUERY}", com.travel.domain.agent.support.UserFence
                             .wrap(userFenceEnabled, query == null ? "" : query));
             var future = java.util.concurrent.CompletableFuture
                     .supplyAsync(() -> lightModel.call(new Prompt(prompt)))

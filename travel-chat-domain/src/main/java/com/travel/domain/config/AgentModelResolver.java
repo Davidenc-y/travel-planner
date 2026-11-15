@@ -2,7 +2,7 @@ package com.travel.domain.config;
 
 import com.agentic.framework.gateway.guard.RateLimitRetryChatModel;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
-import com.travel.domain.agent.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
 import com.travel.domain.service.support.ModelQuotaExceptionSupport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
@@ -59,11 +59,11 @@ public class AgentModelResolver {
     public ModelInterceptor degradeInterceptor(String agentName) {
         if ("preference_analysis".equals(agentName)) {
             return new RateLimitDegradeInterceptor(
-                    RateLimitDegradeInterceptor.DegradeMode.PREFERENCE);
+                    com.travel.domain.agent.guard.RateLimitDegradeInterceptor.DegradeMode.PREFERENCE);
         }
         if ("budget_estimation".equals(agentName)) {
             return new RateLimitDegradeInterceptor(
-                    RateLimitDegradeInterceptor.DegradeMode.BUDGET);
+                    com.travel.domain.agent.guard.RateLimitDegradeInterceptor.DegradeMode.BUDGET);
         }
         return null;
     }

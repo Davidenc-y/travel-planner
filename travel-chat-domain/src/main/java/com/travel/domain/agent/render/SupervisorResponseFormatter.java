@@ -1,4 +1,22 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.render;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.agentic.framework.core.util.JsonOps;
@@ -13,11 +31,11 @@ import java.util.List;
  * 可读性差）。本排版器解析各段 JSON 后渲染为自然语言文本；解析失败或结构不符时
  * 回退原始文本，保证内容不丢失。</p>
  */
-final class SupervisorResponseFormatter {
+public final class SupervisorResponseFormatter {
 
     /** CL-C4：节标签读取（SectionLabels 静态承载 yml 单源；缺键=ISE fail-fast，禁字面回退）。 */
     private static String label(String key) {
-        return SectionLabels.get(key);
+        return com.travel.domain.agent.render.SectionLabels.get(key);
     }
 
 
@@ -27,7 +45,7 @@ final class SupervisorResponseFormatter {
     /**
      * 按段落标题排版。raw 为空返回 null；解析失败回退 cleaned 原文。
      */
-    static String format(String title, String raw) {
+    public static String format(String title, String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -37,7 +55,7 @@ final class SupervisorResponseFormatter {
         JsonNode errorNode = parse(cleaned);
         if (errorNode != null && errorNode.isObject() && errorNode.has("error")
                 && !errorNode.has("days")) {
-            return DegradeMarkers.SECTION_UNAVAILABLE;
+            return com.travel.domain.agent.support.DegradeMarkers.SECTION_UNAVAILABLE;
         }
         // M3-2/P2-10：按 state key 分派（标题仅供展示，不参与逻辑）
         return switch (title) {
@@ -113,7 +131,7 @@ final class SupervisorResponseFormatter {
             return json;
         }
         if (node.isEmpty()) {
-            return DegradeMarkers.NO_RECOMMENDATION;
+            return com.travel.domain.agent.support.DegradeMarkers.NO_RECOMMENDATION;
         }
         List<String> lines = new ArrayList<>();
         int idx = 1;
@@ -149,7 +167,7 @@ final class SupervisorResponseFormatter {
      * 检索面 KnowledgeRetrievalServiceImpl 写 ticketPrice:0 不透传键）→ 分支二=免费断言
      * 一律不产出（19-key 冻结不扩）。
      */
-    static String cost(JsonNode value) {
+    public static String cost(JsonNode value) {
         if (value == null || value.isNull() || isZeroLike(value)) {
             return "";
         }
@@ -161,7 +179,7 @@ final class SupervisorResponseFormatter {
     }
 
     /** CN-C1（E-174）：评分 0=缺失（不输出"评分0"）。 */
-    static String rating(JsonNode value) {
+    public static String rating(JsonNode value) {
         if (value == null || value.isNull() || isZeroLike(value)) {
             return "";
         }
@@ -303,7 +321,7 @@ final class SupervisorResponseFormatter {
 
     /** CM-B3：费用后缀统一——t 非空且末字符为数字才追加"元"；否则原样返回
      *  （"免费"/"50元/人"/"50-80" 形态不重复后缀；空串/null 原样）。包可见=单测直验面。 */
-    static String withYuan(String t) {
+    public static String withYuan(String t) {
         if (t != null && !t.isEmpty() && Character.isDigit(t.charAt(t.length() - 1))) {
             return t + "元";
         }

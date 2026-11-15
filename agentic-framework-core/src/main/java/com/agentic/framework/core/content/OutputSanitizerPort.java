@@ -19,6 +19,19 @@ public interface OutputSanitizerPort {
      */
     OutputScanResult scan(String modelOutput);
 
+    /** CO-C7：脱敏处置（default 原样返回=其他实现零破坏；observe 态调用方不调用本面）。
+     *  语义=removal-only 遮蔽（E-127 合规：删除字面不注入新文本语义）；实现=业务侧
+     *  VocabFamilyOutputSanitizer（全词族扫描命中处替换）。 */
+    default String redact(String modelOutput) {
+        return modelOutput;
+    }
+
+    /** CO-C7：redact 态声明（default false=observe 观察期；消费点据此分支 WARN 文案与
+     *  是否调用 redact 面——键 travel.guard.output-scan.action=observe|redact）。 */
+    default boolean redactAction() {
+        return false;
+    }
+
     /** 扫描结果（clean=true 零命中；静态工厂名 cleanResult——record 组件访问器 clean() 撞名，方案骨架伪码不可编译处披露）。 */
     record OutputScanResult(boolean clean, String family, String hitFragment) {
 

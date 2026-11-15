@@ -52,9 +52,12 @@ public interface KnowledgeSearchPort {
     /**
      * CN-D1a：约束参数检索重载（precise-constraint 约束面；六约束参数=null 服务端缺省
      * 零行为）。降级语义同 search（面一 KNOWN 不可用码）。
+     * CO-D1：+freeOnly 传输落点（修订④② supersede CN-D1b 过渡裁定"QU 面承接"——
+     * 确定性 ES term 面承载精确过滤；null=旧行为）。
      */
     R<List<SearchResultDTO>> searchWithConstraints(String ragType, String query, int topK,
                                                     String ticketPriceMax, String ratingMin,
                                                     String openHoursAfter, String openHoursBefore,
-                                                    String constraintTopN, String sortBy);
+                                                    String constraintTopN, String sortBy,
+                                                    Boolean freeOnly);
 }

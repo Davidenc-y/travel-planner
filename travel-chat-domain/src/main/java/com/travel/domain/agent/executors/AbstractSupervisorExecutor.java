@@ -1,4 +1,22 @@
-package com.travel.domain.agent;
+package com.travel.domain.agent.executors;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
+import com.travel.domain.agent.TravelSupervisorAgent;
+import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.travel.common.exception.BusinessException;
@@ -17,7 +35,7 @@ import com.agentic.framework.stream.cancellation.TurnCancellation;
  * <p>可见性说明：turnBudgetCap 原两侧均为 private，基类放宽为包级（同包测试直连面，
  * 语义零变化）；turnTokenSpend/enforceRetryTurnBudget 保持既有包级可见。</p>
  */
-abstract class AbstractSupervisorExecutor {
+public abstract class AbstractSupervisorExecutor {
 
     protected final TokenUsageInterceptor tokenUsageInterceptor;
 
@@ -31,21 +49,21 @@ abstract class AbstractSupervisorExecutor {
     }
 
     /** S-C2b：意图分级预算（缺省自给=未接线时等价内置档；Graph/Stream 同款模式，Z-4d 单点化） */
-    com.travel.domain.config.ChatBudgetPresets budgetPresets = new com.travel.domain.config.ChatBudgetPresets();
+    public com.travel.domain.config.ChatBudgetPresets budgetPresets = new com.travel.domain.config.ChatBudgetPresets();
 
     /**
      * S-C2b：意图分级预算注入（W-AR-1 修型：两侧 setter 逐字同构，Z-4d 单点化）。
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setBudgetPresets(com.travel.domain.config.ChatBudgetPresets budgetPresets) {
+    public void setBudgetPresets(com.travel.domain.config.ChatBudgetPresets budgetPresets) {
         this.budgetPresets = budgetPresets;
     }
 
     /** W-2b：重试轮跨轮 token 台账（key=scopeKey=clientMessageId 回退 requestId；E-48 规范 ConcurrentMap，轮 finally 清键；包级可见=单测直连） */
-    final java.util.concurrent.ConcurrentHashMap<String, Long> turnTokenSpend = new java.util.concurrent.ConcurrentHashMap<>();
+    public final java.util.concurrent.ConcurrentHashMap<String, Long> turnTokenSpend = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** W-2b：轮总预算上限——与预算门（budgetMaxTokensKey() 写入处）同源 budgetPresets.resolve(budgetIntent).getMaxTokens()；budgetIntent 空返回 null=守卫跳过零行为。 */
-    Long turnBudgetCap() {
+    public Long turnBudgetCap() {
         String intent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
         if (intent == null || intent.isBlank()) {
             return null;
@@ -54,7 +72,7 @@ abstract class AbstractSupervisorExecutor {
     }
 
     /** W-2b：重试准入裁决（包级可见=单测直连）——turnKey 已耗 + 在途累计 &gt; cap 抛 ChatService:797 同款 40303；budgetIntent 空零行为。 */
-    void enforceRetryTurnBudget(String spendKey, String requestId) {
+    public void enforceRetryTurnBudget(String spendKey, String requestId) {
         Long cap = turnBudgetCap();
         if (cap == null) {
             return;
@@ -68,7 +86,7 @@ abstract class AbstractSupervisorExecutor {
     }
 
     /** W-2b/M6-42：scopeKey 推导（clientMessageId 非空优先，回退 requestId；两侧原内联推导逐字同构，Z-4d 单点化）。 */
-    static String scopeKeyOf(TurnCancellation cancel, String requestId) {
+    public static String scopeKeyOf(TurnCancellation cancel, String requestId) {
         return cancel.clientMessageId() != null && !cancel.clientMessageId().isBlank()
                 ? cancel.clientMessageId() : requestId;
     }

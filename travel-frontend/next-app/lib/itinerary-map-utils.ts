@@ -1,3 +1,4 @@
+import { ATTRACTION_TYPE_LABELS } from './constants';
 import type { MapPoint } from '@/types';
 
 /** Leaflet 折线坐标元组（lat, lng）。 */
@@ -87,19 +88,10 @@ export function poiTypeColor(type?: string | null): string {
   return POI_TYPE_COLORS[type.toUpperCase()] ?? POI_UNKNOWN_COLOR;
 }
 
-/** M15-2：类型显示标签（未知显示“其他”）。 */
+/** M15-2：类型显示标签（未知显示“其他”）。CO-F4：单源化引 constants 表（原内联同表退役）。 */
 export function poiTypeLabel(type?: string | null): string {
   if (!type) return '其他';
-  return (
-    {
-      CULTURE: '文化',
-      NATURE: '自然',
-      FOOD: '美食',
-      SHOPPING: '购物',
-      FAMILY: '亲子',
-      LEISURE: '休闲',
-    } as Record<string, string>
-  )[type.toUpperCase()] ?? '其他';
+  return ATTRACTION_TYPE_LABELS[type.toUpperCase()] ?? '其他';
 }
 
 /** M15-2：交通方式图标与文案。 */

@@ -246,6 +246,6 @@ public final class ParallelPreExecutor {
     /** 虚拟线程执行器（E-87：经 AgenticExecutors.createVirtual 统一注册纳管；生命周期跟随进程）。 */
     private static final class ExecutorsHolder {
         static final java.util.concurrent.ExecutorService EXECUTOR =
-                com.agentic.framework.async.core.AgenticExecutors.createVirtual("parallel-preexec");
+                com.agentic.framework.core.exec.AgenticExecutors.createVirtual("parallel-preexec");
     }
 }

@@ -170,6 +170,7 @@ travel:
     # BX-1g（G-1）：Supervisor 规划图流式捕获开关。键自 travel.chat.stream.planning-graph-stream-enabled
     # 迁出——旧键被 NamespaceBridge 规则 agentic.chat.stream.*→agentic.stream.* 挪域=断链孤儿（运行时恒 false）。
     # false=行为保持（现运行时形态）；true=启用 SupervisorStreamExecutor 流式捕获路径，须专页实弹后开启。
+    # CO-E4：翻 true 前须先接流式执行器并行管线（当前流式=vendor 串行图；阻塞并行管线=现役路径披露）。
     planning-graph-stream: false
     # M4-3/P0-3：消息级幂等（带 clientMessageId 的请求走幂等门禁；不带键走原路径）
     idempotency:
@@ -185,10 +186,8 @@ travel:
     # M5-1：首条消息标题生成（短全量/长截断；不引 LLM）
     title:
       max-length: 20
-    # M6：流式发送（SSE；timeout 覆盖 Supervisor 300s 硬超时）
-    stream:
-      enabled: true
-      # CI-D6：timeout-ms/keepalive-ms/chunk-max-chars 删除（对 AgenticStreamProperties 330_000/15_000/16 逐值相等；键名 chunk-max-chars 非 chunk-size）
+    # CO-C5：stream: 空壳块整删（CI-D6 已删 timeout-ms/keepalive-ms/chunk-max-chars 三键后仅剩
+    # enabled 行=删除行白名单；stream 键域消费方早已迁移 committed agentic.stream.*=BL-2b）
     # F85 第二步：对话入口意图分类（PLANNING/REFINE/RECALL/PROFILE/CHAT/FUNCTIONAL）
     intent:
       enabled: true          # false → 全部走原 supervisor 流程（回滚开关）
@@ -283,7 +282,7 @@ travel:
          嘉峪关, 金昌, 白银, 天水, 武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南,
          海南州, 果洛, 玉树, 海西, 银川, 石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞,
          阿克苏, 克孜勒苏, 喀什, 和田, 伊犁, 塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁,
-         东方, 澄迈, 陵水, 定安, 屯昌, 临高, 白沙, 昌江, 乐东, 保亭, 琼中]  # CI-B5：361 识别宇宙（源 city-list-recognition-361.txt；莱芜退役判例在案）
+         东方, 澄迈, 陵水, 定安, 屯昌, 临高, 白沙, 昌江, 乐东, 保亭, 琼中, 台中, 台南, 新北, 桃园, 基隆, 新竹, 嘉义 ]  # CI-B5：361 识别宇宙（源 city-list-recognition-361.txt；莱芜退役判例在案）
         # CG-B3①：party-patterns 与 PreferenceVocabulary.PARTY_CANONICAL 13 键对齐（+6 词；
         # "2人/3人"移数字正则通道——SessionFactConsolidator PARTY_NUMERIC）
         # CI-B7：13→25 键（家庭族四/独行族二/朋友族六；数字写法仍走 PARTY_NUMERIC regex 通道）
@@ -381,7 +380,9 @@ travel:
         "阿尔山=兴安盟", "漠河=大兴安岭", "额济纳=阿拉善盟", "婺源=上饶", "昆山=苏州", "义乌=金华", "横店=金华", "乌镇=嘉兴",
         "庐山=九江", "梵净山=铜仁", "赤水=遵义",
         "锡林郭勒=锡林郭勒盟", "阿拉善=阿拉善盟", "兴安=兴安盟", "大理州=大理", "延边州=延边", "伊犁州=伊犁", "海南藏族自治州=海南州",
-        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "甬=宁波", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都"]
+        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "甬=宁波", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
+        # CO-F5：+8（山岳/水乡/景区→规范城；值域⊆fact.cities 预检过）
+        "泰山=泰安", "华山=渭南", "五台山=忻州", "普陀山=舟山", "千岛湖=杭州", "周庄=苏州", "西塘=嘉兴", "雪乡=牡丹江",]
       preference:
         statement-keywords: [记住, 偏好, 设为, 改为, 设置为, 预算, 喜欢, 消费]
         style-economy: [经济, 穷游, 实惠, 高性价比] # CH-A5（R1-4③）+高性价比
@@ -432,12 +433,9 @@ travel:
       itinerary-writeback:
         enabled: true
         create-on-chat: true
-        # CN-B4b：写回质量门三开关（E-164 键面；committed 值=代码默认逐字一致=值等价锁）。
-        # 修复态 2/0.5/true；回退键 0/1.0/false=旧行为一键回退（02 复审定版）。
-        quality-gate:
-          min-valid-attractions: 2
-          max-placeholder-ratio: 0.5
-          error-conflict-block: true
+        # CO-C1：CN-B4b 写回质量门三键已上移至 travel.chat.itinerary-writeback.quality-gate
+        # （原嵌本节=错位死载体：QualityGateProperties 前缀无 supervisor 段，绑定恒落类内默认；
+        # 值逐字不变纯载体修正；enabled/create-on-chat 本节两键有 supervisor 前缀消费者=不动）。
       # CM-B2b：写回意图守门三键（E-164；enabled=false 一键回退=铁律 7）。独立成表理由：
       # 既有 heuristics.change/intents.REFINE 不含"增加/删除/加入"等编辑动词——复用会把
       # 真实修改请求误挡；写回证据≠分类启发故分表；不收裸"换"（防"换乘"误判）。
@@ -466,6 +464,14 @@ travel:
       # 零盲重派循环/零 url_error/DB 与 trace 对账一致。
       parallel-dispatch:
         enabled: true
+    # CO-C1：写回质量门三键载体修正（原嵌 supervisor 下=错位死载体，绑定恒落类内默认——
+    # CI-A3 同款载体迁正先例）；值逐字不变（修复态 2/0.5/true；回退键 0/1.0/false 语义保留）；
+    # Nacos 真载体前缀归审计段核对（快照零命中离线不可定谳）。
+    itinerary-writeback:
+      quality-gate:
+        min-valid-attractions: 2
+        max-placeholder-ratio: 0.5
+        error-conflict-block: true
     # CI-A3：budget-presets 六档自 travel.cors 错嵌块迁正至 travel.chat 真绑定层级
     # （ParityTest 同步去 orElseGet 空心；码内 defaultPresets() 同值兜底保留）
     budget-presets:
@@ -503,6 +509,12 @@ travel:
       # CK-D7（裁决 R-3=翻真）：安全纵深缺陷修复（S6/G-33③）；回退=false 字节等价；
       # E-158 预检（八轮）：CJ 八份 Nacos 快照均无此键=committed 翻转不被遮蔽
       enabled: true
+    # CK-D4：填充字符显式化（CO-C5：值=@Value 码内默认逐字——GuardTextFoldingConfig
+    # ${travel.guard.guard-text.filler-chars:·,*,_,-,~,.,、,。} 键面显式化；置空=零剥离）。
+    # delimiters 无键面披露（CO-C5）：stripDelimiters=零词表纯结构正则（代码围栏/井号行/
+    # 尖括号对/Markdown 分隔线），无 @Value 键无常量清单可逐字=键面显式化不适用。
+    guard-text:
+      filler-chars: ·,*,_,-,~,.,、,。
     # CL-B1：输出面外泄扫描（观察期默认 false=零行为；开启=compose-exit/直答出口
     # WARN 标记不截断；词面=vocab-families exfiltration-block 复用零新增；
     # knowledge yml 同键双面同值——E-158 双面核键律）
@@ -510,6 +522,9 @@ travel:
     # knowledge yml 同键双面同值——E-158 双面核键律）
     output-scan:
       enabled: true
+      # CO-C7：脱敏处置态（决策 3 落地：redact=命中词遮蔽 ▇▇▇ removal-only；回退=observe
+      # 一键=现行为字节等价；knowledge yml 同键双面同值——E-158 双面核键律）
+      action: redact
     # CL-C6-5：obfuscation 解码规则 committed 键显式化（CN-G6：false→true=审计代行授权
     # 与 Nacos true 对齐；回退=改回 false）
     obfuscation-decode:

@@ -83,10 +83,10 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
     @Value("${travel.chat.supervisor.writeback.intent-guard.enabled:true}")
     private boolean intentGuardEnabled;
 
-    @Value("${travel.chat.supervisor.writeback.intent-guard.itinerary-words:规划,安排,行程,路线,计划,日游,几天,两天,三天,一天}")
+    @Value("${travel.chat.supervisor.writeback.intent-guard.itinerary-words}") // CO-F3：删默认=E-175 取③（键恒可达，chat yml 经 EPP 双进程共载）
     private java.util.List<String> intentGuardItineraryWords = java.util.List.of();
 
-    @Value("${travel.chat.supervisor.writeback.intent-guard.mutation-words:修改,改成,换成,换掉,换一个,替换,增加,加上,加入,添加,去掉,删除,删掉,不要,调整,优化,重新}")
+    @Value("${travel.chat.supervisor.writeback.intent-guard.mutation-words}") // CO-F3：删默认=E-175 取③
     private java.util.List<String> intentGuardMutationWords = java.util.List.of();
 
     /** CM-B2b：直构测试赋值面（@Value 字段 Spring 路径注入；setDegradeRerunForTest 同款先例）。 */

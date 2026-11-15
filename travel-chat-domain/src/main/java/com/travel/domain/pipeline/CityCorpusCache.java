@@ -142,7 +142,7 @@ public class CityCorpusCache {
         return List.copyOf(thin);
     }
 
-    /** 【当前问题】marker 尾段提取（PlanningHeuristics.tailQuestion 同约定；无 marker 用全文）。 */
+    /** 【当前问题】marker 尾段提取（com.travel.domain.agent.support.PlanningHeuristics.tailQuestion 同约定；无 marker 用全文）。 */
     private static String tailQuestion(String text) {
         int idx = text.lastIndexOf(com.travel.common.prompt.Markers.CURRENT_QUESTION);
         return idx >= 0 ? text.substring(idx) : text;

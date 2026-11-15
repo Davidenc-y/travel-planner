@@ -5,11 +5,11 @@ import com.alibaba.cloud.ai.graph.agent.tools.ToolContextHelper;
 import com.travel.common.util.JsonUtils;
 import com.travel.domain.agent.AbstractReactSubAgent;
 import com.agentic.framework.workflow.core.WorkflowNode;
-import com.travel.domain.agent.DestinationContext;
+import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.config.AgentModelResolver;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
-import com.travel.domain.agent.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
 import com.travel.domain.client.KnowledgeSearchPort;
 import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.memory.prompt.PromptTemplates;
@@ -171,7 +171,7 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
             Optional<RunnableConfig> config = ToolContextHelper.getConfig(ctx);
             if (config.isPresent()) {
                 Optional<Object> value =
-                        config.get().metadata(DestinationContext.DESTINATION_METADATA_KEY);
+                        config.get().metadata(com.travel.domain.agent.support.DestinationContext.DESTINATION_METADATA_KEY);
                 return value.map(String::valueOf).orElse(null);
             }
         } catch (Exception e) {

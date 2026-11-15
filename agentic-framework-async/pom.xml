@@ -27,6 +27,13 @@
             <artifactId>spring-boot-configuration-processor</artifactId>
             <optional>true</optional>
         </dependency>
+
+        <!-- CO-E2：ExecutorRegistry 三件下沉 core.exec——async 引用面依赖补全（reactor 内部依赖，非三方） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- BT-5a（2026-10-15）：JSR-303 校验运行面（optional=true——框架自身测试执法；
         宿主侧经自身 validation starter 或 travel-common 传递生效） -->
         <dependency>

@@ -1,4 +1,21 @@
 package com.travel.domain.agent;
+import com.travel.domain.agent.executors.SupervisorGraphExecutor;
+import com.travel.domain.agent.executors.SupervisorStreamExecutor;
+import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
+import com.travel.domain.agent.executors.DirectAnswerExecutor;
+import com.travel.domain.agent.executors.StreamRouteSupport;
+import com.travel.domain.agent.render.SupervisorResponseFormatter;
+import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
+import com.travel.domain.agent.render.SupervisorResponseSupport;
+import com.travel.domain.agent.render.SectionLabels;
+import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
+import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
+import com.travel.domain.agent.guard.CircuitExemptions;
+import com.travel.domain.agent.support.PlanningHeuristics;
+import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.DoneKeys;
+import com.travel.domain.agent.support.UserFence;
+import com.travel.domain.agent.support.DegradeMarkers;
 
 import com.travel.domain.service.support.NodeOutputDegradeFilter;
 import jakarta.annotation.PostConstruct;
@@ -11,7 +28,7 @@ import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.agentic.framework.workflow.supervisor.RoutingChatClient;
 import com.agentic.framework.workflow.supervisor.ReactiveBlockSupport;
 import com.agentic.framework.workflow.supervisor.QuotaTripwire;
-import com.travel.domain.agent.PlanningHeuristics;
+import com.travel.domain.agent.support.PlanningHeuristics;
 import com.agentic.framework.workflow.supervisor.ModelRouteInterceptor;
 import com.alibaba.cloud.ai.graph.CompileConfig;
 import com.alibaba.cloud.ai.graph.OverAllState;
@@ -37,7 +54,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import com.agentic.framework.async.core.AgenticExecutors;
+import com.agentic.framework.core.exec.AgenticExecutors;
 
 /**
  * 旅游行程规划总协调器门面。
@@ -145,7 +162,7 @@ public class TravelSupervisorAgent {
      * {@link java.util.concurrent.CompletableFuture#cancel(boolean)} 及时中断阻塞的
      * graph.invoke。M6-58/T9：包内可见，供 SupervisorGraphExecutor 使用。
      */
-    static final ExecutorService SUPERVISOR_EXECUTOR = AgenticExecutors.createVirtual("chatdomain-travelsupervisor-agent");
+    public static final ExecutorService SUPERVISOR_EXECUTOR = AgenticExecutors.createVirtual("chatdomain-travelsupervisor-agent");
 
     public TravelSupervisorAgent(AgentModelResolver agentModelResolver,
                                   PreferenceAnalysisAgent prefAgent,
@@ -163,7 +180,7 @@ public class TravelSupervisorAgent {
                                   com.travel.domain.config.ChatBudgetPresets chatBudgetPresets,
                                   com.travel.common.trace.SpanCollector spanCollector,
                                   @org.springframework.beans.factory.annotation.Value(
-                                          "${travel.chat.supervisor.resume-ledger.enabled:false}")
+                                          "${travel.chat.supervisor.resume-ledger.enabled:true}")
                                   boolean resumeLedgerEnabled,
                                   Map<String, WorkflowNode> workflowNodesByBeanName,
                                   com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties,
@@ -505,7 +522,7 @@ public class TravelSupervisorAgent {
 
     /** M6-58/T9：最终回答组装静态委托（实现已迁至 SupervisorResponseSupport，供同包测试复用）。 */
     static String buildFinalResponse(OverAllState state) {
-        return SupervisorResponseSupport.buildFinalResponse(state);
+        return com.travel.domain.agent.render.SupervisorResponseSupport.buildFinalResponse(state);
     }
 
     /**

@@ -20,9 +20,12 @@ import java.util.List;
  * CN-D9c：knowledge 侧三编译器装配+QueryExecutor 接线（宿主侧；总开关
  * {@code agentic.structquery.enabled=true} 才装配=框架 AutoConfig 同键休眠语义）。
  *
- * <p>编译器列表顺序=InMemory(框架 new) → Es → Milvus → Sql（D6 择优取末位=SQL 面
- * 最高优先；Es/Milvus 面约束产物由后续执行适配消费；allowSqlOnly=true=sqlOnly 字段
- * 合法面）。audit=缺省 null（t_agent_trace 适配列 D 系收尾候选）；rateLimiter=按面
+ * <p>CO-C3c（E-176 编译器可执行律落地）：wiring 仅注册有完整执行通道的编译器——
+ * Sql（只读源 JdbcTemplate sqlFn 接线在场+声明齐 supports 面）单编译器注册；InMemory
+ * （行源 List.of() 占位）/Es/Milvus（expr 产物无执行适配器，胜出即 ISE 死端）三编译器
+ * **从注册表移除**（类保留+javadoc 注记：待 CP 批接线后再注册）。择优空集=QueryExecutor
+ * RejectException("no_compiler")=fail-closed 诚实态（优于 expr 串进 sql 槽死端）。
+ * audit=缺省 null（t_agent_trace 适配列 D 系收尾候选）；rateLimiter=按面
  * 独立桶（structquery 面 key）。</p>
  */
 @Slf4j
@@ -37,24 +40,15 @@ public class StructQueryWiring {
         return new SqlTemplateCompiler(provider.getIfAvailable());
     }
 
-    @Bean
-    public EsSpecCompiler esSpecCompiler() {
-        return new EsSpecCompiler();
-    }
-
-    @Bean
-    public MilvusSpecCompiler milvusSpecCompiler() {
-        return new MilvusSpecCompiler();
-    }
+    // CO-C3c：Es/Milvus @Bean 注册移除（E-176：expr 产物无执行通道——EsSpecCompiler/
+    // MilvusSpecCompiler 类保留，待 CP 批执行适配器接线后再注册；InMemory 框架 bean
+    // 仍由 AutoConfig 提供但不在本 executor 编译器列表=行源占位面不注册）。
 
     @Bean
     public QueryExecutor structQueryExecutor(
             YmlSchemaCatalog catalog,
             com.agentic.framework.structquery.StructQueryProperties properties,
-            com.agentic.framework.structquery.compile.InMemoryCompiler inMemoryCompiler,
             SqlTemplateCompiler sqlTemplateCompiler,
-            EsSpecCompiler esSpecCompiler,
-            MilvusSpecCompiler milvusSpecCompiler,
             ObjectProvider<ReadOnlyDataSourceProvider> readOnlyProvider,
             ObjectProvider<QueryAuditPort> auditPort,
             ObjectProvider<RateLimiter> rateLimiter) {
@@ -62,7 +56,7 @@ public class StructQueryWiring {
             log.info("[StructQuery] enabled=false：接线 Bean 已注册但引擎休眠（总闸面）");
         }
         // D8/D9a：SQL 面=只读源 JdbcTemplate 有序绑定执行（缺源时 SqlTemplateCompiler
-        // supports=false → 择优不选 SQL → sqlFn 不会被调=fail-closed 链）
+        // supports=false → 择优空集 → RejectException("no_compiler")=fail-closed 链）
         var jdbcTemplate = readOnlyProvider.stream()
                 .findFirst()
                 .map(p -> {
@@ -72,8 +66,8 @@ public class StructQueryWiring {
                 .orElse(null);
         return new QueryExecutor(
                 new DefaultSpecValidator(catalog, true), // SQL face 在场=allowSqlOnly true
-                // 择优顺序：InMemory → Es → Milvus → Sql（末位最高=SQL 面，02 §三）
-                List.of(inMemoryCompiler, esSpecCompiler, milvusSpecCompiler, sqlTemplateCompiler),
+                // CO-C3c：单编译器注册（Sql）——E-176 全链闭合=supports=true 的产物必有执行通道
+                List.of(sqlTemplateCompiler),
                 auditPort.getIfAvailable(),
                 rateLimiter.getIfAvailable(),
                 (spec, cat) -> {

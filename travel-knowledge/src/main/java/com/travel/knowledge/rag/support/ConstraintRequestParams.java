@@ -53,10 +53,11 @@ public class ConstraintRequestParams {
                 && topN == null && sortBy == null && freeOnly == null;
     }
 
-    /** 参数解析（knowledge 端独立面：字符串 query 参数宽松校验，非法值静默降级 null=零行为）。 */
+    /** 参数解析（knowledge 端独立面：字符串 query 参数宽松校验，非法值静默降级 null=零行为；
+     *  CO-D1：+freeOnly Boolean 透传位——删原第七参 null 硬编码（传输链路接通）。 */
     public static ConstraintRequestParams of(String ticketPriceMax, String ratingMin,
                                              String openHoursAfter, String openHoursBefore,
-                                             String topN, String sortBy) {
+                                             String topN, String sortBy, Boolean freeOnly) {
         try {
             BigDecimal tpm = isBlank(ticketPriceMax) ? null : new BigDecimal(ticketPriceMax.trim());
             BigDecimal rm = isBlank(ratingMin) ? null : new BigDecimal(ratingMin.trim());
@@ -66,7 +67,7 @@ public class ConstraintRequestParams {
             String sb = isBlank(sortBy) ? null
                     : ("rating".equals(sortBy.trim()) || "ticket_price".equals(sortBy.trim())
                     ? sortBy.trim() : null);
-            return new ConstraintRequestParams(tpm, rm, oha, ohb, tn, sb, null);
+            return new ConstraintRequestParams(tpm, rm, oha, ohb, tn, sb, freeOnly);
         } catch (Exception e) {
             log.info("[ConstraintParams] 参数解析失败（休眠面零行为）: {}", e.getMessage());
             return new ConstraintRequestParams(null, null, null, null, null, null, null);

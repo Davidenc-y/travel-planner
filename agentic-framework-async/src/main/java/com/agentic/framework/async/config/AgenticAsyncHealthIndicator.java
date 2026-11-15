@@ -1,7 +1,7 @@
 package com.agentic.framework.async.config;
 
-import com.agentic.framework.async.core.ExecutorRegistry;
-import com.agentic.framework.async.core.PoolSnapshot;
+import com.agentic.framework.core.exec.ExecutorRegistry;
+import com.agentic.framework.core.exec.PoolSnapshot;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 
