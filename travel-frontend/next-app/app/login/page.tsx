@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Loader2, LogIn, Eye, EyeOff } from 'lucide-react';
@@ -20,10 +20,16 @@ function LoginContent() {
   const [error, setError] = useState<string | null>(null);
   // 密码可见性切换（纯前端）
   const [showPassword, setShowPassword] = useState(false);
+  // HF-1（2026-11-17）：手动登录成功由 handleLogin 的整页跳转（F97）承载；
+  // 此 ref 抑制下方 isAuthenticated effect 再发一次 router.replace——
+  // 双导航（客户端 replace 与 window.location.href 并发）在卸载窗口内竞争，
+  // 是"偶发停留登录页/登录↔首页来回跳"的第二竞态面。
+  const manualLoginRef = useRef(false);
 
   // F93：已登录（localStorage 有 token）时自动回跳原目标页（middleware 307 带 from 参数）
   useEffect(() => {
     if (isAuthenticated) {
+      if (manualLoginRef.current) return; // HF-1：手动登录路径已整页跳转，禁二次导航
       const from = new URLSearchParams(window.location.search).get('from');
       // CN-K8（INJ-9）：open redirect 校验——/^\/(?!\/)/ 拒协议相对外域（//evil.com），过站内路径
       router.replace(from && /^\/(?!\/)/.test(from) ? from : '/');
@@ -40,6 +46,7 @@ function LoginContent() {
     try {
       const res = await authApi.login(username, password);
       const data = res.data.data;
+      manualLoginRef.current = true; // HF-1：先立标记再置认证态（effect 竞争窗内必可读到）
       login(data.accessToken, data.refreshToken, data.userId, data.username);
       toast.success('登录成功');
       // F97：整页跳转（cookie 已写入，服务端 middleware 必然放行），
@@ -49,6 +56,7 @@ function LoginContent() {
       const target = from && /^\/(?!\/)/.test(from) ? from : '/';
       window.location.href = target;
     } catch (err: unknown) {
+      manualLoginRef.current = false; // 失败复位：后续认证态变化仍走 effect 回跳面
       const message = '登录失败: ' + getErrorMessage(err);
       setError(message);
     } finally {

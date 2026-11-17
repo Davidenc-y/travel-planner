@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { authApi, setSuppressAuthRedirect } from './api';
 import { setAccessTokenMemory, getAccessTokenMemory, silentRefresh } from './api/http';
@@ -55,6 +55,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // BX-1f（F-6）：初始 true=恢复未完成；恢复 effect 末尾（含无 token/过期分支）置 false
   const [authLoading, setAuthLoading] = useState(true);
   const router = useRouter();
+
+  // HF-1（2026-11-17 用户实报"登录后偶发停留登录页/登录↔首页来回跳"）：
+  // React 挂载 effect 按子→父顺序执行——整页加载时页面子组件的数据请求 effect 先于
+  // 本 Provider 的恢复 effect，首批请求携带空 Authorization → 401 → 单飞刷新竞态
+  // （偶发刷新失败=clearAuth 清 cookie+跳登录 ↔ 挂载恢复回跳=来回跳；败即停留登录页）。
+  // 修复=渲染体同步引导：父组件函数体先于子组件渲染执行，此处一次性把 cookie 中的
+  // 有效 token 直写 http 层内存单源——子组件首批 effect 发请求时拦截器必然读到 token。
+  // 不调用 setState（无重渲染/无水合不匹配）；完整状态恢复仍由下方挂载 effect 承担。
+  const bootstrappedRef = useRef(false);
+  if (typeof window !== 'undefined' && !bootstrappedRef.current) {
+    bootstrappedRef.current = true;
+    try {
+      const m = document.cookie.match(/(?:^|; )accessToken=([^;]*)/);
+      const saved = m ? decodeURIComponent(m[1]) : null;
+      if (saved && !isTokenExpired(saved)) {
+        setAccessTokenMemory(saved);
+      }
+    } catch {
+      // cookie 读取异常（decode 失败等）交由挂载 effect 兜底
+    }
+  }
 
   useEffect(() => {
     setMounted(true);
@@ -122,8 +143,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = (token: string, refreshToken: string, userId: number, username: string) => {
     setAccessTokenMemory(token); // CN-K6a：内存单源（localStorage accessToken 写退役——XSS 窃取面闭合）
-    // CK-E6：cookie 通道（applyAuthResponseMode 抹空 refreshToken）→跳过持久化（HttpOnly 承载）
-    if (refreshToken) {
+    // CK-E6：cookie 通道（applyAuthResponseMode 抹空 refreshToken）→跳过持久化（HttpOnly 承载）；
+    // HF-1：cookie 通道下后端以字面 "via-cookie" 占位——truthy 守卫会把它当真 refreshToken
+    // 写入 localStorage（垃圾值：refreshViaCookie 标记一旦丢失即误导 body 通道刷新面），加排除。
+    if (refreshToken && refreshToken !== 'via-cookie') {
       localStorage.setItem('refreshToken', refreshToken);
     }
     localStorage.setItem('userId', String(userId));

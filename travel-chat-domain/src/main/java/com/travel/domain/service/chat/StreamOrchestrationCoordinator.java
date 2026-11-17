@@ -521,17 +521,40 @@ public class StreamOrchestrationCoordinator {
             // 此前仅有 party 时整个 sync 被过滤为 null（同行人单独回写场景标签不同步）
             ChatServiceImpl.PreferenceSync preferenceSync = null;
             if (routedItineraryId != null) {
-                preferenceSync = itineraryBriefPort.briefOf(userId, routedItineraryId)
-                        .map(b -> new ChatServiceImpl.PreferenceSync(
-                                b.destination(), b.days(), b.budget(), b.party(),
-                                b.interests() == null || b.interests().isEmpty()
-                                        ? null : b.interests(),
-                                b.startDate()))
-                        .filter(ps -> ps.destination() != null || ps.days() != null
-                                || ps.budget() != null || ps.startDate() != null
-                                || ps.party() != null
-                                || (ps.interests() != null && !ps.interests().isEmpty()))
-                        .orElse(null);
+                // HF-1（2026-11-17 用户实报"本轮偏好标签偶发不实时更新"）：生产 mode=rabbit 下
+                // 行程行由 MQ 消费者异步落库，done 帧此处 briefOf（selectById）存在毫秒级竞态——
+                // 行未可见→orElse(null)→preferenceSync 缺失（重登后行已在=回填正确，与本症状吻合）。
+                // 修复=有界重试（首试即时；空则 200ms×4 至多 800ms，仅竞态窗才付出延迟）。
+                java.util.Optional<ChatServiceImpl.PreferenceSync> syncOpt = java.util.Optional.empty();
+                for (int attempt = 1; attempt <= 5; attempt++) {
+                    var briefOpt = itineraryBriefPort.briefOf(userId, routedItineraryId);
+                    if (briefOpt.isPresent()) {
+                        syncOpt = briefOpt
+                                .map(b -> new ChatServiceImpl.PreferenceSync(
+                                        b.destination(), b.days(), b.budget(), b.party(),
+                                        b.interests() == null || b.interests().isEmpty()
+                                                ? null : b.interests(),
+                                        b.startDate()))
+                                .filter(ps -> ps.destination() != null || ps.days() != null
+                                        || ps.budget() != null || ps.startDate() != null
+                                        || ps.party() != null
+                                        || (ps.interests() != null && !ps.interests().isEmpty()));
+                        if (attempt > 1) {
+                            log.info("[ChatPreference] briefOf 竞态重试命中: itineraryId={}, attempts={}",
+                                    routedItineraryId, attempt);
+                        }
+                        break;
+                    }
+                    if (attempt < 5) {
+                        try {
+                            Thread.sleep(200);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                }
+                preferenceSync = syncOpt.orElse(null);
             }
             // M28-15：done 回写载荷取证（与"本轮偏好标签"日志成对——两行即可定位
             // 断点在"前端未发"还是"回写未生成"还是"前端未消费"）
