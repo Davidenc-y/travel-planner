@@ -322,6 +322,11 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                         sessionId, qualityNotice != null ? "quality" : "conflict");
                 response = response + "\n" + blockingNotice;
             } else {
+                // CP-A1（E-178 候选·写回终检律）：写回前最后取消检查（Redis 外查随既有实例；
+                // null→NOOP 归一=route() 入口同款先例，测试直构 ctx 无取消令牌零影响）
+                // ——graph 返回后取消信号迟到的最后一道闸（F-1 幽灵建程根除；TIE 上抛走既有中断收尾）
+                (cancellation == null ? com.agentic.framework.stream.cancellation.TurnCancellation.NOOP
+                        : cancellation).throwIfCancelled();
                 writeItineraryChunks(sessionId, result.routePlanJson());
                 writtenItineraryId = writebackIfEnabled(intent, userId, sessionId, composed,
                         result.routePlanJson(), result.budgetJson());
@@ -403,6 +408,10 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                     annotatedAnswer = annotatedAnswer + "\n" + blockingNotice;
                     writtenId = null;
                 } else {
+                    // CP-A1（E-178 候选·写回终检律）：流式镜像同闸（answer 面逐字对齐；null→NOOP
+                    // 归一同 answer 面；TIE 经既有 catch(TurnInterruptedException) 上抛，禁降级阻塞重跑）
+                    (cancellation == null ? com.agentic.framework.stream.cancellation.TurnCancellation.NOOP
+                            : cancellation).throwIfCancelled();
                     writeItineraryChunks(sessionId, r.routePlanJson());
                     writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
                             r.routePlanJson(), r.budgetJson());

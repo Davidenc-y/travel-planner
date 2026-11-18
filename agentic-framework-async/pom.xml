@@ -5,9 +5,10 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.travel.planner</groupId>
-        <artifactId>travel-planner</artifactId>
+        <groupId>com.agentic</groupId>
+        <artifactId>agentic-bom</artifactId>
         <version>1.0-SNAPSHOT</version>
+        <relativePath>../agentic-bom</relativePath>
     </parent>
 
     <!-- BE-3（E-61 中性包同包平移）：模块名/groupId 框架化（修订①），

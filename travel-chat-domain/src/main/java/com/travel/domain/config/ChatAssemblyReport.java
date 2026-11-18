@@ -34,6 +34,8 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
     private final boolean dispatchDedupEnabled;
     /** R7（BO-2a）：业务侧开关归业务载体（禁入框架镜像，红线㊱）；双读缺省 false=M6-18 原缺省。 */
     private final boolean planningGraphStreamEnabled;
+    /** CP-C2：并行派发键（travel.chat.supervisor.parallel-dispatch.enabled，缺省 false=守卫全压缩）。 */
+    private final boolean parallelDispatchEnabled;
 
     public ChatAssemblyReport(AgenticStreamProperties chatStreamProps,
                               GuardProperties guardProperties,
@@ -47,7 +49,9 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                               @org.springframework.beans.factory.annotation.Value(
                                       "${travel.chat.supervisor.dispatch-dedup.enabled:false}") boolean dispatchDedupEnabled,
                               @org.springframework.beans.factory.annotation.Value(
-                                      "${agentic.chat.planning-graph-stream:false}") boolean planningGraphStreamEnabled) {
+                                      "${agentic.chat.planning-graph-stream:false}") boolean planningGraphStreamEnabled,
+                              @org.springframework.beans.factory.annotation.Value(
+                                      "${travel.chat.supervisor.parallel-dispatch.enabled:false}") boolean parallelDispatchEnabled) {
         this.chatStreamProps = chatStreamProps;
         this.guardProperties = guardProperties;
         this.versionPort = versionPort;
@@ -57,6 +61,7 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
         this.writebackEnabled = writebackEnabled;
         this.dispatchDedupEnabled = dispatchDedupEnabled;
         this.planningGraphStreamEnabled = planningGraphStreamEnabled;
+        this.parallelDispatchEnabled = parallelDispatchEnabled;
     }
 
     @Override
@@ -75,7 +80,25 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                         ? 0 : guardProperties.getPromptInjection().getBlockKeywords().size(),
                 guardProperties.getToxicity().isEnabled(),
                 guardProperties.getToxicity().getBlockKeywords() == null
-                        ? 0 : guardProperties.getToxicity().getBlockKeywords().size()));
+                        ? 0 : guardProperties.getToxicity().getBlockKeywords().size(),
+                parallelDispatchEnabled));
+        // CP-C2：双真披露（一行，纯断言零行为）——流式图面裁定保持串行，并行派发仅阻塞面生效
+        String disclosure = serialDisclosure(chatStreamProps.isEnabled(),
+                planningGraphStreamEnabled, parallelDispatchEnabled);
+        if (disclosure != null) {
+            log.warn("[ChatAssembly] {}", disclosure);
+        }
+    }
+
+    /** CP-C2：流式串行披露谓词（纯函数可测）——stream+graphStream+parallelDispatch 三真
+     *  时返回披露文案（03 §五：streaming 并行接线裁定保持串行）；否则 null。 */
+    static String serialDisclosure(boolean streamEnabled, boolean graphStreamEnabled,
+                                   boolean parallelDispatchEnabled) {
+        if (streamEnabled && graphStreamEnabled && parallelDispatchEnabled) {
+            return "streaming serial disclosure: graphStream=on + parallelDispatchEnabled=on 双真——"
+                    + "流式图面裁定保持串行（并行派发仅阻塞面生效），图流并行需专页实弹评审";
+        }
+        return null;
     }
 
     /** 纯函数化组装（便于单测）；present=true 表示该 Port 在本进程有实现 Bean。 */
@@ -85,7 +108,8 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                               boolean versionPortPresent, boolean conflictPortPresent,
                               boolean weatherPortPresent,
                               boolean guardEnabled, int guardBlockKeywords,
-                              boolean toxicityEnabled, int toxicityBlockKeywords) {
+                              boolean toxicityEnabled, int toxicityBlockKeywords,
+                              boolean parallelDispatchEnabled) {
         return ("stream=" + on(streamEnabled)
                 + " graphStream=" + on(graphStreamEnabled)
                 + " writeback=" + on(writebackEnabled) + "(port=" + present(versionPortPresent) + ")"
@@ -93,7 +117,8 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                 + " dispatchDedup=" + on(dispatchDedupEnabled)
                 + " weatherPort=" + present(weatherPortPresent)
                 + " guard=" + on(guardEnabled) + "(blockKeywords=" + guardBlockKeywords
-                + " toxicity=" + on(toxicityEnabled) + "(" + toxicityBlockKeywords + "))");
+                + " toxicity=" + on(toxicityEnabled) + "(" + toxicityBlockKeywords + "))"
+                + " parallelDispatchEnabled=" + on(parallelDispatchEnabled));
     }
 
     private static String on(boolean b) {

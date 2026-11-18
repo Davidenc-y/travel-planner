@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ArrowDown } from 'lucide-react';
-import { chatApi, getErrorMessage, httpErrorCode, isAbortError, itineraryApi } from '@/lib/api';
+import { chatApi, getErrorMessage, httpErrorCode, isAbortError, itineraryApi, reconcileStopLocalState } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { ChatMessage, ChatResponse } from '@/types';
 import { generateUUID } from '@/lib/utils';
@@ -664,6 +664,17 @@ function ChatContent() {
       const code = httpErrorCode(err);
       // M7 Batch 3：所选模型不可用 → 提示并回退智能默认（不重复尝试同模型）
       if (code === ERROR_CODE.MODEL_NOT_FOUND) {
+      // CP-D3①（F-2）：停止轮/拦截轮文案分流（禁共用泛化错误文案——CO E2E F-2 判例）：
+      // 停止竞态=「已停止生成」（中性披露）；拦截轮（40308 注入/40305 毒性）=「内容包含违规内容已拦截」
+      if (stopRequestedRef.current) {
+        toast.info('已停止生成');
+        return;
+      }
+      const interceptCode = httpErrorCode(err);
+      if (interceptCode === ERROR_CODE.GUARD_INJECTION_BLOCKED || interceptCode === ERROR_CODE.CONTENT_BLOCKED) {
+        toast.error('内容包含违规内容已拦截');
+        return;
+      }
         toast.error('所选模型不可用，已切换回智能默认');
         modelPref.select('');
         return;
@@ -722,8 +733,23 @@ function ChatContent() {
     }
   };
 
-  /** M6-36：停止当前思考/回复 → 显示“执行已中断”+ 重试按钮（C-08/D-18：流式阶段待后端确认后扩展） */
-  const handleStop = () => {
+  // CP-A6（F-1 Fix6）：刷新/关页场景 sendBeacon interrupt——pagehide 非 bounce（persisted=
+  // true 即 bfcache 回场态不发）；在途轮存在才发；beacon 失败静默 best-effort（A1 写回终检兜底）
+  useEffect(() => {
+    const onPageHide = (e: PageTransitionEvent) => {
+      if (e.persisted) return;
+      const sid = currentSessionId;
+      const turn = activeTurnRef.current ?? chatStream.getActiveTurn();
+      if (!sid || !sendingRef.current || !turn) return;
+      chatApi.interruptTurnBeacon(sid, turn.key);
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [currentSessionId]);
+
+  /** M6-36：停止当前思考/回复 → 显示“执行已中断”+ 重试按钮；CP-A3：确认式下发
+   *  （await+重试 500ms×3 指数退避+状态回查；确认失败 toast——禁 fire-and-forget 吞失败） */
+  const handleStop = async () => {
     const sid = currentSessionId;
     // CN-A4b：本实例 ref 为空（刷新/重挂载恢复场景）→ 回退模块级在途档案
     const turn = activeTurnRef.current ?? chatStream.getActiveTurn();
@@ -734,9 +760,15 @@ function ChatContent() {
     setInterruptedMap((prev) => ({
       ...prev,
       [sid]: { clientMessageId: turn.key, text: turn.text },
-    }));
-    // 后端：PENDING → INTERRUPTED + 中断标记（fire-and-forget，失败仅本地状态生效）
-    chatApi.interruptTurn(sid, turn.key).catch(() => {});
+    })); // CP-A3：本地中断态立即置（UI 不等网络）
+    // 后端：PENDING → INTERRUPTED + 中断标记（确认式：interrupt 重试+getTurnStatus 终态回查）
+    const { confirmed, status } = await chatApi.confirmStopTurn(sid, turn.key);
+    if (confirmed) {
+      // CP-A3：确认后本地态对齐——FAILED=终态不可重试→清“已中断”卡；INTERRUPTED=保留重试入口
+      setInterruptedMap((prev) => reconcileStopLocalState(prev, sid, status, true));
+    } else {
+      toast.error('停止未确认，行程可能继续生成');
+    }
   };
 
   /** M6-36：重试——同一幂等键续跑（后端有断点快照则跳过步骤 3~7） */

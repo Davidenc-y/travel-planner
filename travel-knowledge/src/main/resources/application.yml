@@ -234,7 +234,7 @@ travel:
     # CH-A1（v2.0.9.30）：QU 城市清单 yml 单源（E-148：QueryUnderstandingProperties 码内
     # 默认空化+fail-fast；341 全国地级行政区与 application-chat.yml fact.cities 同源派生；
     # CI-B5：341→361 识别宇宙（源 docs/zcode/20261031_ci/city-list-recognition-361.txt；莱芜退役）；
-    # CJ-audit2：361→373（识别 373/爬取 371）；CL-C9：373+定州+辛集=识别 375/爬虫 373 终态；
+    # CJ-audit2：361→373（识别 373/爬取 371）；CL-C9：373+定州+辛集=识别 382/爬虫 373 终态；
     # Nacos travel-knowledge.yaml cities 扩展=审计段代行）
     query-understanding:
       # CJ-D4 明文清剿：单源在此（RagFilterBuilder isNameQuery 迁移前内联 5 词同值；fail-fast 非空）
@@ -245,9 +245,9 @@ travel:
       # CL-C9：城市别名单源（键值双引号=Binder 中文键兼容面；命中→映射→后缀剥离→cities 校验链）
       # 形态=List<"别名=规范城">（Map 块绑定=YamlPropertySourceLoader 展平 String→Map converter 缺失面，
       # k=v 对形态披露——方案 Map 形态语义等价，解析落 Properties.setCityAliasesRaw）
-      # CM-D2：+19（一级 8+二级 11；值必须 ∈ cities 宇宙 375=vocab-sync 值域闸；禁 Map 块形态=绑定失败）
+      # CM-D2：+19（一级 8+二级 11；值必须 ∈ cities 宇宙 382=vocab-sync 值域闸；禁 Map 块形态=绑定失败）
       # CN-G3：+53 扩充（县级→父级 35+形态 7+俗称 11；方案标题"54 条"含 敦煌已在 重计入；
-      # 与 chat yml 镜像同批逐字同步=cn_g2b 双载体等值闸；值域⊆375 城=vocab-sync 值域闸校验）
+      # 与 chat yml 镜像同批逐字同步=cn_g2b 双载体等值闸；值域⊆382 城=vocab-sync 值域闸校验）
       city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "沪=上海", "穗=广州", "蓉=成都", "渝=重庆",
         "京=北京", "津=天津", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
         "羊城=广州", "山城=重庆", "泉城=济南", "榕城=福州", "冰城=哈尔滨", "鹏城=深圳", "星城=长沙", "江城=武汉", "花城=广州", "蓉城=成都", "瓷都=景德镇",

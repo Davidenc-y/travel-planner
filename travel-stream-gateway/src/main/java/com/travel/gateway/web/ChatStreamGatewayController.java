@@ -94,7 +94,10 @@ public class ChatStreamGatewayController {
                     Flux<DataBuffer> body = resp.getBody();
                     if (body != null && disconnectCancelEnabled && clientMessageId != null) {
                         body = body.doFinally(sig -> {
-                            if (sig == SignalType.CANCEL) {
+                            // CP-A5（F-1 Fix5）：断连面扩 ON_ERROR——上游错误关闭同样非正常完成，
+                            // 不转发=断连信号丢失第三通道（除 CANCEL 外唯一非 COMPLETE 终止形态）；
+                            // COMPLETE 禁误转发=R3 律保持；60s 去重先例不变
+                            if (sig == SignalType.CANCEL || sig == SignalType.ON_ERROR) {
                                 forwardCancel(sessionId, clientMessageId, authorization);
                             }
                         });

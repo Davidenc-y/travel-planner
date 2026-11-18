@@ -5,9 +5,10 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.travel.planner</groupId>
-        <artifactId>travel-planner</artifactId>
+        <groupId>com.agentic</groupId>
+        <artifactId>agentic-bom</artifactId>
         <version>1.0-SNAPSHOT</version>
+        <relativePath>../agentic-bom</relativePath>
     </parent>
 
     <!-- BE-6b（E-61）：rag 可净移动集 38 文件同单元改名 com.agentic.framework.rag.*；

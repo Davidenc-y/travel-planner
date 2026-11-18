@@ -9,8 +9,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * BW-12②：业务键志单一贡献类（原 RedisKeyRegistry.ENTRIES 21 条业务自构条目五参逐字外移；
- * 框架段仅留 ai:budget/tavily:credits 两条框架自构）。
+ * BW-12②+CP-D2：业务键志单一贡献类（原 RedisKeyRegistry.ENTRIES 21 条业务自构条目五参逐字外移；
+ * 框架段仅留 ai:budget 一条——tavily:credits 本类派生追加段尾：自 rag properties 键面
+ * credits-key-prefix Environment 读取〔TavilyQuotaManager BM-1a 同款〕，空={ns} 回退=
+ * 原框架段条目逐字节等价；merged 全集 23 条 set 等价保持）。
  *
  * <p>驻留 planning 正确形态（v1.5 定版）：目录唯一消费方 AdminCacheController 跑在 planning
  * 进程，贡献 bean 在消费进程可见即满足合并视图。按域分组（组序=原金样序抽去框架自构两条；
@@ -50,8 +52,26 @@ public class BusinessRedisKeyCatalog implements KeyCatalogContributor {
         new KeyEntry("{ns}:eventbus:writeback:dlq",   "eventbus", "writeback 死信 Stream（CA-4c/R3-3 金序紧随主流键；CJ-C1 随主流键）", TtlType.NONE, Eviction.MANUAL),
         new KeyEntry("{ns}:eventbus:writeback:consumed:*", "eventbus", "writeback 幂等去重 SETNX（24h TTL，CA-4c④；CJ-C1 随主流键）", TtlType.DAY, Eviction.NATURE_EXPIRE));
 
+    /** CP-D2：rag properties 键面读取（Environment 直读=零模块依赖；TavilyQuotaManager 同款） */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.core.env.Environment environment;
+
+    /** CP-D2：tavily:credits 派生条目——credits-key-prefix 配置（绝对前缀）→pattern=prefix+"*"；
+     *  空/环境缺失→{ns} 回退=原框架段条目逐字节等价。 */
+    private KeyEntry deriveTavilyCreditsEntry() {
+        String prefix = environment == null ? null
+                : environment.getProperty("agentic.rag.tavily.credits-key-prefix");
+        String pattern = (prefix == null || prefix.isBlank())
+                ? "{ns}:tavily:credits:*" : prefix + "*";
+        return new KeyEntry(pattern, "rag", "Tavily 月度信用计数",
+                TtlType.WEEK, Eviction.NATURE_EXPIRE);
+    }
+
     @Override
     public List<KeyEntry> keyEntries() {
-        return ENTRIES;
+        // CP-D2：贡献段金样序 21 条不变+tavily:credits 派生条目追加段尾（merged 全集 set 等价）
+        java.util.ArrayList<KeyEntry> out = new java.util.ArrayList<>(ENTRIES);
+        out.add(deriveTavilyCreditsEntry());
+        return out;
     }
 }

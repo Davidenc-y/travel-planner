@@ -51,17 +51,18 @@ public final class RedisKeyRegistry {
         return AgenticNamespace.resolve(env);
     }
 
-    /** 框架自构键段（BW-12③：业务键志已外移 KeyCatalogContributor；框架段仅留自构两条）。
-     *  条目顺序=框架段金样锁序（等价测试 pin），禁重排 */
+    /** 框架自构键段（BW-12③+CP-D2：业务键志与 rag 域 tavily:credits 已外移 KeyCatalogContributor
+     *  派生——BusinessRedisKeyCatalog 自 rag properties credits-key-prefix 派生（空={ns} 回退）；
+     *  框架段仅留自构一条。条目顺序=框架段金样锁序（等价测试 pin），禁重排 */
     public static final KeyEntry[] ENTRIES = {
-        // ==== 框架自构键段（BW-12③：业务自构 21 条已外移 KeyCatalogContributor→BusinessRedisKeyCatalog；
-        // 顺序=框架段金样序 pin（原 12/13 索引），禁重排；owner=llm/rag 键域语义） ====
-        new KeyEntry(NS_PLACEHOLDER + ":tavily:credits:*",      "rag",       "Tavily 月度信用计数",        TtlType.WEEK,  Eviction.NATURE_EXPIRE),
+        // ==== 框架自构键段（BW-12③+CP-D2：业务 21 条+tavily:credits 均外移 KeyCatalogContributor；
+        // 顺序=框架段金样序 pin（ai:budget=0），禁重排） ====
         new KeyEntry(NS_PLACEHOLDER + ":ai:budget:*",  "llm",       "LLM token 预算计数",         TtlType.DAY,   Eviction.NATURE_EXPIRE),
     };
 
     /** BW-12①：合并视图——框架段（ENTRIES 原序）+贡献段（KeyCatalogContributor 按 @Order 收集序）。
-     *  跨进程断言面：planning 上下文 mergedEntries 全集 == 原金样 23 条 set。 */
+     *  跨进程断言面：planning 上下文 mergedEntries 全集 == 原金样 23 条 set（CP-D2 后 tavily:credits
+     *  自贡献段派生，set 等价保持；序=tavily 移贡献段尾）。 */
     public static KeyEntry[] mergedEntries(java.util.List<KeyEntry> contributed) {
         if (contributed == null || contributed.isEmpty()) {
             return ENTRIES;

@@ -5,9 +5,10 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.travel.planner</groupId>
-        <artifactId>travel-planner</artifactId>
+        <groupId>com.agentic</groupId>
+        <artifactId>agentic-bom</artifactId>
         <version>1.0-SNAPSHOT</version>
+        <relativePath>../agentic-bom</relativePath>
     </parent>
 
     <!-- BE-5b（E-61）：core.stream 中性包同包平移 + chat-stream（com.travel.stream，E-60 禁包名）

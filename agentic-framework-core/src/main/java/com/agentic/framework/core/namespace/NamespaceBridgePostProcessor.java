@@ -45,7 +45,7 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
 
     /** BL-11b：投影键数预算阈值（BL-10 挂账；超限 warn 不阻断，公开预算面可断言）。
      * CA-4e：计数口径排除数组索引键（R3-1——投影面零变化）。 */
-    public static final int PROJECTION_WARN_THRESHOLD = 256;
+    public static final int PROJECTION_WARN_THRESHOLD = 384; // CP-D3②：256→384（现值 283+词面增长余量；阈值越界 WARN 误报消除）
 
     /** CA-4e：数组索引键形态（yml 列表展开投影键，如 models[0].name）。 */
     private static final java.util.regex.Pattern ARRAY_INDEX_KEY_PATTERN =

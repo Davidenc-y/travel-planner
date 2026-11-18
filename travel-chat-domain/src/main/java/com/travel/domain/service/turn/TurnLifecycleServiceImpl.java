@@ -75,6 +75,16 @@ public class TurnLifecycleServiceImpl implements TurnLifecycleService {
             cancellationRegistry.cancel(clientMessageId);
             cancellationBroadcaster.publishCancel(sessionId, clientMessageId);
             log.info("[ChatInterrupt] 轮次已中断: sessionId={}, key={}", sessionId, clientMessageId);
+        } else {
+            // CP-A2（F-1 Fix2 interrupt 副作用解耦）：CAS flipped=false（行已终态——完成/失败
+            // 与停止信号竞态）三副作用仍幂等下发：markInterrupted=Redis SET TTL 覆写、
+            // registry.cancel 重复置位、publishCancel 广播重发均可重入（幂等无害），确保取消
+            // 信号追及仍在途执行侧（多实例空洞）；WARN 一行不刷屏（重复 interrupt 至多一行）
+            breakpointStore.markInterrupted(clientMessageId);
+            cancellationRegistry.cancel(clientMessageId);
+            cancellationBroadcaster.publishCancel(sessionId, clientMessageId);
+            log.warn("[ChatInterrupt] CAS flipped=false（行已终态），中断副作用仍幂等下发: sessionId={}, key={}",
+                    sessionId, clientMessageId);
         }
     }
 

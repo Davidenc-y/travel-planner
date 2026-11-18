@@ -68,6 +68,41 @@ public class ChatController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.travel.domain.repository.ChatMessageIdemMapper chatMessageIdemMapper;
 
+    /** CP-A5（F-1 Fix5）：DELETE 幂等终结面补 Redis 中断标记——多实例空洞修复（他实例
+     *  TurnCancellation.externalCancelCheck 经 M6-44 外查命中即取消）；R5 判例同款
+     *  非 final @Autowired 字段+包级 setter（生产缺 bean 启动即断） */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.travel.memory.pipeline.ChatBreakpointStore breakpointStore;
+
+    void setBreakpointStore(com.travel.memory.pipeline.ChatBreakpointStore store) {
+        this.breakpointStore = store;
+    }
+
+    /** CP-A6：beacon 匿名面身份链（同 ChatTurnPrewriteService.requireAuthenticated：
+     *  TokenAuthService 校验+黑名单 jti+userId>0；R5 判例非 final 字段+包级 setter） */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.travel.common.auth.TokenAuthService tokenAuthService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.travel.planning.util.auth.AccessTokenBlacklistService blacklistService;
+
+    void setBeaconAuthServices(com.travel.common.auth.TokenAuthService tokenAuth,
+                               com.travel.planning.util.auth.AccessTokenBlacklistService blacklist) {
+        this.tokenAuthService = tokenAuth;
+        this.blacklistService = blacklist;
+    }
+
+    private Long requireBeaconIdentity(String accessToken) {
+        if (accessToken != null && tokenAuthService.validateAccessToken(accessToken)
+                && !blacklistService.isRevoked(tokenAuthService.getJti(accessToken))) {
+            Long userId = tokenAuthService.getUserIdFromToken(accessToken);
+            if (userId != null && userId > 0) {
+                return userId;
+            }
+        }
+        throw new BusinessException(40101, "用户未登录");
+    }
+
     void setChatMessageIdemMapper(com.travel.domain.repository.ChatMessageIdemMapper m) {
         this.chatMessageIdemMapper = m;
     }
@@ -314,6 +349,13 @@ public class ChatController {
         requireOwnedSession(userId, sessionId);
         requireIdemBinding(sessionId, clientMessageId);
         httpChannel.cancel(clientMessageId);
+        // CP-A5：本地 registry.cancel 之外补 Redis 中断标记（幂等 SET TTL 覆写；store 缺失
+        // 仅 WARN 不阻断——广播暂不可用不阻塞应用同律，权威=他实例 externalCancelCheck 外查）
+        if (breakpointStore != null) {
+            breakpointStore.markInterrupted(clientMessageId);
+        } else {
+            log.warn("[ChatStream][delete] breakpointStore 缺失，中断标记未写: key={}", clientMessageId);
+        }
         return ResponseEntity.ok().build();
     }
 
@@ -357,6 +399,21 @@ public class ChatController {
                 (String) body.get("sessionId"),
                 (String) body.get("body"),
                 (String) body.get("accessToken"));
+        return R.ok();
+    }
+
+    /**
+     * CP-A6（F-1 Fix6）：刷新场景 sendBeacon interrupt——刷新/关页时前端不执行 handleStop
+     * （localStorage 无 key 读取路径），在途轮次由此匿名面终结。AA-2 prewrite 同款：
+     * 身份=body 内 accessToken 自校验（sendBeacon 无法携带 Authorization 头）；走既有
+     * interruptTurn（会话属主校验+CP-A2 幂等副作用+CP-A1 写回终检全在位）；beacon 失败
+     * 静默 best-effort（A1 终检兜底）。恰一新增端点=02 白名单⑤授权候选。
+     */
+    @PostMapping("/turns/interrupt-beacon")
+    public R<Void> interruptTurnBeacon(@RequestBody Map<String, Object> body) {
+        Long userId = requireBeaconIdentity((String) body.get("accessToken"));
+        chatService.interruptTurn(userId,
+                (String) body.get("sessionId"), (String) body.get("clientMessageId"));
         return R.ok();
     }
 

@@ -31,8 +31,10 @@ function LoginContent() {
     if (isAuthenticated) {
       if (manualLoginRef.current) return; // HF-1：手动登录路径已整页跳转，禁二次导航
       const from = new URLSearchParams(window.location.search).get('from');
-      // CN-K8（INJ-9）：open redirect 校验——/^\/(?!\/)/ 拒协议相对外域（//evil.com），过站内路径
-      router.replace(from && /^\/(?!\/)/.test(from) ? from : '/');
+      // CN-K8（INJ-9）+CP-B1：open redirect 校验——/^\/(?![\/\\])/ 拒协议相对外域
+      // （//evil.com）与反斜杠变体（/\evil.com、/\/evil.com——浏览器对 \ 做 / 归一化），
+      // 过站内路径
+      router.replace(from && /^\/(?![\/\\])/.test(from) ? from : '/');
     }
   }, [isAuthenticated, router]);
 
@@ -52,8 +54,8 @@ function LoginContent() {
       // F97：整页跳转（cookie 已写入，服务端 middleware 必然放行），
       // 避免客户端 router 导航与 middleware 竞争导致"停留在登录页、需手动刷新"
       const from = new URLSearchParams(window.location.search).get('from');
-      // CN-K8（INJ-9）：同上正则面
-      const target = from && /^\/(?!\/)/.test(from) ? from : '/';
+      // CN-K8（INJ-9）+CP-B1：同上正则面（反斜杠变体收口）
+      const target = from && /^\/(?![\/\\])/.test(from) ? from : '/';
       window.location.href = target;
     } catch (err: unknown) {
       manualLoginRef.current = false; // 失败复位：后续认证态变化仍走 effect 回跳面

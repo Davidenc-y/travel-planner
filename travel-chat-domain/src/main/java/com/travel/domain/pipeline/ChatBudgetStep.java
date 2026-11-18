@@ -92,15 +92,64 @@ public class ChatBudgetStep implements ChatPipelineStep {
     @Value("${travel.precise-constraint.fields.open-hours.enabled:false}")
     private boolean fieldOpenHoursEnabled;
 
+    // CP-C1：分城子闸两键（新增键白名单恰两面）——逗号标量（E-168 第 5 例判例：流列表
+    // @Value 聚合绑定恒落默认，禁 List<String>）；缺省 ""=全域=现行为字节等价；
+    // 开闸=enabled true+cities 探针集（SOP docs/zcode/20261110_cn/structquery_gate_sop.md）
+    @Value("${travel.precise-constraint.fields.rating-min.cities:}")
+    private String fieldRatingMinCities;
+    @Value("${travel.precise-constraint.fields.open-hours.cities:}")
+    private String fieldOpenHoursCities;
+
     /** CN-D11：字段子闸过滤+trace dropped-fields（同点实现=02 复审修正；freeOnly
      * 无传输落点面同 gate）。 */
+    /** CP-C1：分城子闸判定——cities 空/全空白→true（全域=字节等价缺省）；否则 ChatWordLists
+     *  别名∪清单城并集最长匹配（ChatRoutingStep CN-G2b 三面同款）命中 cities 白名单→true，
+     *  未命中/无城/词表缺失→false（保守收紧；city-not-allowed 由调用点 dropped 日志承载）。 */
+    private boolean cityAllows(String cities, String message) {
+        if (cities == null || cities.isBlank()) {
+            return true;
+        }
+        java.util.Set<String> allowSet = new java.util.HashSet<>();
+        for (String c : cities.split(",")) {
+            if (!c.isBlank()) {
+                allowSet.add(c.trim());
+            }
+        }
+        if (allowSet.isEmpty()) {
+            return true;
+        }
+        if (message == null || wordLists == null) {
+            return false;
+        }
+        String aliasBest = null;
+        for (java.util.Map.Entry<String, String> e : wordLists.cityAliasMap().entrySet()) {
+            if (message.contains(e.getKey())
+                    && (aliasBest == null || e.getKey().length() > aliasBest.length())) {
+                aliasBest = e.getKey();
+            }
+        }
+        String cityBest = null;
+        for (String c : wordLists.getFact().getCities()) {
+            if (message.contains(c) && (cityBest == null || c.length() > cityBest.length())) {
+                cityBest = c;
+            }
+        }
+        String matched = (cityBest != null && (aliasBest == null || cityBest.length() >= aliasBest.length()))
+                ? cityBest : (aliasBest != null ? wordLists.cityAliasMap().get(aliasBest) : null);
+        return matched != null && allowSet.contains(matched);
+    }
+
     private com.travel.domain.constraint.ConstraintSpec applyFieldGates(
-            com.travel.domain.constraint.ConstraintSpec spec) {
+            com.travel.domain.constraint.ConstraintSpec spec, String message) {
         if (spec == null) {
             return null;
         }
         java.util.List<String> dropped = new java.util.ArrayList<>();
-        if (!fieldRatingMinEnabled && spec.ratingMin() != null) {
+        // CP-C1：分城子闸——ratingMin/openHours 两面在 cityAllows 未过时一并 dropped
+        //（cities 缺省 ""=cityAllows 恒 true=改前判据逐字节等价）
+        boolean ratingMinAllowed = fieldRatingMinEnabled && cityAllows(fieldRatingMinCities, message);
+        boolean openHoursAllowed = fieldOpenHoursEnabled && cityAllows(fieldOpenHoursCities, message);
+        if (!ratingMinAllowed && spec.ratingMin() != null) {
             dropped.add("ratingMin");
         }
         if (!fieldTicketPriceMaxEnabled && spec.ticketPriceMax() != null) {
@@ -109,7 +158,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
         if (!fieldFreeOnlyEnabled && spec.freeOnly() != null) {
             dropped.add("freeOnly");
         }
-        boolean openHoursDropped = (!fieldOpenHoursEnabled)
+        boolean openHoursDropped = (!openHoursAllowed)
                 && (spec.openHoursAfter() != null || spec.openHoursBefore() != null);
         if (openHoursDropped) {
             dropped.add("openHours");
@@ -117,15 +166,22 @@ public class ChatBudgetStep implements ChatPipelineStep {
         if (dropped.isEmpty()) {
             return spec;
         }
-        log.info("[ChatBudget] 字段子闸 dropped-fields={}: sessionId 面约束域收紧（开闸 SOP 逐键）",
+        log.info("[ChatBudget] 字段子闸 dropped-fields={}: sessionId 面约束域收紧（开闸 SOP 逐键；"
+                + "CP-C1 分城面：城市未过探针集时 ratingMin/openHours 附带 city-not-allowed）",
                 dropped);
         return new com.travel.domain.constraint.ConstraintSpec(
                 fieldTicketPriceMaxEnabled ? spec.ticketPriceMax() : null,
-                fieldRatingMinEnabled ? spec.ratingMin() : null,
+                ratingMinAllowed ? spec.ratingMin() : null,
                 fieldFreeOnlyEnabled ? spec.freeOnly() : null,
-                fieldOpenHoursEnabled ? spec.openHoursAfter() : null,
-                fieldOpenHoursEnabled ? spec.openHoursBefore() : null,
+                openHoursAllowed ? spec.openHoursAfter() : null,
+                openHoursAllowed ? spec.openHoursBefore() : null,
                 spec.topN(), spec.sortBy());
+    }
+
+    /** CP-C1：测试可见面（包级=同包直构测试；生产零消费）。 */
+    com.travel.domain.constraint.ConstraintSpec applyFieldGatesForTest(
+            com.travel.domain.constraint.ConstraintSpec spec, String message) {
+        return applyFieldGates(spec, message);
     }
 
     /** MR-C3：语义召回注入 top-K（{@code travel.memory.recall-semantic-top-k}，默认 0=关闭，E-33） */
@@ -259,7 +315,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
             }
             var preGateSpec = parsed != null && parsed.present() ? parsed : null;
             // CN-D11：字段子闸过滤（解析后传参前=02 复审修正；trace dropped-fields 同点）
-            constraintSpec = preGateSpec == null ? null : applyFieldGates(preGateSpec);
+            constraintSpec = preGateSpec == null ? null : applyFieldGates(preGateSpec, message);
         } else {
             constraintSpec = null;
         }

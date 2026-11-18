@@ -87,7 +87,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // CN-K6a：挂载恢复=cookie 读取面（内存 token 刷新即失，cookie 双写承载恢复+middleware
     // 守卫双职责）；旧会话遗留 localStorage accessToken/refreshToken 同步清理（K6a 清理面）
     const m = document.cookie.match(/(?:^|; )accessToken=([^;]*)/);
-    const savedToken = m ? decodeURIComponent(m[1]) : getAccessTokenMemory();
+    // CP-D3⑤：cookie 值可能含非法百分号转义（旧会话残留/手工篡改）——decode 失败回退原值（不抛）
+    let savedToken = getAccessTokenMemory();
+    if (m) {
+      try {
+        savedToken = decodeURIComponent(m[1]);
+      } catch {
+        savedToken = m[1];
+      }
+    }
     const savedUserId = localStorage.getItem('userId');
     const savedUsername = localStorage.getItem('username');
     localStorage.removeItem('accessToken'); // CN-K6a：旧会话遗留清理（降级面 cookie 缺时=未登录）

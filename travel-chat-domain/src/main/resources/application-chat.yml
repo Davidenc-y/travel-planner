@@ -260,7 +260,7 @@ travel:
         # BW-14 断言改向=BW14CityConsistencyTest 断言 ≥333 城+无重复+含直辖市）
         # CH-A1：34→341 城（全国地级行政区全域，源 docs/zcode/20261028_ch/city-list-full.txt）；
         # CI-B5：341→361 识别宇宙（源 docs/zcode/20261031_ci/city-list-recognition-361.txt；莱芜退役）；
-        # CJ-audit2：361→373 兵团 12 城；CL-C9：373+定州+辛集=识别 375/爬虫 373 终态；
+        # CJ-audit2：361→373 兵团 12 城；CL-C9：373+定州+辛集=识别 382/爬虫 373 终态；
         # 惯用语碰撞观察标注延续（CG-B1⑤）：大同/长治/邯郸 contains 误检面——观察项不阻断
         cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
          忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟,
@@ -368,7 +368,7 @@ travel:
       # travel-knowledge application.yml travel.rag.query-understanding.city-aliases
       # （CL-C9），G2b 27 行逐字建档+CN-G3 +53 同批扩充（县级 35+形态 7+俗称 11，行序
       # 与 canonical 全等）；scripts/regression/check_vocab_sync.py 双载体等值闸
-      # （镜像≡canonical 逐字相等）+值域闸（规范城∈fact.cities 375）双锁。消费面=并集
+      # （镜像≡canonical 逐字相等）+值域闸（规范城∈fact.cities 382）双锁。消费面=并集
       # 最长匹配（G2b 三面同款）：ChatRoutingStep turn-city + SessionFactConsolidator
       # 目的地检测/取值两消费点。空/缺键=别名面关闭（合法态，cities 原链兜底）。
       city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "沪=上海", "穗=广州", "蓉=成都", "渝=重庆",
