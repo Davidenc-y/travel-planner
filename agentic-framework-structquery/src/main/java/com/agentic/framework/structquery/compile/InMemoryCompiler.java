@@ -16,7 +16,7 @@ import java.util.Map;
  *
  * <p>语义平移对照（逐字）：
  * <li>GTE/LTE 数值（BigDecimal compareTo≥0/≤0；null 值=过滤，评分面诚实降级同构）</li>
- * <li>LTE on 价格列：freeEntry==1 的行值业务面已折算 0（KnowledgeRetrievalService 同构）</li>
+ * <li>LTE on 价格列：宿主折算面已归零的行值同构（折算语义由宿主持有）</li>
  * <li>EQ：equals（freeOnly 面=free_entry EQ 1）</li>
  * <li>COVERS：open_hours 文本（"HH:mm-HH:mm"）+ value="after,before" 访问窗——
  *     HH:mm 同格式字典序=时间序（零依赖面；open ≤ after && close ≥ before 覆盖判定；
@@ -166,7 +166,7 @@ public class InMemoryCompiler implements SpecCompiler {
         return out;
     }
 
-    /** 升序（freeEntry 折算面=业务行值已含 0 折算；null 按 0——sortByTicketPrice 同构）。 */
+    /** 升序（宿主折算面同构=业务行值已含 0 折算；null 按 0）。 */
     private List<StructQueryResult.Row> sortByPriceAsc(List<StructQueryResult.Row> rows, String column) {
         List<StructQueryResult.Row> out = new ArrayList<>(rows);
         Map<StructQueryResult.Row, BigDecimal> cache = new LinkedHashMap<>();

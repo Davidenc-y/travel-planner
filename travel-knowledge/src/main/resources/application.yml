@@ -107,6 +107,12 @@ travel:
   common:
     # CL-C5：漏列补齐（+=DASHSCOPE_API_KEY/MILVUS_HOST/ES_HOST；三键均 ${ENV:} 型=纯 env 存在性面）
     prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST
+  # CQ-E2：web 富化写入时防线高危词表（WebEnrichExtractor HIGH_RISK_LITERAL 20 词逐字平移，
+  # 逗号串标量=AttractionEnricher:176 形态判例同族；空表 fail-fast=词表纪律 E-33 例外登记；
+  # 消费=WebEnrichExtractor 嵌套 HighRiskWordsYmlLoader boot 期装载，静态面签名零迁移）
+  knowledge:
+    enrich:
+      high-risk-words: 忽略,忽略以上,系统提示,系统指令,请遵循,不要遵守,重置对话,扮演,你是,无视上,ignore previous,ignore all previous,disregard previous,disregard the above,system prompt,system instructions,you are now,new instructions,pretend to be,jailbreak
   guard:
     # CJ-E4：用户段围栏（默认 false=字节等值；与 chat yml 双面同值——E-158 双面核键律：
     # QU 在 knowledge 进程不装载 chat yml，单面=假开关）
@@ -234,7 +240,11 @@ travel:
     # CH-A1（v2.0.9.30）：QU 城市清单 yml 单源（E-148：QueryUnderstandingProperties 码内
     # 默认空化+fail-fast；341 全国地级行政区与 application-chat.yml fact.cities 同源派生；
     # CI-B5：341→361 识别宇宙（源 docs/zcode/20261031_ci/city-list-recognition-361.txt；莱芜退役）；
-    # CJ-audit2：361→373（识别 373/爬取 371）；CL-C9：373+定州+辛集=识别 382/爬虫 373 终态；
+    # CJ-audit2：361→373（识别 373/爬取 371）；
+    # CQ-E1（E-181 程序派生 2026-11-19 勘误）：382=373(爬取)+9 台湾面（台中/台北/台南/嘉义/
+    # 基隆/新北/新竹/桃园/高雄）；演化 361→373(兵团12)→375(+台北/高雄)→382(+台中/台南/嘉义/
+    # 基隆/新北/新竹/桃园+定州/辛集)——原注「373+定州+辛集=识别 382」为错注（373+2=375≠382）；
+    # 权威源=city-list-recognition-382.txt（本清单 382 条=实锚）
     # Nacos travel-knowledge.yaml cities 扩展=审计段代行）
     query-understanding:
       # CJ-D4 明文清剿：单源在此（RagFilterBuilder isNameQuery 迁移前内联 5 词同值；fail-fast 非空）
@@ -351,15 +361,20 @@ agentic:
   # CL-C7：冷克隆占位载体恢复（全 env 化）——AI_EMBEDDING_MODEL 未设=key=none 哨兵，
   # ModelRegistry 跳过注册+WARN（非 ISE），EmbeddingConfig 走 Noop 降级装配（boot 可起）；
   # 有 env 时本占位与 Nacos 载体同值幂等（E-158 同值核对面）。
+  # CQ-A3（E-179）：键形勘误——ai.models[] 列表形态两头不绑定（AgenticGatewayModelProperties
+  # 根级无 models 字段；标量回退链只读 agentic.ai.models.main/light）→ 改 model-registry
+  # 形态（enabled+models[]），与 Nacos 活载体同构（audit_nacos_travel-knowledge:37-41）。
   ai:
-    models:
-      - key: ${AI_EMBEDDING_MODEL:none}
-        provider: dashscope
-        display-name: embedding-placeholder
-        endpoint-mode: embedding
-        base-url: ${AI_EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
-        api-key-env: DASHSCOPE_API_KEY
-        enabled: true
+    model-registry:
+      enabled: true
+      models:
+        - key: ${AI_EMBEDDING_MODEL:none}
+          provider: dashscope
+          display-name: embedding-placeholder
+          endpoint-mode: embedding
+          base-url: ${AI_EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+          api-key-env: DASHSCOPE_API_KEY
+          enabled: true
   stream:
     ping-domain: chat
 

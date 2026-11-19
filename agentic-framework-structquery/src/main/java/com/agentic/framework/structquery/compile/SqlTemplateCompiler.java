@@ -70,7 +70,11 @@ public class SqlTemplateCompiler implements SpecCompiler {
             if (p.op() == StructQuerySpec.Op.COVERS) {
                 return false;
             }
-            if ("distance_km".equals(p.field())) {
+            // CQ-E4："distance_km" 字面量退役——声明位判据（SchemaCatalog.FieldSpec.sqlOnly()
+            // 组件；行为等价=distance_km 是唯一 sqlOnly 字段仍拒）。U7 haversine 模板落地时
+            // 此判据翻转为模板支持判定（sqlOnly 字段获 SQL 模板承载即不再拒）。
+            var fs = catalog.field(p.field());
+            if (fs != null && fs.sqlOnly()) {
                 return false;
             }
         }

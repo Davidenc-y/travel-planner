@@ -248,10 +248,16 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
      * → {@code agentic.etl.scan-interval-ms}（R6 语义映射表 batch-size↔scanBatchSize 异名对）。
      */
     private static String rewriteTarget(String target) {
-        // CN-I1 审计实删（2026-11-14）：四段位重写规则退役——committed 面（I1 预检 LIVE-KEY=0）
-        // 与 Nacos 六 dataId 快照（本日审计逐键核验零残留）双面清空，历史环境兼容使命完成；
-        // identity 映射成为唯一路径（rewriteTarget(name)==name 恒真，段位重写族闭账）。
-        return target;
+        // CQ-A1 复权（2026-11-18，E-179）：CN-I1 退役时"LIVE-KEY=0"核查口径查的是投影目标键，
+        // 源键 travel.etl.change-scan.* 在 local yml 与 Nacos 快照始终在场；identity-only 使
+        // agentic.etl.scan-enabled 永不绑定 → EtlChangeScanService 兜底对账停摆。
+        // 三精确键重写复权；源键双面清零后按 E-179 三验再退役。
+        switch (target) {
+            case "agentic.etl.change-scan.enabled": return "agentic.etl.scan-enabled";
+            case "agentic.etl.change-scan.batch-size": return "agentic.etl.scan-batch-size";
+            case "agentic.etl.change-scan.interval-ms": return "agentic.etl.scan-interval-ms";
+            default: return target;
+        }
     }
 
     /**

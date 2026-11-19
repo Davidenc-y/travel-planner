@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
 import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.domain.agent.support.UserFence;
+import com.travel.common.util.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;

@@ -67,6 +67,8 @@ public class ItineraryGenerationOrchestrator {
     private final ItineraryResumeCoordinator resumeCoordinator;
     private final ItinerarySliceWriter sliceWriter;
     private final WeatherContextBuilder weatherContextBuilder;
+    /** CQ-B1：拼装出口单点守护（消毒+围栏，关闭=字节等价）。 */
+    private final ItineraryPromptGuard itineraryPromptGuard;
 
     public ItineraryGenerationOrchestrator(ItineraryMapper itineraryMapper,
                                            TravelWorkflowBuilder workflowBuilder,
@@ -81,7 +83,8 @@ public class ItineraryGenerationOrchestrator {
                                            ItineraryGraphExecutor graphExecutor,
                                            ItineraryResumeCoordinator resumeCoordinator,
                                            ItinerarySliceWriter sliceWriter,
-                                           WeatherContextBuilder weatherContextBuilder) {
+                                           WeatherContextBuilder weatherContextBuilder,
+                                           ItineraryPromptGuard itineraryPromptGuard) {
         this.itineraryMapper = itineraryMapper;
         this.workflowBuilder = workflowBuilder;
         this.memoryFacade = memoryFacade;
@@ -96,6 +99,7 @@ public class ItineraryGenerationOrchestrator {
         this.resumeCoordinator = resumeCoordinator;
         this.sliceWriter = sliceWriter;
         this.weatherContextBuilder = weatherContextBuilder;
+        this.itineraryPromptGuard = itineraryPromptGuard;
     }
 
     /** 生成主流程（model 校验与 ModelRoutingContext 由入口 Service 负责）。 */
@@ -147,15 +151,11 @@ public class ItineraryGenerationOrchestrator {
         TravelProfile profile = memoryFacade.getOrCreateProfile(userId);
         String profileContext = profileContextAssembler.assemble(profile);
         String userInput = buildUserInput(req);
-        if (!profileContext.isBlank()) {
-            userInput = profileContext + "\n\n" + userInput;
-        }
         // M15-1：出行天气确定性注入（weather.enabled=false 时为空串，行为等价）
         String weatherContext = weatherContextBuilder.build(
                 req.getDestination(), req.getStartDate(), req.getDays());
-        if (weatherContext != null && !weatherContext.isBlank()) {
-            userInput = weatherContext + "\n\n" + userInput;
-        }
+        // CQ-B1：拼装出口单点守护——旧序前置（profile→weather→userInput 字节保持）+消毒+围栏
+        userInput = itineraryPromptGuard.guard(profileContext, weatherContext, userInput);
         Map<String, Object> initialState = new HashMap<>();
         initialState.put("userInput", userInput);
         initialState.put("userId", userId);

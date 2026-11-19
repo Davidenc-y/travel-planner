@@ -14,7 +14,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.domain.agent.support.UserFence;
+import com.travel.common.util.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 
 import org.springframework.beans.factory.ObjectProvider;

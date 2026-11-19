@@ -92,7 +92,7 @@ public class TravelProfileServiceImpl implements TravelProfileService {
 
     /** CB-2b：消毒面（Port 缺省=恒等；removal-only never-ADD）。 */
     private String sanitize(String text) {
-        return text == null || contentSanitizerPort == null ? text : contentSanitizerPort.sanitize(text);
+        return contentSanitizerPort == null ? text : contentSanitizerPort.sanitizeNullable(text);
     }
 
     void setSlotEnrichEnabled(boolean slotEnrichEnabled) {

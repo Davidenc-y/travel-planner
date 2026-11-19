@@ -21,8 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>背景：qwen3.7-max 偶发在路由决策数组前输出散文说明，而框架
  * {@code MainAgentNodeAction.parseJsonArrayOfStrings} 要求整个助手消息文本就是
- * JSON 数组；解析失败会回退 FINISH，导致 4 个子 Agent 流程被整体跳过（用户拿到
- * 一段散文而非行程）。</p>
+ * JSON 数组；解析失败会回退 FINISH，导致子流程被整体跳过（用户拿到非结构化文本）。</p>
  *
  * <p>实现：在 ChatClient 出口（call/stream 的 chatResponse）把
  * “散文 + 末尾 JSON 数组”归一为“仅数组”；纯数组/无数组原样透传。

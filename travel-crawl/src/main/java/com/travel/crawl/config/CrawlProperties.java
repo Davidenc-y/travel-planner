@@ -128,6 +128,13 @@ public class CrawlProperties {
         /** POI 类型（景点） */
         private String types = "110000";
 
+        /** CQ-E2：deriveType 兜底类型（travel.crawl.amap.fallback-type committed 载体；
+         *  码内无缺省=缺键使用面 ISE 显性失败，E-33 例外登记：值已 committed 删键即显性优于静默）。 */
+        private String fallbackType;
+
+        /** CQ-E2：deriveTags 兜底标签（travel.crawl.amap.fallback-type-label committed 载体；同上）。 */
+        private String fallbackTypeLabel;
+
         /**
          * 城市名→adcode 列表（F109/F110-B：region 优先 adcode，规避中文关键词静默空）。
          * 用 List<Bean> 而非 Map<String,String>（规避 Spring Boot 3.5 非空 String Map 绑定回归）。
@@ -307,6 +314,10 @@ public class CrawlProperties {
     public static class Sources {
         /** Mock 数据源开关（离线回归用） */
         private boolean mockEnabled = false;
+
+        /** CQ-E2：mock 记录 city 空兜底（travel.crawl.sources.mock-default-city committed 载体；
+         *  码内无缺省=缺键使用面 ISE 显性失败，E-33 例外登记同面）。 */
+        private String mockDefaultCity;
 
         /** 周边搜索备胎源开关（默认关） */
         private boolean aroundEnabled = false;

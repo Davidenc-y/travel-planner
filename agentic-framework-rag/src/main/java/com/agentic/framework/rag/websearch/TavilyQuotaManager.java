@@ -149,11 +149,11 @@ public class TavilyQuotaManager {
 
     private void checkThresholds(int used) {
         if (used == monthlyDegradeThreshold) {
-            log.warn("[TavilyQuota] 月度降级线: 已用 {}/{} credits, 降级策略C生效（策略语义见业务消费侧）",
+            log.warn("[TavilyQuota] 月度降级线: 已用 {}/{} credits, 降级生效（阈值语义见业务消费侧）",
                     used, monthlyCreditLimit);
         }
         if (used == monthlyWarnThreshold) {
-            log.warn("[TavilyQuota] 月度预警线: 已用 {}/{} credits, 降级策略A生效: 暂停description批量补全",
+            log.warn("[TavilyQuota] 月度预警线: 已用 {}/{} credits, 降级生效: 暂停description批量补全",
                     used, monthlyCreditLimit);
         }
         if (used >= monthlyCreditLimit) {

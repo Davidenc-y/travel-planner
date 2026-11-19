@@ -12,5 +12,5 @@ public record GraphNodeData(long id, String name, Map<String, String> attrs, Str
     }
 
     // CM-E6：兼容构造器（单业务属性硬编码 "city" 键）删除——唯一消费点
-    // AttractionGraphStoreAdapter 改 Map 形态（业务键=cityAttrKey 参数化面）。
+    // 宿主图存储适配器改 Map 形态（业务键=cityAttrKey 参数化面）。
 }

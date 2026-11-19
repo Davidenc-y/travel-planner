@@ -51,7 +51,9 @@ public final class GuardTextNormalizer {
         String n = Normalizer.normalize(raw, Normalizer.Form.NFKC)
                 // CI-B6：零宽族扩容——软连字符/词连接符/不可见算子/变体选择符/LRM-RLM
                 // CM-C2：+U+180E（MONGOLIAN VOWEL SEPARATOR）
-                .replaceAll("[\\u200B-\\u200F\\u00AD\\u2060-\\u2064\\uFEFF\\uFE0F\\u180E]", "");
+                // CQ-E6（v1.3 家族注记）：+U+202A-202E（bidi 嵌入/隔离/覆盖族）+U+2066-2069
+                //（bidi 隔离控制）——方向反转伪装注入词面闭合（normalize 为基座方法=全调用面一次覆盖）
+                .replaceAll("[\\u200B-\\u200F\\u00AD\\u2060-\\u2064\\uFEFF\\uFE0F\\u180E\\u202A-\\u202E\\u2066-\\u2069]", "");
         for (String[] pair : HOMOGLYPHS) {
             n = n.replace(pair[0], pair[1]);
         }

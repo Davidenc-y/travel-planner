@@ -60,15 +60,15 @@ public class SessionKnowledgeWriter {
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private String sanitize(String text) {
-        if (text == null || contentSanitizerPort == null) {
-            if (text != null && contentSanitizerPort == null
-                    && sanitizerMissingLogged.compareAndSet(false, true)) {
+        if (contentSanitizerPort == null) {
+            if (text != null && sanitizerMissingLogged.compareAndSet(false, true)) {
                 log.error("[SessionKnowledge] 消毒 Port 缺失（MemorySanitizerWiring 未装配）——"
                         + "会话知识写入面零消毒直通（CB-2b/E-134 装配面核查项）");
             }
             return text;
         }
-        return contentSanitizerPort.sanitize(text);
+        // CQ-E3：sanitizeNullable 折叠 raw-null 分支（零行为：null 透传原语义保持）
+        return contentSanitizerPort.sanitizeNullable(text);
     }
 
     /**

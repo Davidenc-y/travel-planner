@@ -24,6 +24,10 @@ travel:
   common:
     prod-required-keys: CRAWL_REDIS_HOST
   crawl:
+    # CQ-E2：mock 记录 city 空兜底 committed 载体（MockSource:39 字面平移值等价；缺键=使用面 ISE
+    # 显性失败，E-33 例外登记：值已 committed 删键即显性优于静默）
+    sources:
+      mock-default-city: 北京
     # CK-E7（04 键目录 34 行预置）：DNS rebinding 固定解析——解析一次 IP 绑定连接+SSRF 判定
     # 同源闭 TOCTOU 主窗；pinned 失败回退域名直连+WARN（回退面=BY-4d 在册残余窗）；false=回现行为
     image:
@@ -43,6 +47,12 @@ travel:
     # CJ-audit2：357→371（HK/MO 并入终态）；city-adcodes 映射由
     # generate_city_adcodes.py 按本清单生成=审计段实弹）
     amap:
+      # CQ-E2：兜底类型/标签 committed 载体（AmapTextSource:349/:325/:330 字面平移值等价；
+      # 缺键=使用面 ISE 显性失败同面）+types 缺省上移 committed（CrawlProperties:129 码内
+      # 缺省保留=删键回退码内同值）
+      fallback-type: CULTURE
+      fallback-type-label: 景点
+      types: "110000"
       # CK-D2c：分类词/兜底词族 yml 单源（deriveType+deriveTags 兜底；type→[关键词] 有序匹配；
       # 空=fail-fast ISE——影响入库 type 正确性禁静默，方案回滚面声明）；type-tag-map 同轮自 local 迁 committed 同值
       type-derive-rules:

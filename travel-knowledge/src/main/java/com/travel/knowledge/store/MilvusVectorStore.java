@@ -95,7 +95,7 @@ public class MilvusVectorStore {
         return doSearch(collection, queryVector, expr, topK, outFields, metric);
     }
 
-    /** CL-C6-2③：结构化多对面（eq() 产物列表 join 合取；替代 @Deprecated 裸 String expr 面——本批删）。
+    /** CL-C6-2③：结构化多对面（eq() 产物列表 join 合取）。
      *  null/空列表=无过滤（同裸面 null 语义）。 */
     public List<SearchRow> search(String collection, List<Float> queryVector,
                                   List<String> exprParts, int topK, List<String> outFields, MetricType metric) {

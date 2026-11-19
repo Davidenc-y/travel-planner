@@ -150,6 +150,13 @@ travel:
   # 原零载体落 @Value 缺省 true；local profile 块=true 开发面；回退=revert）
   cors:
     local-origins-enabled: false
+  # CQ-B1：planning 面拼装出口守护 master 键（白名单④授权；安全增强=消毒只收缩不扩张
+  # +用户段围栏，对齐 chat 面既有防护；词表键 travel.guard.prompt-injection.block-keywords
+  # 与 chat/knowledge 同键复用非新键，planning 载体缺省空=围栏+控制字符为主防；
+  # 回退 false=字节等价旧语义）
+  planning:
+    prompt-guard:
+      enabled: true
   # CK-E6（裁决 R-5）：HttpOnly refresh cookie 通道——CM-audit2 对齐：Nacos 生产=true（CK 审计
   # 浏览器四步实弹后保持开启态），committed 声明同步翻真（零行为变化=两面同值；冷克隆不再分叉）
   auth:

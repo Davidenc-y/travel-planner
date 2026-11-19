@@ -230,9 +230,9 @@ public class ChatIntentClassifier {
      */
     private ChatIntent extractByLlm(String query) {
         try {
-            // CN-K1a：用户段围栏统一（QU 面先例同款——com.travel.domain.agent.support.UserFence.wrap 单源；fenceOn=false=字节等值）
+            // CN-K1a：用户段围栏统一（QU 面先例同款——com.travel.common.util.UserFence.wrap 单源；fenceOn=false=字节等值）
             String prompt = promptTemplates.intentClassify()
-                    .formatted(com.travel.domain.agent.support.UserFence.wrap(userFenceEnabled, query));
+                    .formatted(com.travel.common.util.UserFence.wrap(userFenceEnabled, query));
             String response = chatModel.call(prompt);
             String json = extractJson(response);
             if (json == null) {

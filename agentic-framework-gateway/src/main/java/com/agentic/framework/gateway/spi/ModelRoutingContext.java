@@ -8,7 +8,7 @@ import java.util.function.Supplier;
  *
  * <p>仅 main 角色消费（D3：light 辅助链路不跟随用户选择）。执行边界必须用
  * {@link #runWith} 包裹并在 finally 清理，防虚拟线程池化后 ThreadLocal 残留泄漏。
- * 阻塞路径（直答/JSON/行程）在任务体内包裹；图流 Reactor 路径由 Batch 2 的
+ * 阻塞路径（宿主各调用面）在任务体内包裹；图流 Reactor 路径由 Batch 2 的
  * ModelRouteInterceptor 经 RunnableConfig.metadata 兜底。</p>
  */
 public final class ModelRoutingContext {

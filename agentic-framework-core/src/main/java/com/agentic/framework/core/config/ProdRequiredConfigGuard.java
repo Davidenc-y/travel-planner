@@ -22,6 +22,7 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
         }
         // CO-C4：开关双读（与 :26-27 keys 双读同款对称）——新键 agentic.common 前缀优先，
         // 旧键 travel.common 前缀回落（存量部署/Nacos 载体零破坏；两键冲突=新键优先）。
+        // CQ-E4 到期拆除标记：travel.common.* 直读随 BG-5 兼容层终删移除（届时本回落行同删）。
         String guardSwitch = env.getProperty("agentic.common.prod-required-guard.enabled",
                 env.getProperty("travel.common.prod-required-guard.enabled", "true"));
         if ("false".equalsIgnoreCase(guardSwitch)) {
@@ -31,6 +32,7 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
         required.add("NACOS_ADDR");
         // CL-C5：新键 agentic.common.prod-required-keys 优先，旧键 travel.common.prod-required-keys
         // 桥接兼容（两键并存期；值合并去重——旧键消费面=存量部署/Nacos 载体零破坏）。
+        // CQ-E4 到期拆除标记：travel.common.* 直读随 BG-5 兼容层终删移除（届时本回落行同删）。
         String newExtra = env.getProperty("agentic.common.prod-required-keys", "");
         String oldExtra = env.getProperty("travel.common.prod-required-keys", "");
         for (String k : (newExtra + "," + oldExtra).split(",")) {

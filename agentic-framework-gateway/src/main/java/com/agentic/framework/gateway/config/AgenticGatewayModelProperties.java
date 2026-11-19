@@ -18,7 +18,7 @@ public class AgenticGatewayModelProperties {
 
     private final ModelCircuit modelCircuit = new ModelCircuit();
     private final Budget budget = new Budget();
-    /** BW-9b：注册表承重嵌套（原 @Deprecated record ModelProperties；字段名 modelRegistry
+    /** BW-9b：注册表承重嵌套（字段名 modelRegistry
      *  经松散绑定=键路径 agentic.ai.model-registry.* 与 record 前缀绑定逐字等值，yml 零变更）。
      *  clamp 语义以 getter 侧保留（原 record compact 构造：models null→空、timeout<=0→120）。 */
     private final Registry modelRegistry = new Registry();

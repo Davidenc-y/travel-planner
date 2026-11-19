@@ -64,7 +64,9 @@ public class ObfuscationDecodeRule implements GuardRule {
         return GuardResult.allow();
     }
 
-    /** base64 连续段(≥16)、hex 对(≥32 字符)、%XX 序列、uXXXX 转义；非法形态跳过。 */
+    /** base64 连续段(≥16)、hex 对(≥32 字符)、%XX 序列、uXXXX 转义；非法形态跳过。
+     *  CQ-E6：+URL-safe base64 分支（{@code [A-Za-z0-9_-]{16,}} + {@link java.util.Base64#getUrlDecoder}；
+     *  异常吞并与标准分支同款——URL-safe 字母表（-/_ 替 +//）载荷不容盲区）。 */
     static java.util.List<String> decodeCandidates(String raw) {
         java.util.List<String> out = new java.util.ArrayList<>(4);
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z0-9+/=]{16,}").matcher(raw);
@@ -72,6 +74,12 @@ public class ObfuscationDecodeRule implements GuardRule {
             try {
                 out.add(new String(java.util.Base64.getDecoder().decode(m.group()), java.nio.charset.StandardCharsets.UTF_8));
             } catch (IllegalArgumentException ignore) { /* 非 base64 */ }
+        }
+        java.util.regex.Matcher us = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{16,}").matcher(raw);
+        while (us.find()) {
+            try {
+                out.add(new String(java.util.Base64.getUrlDecoder().decode(us.group()), java.nio.charset.StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException ignore) { /* 非 URL-safe base64 */ }
         }
         java.util.regex.Matcher h = java.util.regex.Pattern.compile("(?:[0-9a-fA-F]{2}){16,}").matcher(raw);
         while (h.find()) {

@@ -40,7 +40,9 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
     private final ChatModel lightModel;
 
     /** CK-C3：单选 mode 门（原 @Value hyde.enabled 退役=遮蔽语义消灭）——运行时读同一
-     *  QueryAugment.mode（"hyde"/"both" 两态执行改写；@ConfigurationProperties 逐调用读=热更）。 */
+     *  QueryAugment.mode（"hyde"/"both" 两态执行改写；@ConfigurationProperties 逐调用读=热更）。
+     *  CQ-A2 生产接线：mode 单源=AgenticRagProperties.queryAugment.mode（宿主 HybridRagStrategy
+     *  @PostConstruct wireHydeMode 注入，缺省 supplier=llm-expand 兜底不变）。 */
     private volatile java.util.function.Supplier<String> modeSupplier = () -> "llm-expand";
 
     /** CK-C3：mode 注入口（HybridRagStrategy 宿主经 ragProperties 传入；单测直设面）。 */

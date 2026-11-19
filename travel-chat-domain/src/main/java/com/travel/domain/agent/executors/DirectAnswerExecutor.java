@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.domain.agent.support.UserFence;
+import com.travel.common.util.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -124,7 +124,7 @@ public final class DirectAnswerExecutor {
             TraceContext.current().addPath("direct");
         }
         String system = promptTemplates.directAnswerSystem();
-        ChatResponse direct = callDirect(system, com.travel.domain.agent.support.UserFence.wrap(userFenceEnabled, userInput), true);
+        ChatResponse direct = callDirect(system, com.travel.common.util.UserFence.wrap(userFenceEnabled, userInput), true);
         String text = direct.getResult() != null && direct.getResult().getOutput() != null
                 ? direct.getResult().getOutput().getText() : "";
         long tokens = direct.getMetadata() != null && direct.getMetadata().getUsage() != null
@@ -174,7 +174,7 @@ public final class DirectAnswerExecutor {
         }
         String system = promptTemplates.recallSystem();
         ChatResponse direct = callDirect(system, fenceRecallSkeleton(skeleton) + "\n\n用户问题："
-                + com.travel.domain.agent.support.UserFence.wrap(userFenceEnabled, question), true);
+                + com.travel.common.util.UserFence.wrap(userFenceEnabled, question), true);
         String text = direct.getResult() != null && direct.getResult().getOutput() != null
                 ? direct.getResult().getOutput().getText() : "";
         long tokens = direct.getMetadata() != null && direct.getMetadata().getUsage() != null
@@ -209,7 +209,7 @@ public final class DirectAnswerExecutor {
         }
         String system = promptTemplates.recallSystem();
         return streamToResult(system, fenceRecallSkeleton(skeleton) + "\n\n用户问题："
-                + com.travel.domain.agent.support.UserFence.wrap(userFenceEnabled, question), true,
+                + com.travel.common.util.UserFence.wrap(userFenceEnabled, question), true,
                 tokenSink, "回顾管线", skeleton, cancellation);
     }
 
@@ -345,11 +345,11 @@ public final class DirectAnswerExecutor {
 
     /** CL-B7：切片 content 逐行消毒（null Port=透传=直构旧行为；装配面恒有 bean=生产消毒生效）。 */
     private String sanitizeRecallContent(String content) {
-        return contentSanitizer == null ? content : contentSanitizer.sanitize(content);
+        return contentSanitizer == null ? content : contentSanitizer.sanitizeNullable(content);
     }
 
     /** CN-K3：RECALL 骨架整体定界（PIJ-2）——逐行消毒后整包 history fence（方案句直书），
-     *  与既有 question fence（com.travel.domain.agent.support.UserFence.wrap）并列成双定界；userFenceEnabled 同闸（单闸纪律），
+     *  与既有 question fence（com.travel.common.util.UserFence.wrap）并列成双定界；userFenceEnabled 同闸（单闸纪律），
      *  false=字节等值；fence=提示组装面 ADD（E-127 边界——非消毒面）。 */
     public String fenceRecallSkeleton(String skeleton) { // 包级=单测直连（CL-B7 buildRecallSkeleton 先例）
         if (!userFenceEnabled || skeleton == null || skeleton.isBlank()) {

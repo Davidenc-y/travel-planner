@@ -32,6 +32,11 @@ public class AgenticEtlProperties {
     @Min(1)
     private long scanIntervalMs = 86_400_000L;
 
+    /** 扫描首轮延迟毫秒（agentic.etl.scan-initial-delay-ms 缺省 600000=CQ-A1 伴生：boot 后 10 分钟才首轮对账，
+     * 避让 boot 关键段与评测起跑窗；回退 0=立即）。 */
+    @Min(0)
+    private long scanInitialDelayMs = 600_000L;
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -62,5 +67,13 @@ public class AgenticEtlProperties {
 
     public void setScanIntervalMs(long scanIntervalMs) {
         this.scanIntervalMs = scanIntervalMs;
+    }
+
+    public long getScanInitialDelayMs() {
+        return scanInitialDelayMs;
+    }
+
+    public void setScanInitialDelayMs(long scanInitialDelayMs) {
+        this.scanInitialDelayMs = scanInitialDelayMs;
     }
 }

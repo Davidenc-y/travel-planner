@@ -25,4 +25,10 @@ public class ContentSanitizerPort implements ContentSanitizer { // CL-D2：SPI �
     public String sanitize(String raw) {
         return PromptSanitizers.sanitize(raw, patterns);
     }
+
+    /** CQ-E3：null 透传变体（raw==null 原样返回，非 null 走消毒本体——四调用点 raw-null
+     *  分支折叠用；方案所称 default 方法落 Port 具体类=四站点全具体类型引用，接口面零触碰）。 */
+    public String sanitizeNullable(String raw) {
+        return raw == null ? raw : sanitize(raw);
+    }
 }

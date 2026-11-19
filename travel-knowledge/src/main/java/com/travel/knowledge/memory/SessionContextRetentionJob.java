@@ -72,10 +72,22 @@ public class SessionContextRetentionJob {
         return now.minusDays(retentionDays).format(ISO);
     }
 
-    /** Milvus expr（包级可见=单测断言面；常量入参过 builder 形 sanitize——E-148 唯一入口不变式）。 */
+    /** Milvus expr（包级可见=单测断言面；常量入参过 builder 形 sanitize——E-148 唯一入口不变式）。
+     *  CQ-C3 备注：即方案所称 cutoff→Milvus expr 纯构造面（buildMilvusDeleteExpr 同义位）。 */
     static String milvusExpr(String cutoff) {
         return "createdAt < \"" + com.agentic.framework.rag.support.query.MilvusExprs
                 .sanitize("createdAt", cutoff) + "\"";
+    }
+
+    /** CQ-C3：ES 删除请求构造纯函数（包级可见=单测断言面；零行为迁移——sweepEs 原内联块平移）。
+     *  range createdAt < cutoff（严格小于=字典序排他上界）+ batchSize 500 + 单轮帽 5000。 */
+    static DeleteByQueryRequest buildEsDeleteQuery(String cutoff) {
+        DeleteByQueryRequest request = new DeleteByQueryRequest(COLLECTION);
+        request.setQuery(org.elasticsearch.index.query.QueryBuilders
+                .rangeQuery("createdAt").lt(cutoff));
+        request.setBatchSize(500);
+        request.setMaxDocs(SINGLE_ROUND_CAP);
+        return request;
     }
 
     /** 每日 03:47（避开整点）；retention-days<=0 时零行为（默认关=回退态）。 */
@@ -92,14 +104,10 @@ public class SessionContextRetentionJob {
                 days, cutoff, esDeleted, milvusDeleted);
     }
 
-    /** ES 面：range createdAt < cutoff，batchSize 500，单轮上限防洪。 */
+    /** ES 面：range createdAt < cutoff，batchSize 500，单轮上限防洪（请求构造=buildEsDeleteQuery 纯函数）。 */
     long sweepEs(String cutoff) {
         try {
-            DeleteByQueryRequest request = new DeleteByQueryRequest(COLLECTION);
-            request.setQuery(org.elasticsearch.index.query.QueryBuilders
-                    .rangeQuery("createdAt").lt(cutoff));
-            request.setBatchSize(500);
-            request.setMaxDocs(SINGLE_ROUND_CAP);
+            DeleteByQueryRequest request = buildEsDeleteQuery(cutoff);
             BulkByScrollResponse response = esClient.deleteByQuery(request, RequestOptions.DEFAULT);
             long deleted = response == null ? 0 : response.getDeleted();
             log.info("[SessionContextRetention] ES 删除: cutoff={}, deleted={}", cutoff, deleted);

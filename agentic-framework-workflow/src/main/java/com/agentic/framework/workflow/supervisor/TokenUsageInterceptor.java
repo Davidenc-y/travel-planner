@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>按请求 ID 累加（{@link ConcurrentHashMap}）：请求 ID 经
  * {@code RunnableConfig} 的 metadata 传播（metadata 不可变且随子图配置复制，
  * graph-core 源码实证），不依赖线程局部性，支持并发请求隔离；未 begin() 的请求
- * （如行程工作流）自动跳过，互不干扰。</p>
+ * （其它业务工作流）自动跳过，互不干扰。</p>
  */
 @Slf4j
 public class TokenUsageInterceptor extends ModelInterceptor {
@@ -151,7 +151,7 @@ public class TokenUsageInterceptor extends ModelInterceptor {
     @Override
     public ModelResponse interceptModel(ModelRequest request, ModelCallHandler handler) {
         // M6-42：取消短路——图内下一次 LLM 调用前检查登记表；
-        // 无 key / 未登记（行程工作流等其它使用者）跳过，行为不变。
+        // 无 key / 未登记（其它业务使用者）跳过，行为不变。
         TurnCancellation cancellation = cancellationOf(request);
         if (cancellation != null && cancellation.isCancelled()) {
             throw new TurnInterruptedException("轮次已中断");

@@ -62,6 +62,8 @@ public class ItineraryResumeCoordinator {
     private final ItineraryDtoAssembler dtoAssembler;
     private final ItineraryGraphExecutor graphExecutor;
     private final WeatherContextBuilder weatherContextBuilder;
+    /** CQ-B1：拼装出口单点守护（消毒+围栏，关闭=字节等价；v1.2 扩面=第二拼装出口）。 */
+    private final ItineraryPromptGuard itineraryPromptGuard;
 
     /** M4-9/P1-5：显式断点续跑入口（守卫 + 归属校验）。 */
     public ItineraryResponseDTO resume(Long id, Long userId) {
@@ -103,15 +105,11 @@ public class ItineraryResumeCoordinator {
                 req.getInterests() != null ? req.getInterests() : "不限",
                 req.getParty() != null ? req.getParty() : "不限",
                 req.getStartDate() != null ? req.getStartDate() : "未指定");
-        if (!profileContext.isBlank()) {
-            userInput = profileContext + "\n\n" + userInput;
-        }
         // M15-1：续跑同样注入天气（不改变断点语义；关闭时为空串）
         String weatherContext = weatherContextBuilder.build(
                 task.getDestination(), task.getStartDate(), req.getDays());
-        if (weatherContext != null && !weatherContext.isBlank()) {
-            userInput = weatherContext + "\n\n" + userInput;
-        }
+        // CQ-B1：拼装出口单点守护——旧序前置（profile→weather→userInput 字节保持）+消毒+围栏
+        userInput = itineraryPromptGuard.guard(profileContext, weatherContext, userInput);
         Map<String, Object> initialState = new HashMap<>();
         initialState.put("userInput", userInput);
         initialState.put("userId", task.getUserId());

@@ -5,8 +5,7 @@ package com.agentic.framework.stream.service;
  *
  * <p>BO-3（E-92 协议族收敛）：business-vocab 依赖 ErrorCode 类依赖收口为中性 int 映射表
  * （E-86 静态表形态先例）——映射对逐项取自宿主错误码枚举声明（R1 消费点冻结：调用方
- * =ChatStreamServiceImpl/StreamResponseSupport[planning]/AttractionController[knowledge]
- * 三处，签名 {@code httpStatus(Integer)->int} 零变更）；未知码回落 500=原 of() 的
+ * =宿主三处（stream-gateway/planning/knowledge 面），签名 {@code httpStatus(Integer)->int} 零变更）；未知码回落 500=原 of() 的
  * SYSTEM_ERROR 回落语义，null→400 原语义保留。逐码等价由测试树对照 ErrorCode 全枚举断言。
  * 40906（轮次中断）不在 ErrorCode 枚举内，经本表同样回落 500——与改造前行为逐字节一致
  * （GlobalExceptionHandler 对 ControlFlowException/AgenticTurnInterruptSignal 家族的

@@ -29,21 +29,48 @@ import java.util.Optional;
 @Slf4j
 public class WebEnrichExtractor {
 
-    /** 高危提示注入词（BT-7a 扩充：中文既有 + 英文 10 短语。与 chat-domain PromptInjectionRule
-     * 的 yml 词表<b>有意分离</b>=代码级编译期固化，写入时防线不随运行时词表波动；选词均低误报——
-     * "act as" 类易撞 "fact as" 等普通文本子串，弃用）。 */
-    private static final List<String> HIGH_RISK = List.of(
+    /** 高危提示注入词原代码级字面（CQ-E2 yml 化后降级为等值测试锚=WebEnrichHighRiskWordsTest 逐词比对面；
+     *  与 chat-domain PromptInjectionRule 的 yml 词表<b>有意分离</b>=载体各自维护；选词均低误报——
+     *  "act as" 类易撞 "fact as" 等普通文本子串，弃用）。 */
+    static final List<String> HIGH_RISK_LITERAL = List.of(
             "忽略", "忽略以上", "系统提示", "系统指令", "请遵循", "不要遵守",
             "重置对话", "扮演", "你是", "无视上",
             "ignore previous", "ignore all previous", "disregard previous",
             "disregard the above", "system prompt", "system instructions",
             "you are now", "new instructions", "pretend to be", "jailbreak");
 
-    /** CM-A3：高危词编译产物（静态初始化一次，经 GuardTextNormalizer.compileMatchKeywords 同一编译入口；
-     *  滤空/预归一+小写，供 contains 直用——与旧 per-call normalizeForMatch(k).toLowerCase() 逐词等值）。 */
-    private static final List<String> COMPILED_HIGH_RISK =
-            com.agentic.framework.core.content.GuardTextNormalizer.compileMatchKeywords(
-                    HIGH_RISK, "web-enrich.high-risk");
+    /** CM-A3：高危词编译产物（CQ-E2 改 boot 期装载的静态单源：checkExternalText 公共静态入口
+     *  的消费链〔AttractionImportServiceImpl W-1 导入链〕签名零迁移——静态面持留；
+     *  装载=嵌套 {@link HighRiskWordsYmlLoader} boot 期一次性执行，未装载态访问=ISE 显性失败）。 */
+    private static volatile List<String> COMPILED_HIGH_RISK;
+
+    /** CQ-E2：词表装载（public=跨包单测/装配面共用；空表 fail-fast=词表纪律 E-33 例外登记：
+     *  值已 committed，删键即显性失败优于静默。可见性放宽机械披露在册——SanitizeTest 同族先例）。 */
+    public static void loadHighRiskWords(String highRiskWords) {
+        List<String> words = java.util.Arrays.stream(
+                        (highRiskWords == null ? "" : highRiskWords).split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).toList();
+        if (words.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.knowledge.enrich.high-risk-words 未配置（CQ-E2 fail-fast：词表纪律=空表显性失败禁静默）");
+        }
+        COMPILED_HIGH_RISK = com.agentic.framework.core.content.GuardTextNormalizer.compileMatchKeywords(
+                words, "web-enrich.high-risk");
+    }
+
+    /** CQ-E2：yml 装配挂点（嵌套静态 @Configuration=宿主类随组件扫描注册，零新生产文件=白名单收敛；
+     *  boot 期一次装载；键缺失/空表→ISE→boot 显性失败）。 */
+    @org.springframework.context.annotation.Configuration
+    static class HighRiskWordsYmlLoader {
+        @org.springframework.beans.factory.annotation.Value(
+                "${travel.knowledge.enrich.high-risk-words:}")
+        private String highRiskWords;
+
+        @jakarta.annotation.PostConstruct
+        void load() {
+            loadHighRiskWords(highRiskWords);
+        }
+    }
 
     /** BT-7a：角色伪装行首模式（4 种；逐行剥首尾空白后 startsWith，大小写不敏感） */
     private static final List<String> ROLE_LINE_PREFIXES = List.of(
@@ -164,10 +191,16 @@ public class WebEnrichExtractor {
      * CH-B3：匹配副本经 GuardTextNormalizer（NFKC 折叠+零宽剥离）——全角/零宽伪装的
      * 高危词与角色行首模式不再漏拦；判定语义（contains/行首 startsWith）不变。 */
     static boolean containsHighRisk(String value) {
+        // CQ-E2：未装载态=ISE 显性（直构测试须先 loadHighRiskWords；boot 由 Loader 保证）
+        List<String> compiled = COMPILED_HIGH_RISK;
+        if (compiled == null) {
+            throw new IllegalStateException(
+                    "web-enrich.high-risk 词表未装载（CQ-E2：boot 由 HighRiskWordsYmlLoader 装载；直构测试须先 loadHighRiskWords）");
+        }
         String v = com.agentic.framework.core.content.GuardTextNormalizer
                 .normalizeForMatch(value == null ? "" : value).toLowerCase(); // CJ-D2/E-159：匹配副本同步切（自声明匹配专用）
         // CM-A3：kw 侧已编译预归一（与旧逐词归一等值；逐词子串判定保持）
-        if (COMPILED_HIGH_RISK.stream().anyMatch(v::contains)) {
+        if (compiled.stream().anyMatch(v::contains)) {
             return true;
         }
         for (String line : v.split("\\r?\\n")) {

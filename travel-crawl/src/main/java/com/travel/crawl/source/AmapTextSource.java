@@ -322,13 +322,34 @@ public class AmapTextSource implements CrawlSource {
             }
         }
         if (tags.isEmpty()) {
-            tags.add("景点");
+            tags.add(fallbackLabel());
         }
         try {
             return mapper.writeValueAsString(new ArrayList<>(tags));
         } catch (Exception e) {
-            return "[\"景点\"]";
+            return "[\"" + fallbackLabel() + "\"]";
         }
+    }
+
+    /** CQ-E2：兜底标签（travel.crawl.amap.fallback-type-label committed 载体；缺键=ISE 显性失败，
+     *  E-33 例外登记：值已 committed 删键即显性优于静默；CK-D2c ISE 先例同形）。 */
+    private String fallbackLabel() {
+        String v = props.getAmap().getFallbackTypeLabel();
+        if (v == null || v.isBlank()) {
+            throw new IllegalStateException(
+                    "travel.crawl.amap.fallback-type-label 未配置（CQ-E2 fail-fast：值已 committed，删键即显性失败优于静默）");
+        }
+        return v;
+    }
+
+    /** CQ-E2：兜底类型（travel.crawl.amap.fallback-type committed 载体；缺键=ISE 显性失败，同上）。 */
+    private String fallbackType() {
+        String v = props.getAmap().getFallbackType();
+        if (v == null || v.isBlank()) {
+            throw new IllegalStateException(
+                    "travel.crawl.amap.fallback-type 未配置（CQ-E2 fail-fast：值已 committed，删键即显性失败优于静默）");
+        }
+        return v;
     }
 
     /** CK-D2c：分类词 yml 单源（travel.crawl.amap.type-derive-rules；type→[关键词] 有序匹配；
@@ -346,7 +367,7 @@ public class AmapTextSource implements CrawlSource {
                 }
             }
         }
-        return "CULTURE";
+        return fallbackType();
     }
 
     private String userAgent() {

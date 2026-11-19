@@ -19,7 +19,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * RK-4：MySQL↔ES 内容 hash 对账扫描。默认关闭（travel.etl.change-scan.enabled=false），
+ * RK-4：MySQL↔ES 内容 hash 对账扫描。默认关闭（载体键 travel.etl.change-scan.enabled 经
+ * NamespaceBridge 三精确键重写投影至绑定键 agentic.etl.scan-enabled——CQ-A1 复权后链路成立），
  * 开启后按 interval-ms 调度对账，缺文档/hash 漂移的景点经 etlOne 重灌（同时刷新 ES+Milvus）。
  * 日志契约：[EtlChangeScan] scanned=… missing=… stale=… reindexed=…
  */
@@ -46,7 +47,9 @@ public class EtlChangeScanService {
     static final String LOCK_ETL_SCAN = "job:etl-scan";
 
     @Scheduled(fixedDelayString =
-            "${agentic.etl.scan-interval-ms:86400000}")
+            "${agentic.etl.scan-interval-ms:86400000}",
+            initialDelayString =
+            "${agentic.etl.scan-initial-delay-ms:600000}")
     @AgenticLock(name = LOCK_ETL_SCAN, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void scheduledScan() {
         if (!properties.isScanEnabled()) return;

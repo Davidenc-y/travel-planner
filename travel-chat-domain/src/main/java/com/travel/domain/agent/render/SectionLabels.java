@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.domain.agent.support.UserFence;
+import com.travel.common.util.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -52,11 +52,6 @@ public final class SectionLabels {
                     + "（yml 单源 fail-fast，禁字面回退）");
         }
         return v;
-    }
-
-    /** 测试镜像面（显式注入，覆盖 classpath 面）。 */
-    public static void setForTest(Map<String, String> configured) {
-        labels = configured == null ? null : Map.copyOf(configured);
     }
 
     private static Map<String, String> loadFromClasspath() {

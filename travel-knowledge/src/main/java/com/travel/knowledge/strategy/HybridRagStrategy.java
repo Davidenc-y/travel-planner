@@ -25,6 +25,7 @@ import com.travel.knowledge.store.EsDocumentStore;
 import com.travel.knowledge.config.MilvusConfig;
 import com.travel.knowledge.store.MilvusVectorStore;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PostConstruct;
 import org.elasticsearch.search.SearchHit;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -105,6 +106,16 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     /** CK-C3：单选 mode 源（optional 注入；null=缺省 llm-expand=现行为）。 */
     @Autowired(required = false)
     private com.agentic.framework.rag.config.AgenticRagProperties ragProperties;
+
+    @PostConstruct
+    void wireHydeMode() {
+        // CQ-A2（E-179 三验③）：宿主把 ragProperties 的 mode 单源注入 rewriter，
+        // 消灭"分派进 hyde 分支后内部门恒返 llm-expand"的二道死门（01 报告 P0-2）。
+        // ragProperties 为字段注入形态，构造期不可用故选 PostConstruct；null 守卫与 :618 同源。
+        if (ragProperties != null) {
+            hydeQueryRewriter.setModeSupplier(() -> ragProperties.getQueryAugment().getMode());
+        }
+    }
     /** CJ-A5：hyde 掩蔽一次性告警标记（静态 final 键控=JVM 级单次；包内可见=单测复位观测面）。
      *  CJ-gateA/E-145：hyde 门控镜像 @Value 字段删——改经 hydeQueryRewriter.isHydeEnabled()
      *  读键（键属主在 E-145 九文件白名单内；策略侧镜像=白名单外 FAIL 实锚）。 */

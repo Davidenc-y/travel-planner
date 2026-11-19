@@ -130,7 +130,7 @@ public class AgenticRagProperties {
 
     /** BW-10⑪/CN-F3：primary attr 键名（键 travel.rag.primary-attr-key；旧键
      * travel.rag.city-attr-key 双读桥一版本——合并 getter 兼容读，删除版本注明）。 */
-    private String primaryAttrKey = ""; // CM-E6：默认空化=图启用时空值 fail-fast 面（业务 kn.yml 显式承载现值）
+    private String primaryAttrKey = ""; // CM-E6：默认空化=图启用时空值 fail-fast 面（宿主 yml 显式承载现值）
 
     /** CN-F3 旧键兼容载体（@ConfigurationProperties 绑 travel.rag.city-attr-key 面保留一版本）。 */
     private String cityAttrKey = "";
@@ -328,7 +328,7 @@ public class AgenticRagProperties {
         /** J-2e：月度预警阈值（80%；达到后暂停 description 批量补全） */
         private int monthlyWarnThreshold = 800;
 
-        /** J-2e：月度降级阈值（50%；达到后只处理高价值景点） */
+        /** J-2e：月度降级阈值（50%；达到后只处理高价值条目） */
         private int monthlyDegradeThreshold = 500;
 
         /** BW-10⑨：额度模式（strict=硬停/advisory=仅告警；非 advisory 值一律落 strict=安全默认） */

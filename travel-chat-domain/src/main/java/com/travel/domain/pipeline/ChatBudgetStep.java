@@ -321,7 +321,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
         }
         // CK-A3（G-13 幻觉断链修复）：直答检索放行——FUNCTIONAL+定位词（A1 词表复用）经既有
         // 「候选」段通道进组合输入（DirectRouteHandler 直答消费 ctx.composed()=候选随组合文本
-        // 接地；与 PLANNING 同一通道=结构一致；候选处于 com.travel.domain.agent.support.UserFence.wrap 包裹内=间接注入安全面，
+        // 接地；与 PLANNING 同一通道=结构一致；候选处于 com.travel.common.util.UserFence.wrap 包裹内=间接注入安全面，
         // 设计披露并采纳）。top-k 独立键=规划面 attraction-candidates-top-k 不受影响。
         boolean directAnswerRetrieval = directAnswerRetrievalEligible(intent, message);
         if (directAnswerRetrieval) {

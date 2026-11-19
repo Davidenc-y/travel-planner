@@ -58,7 +58,7 @@ public interface GroundingChecker {
     /**
      * 校验子 Agent 输出 JSON 中引用的景点名是否落在候选集中。
      *
-     * @param candidateNames 候选集景点名（enrich 后 title 集合；空集=无候选，跳过校验）
+     * @param candidateNames 候选集条目名（宿主装配侧提供；空集=无候选，跳过校验）
      * @param outputJson     子 Agent 输出的 attractions JSON 数组文本（或含该数组的整段回答）
      * @return 校验报告；候选集为空或输出不可解析时按“未校验”返回（total=0）
      */
@@ -74,7 +74,7 @@ public interface GroundingChecker {
     /**
      * M8-7：对<b>任意输出文本</b>做引用校验——兼容三种形态：
      * ① JSON 数组（原 check）；② 嵌套 JSON（routePlan {@code days[].attractions[].name}）；
-     * ③ 格式化文本（SupervisorResponseFormatter 渲染的编号/圆点列表）。
+     * ③ 格式化文本（宿主渲染器输出的编号/圆点列表）。
      *
      * <p>真实链路实证：聊天回答被渲染成「1. 景点条目（分类·…）」形态、候选条目 routePlan 是
      * 嵌套 days 结构，原 check 只能解析 JSON 数组元素 name，两处挂载点均静默跳过
@@ -160,8 +160,8 @@ public interface GroundingChecker {
     }
 
     /**
-     * M8-6：从任意 JSON 文本（对象/数组/散文混排）中递归提取景点名（name 字段）。
-     * 用于会话知识 itinerary_day 切片 → 原宿主条目景点集（保留性校验）。
+     * M8-6：从任意 JSON 文本（对象/数组/散文混排）中递归提取条目名（name 字段）。
+     * 用于宿主切片 → 原条目集（保留性校验）。
      */
     static List<String> extractNames(String text, java.util.List<String> skipPrefixes) {
         if (text == null || text.isBlank()) {
