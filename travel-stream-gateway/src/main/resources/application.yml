@@ -74,10 +74,8 @@ travel:
   # 代码 @Value 缺省 true 保留=键缺省兜底面；回退=revert）
   cors:
     local-origins-enabled: false
-  # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
-  # NACOS_ADDR 通用恒检守卫内置=生效必填集 两键（NACOS+REDIS_HOST）；仅 prod profile 生效，dev 面零影响）
-  common:
-    prod-required-keys: REDIS_HOST
+  # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
+  # 唯一生效面=下方 agentic.common 块，值等价平移）；CK-E3 语义随新块承载。
   gateway:
     # planning 基座地址（V-3c PlanningStreamClient WebClient SSE 消费目标）
     planning-base-url: ${PLANNING_BASE_URL:http://localhost:8081}
@@ -100,6 +98,11 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
+
+# CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
+agentic:
+  common:
+    prod-required-keys: REDIS_HOST
 
 ---
 # CN-K7：本机开发 profile——local origins 附加开启（生产 profile 不含此文档=关闭）

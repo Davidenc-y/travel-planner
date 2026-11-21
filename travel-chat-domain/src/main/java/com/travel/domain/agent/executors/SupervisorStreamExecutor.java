@@ -52,6 +52,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -83,7 +84,10 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
     private final SupervisorResultLedger resultLedger;
     /** T-5b：台账开关（false=零捕获零清理，行为等价现状） */
     private final boolean resumeLedgerEnabled;
+    /** CR-A8：阻塞图执行器引用（确定性优先相复用 dispatchGraph 核心，E-185；null=纯 Flux 旧路径） */
+    private final SupervisorGraphExecutor graphExecutor;
 
+    /** 旧 11 参便捷构造保留（既有测试直构调用点零改动）——graphExecutor=null=确定性相关闭回退纯 Flux（防御性）。 */
     public SupervisorStreamExecutor(TokenUsageInterceptor tokenUsageInterceptor,
                              CircuitBreaker.Registry circuitBreakerRegistry,
                              PromptTemplates promptTemplates,
@@ -95,6 +99,24 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                             SpanCollector spanCollector,
                             com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
                             NodeOutputDegradeFilter degradeFilter) {
+        this(tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates, directAnswerExecutor,
+                quotaTripwire, planningHeuristics, resultLedger, resumeLedgerEnabled, spanCollector,
+                traceSupport, degradeFilter, null);
+    }
+
+    /** CR-A8：graphExecutor 注入构造（确定性优先相复用 dispatchGraph 核心，E-185）。 */
+    public SupervisorStreamExecutor(TokenUsageInterceptor tokenUsageInterceptor,
+                             CircuitBreaker.Registry circuitBreakerRegistry,
+                             PromptTemplates promptTemplates,
+                             DirectAnswerExecutor directAnswerExecutor,
+                             QuotaTripwire quotaTripwire,
+                            PlanningHeuristics planningHeuristics,
+                            SupervisorResultLedger resultLedger,
+                            boolean resumeLedgerEnabled,
+                            SpanCollector spanCollector,
+                            com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport,
+                            NodeOutputDegradeFilter degradeFilter,
+                            SupervisorGraphExecutor graphExecutor) {
         super(tokenUsageInterceptor, traceSupport); // Z-4d 2/2：预算七件上移基类；BM-3 追溯贯穿
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.promptTemplates = promptTemplates;
@@ -105,6 +127,7 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
         this.resumeLedgerEnabled = resumeLedgerEnabled;
         this.spanCollector = spanCollector; // Z-4e：W-AR-1 显式接线经构造参数保持
         this.degradeFilter = degradeFilter;
+        this.graphExecutor = graphExecutor;
     }
 
     /** S-C1：动作指纹器（C-0；四维振荡裁决第一维数据源，缺省自给实例） */
@@ -201,10 +224,42 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             AtomicReference<OverAllState> lastState = new AtomicReference<>();
             long[] nodeTokens = {0};
             String[] lastNodeLabel = {null};
-            Flux<NodeOutput> flux = circuitBreakerRegistry.of("supervisor").call(
-                    "supervisor", () -> streamSupervisorSafely(supervisor, userInput,
-                            resumeSeed, config),
-                    e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e));
+            // CR-A8（裁决①/E-185/修订④）：确定性优先相——复用 dispatchGraph 核心（闸门+invokeParallel），
+            // 计量/整图重试留本方法既有三件（:191 begin/:279-282 end+merge/:300 F77 重试）单次执行
+            // 无双计；vendor Flux 降为回退层（振荡四维/节点计数/T-5b 捕获仅回退层生效——确定性拓扑
+            // 零振荡面）。TTFT 语义注记：确定性相首响=wrappedThinking 首打点（stage 事件，A1 发射面），
+            // NodeOutput 首事件仅回退层有效。
+            boolean deterministicHit = false;
+            if (graphExecutor != null) {
+                // CR-A8 后半：seed 同构透传——resumeSeed 非空轮经既有字段通路注入（阻塞面同构：
+                // invokeParallel CM-A8 短路读取 resumeBinding.seed()）；clientMessageId 无独立形参
+                // =sessionId 键面（T-5c 语义：seed 键匹配即短路，clientMessageId 仅审计溯源面）。
+                // 并发暴露注：共享字段通道=阻塞面既有设计（CM-A7），审计面知悉。
+                if (resumeSeed != null && !resumeSeed.isEmpty()) {
+                    graphExecutor.setResultLedger(null,
+                            new com.travel.domain.memory.ResumeBinding(sessionId, sessionId, resumeSeed));
+                }
+                try {
+                    Optional<OverAllState> deterministic = graphExecutor.dispatchGraph(
+                            supervisor, userInput, config,
+                            System.currentTimeMillis() + budgetWallSeconds() * 1000L, cancel, wrappedThinking);
+                    if (deterministic.isPresent()
+                            && com.travel.domain.agent.render.SupervisorResponseSupport
+                                    .hasSectionOutput(deterministic.get())) {
+                        lastState.set(deterministic.get()); // 直达装配段（四键终态已由 invokeParallel 组装）
+                        deterministicHit = true;
+                    }
+                } catch (Exception deterministicFailure) {
+                    log.warn("[StreamDeterministic] 确定性相失败回退 vendor Flux: {}",
+                            deterministicFailure.getMessage());
+                }
+            }
+            Flux<NodeOutput> flux = deterministicHit
+                    ? Flux.empty() // 命中=零消费（装配段照常；lastState 已承载终态；F77 重试段因四键非空自然跳过）
+                    : circuitBreakerRegistry.of("supervisor").call(
+                            "supervisor", () -> streamSupervisorSafely(supervisor, userInput,
+                                    resumeSeed, config),
+                            e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e));
             // M9-3c：同节点执行次数观测（图流成本治理第③层）
             Map<String, Integer> nodeExecutionCounts = new ConcurrentHashMap<>();
             long[] firstOutputAt = {0}; // S-B7：首 node 输出事件=图流首 token 等价打点

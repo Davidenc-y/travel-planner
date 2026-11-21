@@ -24,7 +24,8 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>与旧实现的语义差异（02 方案 V-3b：网关是边界）：旧过滤器不阻断（缺/无效 token
  * 放行，由控制器抛 40101）；网关必须在入口前置拒绝——无 token/无效/过期→401，
- * 白名单 {@code /actuator/**} 放行（探活端点不携带用户凭证）。</p>
+ * 白名单 {@code /actuator/health}（含 liveness/readiness 子路径；CR-B3 由 /actuator/**
+ * 收窄——部署探针口径，其余 actuator 端点入鉴权）放行（探活端点不携带用户凭证）。</p>
  *
  * <p>{@code validateAccessToken} 为同步 CPU 型 JWT 解析，经 {@code boundedElastic}
  * 包裹避免占用 Netty EventLoop（02 方案风险表"网关 JWT reactive 包装阻塞"缓解项）；
@@ -39,7 +40,7 @@ public class ReactiveJwtAuthFilter implements WebFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
-    private static final String ACTUATOR_PREFIX = "/actuator/";
+    private static final String ACTUATOR_PREFIX = "/actuator/health/";
 
     private final TokenAuthService tokenAuthService;
     private final ReactiveStringRedisTemplate redisTemplate;
@@ -50,7 +51,9 @@ public class ReactiveJwtAuthFilter implements WebFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
-        if (path.equals("/actuator") || path.startsWith(ACTUATOR_PREFIX)) {
+        // CR-B3：actuator 放行面收窄——/actuator/** 前缀放行 → 仅 /actuator/health（含
+        // liveness/readiness 子路径）放行（部署探针口径）；其余 actuator 端点入鉴权。
+        if (path.equals("/actuator/health") || path.startsWith(ACTUATOR_PREFIX)) {
             return chain.filter(exchange);
         }
         // AW-1：CORS 预检放行——OPTIONS 预检协议上不携带凭证，交由 GatewayCorsFilter 应答；

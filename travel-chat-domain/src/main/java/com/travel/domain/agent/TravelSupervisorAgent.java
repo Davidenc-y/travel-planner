@@ -137,6 +137,12 @@ public class TravelSupervisorAgent {
             "${travel.chat.supervisor.budget-retry-feedback}")
     private String budgetRetryFeedbackTemplate;
 
+    /** CR-B2：扇出帽（chat yml parallel-max-fanout，默认 8=CO-E4 同值；下传 new 构造的
+     *  graphExecutor——AR-1 同款：Agent=bean 真 @Value 注入面）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.chat.supervisor.parallel-max-fanout:8}")
+    private int parallelMaxFanout = 8;
+
     /** CM-audit3：用户段围栏开关真值（chat yml:440 声明 true；下传 new 构造的直答执行器——
      *  家族静默模式修复面，此前 @Value 默认 false 静默吞声明）。 */
     @org.springframework.beans.factory.annotation.Value(
@@ -230,7 +236,8 @@ public class TravelSupervisorAgent {
         this.streamExecutor = new SupervisorStreamExecutor(
                 tokenUsageInterceptor, circuitBreakerRegistry, promptTemplates,
                 directAnswerExecutor, quotaTripwire, planningHeuristics,
-                supervisorResultLedger, resumeLedgerEnabled, spanCollector, traceSupport, degradeFilter);
+                supervisorResultLedger, resumeLedgerEnabled, spanCollector, traceSupport, degradeFilter,
+                this.graphExecutor); // CR-A8：graphExecutor 引用传入=确定性优先相复用 dispatchGraph（E-185）
         // AR-1（W 审计修复）：执行器经 new 构造非 Spring Bean，@Autowired setter 不会触发——
         // 在此显式接线共享 Bean：①SpanCollector（W-1a 错误 span 必须落 AgentTraceCollector
         // 会 drain 的同一实例，否则流式路径错误详情丢失+私有实例慢泄漏）②ChatBudgetPresets
@@ -292,6 +299,7 @@ public class TravelSupervisorAgent {
     @PostConstruct
     void wireExecutorYmlFaces() {
         this.graphExecutor.setBudgetRetryFeedbackTemplate(budgetRetryFeedbackTemplate);
+        this.graphExecutor.setParallelMaxFanout(parallelMaxFanout); // CR-B2：扇出帽下传（AR-1 同款）
         this.directAnswerExecutor.setUserFenceEnabled(userFenceEnabled);
     }
 
@@ -398,20 +406,37 @@ public class TravelSupervisorAgent {
      */
     public PlanningResult executePlanningWithUsage(String userInput, Long userId,
                                                    TurnCancellation cancellation) throws Exception {
-        graphExecutor.setResultLedger(null, null); // CM-A7：轮面作用域清残留（绑定经重载面才注入）
-        return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation);
+        return executePlanningWithUsage(userInput, userId, cancellation, SupervisorGraphExecutor.NOOP_SINK);
     }
 
-    /**
-     * CM-A7：台账绑定重载（原签名保留=三调用点零改动）——binding+ledger 直传 graphExecutor
-     * （invokeParallel 并行对/尾链产出后按合格面记录；binding/ledger 任一 null=不记录）。
-     */
+    /** CM-A7：台账绑定重载（原签名保留=三调用点零改动）——委托 thinkingSink 通道重载传 NOOP（字节等价）。 */
     public PlanningResult executePlanningWithUsage(String userInput, Long userId,
                                                    TurnCancellation cancellation,
                                                    com.travel.domain.memory.ResumeBinding binding,
                                                    com.travel.domain.memory.SupervisorResultLedger ledger) throws Exception {
+        return executePlanningWithUsage(userInput, userId, cancellation, binding, ledger,
+                SupervisorGraphExecutor.NOOP_SINK);
+    }
+
+    /**
+     * CR-A1：thinkingSink 阻塞链路贯通重载——sink 透传 graphExecutor 编排段发射点
+     * （并行预执行启动/完成/补跑/尾链/预算重试）；NOOP=既有行为字节等价。
+     */
+    public PlanningResult executePlanningWithUsage(String userInput, Long userId,
+                                                   TurnCancellation cancellation,
+                                                   java.util.function.BiConsumer<String, String> thinkingSink) throws Exception {
+        graphExecutor.setResultLedger(null, null); // CM-A7：轮面作用域清残留（绑定经重载面才注入）
+        return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation, thinkingSink);
+    }
+
+    /** CR-A1：台账绑定+thinkingSink 全参重载（binding/ledger 任一 null=不记录）。 */
+    public PlanningResult executePlanningWithUsage(String userInput, Long userId,
+                                                   TurnCancellation cancellation,
+                                                   com.travel.domain.memory.ResumeBinding binding,
+                                                   com.travel.domain.memory.SupervisorResultLedger ledger,
+                                                   java.util.function.BiConsumer<String, String> thinkingSink) throws Exception {
         graphExecutor.setResultLedger(ledger, binding);
-        return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation);
+        return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation, thinkingSink);
     }
 
     /**

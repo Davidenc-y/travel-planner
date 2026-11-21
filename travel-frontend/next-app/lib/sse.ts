@@ -20,6 +20,8 @@ export interface StreamDonePayload {
   tokens?: number;
   sessionTitle?: string;
   replayed?: boolean;
+  // CR-A3：done 帧可选终稿（图流/直答分支标注后全文；A4 起后端发射，阻塞分支无此字段）
+  finalContent?: string;
   // M23（P-D）：锚定询问（AI 生成新规划且会话无可选规划）
   suggestion?: { type: string; itineraryId: number; title: string };
   // M25（E4 收尾）：偏好目的地 vs 锚定目的地冲突

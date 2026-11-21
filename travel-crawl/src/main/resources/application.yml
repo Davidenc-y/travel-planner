@@ -19,10 +19,8 @@ spring:
       timeout: 5000ms
 
 travel:
-  # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
-  # NACOS_ADDR 通用恒检守卫内置=生效必填集 两键（NACOS+CRAWL_REDIS_HOST；04 目录 REDIS_HOST 示例按 crawl yml 实占位符名修正）；仅 prod profile 生效，dev 面零影响）
-  common:
-    prod-required-keys: CRAWL_REDIS_HOST
+  # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
+  # 唯一生效面=文件尾 agentic.common 块，值等价平移）；CK-E3 语义随新块承载。
   crawl:
     # CQ-E2：mock 记录 city 空兜底 committed 载体（MockSource:39 字面平移值等价；缺键=使用面 ISE
     # 显性失败，E-33 例外登记：值已 committed 删键即显性优于静默）
@@ -95,3 +93,7 @@ springdoc:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
 
+# CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
+agentic:
+  common:
+    prod-required-keys: CRAWL_REDIS_HOST

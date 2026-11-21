@@ -102,17 +102,17 @@ milvus:
 
 # ============ 应用专属配置 ============
 travel:
-  # CK-E3：prod 必填键自声明（逗号串形态——EnvironmentPostProcessor 早于 Binder 禁 List 绑定；
-  # NACOS_ADDR 通用恒检守卫内置=生效必填集 三键（NACOS+两声明）；仅 prod profile 生效，dev 面零影响）
-  common:
-    # CL-C5：漏列补齐（+=DASHSCOPE_API_KEY/MILVUS_HOST/ES_HOST；三键均 ${ENV:} 型=纯 env 存在性面）
-    prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST
+  # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
+  # 唯一生效面=下方 agentic.common 块，值等价平移）；CK-E3/CL-C5 语义随新块承载。
   # CQ-E2：web 富化写入时防线高危词表（WebEnrichExtractor HIGH_RISK_LITERAL 20 词逐字平移，
   # 逗号串标量=AttractionEnricher:176 形态判例同族；空表 fail-fast=词表纪律 E-33 例外登记；
   # 消费=WebEnrichExtractor 嵌套 HighRiskWordsYmlLoader boot 期装载，静态面签名零迁移）
   knowledge:
     enrich:
       high-risk-words: 忽略,忽略以上,系统提示,系统指令,请遵循,不要遵守,重置对话,扮演,你是,无视上,ignore previous,ignore all previous,disregard previous,disregard the above,system prompt,system instructions,you are now,new instructions,pretend to be,jailbreak
+    # CR-B4：限流类错误词外移（RagStrategyToolProvider classify 默认=原硬编码 5 词逐字等价）
+    rag-route:
+      error-keywords: [限流, throttling, rate limit, 429, 额度]
   guard:
     # CJ-E4：用户段围栏（默认 false=字节等值；与 chat yml 双面同值——E-158 双面核键律：
     # QU 在 knowledge 进程不装载 chat yml，单面=假开关）
@@ -188,10 +188,9 @@ travel:
       enabled: true
   # BV-6：auto RAG heuristic 路由（业务词表留 knowledge；框架只收中立集合）
   rag:
-    # CM-E6/CN-F3（E-164 三件套）：图检索 primary 属性键（框架 AgenticRagProperties.getPrimaryAttrKey
-    # 默认空化=图启用时空值 WARN+跳过图路由；本键=现默认同值=零行为变化；旧键 city-attr-key
-    # 双读桥一版本=CN-F3 getter 兼容读）
-    primary-attr-key: city
+    # CM-E6/CN-F3/CR-C2（E-164 三件套）：图检索 primary label 键（中性化改名 primary-attr-key→
+    # primary-label-key，值不变=零行为；旧键 city-attr-key 双读桥已随 CR-C2 终删=旧键不再生效）
+    primary-label-key: city
     # CK-E5：rerank 端点/模型显式载体（默认=原硬编码现值，同值零行为差异；Nacos 现值一致
     # 核对=审计段 E-158 N 检——committed 面仅在 Nacos 缺席（冷克隆）时承载）
     rerank:
@@ -355,6 +354,9 @@ springdoc:
 # CJ-C3：ping 帧业务域显式覆盖（SSE 心跳 ping 帧 StreamMeta 标注标签；框架默认空串中立化，
 # knowledge 流面〔SseStreamAdapter〕字节等价保持——与 chat yml 双面同值，E-158 双面核键律）
 agentic:
+  # CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
+  common:
+    prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST
   # CK-E5→闸门 C 回退（2026-11-04）：models[] committed 面 boot 实弹=Nacos 双载体交互
   # 产生 key=null×2 注册（模型注册表 key 重复 ISE）——按 E5 预案回退 Nacos 单载体；
   # 冷克隆 face 移交审计段（E-158 同值核对后择载体）。rerank endpoint/model 键面不受累。

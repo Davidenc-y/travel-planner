@@ -51,6 +51,8 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     private final SessionKnowledgeWriter sessionKnowledgeWriter;
     private final SessionContextChunker sessionContextChunker;
     private final com.travel.common.trace.SpanCollector spanCollector;
+    /** CR-A4：景点名超链接标注器（disabled=直通原文字节等价） */
+    private final com.travel.domain.render.AttractionLinkAnnotator attractionLinkAnnotator;
     /** BW-4b：节点产物台账（optional；缺失=降级重跑门控退回旧行为） */
     private volatile com.travel.domain.memory.SupervisorResultLedger resultLedger;
 
@@ -103,18 +105,34 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
 
     private ContextEnrichmentPort chatWeatherContextPort;
 
+    /** 旧 6 参便捷构造保留（测试直构调用点零改动）——disabled 标注器=标注面字节等价。 */
     public SupervisorRouteHandler(TravelSupervisorAgent supervisorAgent,
                                   CityCorpusCache cityCorpusCache,
                                   GroundingChecker groundingChecker,
                                   SessionKnowledgeWriter sessionKnowledgeWriter,
                                   SessionContextChunker sessionContextChunker,
                                   com.travel.common.trace.SpanCollector spanCollector) {
+        this(supervisorAgent, cityCorpusCache, groundingChecker, sessionKnowledgeWriter,
+                sessionContextChunker, spanCollector,
+                new com.travel.domain.render.AttractionLinkAnnotator(false, 12));
+    }
+
+    /** CR-A4：主构造（Spring 面直构；多构造器显式 @Autowired 主构造器=P0 反模式合规）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public SupervisorRouteHandler(TravelSupervisorAgent supervisorAgent,
+                                  CityCorpusCache cityCorpusCache,
+                                  GroundingChecker groundingChecker,
+                                  SessionKnowledgeWriter sessionKnowledgeWriter,
+                                  SessionContextChunker sessionContextChunker,
+                                  com.travel.common.trace.SpanCollector spanCollector,
+                                  com.travel.domain.render.AttractionLinkAnnotator attractionLinkAnnotator) {
         this.supervisorAgent = supervisorAgent;
         this.cityCorpusCache = cityCorpusCache;
         this.groundingChecker = groundingChecker;
         this.sessionKnowledgeWriter = sessionKnowledgeWriter;
         this.sessionContextChunker = sessionContextChunker;
         this.spanCollector = spanCollector;
+        this.attractionLinkAnnotator = attractionLinkAnnotator;
     }
 
     @Autowired(required = false)
@@ -283,15 +301,21 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             // CM-A7：台账绑定透传——ledger 在位=5 参绑定重载（阻塞并行面合格产物记录）；
             // ledger 缺省=3 参旧调逐字节（无台账可记录，绑定无消费面）
             TravelSupervisorAgent.PlanningResult result;
+            // CR-A1：阻塞分支 thinkingSink 接线——ctx 无通道=NOOP（executor 引用相等跳过构造，字节等价）
+            java.util.function.BiConsumer<String, String> think = ctx.thinkingSink() == null
+                    ? com.travel.domain.agent.executors.SupervisorGraphExecutor.NOOP_SINK : ctx.thinkingSink();
             if (resultLedger != null) {
                 result = supervisorAgent.executePlanningWithUsage(
                         withWeather(intent, composed), userId, cancellation,
                         new com.travel.domain.memory.ResumeBinding(sessionId, ctx.clientMessageId(),
-                                ctx.resumeSeed() == null ? java.util.Map.of() : ctx.resumeSeed()),
-                        resultLedger);
+                                // CR-B1/E-184②：消费前种子质检（H1——带病 routePlan/budgetEstimate 剔除→节点重跑）
+                                com.travel.domain.agent.executors.StreamRouteSupport.filterSeedByQuality(
+                                        ctx.resumeSeed() == null ? java.util.Map.of() : ctx.resumeSeed(),
+                                        placeholderWords(), qualityGateProperties)),
+                        resultLedger, think);
             } else {
                 result = supervisorAgent.executePlanningWithUsage(
-                        withWeather(intent, composed), userId, cancellation);
+                        withWeather(intent, composed), userId, cancellation, think);
             }
             response = result.answer();
             // F27：assistant 消息 tokens = 本次全部 LLM 调用的真实 totalTokens 之和
@@ -331,6 +355,14 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 writtenItineraryId = writebackIfEnabled(intent, userId, sessionId, composed,
                         result.routePlanJson(), result.budgetJson());
             }
+            // CR-A2：写回事件发射（仅行程产物在场的轮次——direct/无产物轮无写回语义不发射）
+            if (result.routePlanJson() != null) {
+                think.accept("writeback", writtenItineraryId == null
+                        ? "行程未写回（质量门/无行程产物）" : "行程已保存（#" + writtenItineraryId + "）");
+            }
+            // CR-A4：景点名超链接标注（grounding/冲突/质量门拼接后、scanOutput 前；三面强制①）
+            response = attractionLinkAnnotator.annotate(response,
+                    com.travel.domain.render.AttractionLinkAnnotator.candidateNamesOf(composed));
         }
         response = scanOutput(response, "compose-exit"); // CL-B1：最终响应组装后单点扫描（CO-C7：redact 态返回脱敏文本）
         return new ChatRoutingStep.RouteResult(response, aiTokens, false, writtenItineraryId);
@@ -378,10 +410,13 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                             withWeather(intent, composed),
                             userId, sessionId, think, sink, cancellation);
                 } else {
-                    // T-5c：种子非空=同键重试细粒度续跑（框架 Map 入口种子化）
+                    // T-5c：种子非空=同键重试细粒度续跑（框架 Map 入口种子化）；
+                    // CR-B1/E-184②：消费前种子质检（H1——带病 routePlan/budgetEstimate 剔除→节点重跑）
                     r = supervisorAgent.streamPlanningWithUsage(
                             withWeather(intent, composed),
-                            userId, sessionId, think, sink, cancellation, ctx.resumeSeed());
+                            userId, sessionId, think, sink, cancellation,
+                            com.travel.domain.agent.executors.StreamRouteSupport.filterSeedByQuality(
+                                    ctx.resumeSeed(), placeholderWords(), qualityGateProperties));
                 }
                 // W-5：graph-stream 分支补 S-D1 未命中标注——静态核实证伪（本分支
                 // 此前仅 recordGrounding 观测，"（非知识库来源，请核实）"标注在
@@ -416,6 +451,14 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                     writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
                             r.routePlanJson(), r.budgetJson());
                 }
+                // CR-A2：写回事件发射（仅行程产物在场的轮次——无产物轮无写回语义不发射）
+                if (r.routePlanJson() != null) {
+                    think.accept("writeback", writtenId == null
+                            ? "行程未写回（质量门/无行程产物）" : "行程已保存（#" + writtenId + "）");
+                }
+                // CR-A4：景点名超链接标注（三面强制②——grounding/冲突/质量门拼接后、scanOutput 前）
+                annotatedAnswer = attractionLinkAnnotator.annotate(annotatedAnswer,
+                        com.travel.domain.render.AttractionLinkAnnotator.candidateNamesOf(composed));
                 annotatedAnswer = scanOutput(annotatedAnswer, "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（CO-C7：redact 态返回脱敏文本）
                 return new ChatRoutingStep.StreamRouteResult(annotatedAnswer, r.totalTokens(),
                         r.fallback(), true, writtenId);

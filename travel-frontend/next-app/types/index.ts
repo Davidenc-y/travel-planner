@@ -140,12 +140,32 @@ export interface MapRouteResponse {
 }
 
 // 聊天相关
+/** CR-A3：thinking 行（stage 分组时间线；渲染处对无 ts/stage 的旧本地态容错——
+ * 见 lib/thinking-stage.ts normalizeThinkingLine） */
+export interface ThinkingLine {
+  stage: string;
+  message: string;
+  ts: number;
+}
+
 /** B3（09 C-03/C-07）：轮次执行过程（前端本地采集，非后端字段） */
 export interface MessageProcess {
-  /** thinking 事件文案（按到达顺序） */
-  stages: string[];
+  /** thinking 行（按到达顺序；CR-A3 起 {stage,message,ts}，旧字符串态渲染面容错） */
+  stages: ThinkingLine[];
   /** thinking 首事件到 done 的前端耗时（ms） */
   elapsedMs: number;
+}
+
+/** CR-A4b：景点 lookup 轻通道载荷（hover 弹窗/focus 直达共用；description 后端 SQL 层截断 80） */
+export interface AttractionLookup {
+  id: number;
+  name: string;
+  city?: string;
+  type?: string;
+  rating?: number;
+  ticketPrice?: number;
+  imageUrl?: string;
+  description?: string;
 }
 
 export interface ChatMessage {

@@ -22,6 +22,13 @@ import java.util.Map;
 @Service
 public class MindmapGenerator {
 
+    /** CR-B4：导图词表配置注入（注意事项 4 条+默认标题外移，默认值=原硬编码逐字等价） */
+    private final MindmapExportProperties exportProperties;
+
+    public MindmapGenerator(MindmapExportProperties exportProperties) {
+        this.exportProperties = exportProperties;
+    }
+
     /**
      * 从行程内容 JSON 生成思维导图
      *
@@ -94,14 +101,14 @@ public class MindmapGenerator {
         }
         sections.add(Section.builder().title("预算规划").items(budgetItems).build());
 
-        // Section 3: 注意事项
+        // Section 3: 注意事项（CR-B4：词表外移 travel.planning.export.mindmap.default-notes，默认=原硬编码）
         sections.add(Section.builder()
                 .title("注意事项")
-                .items(List.of("提前查看天气预报", "携带必备证件", "记录紧急联系人", "注意人身安全"))
+                .items(exportProperties.getDefaultNotes())
                 .build());
 
         return MindmapData.builder()
-                .title(title != null ? title : "旅行规划")
+                .title(title != null ? title : exportProperties.getDefaultTitle())
                 .destination(destination)
                 .days(days != null ? days.toString() : "")
                 .budget(budget != null ? budget.toString() : "")

@@ -186,8 +186,8 @@ export default function AttractionsPage() {
   // 筛选/页码经 ref 供 fetcher 读取，loadPage 同步推进 ref 后 refetch；仅 browse 模式启用。
   const browseRef = useRef({ page: 1, cityQuery: undefined as string | undefined, type: undefined as string | undefined, hasFilter: false });
 
-  const handleSearch = async () => {
-    const q = query.trim();
+  const handleSearch = async (rawInput?: string) => {
+    const q = (rawInput ?? query).trim();
     if (!q) return;
     // G-6：搜索输入护栏（与后端 RagController 500 字上限+前端 input-guard 对齐）
     if (q.length > 500) {
@@ -209,6 +209,38 @@ export default function AttractionsPage() {
       setSearchLoading(false);
     }
   };
+
+  // CR-A6：/attractions?focus= 直达（CR-A4 标注链接/A5 AttractionLink 点击的消费面）——
+  // 挂载一次性读取（不引 useSearchParams=免 Suspense/prerender 面）：①setQuery(focus) 触发
+  // 既有搜索（实参穿透防 stale closure）②CR-A4b lookup 全等首项（无全等=startsWith 首项，
+  // 前缀 LIKE 保证）取 id→既有 getById 开详情弹窗（lookup 无结果=仅填搜索框不报错）
+  // ③读后立即 history.replaceState 清参防刷新重复开。
+  const focusHandledRef = useRef(false);
+  useEffect(() => {
+    if (focusHandledRef.current) return;
+    focusHandledRef.current = true;
+    const focus = new URLSearchParams(window.location.search).get('focus');
+    if (!focus || !focus.trim()) return;
+    const focusName = focus.trim();
+    history.replaceState(null, '', '/attractions');
+    setQuery(focusName);
+    handleSearch(focusName);
+    (async () => {
+      try {
+        const lookup = await attractionApi.lookup({ name: focusName, limit: 3 });
+        const list = lookup.data.data || [];
+        const best = list.find((item) => item.name === focusName) ?? list[0];
+        if (!best) return;
+        const detail = await attractionApi.getById(best.id);
+        if (detail.data.data) {
+          setDetailItem(detail.data.data);
+        }
+      } catch {
+        // 直达链路失败静默——搜索框已填，用户可手动搜索（方案字面：零报错）
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const {
     data: browseData,
@@ -332,7 +364,7 @@ export default function AttractionsPage() {
                   <option key={t.value} value={t.value}>{t.label}</option>
                 ))}
               </select>
-              <Button onClick={handleSearch} disabled={searchLoading} aria-label="搜索">
+              <Button onClick={() => handleSearch()} disabled={searchLoading} aria-label="搜索">
                 {searchLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
               </Button>
             </div>

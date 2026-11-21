@@ -65,7 +65,7 @@ public class GraphExpander {
                 return candidates;
             }
             // CM-E6：cityAttrKey 空值 fail-fast（WARN+跳过图路由；kn.yml travel.rag.city-attr-key 显式承载）
-            if (graphKernel.cityAttrKeyMissing()) {
+            if (graphKernel.primaryLabelKeyMissing()) {
                 log.warn("[GraphExpander] city-attr-key 空值，跳过图路由（fail-fast）");
                 return candidates;
             }

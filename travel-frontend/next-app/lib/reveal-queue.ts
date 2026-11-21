@@ -13,20 +13,20 @@ export interface RevealQueueOptions {
   maxPending?: number;
 }
 
-export class RevealQueue {
-  private readonly onLine: (line: string) => void;
+export class RevealQueue<T = string> {
+  private readonly onLine: (line: T) => void;
   private readonly tickMs: number;
   private readonly maxPending: number;
-  private lines: string[] = [];
+  private lines: T[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(onLine: (line: string) => void, options?: RevealQueueOptions) {
+  constructor(onLine: (line: T) => void, options?: RevealQueueOptions) {
     this.onLine = onLine;
     this.tickMs = options?.tickMs ?? 300;
     this.maxPending = options?.maxPending ?? 200;
   }
 
-  enqueue(line: string): void {
+  enqueue(line: T): void {
     if (this.lines.length >= this.maxPending) {
       this.lines.shift(); // 上限保护：丢最旧，队列不无界增长
     }
@@ -66,7 +66,7 @@ export class RevealQueue {
     if (this.lines.length === 0) this.stopTimer();
   }
 
-  private emit(line: string): void {
+  private emit(line: T): void {
     try {
       this.onLine(line);
     } catch {

@@ -174,4 +174,19 @@
         ORDER BY m.rating DESC
         LIMIT #{limit}
     </select>
+    <!-- CR-A4b（修订②）：景点名 lookup 只读轻通道（hover 懒取/focus 直达共用；禁走 RAG search）。
+         description SQL 层截断 SUBSTRING(description,1,80) 防大字段传输；LIKE 前缀命中
+         （CONCAT(#{q},'%')，q 已控制器层转义）；全等优先排序（a.name=#{raw} 置顶，raw=未转义
+         trim 名——比较面无需转义）+rating 降序；limit 经参数绑定防注入。 -->
+    <select id="lookupByName" resultType="com.travel.knowledge.dto.AttractionLookupDTO">
+        SELECT a.id, a.name, a.city, a.type,
+               m.rating AS rating, m.ticket_price AS ticketPrice,
+               a.image_url AS imageUrl,
+               SUBSTRING(a.description, 1, 80) AS description
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        WHERE a.name LIKE CONCAT(#{q}, '%')
+        ORDER BY (a.name = #{raw}) DESC, m.rating DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

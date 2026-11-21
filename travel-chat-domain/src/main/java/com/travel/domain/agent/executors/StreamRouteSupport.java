@@ -129,6 +129,47 @@ public final class StreamRouteSupport {
     }
 
     /**
+     * CR-B1/E-184②：种子质检律（H1 修复——F-2 写回间歇：中断于尾链中段=routePlan 种子带
+     * 占位词/部分产物 → 重试轮短路 → 组装 routePlan 不过质量门 → "跳过写回并软提示" →
+     * 行程/锚定/切片全缺但答案正常）。重试轮消费 resumeSeed 前对 routePlan/budgetEstimate
+     * 种子跑<b>与首跑同级</b>的质量校验（镜像 writebackQualityGateNotice 判定：
+     * routePlanQualityMetrics 有效景点数 &lt; gate.minValidAttractions；budgetEstimate 结构
+     * 完整性 totalCost&gt;0），无效键剔除 → 该节点全新执行。其余键直通；gate/词表缺失=
+     * fail-open 零行为（与首跑门同口径）；调用面=SupervisorRouteHandler 双分支（唯一咽喉，
+     * 阻塞 ResumeBinding+流式 resumeSeed 双消费源前置）。
+     */
+    public static java.util.Map<String, String> filterSeedByQuality(
+            java.util.Map<String, String> seed,
+            java.util.List<String> placeholderWords,
+            com.travel.domain.config.QualityGateProperties gate) {
+        if (seed == null || seed.isEmpty() || gate == null) {
+            return seed; // gate 缺失=fail-open 零行为（与首跑门同口径）
+        }
+        java.util.Map<String, String> filtered = new java.util.LinkedHashMap<>(seed);
+        String routePlan = filtered.get("routePlan");
+        if (routePlan != null) {
+            var m = com.travel.domain.agent.render.SupervisorResponseSupport
+                    .routePlanQualityMetrics(routePlan, placeholderWords);
+            if (m.validAttractionCount() < gate.getMinValidAttractions()) {
+                filtered.remove("routePlan"); // 带病种子剔除→routePlan 节点重跑（H1 复现位修复）
+            }
+        }
+        String budgetEstimate = filtered.get("budgetEstimate");
+        if (budgetEstimate != null) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode root =
+                        com.travel.common.util.JsonUtils.getMapper().readTree(budgetEstimate);
+                if (root.path("totalCost").asDouble(0.0) <= 0.0) {
+                    filtered.remove("budgetEstimate"); // 零/缺总预算=结构不完整→重跑
+                }
+            } catch (Exception seedParseFailure) {
+                filtered.remove("budgetEstimate"); // 非 JSON 种子=坏结构→重跑
+            }
+        }
+        return filtered;
+    }
+
+    /**
      * CN-B4b：写回质量门软提示文案（覆盖率不足；CI-B4 disclose 样式——调用方追加到响应
      * 尾部）。过门=null。gate=null=回退面恒 null。
      */

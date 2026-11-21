@@ -4,7 +4,8 @@ import { memo, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, ChevronRight, Copy, Loader2, Pencil, Plane, RotateCcw, X } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ChatMessage, MessageProcess } from '@/types';
+import type { ChatMessage, MessageProcess, ThinkingLine } from '@/types';
+import { groupThinkingLines, stageMeta } from '@/lib/thinking-stage';
 import { cn } from '@/lib/utils';
 import { buildItineraryUrl } from '@/lib/url-guard';
 import { STREAM_MARKDOWN_PREF_KEY } from '@/lib/constants';
@@ -48,10 +49,10 @@ function ProcessSummary({ process }: { process: MessageProcess }) {
       </button>
       {open && (
         <div className="mt-1 space-y-1 border-l-2 border-line pl-3">
-          {process.stages.map((stage, idx) => (
+          {process.stages.map((line, idx) => (
             <p key={idx} className="text-xs text-ink-faint">
               <Check className="mr-1 inline h-3 w-3 text-success" />
-              {stage}
+              {line.stage ? `${stageMeta(line.stage).label}：` : ''}{line.message}
             </p>
           ))}
         </div>
@@ -243,12 +244,14 @@ function MessageBubbleInner({ message, onRegenerate, onEditResend }: MessageBubb
 export const MessageBubble = memo(MessageBubbleInner);
 
 /** B3/09 C-03：进行中轮次的执行过程时间线（C1 去气泡：通栏灰字 + 最新行 spinner） */
-export function ThinkingTimeline({ lines }: { lines: string[] }) {
+export function ThinkingTimeline({ lines }: { lines: ThinkingLine[] }) {
   // FE-A2b：reveal-queue 展示层节流——采集侧 lines 全量入队，300ms 逐行揭示
   //（fade-in --dur-reveal）；采集侧收缩（新一轮重试重置）即时清队列与展示；
   // 卸载时 flush 防丢行并停表（phase 离开 thinking 即组件卸载，方案操作③）。
-  const [revealed, setRevealed] = useState<string[]>([]);
-  const queueRef = useRef<RevealQueue | null>(null);
+  // CR-A3：揭示集合经 groupThinkingLines 按 stage 分组渲染（连续同 stage 合并，
+  // 组=图标+标签头行+组内条目；进行中条目 spinner、已完成 ✓+耗时 ts 差值）。
+  const [revealed, setRevealed] = useState<ThinkingLine[]>([]);
+  const queueRef = useRef<RevealQueue<ThinkingLine> | null>(null);
   const enqueuedCountRef = useRef(0);
 
   useEffect(() => {
@@ -260,7 +263,8 @@ export function ThinkingTimeline({ lines }: { lines: string[] }) {
       return;
     }
     const queue =
-      queueRef.current ?? new RevealQueue((line) => setRevealed((prev) => [...prev, line]));
+      queueRef.current ??
+      new RevealQueue<ThinkingLine>((line) => setRevealed((prev) => [...prev, line]));
     queueRef.current = queue;
     for (const line of lines.slice(enqueuedCountRef.current)) {
       queue.enqueue(line);
@@ -275,6 +279,9 @@ export function ThinkingTimeline({ lines }: { lines: string[] }) {
     };
   }, []);
 
+  const groups = groupThinkingLines(revealed);
+  const currentMessage = revealed.length > 0 ? revealed[revealed.length - 1].message : null;
+
   return (
     <div className="flex justify-start w-full">
       <div className="w-full">
@@ -282,21 +289,40 @@ export function ThinkingTimeline({ lines }: { lines: string[] }) {
           <Loader2 className="h-4 w-4 animate-spin" />
           Agent 执行中…
         </div>
-        {revealed.length > 0 && (
+        {groups.length > 0 && (
           <div
             role="log"
             aria-label="执行过程"
-            className="mt-2 max-h-40 space-y-1 overflow-y-auto border-l-2 border-line pl-3"
+            className="mt-2 max-h-40 space-y-2 overflow-y-auto border-l-2 border-line pl-3"
           >
-            {revealed.map((line, idx) => (
-              <p key={idx} className="reveal-line flex items-start gap-1.5 text-xs text-ink-faint">
-                {idx < revealed.length - 1 ? (
-                  <Check className="mt-0.5 h-3 w-3 flex-shrink-0 text-success" />
-                ) : (
-                  <Loader2 className="mt-0.5 h-3 w-3 flex-shrink-0 animate-spin text-brand-500" />
-                )}
-                <span>{line}</span>
-              </p>
+            {groups.map((group, gi) => (
+              <div key={gi} className="space-y-1">
+                <p className="flex items-center gap-1 text-xs font-medium text-ink-secondary">
+                  <span aria-hidden>{group.meta.icon}</span>
+                  <span>{group.meta.label}</span>
+                </p>
+                {group.items.map((item) => {
+                  const isCurrent = gi === groups.length - 1 && item.message === currentMessage;
+                  return (
+                    <p
+                      key={`${item.message}-${item.ts}`}
+                      className="reveal-line flex items-start gap-1.5 pl-4 text-xs text-ink-faint"
+                    >
+                      {!isCurrent ? (
+                        <Check className="mt-0.5 h-3 w-3 flex-shrink-0 text-success" />
+                      ) : (
+                        <Loader2 className="mt-0.5 h-3 w-3 flex-shrink-0 animate-spin text-brand-500" />
+                      )}
+                      <span>
+                        {item.message}
+                        {item.elapsedMs > 0 && (
+                          <span className="ml-1 opacity-70">（{formatDurationShort(item.elapsedMs)}）</span>
+                        )}
+                      </span>
+                    </p>
+                  );
+                })}
+              </div>
             ))}
           </div>
         )}

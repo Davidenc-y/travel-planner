@@ -522,8 +522,9 @@ public final class SupervisorResponseSupport {
         return names;
     }
 
-    /** 从组合输入中提取候选景点名（【知识库检索候选景点】标记后的 JSON 数组） */
-    private static Set<String> extractCandidateNames(String composed) {
+    /** 从组合输入中提取候选景点名（【知识库检索候选景点】标记后的 JSON 数组）；
+     * CR-A4 放宽 public——AttractionLinkAnnotator 接线复用单源（防解析逻辑分叉），提取失败=空集 */
+    public static Set<String> extractCandidateNames(String composed) {
         String json = extractCandidatesJson(composed);
         if (json == null) {
             return Set.of();

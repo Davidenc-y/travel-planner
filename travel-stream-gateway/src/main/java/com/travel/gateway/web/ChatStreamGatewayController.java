@@ -50,8 +50,9 @@ public class ChatStreamGatewayController {
      *  ConcurrentHashMap=skill 硬规则禁 ThreadLocal； opportunistic 清理防无界增长）。 */
     private static final ConcurrentHashMap<String, Long> LAST_CANCEL_AT = new ConcurrentHashMap<>();
     private static final long DEDUP_WINDOW_MS = 60_000L;
-    /** CJ-B6②：rawBody 一次性 JSON 解析器（禁正则盲匹配跨字段=R8 律）。 */
-    private static final ObjectMapper RAW_BODY_MAPPER = new ObjectMapper();
+    /** CJ-B6②：rawBody 一次性 JSON 解析器（禁正则盲匹配跨字段=R8 律）。
+     *  CR-B4：new ObjectMapper() → JsonUtils.getMapper() 单源收敛（JavaTimeModule 配置同构）。 */
+    private static final ObjectMapper RAW_BODY_MAPPER = com.travel.common.util.JsonUtils.getMapper();
 
     private final PlanningStreamClient planningStreamClient;
     private final long responseTimeoutMs;

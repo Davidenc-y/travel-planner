@@ -19,8 +19,10 @@ import java.util.List;
 @Configuration
 public class GatewayCorsConfig {
 
-    /** BW-10⑭：本机 origin 附加开关（默认 true=原恒含行为） */
-    @org.springframework.beans.factory.annotation.Value("${travel.cors.local-origins-enabled:true}")
+    /** BW-10⑭：本机 origin 附加开关。CR-B3：缺省 true→false（与 knowledge WebConfig 对齐——
+     *  缺省暴露 localhost origin=开发便利外泄到生产面）；local profile 已显式 true（yml :112）=
+     *  dev 不受影响；回滚=缺省回 true 或显式配置。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.cors.local-origins-enabled:false}")
     private boolean localOriginsEnabled;
 
     @Bean

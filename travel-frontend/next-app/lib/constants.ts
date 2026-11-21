@@ -43,6 +43,8 @@ export const ERROR_CODE = {
   MESSAGE_PROCESSING: 40904,
   /** 行程生成中（同 clientRequestId） */
   ITINERARY_PROCESSING: 40905,
+  /** CR-A7/E-183：单会话并发（CQ 判例实名化——单会话并发=40906 串行设计码） */
+  SESSION_BUSY_CONCURRENT: 40906,
   /** 幂等键已绑定其他会话（CF-C3 分叉独立码；CK-B3 后 40302 语义唯一化） */
   IDEMPOTENCY_SESSION_BOUND: 40907,
   /** CK-B4（对齐后端 CK-B3 同名换码）：会话归属拒绝（原 40302 复用面消解） */

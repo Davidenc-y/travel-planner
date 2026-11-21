@@ -169,9 +169,16 @@ travel:
       budget_estimation: light
     # BX-1g（G-1）：Supervisor 规划图流式捕获开关。键自 travel.chat.stream.planning-graph-stream-enabled
     # 迁出——旧键被 NamespaceBridge 规则 agentic.chat.stream.*→agentic.stream.* 挪域=断链孤儿（运行时恒 false）。
-    # false=行为保持（现运行时形态）；true=启用 SupervisorStreamExecutor 流式捕获路径，须专页实弹后开启。
+    # false=行为保持；true=启用 SupervisorStreamExecutor 流式捕获路径，须专页实弹后开启。
     # CO-E4：翻 true 前须先接流式执行器并行管线（当前流式=vendor 串行图；阻塞并行管线=现役路径披露）。
-    planning-graph-stream: false
+    # CR-A9（2026-11-21 裁决①）开闸：流式确定性相 A8 已接（E-185 同源 invokeParallel）；
+    # golden/E2E 验证见 docs/zcode/20261121_cr 审计日志。
+    planning-graph-stream: true
+    # CR-A4：回答景点名超链接标注器（E-181：首现一次+帽12+区间防嵌套）
+    # false=标注器直通原文（内容字节等价 v2.0.9.39）；max-links=12（关键常量越界=P0-⑫）
+    attraction-links:
+      enabled: true
+      max-links: 12
     # M4-3/P0-3：消息级幂等（带 clientMessageId 的请求走幂等门禁；不带键走原路径）
     idempotency:
       enabled: true

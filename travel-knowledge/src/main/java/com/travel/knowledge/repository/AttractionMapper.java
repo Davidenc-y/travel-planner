@@ -94,4 +94,11 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
      */
     List<com.travel.knowledge.dto.AttractionSuggestDTO> suggestByCityAndName(
             @Param("city") String city, @Param("q") String q, @Param("limit") int limit);
+
+    /**
+     * CR-A4b（修订②）：景点名 lookup 只读轻通道（hover 懒取/focus 直达共用；禁走 RAG search）。
+     * q=escaped LIKE 前缀面；raw=未转义 trim 名（全等优先比较面）；description SQL 层截断 80。
+     */
+    List<com.travel.knowledge.dto.AttractionLookupDTO> lookupByName(
+            @Param("q") String q, @Param("raw") String raw, @Param("limit") int limit);
 }

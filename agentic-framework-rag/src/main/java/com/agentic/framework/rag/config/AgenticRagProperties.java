@@ -128,12 +128,10 @@ public class AgenticRagProperties {
     /** BW-10⑨：协衡 join 超时（键 agentic.rag.coalesce-join-timeout-ms，顶层=原键路径保持） */
     private long coalesceJoinTimeoutMs = 4000;
 
-    /** BW-10⑪/CN-F3：primary attr 键名（键 travel.rag.primary-attr-key；旧键
-     * travel.rag.city-attr-key 双读桥一版本——合并 getter 兼容读，删除版本注明）。 */
-    private String primaryAttrKey = ""; // CM-E6：默认空化=图启用时空值 fail-fast 面（宿主 yml 显式承载现值）
-
-    /** CN-F3 旧键兼容载体（@ConfigurationProperties 绑 travel.rag.city-attr-key 面保留一版本）。 */
-    private String cityAttrKey = "";
+    /** BW-10⑪/CN-F3/CR-C2：primary label 键名（键 agentic.rag.primary-label-key；中性化改名
+     * primary-attr-key→primary-label-key；CM-E6 默认空化=图启用时空值 fail-fast 面）。
+     * CR-C1 同日：旧键 city-attr-key 双读桥终删（CQ-E4 到期；committed 单载体已核验）。 */
+    private String primaryLabelKey = "";
 
     /** BW-10⑨：向量缓存（键 agentic.rag.embedding.*） */
     private final Embedding embedding = new Embedding();
@@ -157,19 +155,13 @@ public class AgenticRagProperties {
         this.coalesceJoinTimeoutMs = coalesceJoinTimeoutMs;
     }
 
-    /** CN-F3 双读桥合并 getter：新键优先，空则回落旧键（一版本后删旧载体+本桥）。 */
-    public String getCityAttrKey() {
-        return primaryAttrKey != null && !primaryAttrKey.isBlank()
-                ? primaryAttrKey : cityAttrKey;
+    /** CR-C2：单源 getter（双读桥终删=旧键不再生效）。 */
+    public String getPrimaryLabelKey() {
+        return primaryLabelKey;
     }
 
-    /** CN-F3：GraphKernel 消费面切换至本 getter（新键优先语义单点）。 */
-    public String getPrimaryAttrKey() {
-        return getCityAttrKey();
-    }
-
-    public void setPrimaryAttrKey(String primaryAttrKey) {
-        this.primaryAttrKey = primaryAttrKey;
+    public void setPrimaryLabelKey(String primaryLabelKey) {
+        this.primaryLabelKey = primaryLabelKey;
     }
 
     public Embedding getEmbedding() {

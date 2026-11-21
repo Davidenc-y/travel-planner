@@ -33,14 +33,23 @@ public class RagStrategyToolProvider {
     private final SelfRagStrategy selfRagStrategy;
     private final CorrectiveRagStrategy correctiveRagStrategy;
 
+    /** CR-B4：限流类错误词外移（travel.knowledge.rag-route.error-keywords，默认=原硬编码
+     *  5 词逐字等价；yml 显式落键；权限类组保持 inline=安全分类面不外移，披露）。
+     *  构造参数注入形（@Value 参数位；测试直构显式默认——反射注 @Value=P0 反模式禁）。 */
+    private final List<String> rateLimitKeywords;
+
     public RagStrategyToolProvider(NaiveRagStrategy naiveStrategy,
                                    HybridRagStrategy hybridStrategy,
                                    SelfRagStrategy selfRagStrategy,
-                                   CorrectiveRagStrategy correctiveRagStrategy) {
+                                   CorrectiveRagStrategy correctiveRagStrategy,
+                                   @org.springframework.beans.factory.annotation.Value(
+                                           "${travel.knowledge.rag-route.error-keywords:限流,throttling,rate limit,429,额度}")
+                                   List<String> rateLimitKeywords) {
         this.naiveStrategy = naiveStrategy;
         this.hybridStrategy = hybridStrategy;
         this.selfRagStrategy = selfRagStrategy;
         this.correctiveRagStrategy = correctiveRagStrategy;
+        this.rateLimitKeywords = rateLimitKeywords;
     }
 
     /**
@@ -102,15 +111,14 @@ public class RagStrategyToolProvider {
     record ToolError(String code, String type, String hint) {
     }
 
-    static ToolError classify(Throwable e) {
+    ToolError classify(Throwable e) { // CR-B4：static→实例（限流词表注入面读取；唯一调用点 :97 实例上下文）
         String message = e == null ? "" : String.valueOf(e.getMessage()).toLowerCase();
         if (e instanceof IllegalArgumentException
                 || (e instanceof com.travel.common.exception.BusinessException be && be.getCode() / 1000 == 40 && be.getCode() % 1000 < 500 && be.getCode() < 40300)) {
             return new ToolError("TOOL_PARAM_INVALID", "param",
                     "参数不合法：请检查 query/topK/city/type 后修正重试");
         }
-        if (message.contains("限流") || message.contains("throttling") || message.contains("rate limit")
-                || message.contains("429") || message.contains("额度")) {
+        if (rateLimitKeywords != null && rateLimitKeywords.stream().anyMatch(message::contains)) {
             return new ToolError("TOOL_RATE_LIMITED", "retryable",
                     "检索限流：请稍后重试或缩小检索范围");
         }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { chatApi, getErrorMessage, httpErrorCode, isAbortError } from '@/lib/api';
 import { ERROR_CODE } from '@/lib/constants';
+import type { ThinkingLine } from '@/types';
 
 // M6-5：逐字揭示节奏——后端可能一次性爆发式发送全部分块，
 // 前端按固定节奏消费待展示队列，保证“逐字直到完全展示”。
@@ -13,7 +14,8 @@ const REVEAL_WAIT_TIMEOUT_MS = 120_000;
 // M6-48：单会话流式 UI 状态（切换会话不中断后端思考，各会话独立维护）
 export interface StreamState {
   phase: 'idle' | 'thinking' | 'streaming';
-  thinkingLines: string[];
+  /** CR-A3：thinking 行（stage 分组时间线；ts=到达时刻供耗时计算） */
+  thinkingLines: ThinkingLine[];
   streamingText: string;
 }
 
@@ -73,7 +75,8 @@ const store = {
   pending: '',
   revealTimer: null as ReturnType<typeof setInterval> | null,
   // B3/09 C-03：按会话采集 thinking 文案（供轮次完成后生成执行过程摘要）
-  thinking: {} as Record<string, string[]>,
+  // audit4（CR 审计段 tsc 抓修）：随 CR-A3 迁移为 ThinkingLine[]（原 string[] 残留致 tsc 三错）
+  thinking: {} as Record<string, ThinkingLine[]>,
   // M6：在途 SSE 的 abort 手柄（仅用户主动停止使用）
   abort: null as AbortController | null,
   /** 最新挂载实例注入的"当前会话"读取器（离场期间保留最后值，reveal 判定用） */
@@ -252,6 +255,8 @@ export function useChatStream(
     const doneState: {
       sessionTitle?: string;
       tokens?: number;
+      /** CR-A3：done 帧可选终稿（图流 token 流=裸文本，标注后全文经此替换展示） */
+      finalContent?: string;
       suggestion?: { type: string; itineraryId: number; title: string };
       preferenceConflict?: { preferredDestination: string; anchoredDestination: string; source?: string };
       preferenceSync?: {
@@ -276,17 +281,19 @@ export function useChatStream(
       try {
         await chatApi.sendMessageStream(sid, text, key, controller.signal, {
           onThinking: (p) => {
-            if (p.message) {
+            // CR-A3：压入 {stage,message,ts}（stage 缺省=''；ts=到达时刻供耗时差值）
+            const line: ThinkingLine = { stage: p.stage || '', message: p.message || '', ts: Date.now() };
+            if (line.message) {
               const prevLines = store.thinking[sid] ?? [];
-              if (!prevLines.includes(p.message)) {
-                store.thinking[sid] = [...prevLines, p.message];
+              if (!prevLines.some((l) => l.message === line.message)) {
+                store.thinking[sid] = [...prevLines, line];
               }
             }
             mSetStreamState(sid, (s) => ({
               ...s,
               phase: 'thinking',
-              thinkingLines: p.message && !s.thinkingLines.includes(p.message)
-                ? [...s.thinkingLines, p.message]
+              thinkingLines: line.message && !s.thinkingLines.some((l) => l.message === line.message)
+                ? [...s.thinkingLines, line]
                 : s.thinkingLines,
             }));
           },
@@ -310,6 +317,10 @@ export function useChatStream(
           onDone: (p) => {
             doneState.sessionTitle = p.sessionTitle;
             doneState.tokens = p.tokens;
+            // CR-A3：finalContent 可选消费（存在=替换 streamed 文本；阻塞路径无此字段=字节等价）
+            if (p.finalContent) {
+              doneState.finalContent = p.finalContent;
+            }
             doneState.suggestion = p.suggestion;
             doneState.preferenceConflict = p.preferenceConflict;
             doneState.preferenceSync = p.preferenceSync;
@@ -325,8 +336,16 @@ export function useChatStream(
         }, lastId || undefined, model, anchorIds, preferences);
         // M6-5：流结束不代表展示结束——等逐字揭示完成后才返回最终文本
         await waitForRevealComplete(getCurrentSid);
+        // CR-A3：done 帧 finalContent 消费——图流路径 token 流=LLM 裸文本
+        // （grounding/链接标注只落库），finalContent 存在=替换 streamed 文本；
+        // 字段缺失（阻塞路径/旧后端）=回退 streamed 文本（现行为字节等价）
+        let finalText = acc;
+        if (doneState.finalContent) {
+          finalText = doneState.finalContent;
+          mSetStreamState(sid, (s) => ({ ...s, streamingText: finalText }));
+        }
         const result: StreamedResult = {
-          text: acc,
+          text: finalText,
           sessionTitle: doneState.sessionTitle,
           tokens: doneState.tokens,
           suggestion: doneState.suggestion,
@@ -386,7 +405,7 @@ export function useChatStream(
   }, []);
 
   /** B3/09 C-03：读取指定会话本轮 thinking 文案（轮次完成后、clearStream 前调用） */
-  const getThinkingLines = useCallback((sid: string): string[] => store.thinking[sid] ?? [], []);
+  const getThinkingLines = useCallback((sid: string): ThinkingLine[] => store.thinking[sid] ?? [], []);
 
   /** 轮次收尾清理：清流态 + 停揭示 + 清队列与 abort 引用 */
   const clearStream = useCallback((sid: string) => {

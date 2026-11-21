@@ -16,4 +16,8 @@ export const attractionApi = {
   suggest: (params: { city: string; q: string; limit?: number }) =>
     knowledgeApi.get<R<import('@/types').AttractionSuggest[]>>('/api/v1/attractions/suggest',
       { params: { city: params.city, q: params.q, limit: params.limit ?? 8 } }),
+  /** CR-A4b/A5：景点名 lookup 轻通道（hover 懒取专用；禁走 search=每 hover 一次 embedding 检索太贵） */
+  lookup: (params: { name: string; limit?: number }) =>
+    knowledgeApi.get<R<import('@/types').AttractionLookup[]>>('/api/v1/attractions/lookup',
+      { params: { name: params.name, limit: params.limit ?? 3 } }),
 };

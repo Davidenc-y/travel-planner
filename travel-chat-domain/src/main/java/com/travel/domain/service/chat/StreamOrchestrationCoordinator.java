@@ -392,6 +392,26 @@ public class StreamOrchestrationCoordinator {
                             preferenceConflict.anchoredDestination());
                 }
 
+                // CR-A2：知识检索完成计数事件（双面汇聚点——resume/normal 两分支 candidates/sessionHits
+                // 均已就绪；精确候选数=candidates JSON 数组长，解析失败/空=回退 sessionHits.size() 如实表述）
+                int knowledgeCandidateCount = -1;
+                try {
+                    if (candidates != null && !candidates.isBlank() && !"[]".equals(candidates.trim())) {
+                        com.fasterxml.jackson.databind.JsonNode candidateArray = com.travel.common.util.JsonUtils
+                                .getMapper().readTree(candidates);
+                        if (candidateArray != null && candidateArray.isArray()) {
+                            knowledgeCandidateCount = candidateArray.size();
+                        }
+                    }
+                } catch (Exception candidateParseFailure) {
+                    // 候选 JSON 不可解析→回退会话命中计数（如实表述）
+                }
+                if (knowledgeCandidateCount >= 0) {
+                    l.onThinking("knowledge", "知识检索完成，" + knowledgeCandidateCount + " 条候选");
+                } else {
+                    l.onThinking("knowledge", "知识检索完成，会话命中 "
+                            + (sessionHits == null ? 0 : sessionHits.size()) + " 条");
+                }
                 log.info("聊天输入组装完成: 总长度={}, 含画像={}, 含历史={}, 含摘要={}, 摘要触发={}, 历史轮数={}, 全量历史token={}, 注入token={}, 含知识库候选={}",
                         composed.length(), !profileContext.isBlank(), !historySection.isBlank(),
                         summaryUsed, summaryTriggered, turns, totalHistoryTokens, inputTokens,
@@ -610,6 +630,12 @@ public class StreamOrchestrationCoordinator {
             // 非规划/replay 轮 null 不放键；不入 done 帧=SSE 金样字节不变）
             if (routedItineraryId != null) {
                 doneExtras.put("itineraryId", routedItineraryId);
+            }
+            // CR-A4：done 帧 finalContent——图流/直答两分支标注后终稿（前端 A3 消费：
+            // token 流=裸文本，grounding/链接标注只落库；键缺失=前端回退 streamed 文本；
+            // 阻塞分支不发=分块流已是终稿；协议只增不改=doneExtras verbatim 透传）
+            if (response != null && !response.isBlank()) {
+                doneExtras.put("finalContent", response);
             }
             return new ChatStreamExecutor.ChatStreamResult(
                     response, aiTokens, routed.fallback(),

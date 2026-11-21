@@ -576,7 +576,7 @@ function ChatContent() {
     chatStream.setStreamState(sid!, (s) => ({
       ...s,
       phase: 'thinking',
-      thinkingLines: ['已收到，Agent 正在思考…'],
+      thinkingLines: [{ stage: '', message: '已收到，Agent 正在思考…', ts: 0 }], // audit4：tsc 类型面归一
       streamingText: '',
     }));
     turnStartRef.current = Date.now();
@@ -651,7 +651,7 @@ function ChatContent() {
         process: {
           stages: stages.length > 0
             ? stages
-            : ['已收到，Agent 正在思考…'],
+            : [{ stage: '', message: '已收到，Agent 正在思考…', ts: 0 }], // CR-A3：ThinkingLine 归一
           elapsedMs: Date.now() - turnStartRef.current,
         },
       };
@@ -661,15 +661,22 @@ function ChatContent() {
       }
     } catch (err: unknown) {
       if (isAbortError(err)) return; // 主动取消（切换会话/卸载）
+      // CR-A7/E-183：停止轮禁 JSON 重试+禁泛化兜底文案（五分支矩阵终局锁；中断卡由
+      // confirmStopTurn/getLatestInterruptedTurn 承载——所有后续分支前置分流）
+      if (stopRequestedRef.current) {
+        return;
+      }
+      const errCode = httpErrorCode(err);
+      if (errCode === ERROR_CODE.SESSION_BUSY_CONCURRENT) { // 单会话并发（CQ 判例）：分流提示，禁重试禁兜底
+        toast.info('该会话已有进行中的请求，请稍候');
+        return;
+      }
       const code = httpErrorCode(err);
       // M7 Batch 3：所选模型不可用 → 提示并回退智能默认（不重复尝试同模型）
       if (code === ERROR_CODE.MODEL_NOT_FOUND) {
       // CP-D3①（F-2）：停止轮/拦截轮文案分流（禁共用泛化错误文案——CO E2E F-2 判例）：
-      // 停止竞态=「已停止生成」（中性披露）；拦截轮（40308 注入/40305 毒性）=「内容包含违规内容已拦截」
-      if (stopRequestedRef.current) {
-        toast.info('已停止生成');
-        return;
-      }
+      // 停止竞态已由上方 E-183 前置守卫分流（原内嵌 stopRequestedRef 检查冗余删除）；
+      // 拦截轮（40308 注入/40305 毒性）=「内容包含违规内容已拦截」
       const interceptCode = httpErrorCode(err);
       if (interceptCode === ERROR_CODE.GUARD_INJECTION_BLOCKED || interceptCode === ERROR_CODE.CONTENT_BLOCKED) {
         toast.error('内容包含违规内容已拦截');

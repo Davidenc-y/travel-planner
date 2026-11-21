@@ -23,8 +23,9 @@ export function safeImgSrc(src: string | undefined | null): string | null {
   if (!src) return null;
   const trimmed = src.trim();
   if (!trimmed) return null;
-  // data: 内联与相对路径（/ 开头）放行
-  if (/^data:/i.test(trimmed)) return trimmed;
+  // CR-B3：data: → 仅 data:image/ 前缀放行（data:text/html 等脚本载体面闭合）；
+  // 相对路径（/ 开头）放行不变
+  if (/^data:image\//i.test(trimmed)) return trimmed;
   if (/^\//.test(trimmed)) return trimmed;
   // 域白名单：MinIO 图床
   for (const host of minioHosts()) {

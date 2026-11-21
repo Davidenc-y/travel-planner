@@ -82,7 +82,8 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                 guardProperties.getToxicity().getBlockKeywords() == null
                         ? 0 : guardProperties.getToxicity().getBlockKeywords().size(),
                 parallelDispatchEnabled));
-        // CP-C2：双真披露（一行，纯断言零行为）——流式图面裁定保持串行，并行派发仅阻塞面生效
+        // CP-C2：双真披露（一行，纯断言零行为）；audit2（CR 审计段）文案同步——CR-A8 后
+        // 流式确定性优先相已复用 dispatchGraph 并行管线（E-185 同源），原"流式保持串行"表述失实
         String disclosure = serialDisclosure(chatStreamProps.isEnabled(),
                 planningGraphStreamEnabled, parallelDispatchEnabled);
         if (disclosure != null) {
@@ -91,12 +92,14 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
     }
 
     /** CP-C2：流式串行披露谓词（纯函数可测）——stream+graphStream+parallelDispatch 三真
-     *  时返回披露文案（03 §五：streaming 并行接线裁定保持串行）；否则 null。 */
+     * 时返回披露文案；否则 null。audit2：文案更新为 CR-A8 后事实——流式确定性相=并行
+     * （dispatchGraph 同源管线），vendor Flux 回退层=串行（M20-2 守卫保留）。 */
     static String serialDisclosure(boolean streamEnabled, boolean graphStreamEnabled,
                                    boolean parallelDispatchEnabled) {
         if (streamEnabled && graphStreamEnabled && parallelDispatchEnabled) {
             return "streaming serial disclosure: graphStream=on + parallelDispatchEnabled=on 双真——"
-                    + "流式图面裁定保持串行（并行派发仅阻塞面生效），图流并行需专页实弹评审";
+                    + "CR-A8 后流式确定性优先相已走 dispatchGraph 并行管线（E-185 同源），"
+                    + "仅 vendor Flux 回退层保持串行（M20-2 守卫保留作恢复通道）";
         }
         return null;
     }

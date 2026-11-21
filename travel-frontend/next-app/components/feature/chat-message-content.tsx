@@ -3,6 +3,7 @@
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { safeHref } from '@/lib/safeHref';
 import { safeImgSrc } from '@/lib/safeImgSrc';
+import AttractionLink from '@/components/attraction/attraction-link'; // CR-A5：内部景点链接（hover 弹窗）
 
 /**
  * F92：聊天消息 Markdown 渲染（助手消息）。
@@ -15,6 +16,12 @@ import { safeImgSrc } from '@/lib/safeImgSrc';
  */
 const markdownComponents: Components = {
   a: ({ href, children }) => {
+    // CR-A5：内部景点链接拦截（最前）——href=/attractions 前缀=后端 CR-A4 标注器构造
+    // （安全面闭环：内部路径不经 safeHref 外链白名单）；StreamingBubble 复用本组件
+    // =单点拦截同时覆盖历史态与流式态（修订②核验实证，无第二 ReactMarkdown 实例化面）。
+    if (typeof href === 'string' && href.startsWith('/attractions')) {
+      return <AttractionLink name={children?.toString() || ''} href={href} />;
+    }
     const safe = safeHref(href);
     if (safe == null) {
       return <span className="break-all">{children}</span>;

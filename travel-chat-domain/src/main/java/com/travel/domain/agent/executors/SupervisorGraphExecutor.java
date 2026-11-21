@@ -63,9 +63,9 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  *
  * <p>T-5b 降级注明：阻塞路径<b>不接</b>子代理结果台账捕获——中断时阻塞执行无逐节点
  * 状态访问点，台账为空 → 同键重试回退整图重跑（现状行为，已设计降级）。CO-E4 注释订正
- * （supersede 原"流式为默认路径（enabled=true）"错报——committed planning-graph-stream=false）：
- * 流式=planning-graph-stream 键控，当前 committed false=阻塞并行管线为现役路径，捕获在
- * {@link SupervisorStreamExecutor}（翻 true 前须先接流式执行器并行管线，见 yml 键注释披露）。</p>
+ * （supersede 原"流式为默认路径（enabled=true）"错报）：流式=planning-graph-stream 键控，
+ * CR-A9（2026-11-21 裁决①）committed 已翻 true=流式并行管线为现役路径（A8 确定性相已接），
+ * 捕获在 {@link SupervisorStreamExecutor}（回滚键 false=阻塞默认路径字节等价，见 yml 键注释）。</p>
  */
 @Slf4j
 public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
@@ -151,9 +151,25 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * F64/B2：userId 写入 RunnableConfig.metadata，供画像工具（get_user_profile /
      * save_user_profile）从 ToolContext 读取，不依赖 LLM 传参。</p>
      */
+    /** CR-A1：noop sink 共享单例——旧重载委托面与阻塞路由分支共用；发射点以引用相等跳过构造（热路径零分配）。 */
+    public static final java.util.function.BiConsumer<String, String> NOOP_SINK = (s, m) -> { };
+
+    /** 旧签名保留（调用点零改动）——委托 thinkingSink 通道重载传 NOOP（字节等价）。 */
     public TravelSupervisorAgent.PlanningResult executePlanningWithUsage(
             SupervisorAgent supervisor, String userInput, Long userId,
             TurnCancellation cancellation) throws Exception {
+        return executePlanningWithUsage(supervisor, userInput, userId, cancellation, NOOP_SINK);
+    }
+
+    /**
+     * CR-A1：thinkingSink 阻塞链路贯通——编排段发射 thinking 事件（E-182 禁在工作线程发射：
+     * 发射点全在本编排线程，不进并行单元 worker）。新重载 public（A8 流式复用同一入口，E-185）。
+     */
+    public TravelSupervisorAgent.PlanningResult executePlanningWithUsage(
+            SupervisorAgent supervisor, String userInput, Long userId,
+            TurnCancellation cancellation,
+            java.util.function.BiConsumer<String, String> thinkingSink) throws Exception {
+        java.util.function.BiConsumer<String, String> sink = thinkingSink == null ? NOOP_SINK : thinkingSink;
         log.info("开始执行行程规划: input={}, userId={}", userInput, userId);
         long start = System.currentTimeMillis();
         CompletableFuture<Optional<OverAllState>> future = null;
@@ -217,7 +233,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     TravelSupervisorAgent.SUPERVISOR_EXECUTOR, wallSeconds, TimeUnit.SECONDS,
                     () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                     () -> ModelRoutingContext.runWith(model,
-                            () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs, cancel)),
+                            () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs, cancel, sink)),
                             e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e)));
             OverAllState finalState = future.get()
                     .orElseThrow(() -> new IllegalStateException("Supervisor 未返回最终状态"));
@@ -266,7 +282,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                                     () -> ModelRoutingContext.runWith(model,
                                             () -> invokeSupervisorSafely(
-                                                    supervisor, userInput, retryBuilder.build(), deadlineMs, cancel)),
+                                                    supervisor, userInput, retryBuilder.build(), deadlineMs, cancel, sink)),
                                     e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e)));
                     cancel.throwIfCancelled();
                     Optional<OverAllState> retried = retryFuture.get();
@@ -413,19 +429,33 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      * 包装 {@code supervisor.invoke}：{@code GraphRunnerException} 为受检异常，
      * 无法直接在 CompletableFuture.supplyAsync 的 lambda 中抛出，统一转为
      * RuntimeException，由 executePlanning 的 ExecutionException 分支解包处理。
+     * CR-A8：本体收敛为 dispatchGraph 薄委托（阻塞公共入口唯一调用点不变=行为字节等价）。
      */
     private Optional<OverAllState> invokeSupervisorSafely(
             SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs,
-            TurnCancellation cancel) {
+            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink) {
+        return dispatchGraph(supervisor, userInput, config, deadlineMs, cancel, sink);
+    }
+
+    /**
+     * CR-A8（E-185/修订④）：dispatchGraph 包可见核心——并行闸门三条件（BY-2a3/BZ-2b 判定面）
+     * +invokeParallel（sink 透传，A1 发射点在编排段）+vendor 串行图回退。
+     * <p>E-185 同源律：阻塞公共入口与流式确定性优先相共用本核心=复用同一管线禁复制。
+     * 计量（tokenUsageInterceptor.begin/endAndGet、turnTokenSpend.merge）与整图 F77 重试
+     * <b>不在此</b>（三件留在各调用方原位=修订④双计防线）；resume seed 经既有字段通路
+     * （setResultLedger，阻塞面同构）。</p>
+     */
+    Optional<OverAllState> dispatchGraph(
+            SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs,
+            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink) {
         try {
-            // BY-2a3（E-124）：并行闸门分支——gate false=原路径逐字节（R4-5：仅阻塞执行器接线，
-            // 流式执行器 SupervisorStreamExecutor 在 G-1 键 false=死路径不接线，流式启用属未来批边界）
-            // BZ-2b（R2-1）：非规划/回顾类请求不入并行管线——三条件完整复刻 F77 判定面
-            // （:178-180），不满足即自然落 vendor 串行图（supervisor.invoke），守卫与兜底二合一
+            // BY-2a3（E-124）：并行闸门分支——gate false=原路径逐字节；BZ-2b（R2-1）：
+            // 非规划/回顾类请求不入并行管线——三条件完整复刻 F77 判定面，不满足即自然
+            // 落 vendor 串行图（supervisor.invoke），守卫与兜底二合一
             if (parallelDispatchEnabled
                     && planningHeuristics.looksLikePlanningRequest(userInput)
                     && !planningHeuristics.isRecallQuery(userInput)) {
-                return invokeParallel(supervisor, userInput, config, deadlineMs, cancel);
+                return invokeParallel(supervisor, userInput, config, deadlineMs, cancel, sink);
             }
             return supervisor.invoke(userInput, config);
         } catch (Exception e) {
@@ -443,7 +473,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      */
     private Optional<OverAllState> invokeParallel(
             SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs,
-            TurnCancellation cancel) throws Exception {
+            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink) throws Exception {
         // BZ-1 终版：vendor supervisor 图的消息路由对预填充产物不可靠（M20-2 三形态实弹：
         // 图内并行=状态损坏；消息注入后主代理 LLM 或盲重派或早 FINISH——LLM 判断非确定）。
         // 确定性接管：预执行对（并行）→ 缺员串行补跑 → 尾链 route→budget 顺序直调 →
@@ -504,6 +534,12 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                                 .toList());
             }
             if (!pendingPair.isEmpty()) {
+                if (sink != NOOP_SINK) {
+                    sink.accept("supervisor", "并行预执行启动（" + pendingPair.size() + " 项："
+                            + pendingPair.stream()
+                                    .map(com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit::name)
+                                    .collect(java.util.stream.Collectors.joining("、")) + "）");
+                }
                 com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome pre =
                         // CK-B5（甲案）：真组合结构——叶子叶（扁平等价）；帽经构造参数注入（B1 接线同族）
                         new com.agentic.framework.workflow.supervisor.task.ParallelTask(
@@ -511,9 +547,23 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                                     com.agentic.framework.workflow.supervisor.task.LeafTask::new).toList(),
                                 1,
                                 workflowProperties != null
-                                        ? workflowProperties.getTask().getMaxDepth() : 2)
+                                        ? workflowProperties.getTask().getMaxDepth() : 2,
+                                parallelMaxFanout) // CR-B2：扇出帽武装（4 参构造守卫，超帽构造期 ISE）
                                 .execute(compositeCtx);
                 outputs.putAll(pre.values());
+                // CR-A1：allOf join 收割后——成功键列表+失败键（缺产物=失败面）
+                if (sink != NOOP_SINK) {
+                    String okKeys = pendingPair.stream()
+                            .map(com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit::outputKey)
+                            .filter(outputs::containsKey)
+                            .collect(java.util.stream.Collectors.joining("、"));
+                    String failedKeys = pendingPair.stream()
+                            .map(com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit::outputKey)
+                            .filter(k -> !outputs.containsKey(k))
+                            .collect(java.util.stream.Collectors.joining("、"));
+                    sink.accept("supervisor", "并行预执行完成（" + okKeys
+                            + (failedKeys.isEmpty() ? "" : "，失败:" + failedKeys) + "）");
+                }
             }
             checkCancelled(cancel); // CM-A4：并行对完成后取消检查（键控；键 false=零行为）
             StringBuilder sections = new StringBuilder(userInput);
@@ -524,6 +574,10 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     continue;
                 }
                 checkCancelled(cancel); // CM-A4：每个补跑单元前取消检查
+                // CR-A1：补跑发射（缺员串行补跑一条）
+                if (sink != NOOP_SINK) {
+                    sink.accept("supervisor", "补跑缺失产物：" + unit.outputKey());
+                }
                 // CI-E2：补跑=LeafTask（units=1 锚与现行单补跑语义一致；E3：复用同 ctx=同 registry/deadline）
                 com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome single =
                         new com.agentic.framework.workflow.supervisor.task.LeafTask(unit).execute(compositeCtx);
@@ -550,6 +604,10 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     recordQualifiedOutputs(outputs);
                     log.info("[ResumeLedger] resume short-circuit (tail): seeded={}", unit.name());
                     continue;
+                }
+                // CR-A1：尾链每单元前发射（friendly 名复用 SupervisorStreamExecutor.friendlyNode 文案风格）
+                if (sink != NOOP_SINK) {
+                    sink.accept("supervisor", "正在" + friendlyTailName(unit) + "…");
                 }
                 com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
                         com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
@@ -585,6 +643,10 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     log.warn("[ParallelPipeline] budget overrun retry skipped: feedback template blank "
                             + "(new-constructed executor without agent wiring?), total={}, budget={}", total, budget);
                 } else {
+                // CR-A1：预算重试发射（重试环 ≤1 次，实跑前一条）
+                if (sink != NOOP_SINK) {
+                    sink.accept("supervisor", "预算重试（第 1 次）");
+                }
                 sections.append(budgetFeedback(total, budget, budgetRetryFeedbackTemplate)); // CK-D2a：实例字段穿透 static 面
                 for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
                     checkCancelled(cancel); // CM-A4：预算重试各尾链单元前取消检查
@@ -739,6 +801,18 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         this.budgetRetryFeedbackTemplate = template;
     }
 
+    /** CR-B2：扇出帽（ParallelTask 4 参构造守卫用；Agent=bean 真 @Value 下传=AR-1 同款；
+     *  字段默认 8=CO-E4 框架常量同值，生产扇出 2<帽=守卫零触发零行为；本类 new 构造
+     *  @Value 永不注入=注解仅作文档（CM-audit3 判例）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${travel.chat.supervisor.parallel-max-fanout:8}")
+    private volatile int parallelMaxFanout = 8;
+
+    /** CR-B2：扇出帽真接线面（AR-1 同款）。 */
+    public void setParallelMaxFanout(int maxFanout) {
+        this.parallelMaxFanout = maxFanout;
+    }
+
     /**
      * BZ-2c（R11-2 可测性抽取，零语义变化）：预算超支三态判定——
      * 超支判定 {@code totalCost > 1.2 * budget && budget > 0}（R1-1 ⑤）；
@@ -850,6 +924,18 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     public void setSequentialTailUnits(
             List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> units) {
         this.sequentialTailUnits = List.copyOf(units);
+    }
+
+    /** CR-A1：尾链友好文案（复用 SupervisorStreamExecutor.friendlyNode 文案风格：编排每日行程/估算预算）。 */
+    private static String friendlyTailName(com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit) {
+        String key = unit.outputKey() == null ? "" : unit.outputKey();
+        if (key.contains("route")) {
+            return "编排每日行程";
+        }
+        if (key.contains("budget")) {
+            return "估算预算";
+        }
+        return unit.name() == null ? "" : unit.name();
     }
 
 }

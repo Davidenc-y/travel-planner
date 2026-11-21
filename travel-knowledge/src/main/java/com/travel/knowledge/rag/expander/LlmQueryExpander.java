@@ -45,8 +45,9 @@ import java.util.regex.Pattern;
 public class LlmQueryExpander implements QueryExpander, com.agentic.framework.rag.augment.QueryAugmenter {
 
     /** E-86③（BJ-1 2026-10-10）：类级 static final 单例披露——框架静态工具形态，
-     * 字段形态核验为 static（R17 分派③），不注入 Boot mapper；JSON 解析仅此处局部使用。 */
-    private static final ObjectMapper JSON = new ObjectMapper();
+     * 字段形态核验为 static（R17 分派③）；CR-B4：new ObjectMapper() → JsonUtils.getMapper()
+     * 单源收敛（WritebackEventPublisher:43 先例同款；JavaTimeModule 配置同构），解析面不变。 */
+    private static final ObjectMapper JSON = com.travel.common.util.JsonUtils.getMapper();
 
     private final ChatModel lightModel;
 

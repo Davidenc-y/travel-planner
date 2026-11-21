@@ -1,6 +1,7 @@
 package com.agentic.framework.gateway.config;
 
 import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
+import java.util.List;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import lombok.extern.slf4j.Slf4j;
@@ -97,10 +98,27 @@ public class LegacyModelFallbackConfig {
         return buildModel(lightModel, lightTemperature, lightMaxTokens);
     }
 
+    /** CR-C3：multimodal 前缀配置化（键 agentic.ai.legacy.multimodal-model-prefixes，默认
+     *  ["qwen3.8"]=原硬编码逐字等价；白名单④在案；yml 不落键）。 */
+    @org.springframework.beans.factory.annotation.Value(
+            "${agentic.ai.legacy.multimodal-model-prefixes:qwen3.8}")
+    private List<String> multimodalModelPrefixes;
+
+    /** CR-C3：静态判定面数据源镜像（@Configuration bean @Value 注入→@PostConstruct 同步；
+     *  默认=原硬编码=既有静态单测零涟漪）。 */
+    static volatile List<String> multimodalModelPrefixesHolder = List.of("qwen3.8");
+
+    @jakarta.annotation.PostConstruct
+    void syncMultimodalPrefixes() {
+        multimodalModelPrefixesHolder = multimodalModelPrefixes == null || multimodalModelPrefixes.isEmpty()
+                ? List.of("qwen3.8") : List.copyOf(multimodalModelPrefixes);
+    }
+
     /** CJ-C6：multimodal 端点判定（包级可见=单测两态直测面）——legacyMultimodalEndpoint
-     *  开且模型名落 qwen3.8 族（audit BX-2 语义保持）。 */
+     *  开且模型名落配置化前缀族（CR-B2 前硬编码 qwen3.8；audit BX-2 语义保持）。 */
     static boolean multimodalEndpoint(boolean legacyEnabled, String modelName) {
-        return modelName != null && legacyEnabled && modelName.startsWith("qwen3.8");
+        return modelName != null && legacyEnabled
+                && multimodalModelPrefixesHolder.stream().anyMatch(modelName::startsWith);
     }
 
     private ChatModel buildModel(String modelName, double temperature, int maxToken) {

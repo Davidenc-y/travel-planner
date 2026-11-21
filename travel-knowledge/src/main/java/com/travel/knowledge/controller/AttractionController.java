@@ -77,6 +77,28 @@ public class AttractionController {
     }
 
     /**
+     * CR-A4b（修订②）：景点名 lookup 只读轻通道（回答内景点链接 hover 懒取/focus 直达共用；
+     * 禁走 RAG search——每 hover 太贵）。name 必填 trim 后 LIKE 前缀+全等优先排序；
+     * limit 默认 3、帽 5（关键常量越界=P0-⑫ 面防呆）。转义与 limit 安全模式逐字复用
+     * 既有 suggest 端点先例（BY-3a⑨ 同款）。修订⑥路由注：/lookup 字面量路径优先于
+     * 既有 /{id} PathVariable（Spring 模式比较器保证），无冲突。
+     */
+    @GetMapping("/lookup")
+    public R<List<com.travel.knowledge.dto.AttractionLookupDTO>> lookup(
+            @RequestParam @jakarta.validation.constraints.NotBlank String name,
+            @RequestParam(defaultValue = "3") int limit) {
+        if (name == null || name.trim().isEmpty()) {
+            // 显式守卫：@NotBlank 无 @Validated 类注解=装饰性（suggest 先例同款空洞），
+            // blank 直通会把 LIKE 变 '%' 全表——40302 参数违规族通道（EtlController:270 先例）
+            throw new com.travel.common.exception.BusinessException(40302, "name 不能为空");
+        }
+        int safeLimit = Math.max(1, Math.min(limit, 5));
+        // BY-3a⑨（R6-1/A9）同款：LIKE 通配符转义（\ % _ 前置替换；MySQL LIKE 默认 ESCAPE '\'）
+        String escaped = name.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return R.ok(attractionMapper.lookupByName(escaped, name.trim(), safeLimit));
+    }
+
+    /**
      * 查询景点详情
      */
     @GetMapping("/{id}")
