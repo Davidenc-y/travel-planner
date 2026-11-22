@@ -8,6 +8,7 @@ import com.travel.domain.service.support.ResponseTexts;
 
 
 import com.travel.domain.agent.support.DestinationContext;
+import com.travel.domain.agent.support.FallbackReason;
 import com.travel.common.config.ChatIntent;
 import com.travel.common.config.ChatWordLists;
 import com.travel.common.prompt.Markers;
@@ -82,10 +83,14 @@ public class ChatRoutingStep implements ChatPipelineStep {
      * @param fallback M4-3：true=异常兜底文案（幂等登记 FAILED，重试不重放兜底）
      */
     public record RouteResult(String response, long aiTokens, boolean fallback,
-                              Long writtenItineraryId) implements RouteOutcome {
+                              Long writtenItineraryId, String fallbackReason) implements RouteOutcome {
         /** M23 前的三参兼容构造。 */
         public RouteResult(String response, long aiTokens, boolean fallback) {
-            this(response, aiTokens, fallback, null);
+            this(response, aiTokens, fallback, null, null);
+        }
+        /** CS-C2：四参兼容构造（fallbackReason=null）——既有 4 参调用面零改动。 */
+        public RouteResult(String response, long aiTokens, boolean fallback, Long writtenItineraryId) {
+            this(response, aiTokens, fallback, writtenItineraryId, null);
         }
     }
 
@@ -97,10 +102,15 @@ public class ChatRoutingStep implements ChatPipelineStep {
      *                 onResponse 统一分块输出
      */
     public record StreamRouteResult(String response, long aiTokens, boolean fallback,
-                                    boolean streamed, Long writtenItineraryId) implements RouteOutcome {
+                                    boolean streamed, Long writtenItineraryId, String fallbackReason) implements RouteOutcome {
         /** M23 前的四参兼容构造。 */
         public StreamRouteResult(String response, long aiTokens, boolean fallback, boolean streamed) {
-            this(response, aiTokens, fallback, streamed, null);
+            this(response, aiTokens, fallback, streamed, null, null);
+        }
+        /** CS-C2：五参兼容构造（fallbackReason=null）——既有 5 参调用面零改动。 */
+        public StreamRouteResult(String response, long aiTokens, boolean fallback,
+                                 boolean streamed, Long writtenItineraryId) {
+            this(response, aiTokens, fallback, streamed, writtenItineraryId, null);
         }
     }
 
@@ -162,6 +172,8 @@ public class ChatRoutingStep implements ChatPipelineStep {
         ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
         ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
         ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
+        // CS-C2（修订④）：预算超限→40309 上抛（兜底折叠点 rethrow 族末尾，三折叠点齐配）
+        ModelQuotaExceptionSupport.rethrowIfBudgetExceeded(e);
         // T-3b：分类器未命中时的实测类型取证（WARN+DEBUG 均可见；审计相起服读此定位
         // 扩展点，分类器扩展按决策②"实测名适配"授权）
         String diagMsg = String.valueOf(e.getMessage());
@@ -173,7 +185,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
         spanCollector.recordError(com.agentic.framework.trace.core.TraceContext.active()
                 ? com.agentic.framework.trace.core.TraceContext.current().requestId : null,
                 phase, diagMsg);
-        return new RouteResult(ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true);
+        return new RouteResult(ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true, null, FallbackReason.classify(e).name());
     }
 
     /**
@@ -227,6 +239,8 @@ public class ChatRoutingStep implements ChatPipelineStep {
             ModelCircuitExceptionSupport.rethrowIfCircuitOpen(e);
             ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
             ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
+            // CS-C2（修订④）：预算超限→40309 上抛（兜底折叠点 rethrow 族末尾，三折叠点齐配）
+            ModelQuotaExceptionSupport.rethrowIfBudgetExceeded(e);
             // BW-4b：编码异常=error 帧通道（code/message 原样透传，禁吞成兜底文案；
             // 现网 handler 链内无业务 coded 抛点，实际新增触达=degrade-rerun 门控独占）
             if (e instanceof com.travel.common.exception.BusinessException be) {
@@ -242,7 +256,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
             spanCollector.recordError(com.agentic.framework.trace.core.TraceContext.active()
                     ? com.agentic.framework.trace.core.TraceContext.current().requestId : null,
                     "route.stream", diagMsg);
-            out = new StreamRouteResult(ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true, false);
+            out = new StreamRouteResult(ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true, false, null, FallbackReason.classify(e).name());
         }
         log.info("[ChatRouting][stream] intent={}, router={}, elapsedMs={}, fallback={}",
                 intent, handler.name(), System.currentTimeMillis() - routeStart, out.fallback());

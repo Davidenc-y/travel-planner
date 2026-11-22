@@ -45,6 +45,8 @@ public class StreamPreparer {
      *  故双路径按相位切分 run(1,1)/run(2,2) 而非单次 run(1,2)，守卫拒绝先于会话查证的
      *  既有异常优先级保持）。 */
     private final com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
+    /** CS-C1：用户级配额（直构/受限上下文 null=跳过检查 fail-open，同 A1b 可选件语义）。 */
+    private final com.travel.domain.service.quota.UserQuotaService userQuotaService;
     private final ChatGateSupport chatGateSupport = new ChatGateSupport();
     private final ChatTurnTitlePolicy chatTurnTitlePolicy = new ChatTurnTitlePolicy();
 
@@ -57,7 +59,8 @@ public class StreamPreparer {
                           TurnCancellationRegistry cancellationRegistry,
                           TurnCancellationBroadcaster cancellationBroadcaster,
                           ModelRegistry modelRegistry,
-                          com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator) {
+                          com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator,
+                          com.travel.domain.service.quota.UserQuotaService userQuotaService) {
         this.chatGuardStep = chatGuardStep;
         this.chatPersistenceStep = chatPersistenceStep;
         this.sessionGuardProps = sessionGuardProps;
@@ -68,6 +71,7 @@ public class StreamPreparer {
         this.cancellationBroadcaster = cancellationBroadcaster;
         this.modelRegistry = modelRegistry;
         this.pipelineOrchestrator = pipelineOrchestrator;
+        this.userQuotaService = userQuotaService;
     }
 
     /** M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40302）——自门面逐字迁移。 */
@@ -114,6 +118,12 @@ public class StreamPreparer {
         }
         // M3-11：步骤 2 持久化（会话校验 + 用户消息落库）
         ChatSession session = requireOwnedSession(req.userId(), req.sessionId());
+        // CS-C1：用户级轮次配额检查（修订①零副作用位=归属校验后/画像采集与幂等门前——
+        // 被拒零 PENDING 残留+零他轮误杀；与 guard 40305 同为 preflight 语义，经 sseError 40309 帧返回；
+        // null=直构/受限上下文可选件缺位→跳过检查 fail-open，同 A1b setter 可选件语义）
+        if (userQuotaService != null) {
+            userQuotaService.checkQuota(req.userId());
+        }
         // AB-5c/AC-3a：时段画像采集委托 ProfileCollector（sendMessage/prepareStream 全重载
         // 汇于本方法每轮一次；E-33 默认关/fail-open 语义随门面保留；未注入=null 零采集）
         if (profileCollector != null) {

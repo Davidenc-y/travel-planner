@@ -50,7 +50,9 @@ public class BusinessRedisKeyCatalog implements KeyCatalogContributor {
         new KeyEntry("{ns}:etl:changes",           "etl",       "ETL 变更事件 Stream",        TtlType.NONE,  Eviction.MANUAL),
         new KeyEntry("{ns}:eventbus:writeback",       "eventbus", "writeback 事件 Stream（CJ-C1 中立化，原 chat 域）", TtlType.NONE,  Eviction.MANUAL),
         new KeyEntry("{ns}:eventbus:writeback:dlq",   "eventbus", "writeback 死信 Stream（CA-4c/R3-3 金序紧随主流键；CJ-C1 随主流键）", TtlType.NONE, Eviction.MANUAL),
-        new KeyEntry("{ns}:eventbus:writeback:consumed:*", "eventbus", "writeback 幂等去重 SETNX（24h TTL，CA-4c④；CJ-C1 随主流键）", TtlType.DAY, Eviction.NATURE_EXPIRE));
+        new KeyEntry("{ns}:eventbus:writeback:consumed:*", "eventbus", "writeback 幂等去重 SETNX（24h TTL，CA-4c④；CJ-C1 随主流键）", TtlType.DAY, Eviction.NATURE_EXPIRE),
+        // CS-A1a：会话轮次门（X1 跨实例原子性，7d TTL）——TtlType 取 WEEK（骨架拟 SHORT 与 7d 不符，按实测枚举精确匹配披露；refresh_token WEEK 先例）
+        new KeyEntry("{ns}:chat:turn:epoch:*",    "chat",      "会话轮次门 epoch",           TtlType.WEEK,  Eviction.NATURE_EXPIRE));
 
     /** CP-D2：rag properties 键面读取（Environment 直读=零模块依赖；TavilyQuotaManager 同款） */
     @org.springframework.beans.factory.annotation.Autowired

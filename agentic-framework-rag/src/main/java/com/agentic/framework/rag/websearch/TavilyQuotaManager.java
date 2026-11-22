@@ -18,7 +18,7 @@ import java.time.YearMonth;
  * 三层阈值（默认 1000/800/500）：</p>
  * <ul>
  *   <li><b>exhausted</b>（≥1000）：完全停止搜索，返回 empty 静默降级</li>
- *   <li><b>degraded_warn</b>（≥800）：暂停 description 批量补全，保留 openHours/ticketPrice</li>
+ *   <li><b>degraded_warn</b>（≥800）：暂停 description 批量补全，保留其余结构化字段</li>
  *   <li><b>degraded_soft</b>（≥500）：降级处理（阈值语义定义在业务消费侧，框架面不持业务评分规则；BW-13b⑦ 文案中性化）</li>
  *   <li><b>normal</b>（&lt;500）：正常运行</li>
  * </ul>

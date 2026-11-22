@@ -18,6 +18,8 @@ export interface StreamDonePayload {
   sessionId?: string;
   messageId?: number;
   tokens?: number;
+  /** CS-C2：done 帧兜底归因（粗粒度类别名；仅 fallback 轮发射，未发射值不渲染） */
+  fallbackReason?: string;
   sessionTitle?: string;
   replayed?: boolean;
   // CR-A3：done 帧可选终稿（图流/直答分支标注后全文；A4 起后端发射，阻塞分支无此字段）

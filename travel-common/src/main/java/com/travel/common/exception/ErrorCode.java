@@ -20,6 +20,8 @@ public enum ErrorCode {
     MODEL_CIRCUIT_OPEN(40304, 503, "模型暂不可用，请稍后重试或切换其他模型"),
     /** CA-4a：内容安全拦截（毒性防线 deny 出码；40305 空闲段位亲验） */
     CONTENT_BLOCKED(40305, 403, "输入包含不安全内容，请调整后重试"),
+    /** CS-C1：用户级轮次 token 配额超限（小时/日双窗；修订⑦=新码 429——40303=MODEL_QUOTA_EXCEEDED(402) 充值语义错配禁复用） */
+    USAGE_LIMIT_EXCEEDED(40309, 429, "当前用户本时段 token 用量已达上限，请稍后再试"),
     UNAUTHORIZED(40101, 401, "用户未登录"),
     AUTH_TOKEN_INVALID(40102, 401, "refreshToken 无效或已过期"),
     AUTH_TOKEN_EXPIRED(40103, 401, "refreshToken 已失效，请重新登录"),

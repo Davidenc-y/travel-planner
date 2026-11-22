@@ -14,6 +14,7 @@ import type { AnchorBrief, ChatMessage } from '@/types';
 import type { PreferenceTags } from '@/lib/schemas';
 import type { SessionAnchorState } from '@/hooks/useSessionAnchor';
 import { Composer } from '@/components/chat/Composer';
+import { QuotaBadge } from '@/components/chat/QuotaBadge';
 import { AnchorTags } from '@/components/chat/composer/anchor-panel';
 import { AnchorPanelWrapper } from '@/components/chat/panels/anchor-panel-wrapper';
 import { PreferenceTagsRow } from '@/components/chat/composer/preference-panel';
@@ -70,6 +71,8 @@ interface ComposerAreaWrapperProps {
   onRemovePreferenceTag: (key: string) => void;
   /** Composer 受控 textarea ref（类型镜像 Composer 自身 prop 声明） */
   textareaRef: ComponentProps<typeof Composer>['textareaRef'];
+  /** CS-C3：配额条刷新键（assistant 消息数 proxy=修订⑫c；另加组件内 60s 兜底轮询） */
+  quotaRefreshKey: number;
 }
 
 export function ComposerAreaWrapper({
@@ -102,8 +105,12 @@ export function ComposerAreaWrapper({
   onPreferenceTagsChange,
   onRemovePreferenceTag,
   textareaRef,
+  quotaRefreshKey,
 }: ComposerAreaWrapperProps) {
   return (
+    <>
+    {/* CS-C3：用户 token 配额条（enabled=false/读取失败=静默隐藏；done 轮刷新+60s 兜底轮询） */}
+    <QuotaBadge refreshKey={quotaRefreshKey} />
     <Composer
       value={input}
       onChange={(v) => onInputChange(v)}
@@ -170,5 +177,6 @@ export function ComposerAreaWrapper({
       }
       textareaRef={textareaRef}
     />
+    </>
   );
 }

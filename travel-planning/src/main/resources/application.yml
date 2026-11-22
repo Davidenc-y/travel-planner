@@ -173,6 +173,12 @@ travel:
     budget:
       hourly-tokens: 200000
       daily-tokens: 500000
+      # CS-C1：用户级轮次配额（修订⑬a 唯一落点=本节，application-chat.yml 无该节禁误建；
+      # 镜像全局默认=单用户行为 1:1；E-7 回退键：enabled=false 不检查不记账，snapshot 返回 enabled=false 供前端隐藏配额条）
+      user:
+        enabled: true
+        hourly-tokens: 600000
+        daily-tokens: 3000000
   rate-limit:
     anonymous-per-ip: true
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后

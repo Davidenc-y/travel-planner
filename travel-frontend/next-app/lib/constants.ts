@@ -53,7 +53,21 @@ export const ERROR_CODE = {
   ADMIN_FORBIDDEN: 40307,
   /** CK-B4：注入防线阻断（ChatGuardStep 注入分支收编码；40305 毒性不变） */
   GUARD_INJECTION_BLOCKED: 40308,
+  /** CS-C3（修订⑦配套）：用户级轮次 token 配额超限（40303 充值语义禁复用） */
+  USAGE_LIMIT: 40309,
 } as const;
+
+// CS-C3：兜底原因粗归因文案（对齐后端 FallbackReason 枚举；粗粒度 only，禁日志细节）
+export const FALLBACK_REASON_TEXT: Record<string, string> = {
+  SAFETY_BLOCKED: '消息未通过安全检查，已被拦截',
+  DATA_INCOMPLETE: '相关知识数据暂不完整，回答可能有限',
+  PERMISSION_DENIED: '没有访问所需资源的权限',
+  BUDGET_EXCEEDED: '当前用量已达上限，请稍后再试',
+  MODEL_TIMEOUT: '模型响应超时，本次回答可能不完整',
+  MODEL_UNAVAILABLE: '模型服务暂时不可用',
+  RATE_LIMITED: '操作过于频繁，请稍后再试',
+  INTERNAL: '服务内部错误，请稍后重试',
+};
 
 /** 景点类型标签（attractions 页与后端枚举对齐） */
 export const ATTRACTION_TYPE_LABELS: Record<string, string> = {

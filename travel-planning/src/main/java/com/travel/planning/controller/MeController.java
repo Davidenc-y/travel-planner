@@ -34,6 +34,7 @@ public class MeController {
     private final UserService userService;
     private final UserUsageStatsService userUsageStatsService;
     private final AdminAccessService adminAccessService;
+    private final com.travel.domain.service.quota.UserQuotaService userQuotaService;
 
     @GetMapping("/me")
     public R<Map<String, Object>> me() {
@@ -71,5 +72,13 @@ public class MeController {
     public R<UsageStatsDTO> usageStats(@RequestParam(defaultValue = "30") Integer rangeDays) {
         int range = (rangeDays != null && rangeDays == 7) ? 7 : 30;
         return R.ok(userUsageStatsService.getUsageStats(AuthUtils.resolveUserId(), range));
+    }
+
+    /** CS-C1：当前用户 token 配额快照（前端配额条数据源；JWT 面随本控制器既有拦截链；
+     *  路径与既有 /me/usage-stats 同族命名=修订⑯b usage-quota 口径，白名单全路径 /api/v1/users/me/usage-quota）。 */
+    @GetMapping("/me/usage-quota")
+    public R<com.travel.domain.service.quota.UserQuotaService.QuotaSnapshot> usageQuota() {
+        Long userId = AuthUtils.resolveUserId(); // :40 既有同款形态
+        return R.ok(userQuotaService.snapshot(userId));
     }
 }

@@ -18,13 +18,19 @@ public class TurnCancellationRegistry {
     /** P-BJ1：注册时间戳（nanoTime 单调钟），TTL 清扫判据 */
     private final ConcurrentMap<String, Long> registeredAt = new ConcurrentHashMap<>();
 
+    /**
+     * CS-A2（E-189 轮次尝试身份化）：注册=新尝试——新尝试换新实例替换旧映射，旧持有者持旧实例，
+     * 其迟到 cancel/清理只作用于自身；跨尝试复用陈旧已取消令牌=遗留#6 亚秒竞态根源。
+     */
     public TurnCancellation register(String clientMessageId) {
         if (clientMessageId == null || clientMessageId.isBlank()) {
             return TurnCancellation.NOOP;
         }
         // M6-42：令牌携带 key，供图内 TokenUsageInterceptor 从 RunnableConfig metadata 取 key 查登记
         registeredAt.putIfAbsent(clientMessageId, System.nanoTime());
-        return cancellations.computeIfAbsent(clientMessageId, TurnCancellation::new);
+        TurnCancellation fresh = new TurnCancellation(clientMessageId);
+        cancellations.put(clientMessageId, fresh);
+        return fresh;
     }
 
     /**
@@ -70,5 +76,10 @@ public class TurnCancellationRegistry {
             cancellations.remove(clientMessageId);
             registeredAt.remove(clientMessageId);
         }
+    }
+
+    /** CS-A2：条件移除——仅当 map 仍持有该实例（新尝试已替换时不误删新令牌）。 */
+    public boolean remove(String clientMessageId, TurnCancellation expected) {
+        return cancellations.remove(clientMessageId, expected);
     }
 }

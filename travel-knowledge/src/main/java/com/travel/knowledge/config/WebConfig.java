@@ -25,9 +25,10 @@ public class WebConfig implements WebMvcConfigurer {
         this.internalTokenInterceptor = internalTokenInterceptor;
     }
 
-    // F87/F92：精确来源可配置；叠加 localhost:* 通配覆盖任意前端端口
-    @Value("${travel.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100}")
-    private String allowedOrigins;
+    // CS-E5：CORS 单源化（F87/F92 精确来源可配置+localhost:* 通配叠加面随迁
+    // CorsMappingsHelper；三键 Environment 直读等价，行为逐字节保持）
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.core.env.Environment env;
 
     // Y-2b：旧限流拦截器退役开关（显式登记现状值=true=注册，缺省=true 字节等价）；
     // 置 false=退役注册点（Bean 保留不阻断启动），限流交 SENTINEL_ENABLED 主闸开启后的
@@ -37,37 +38,9 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/v1/attractions/**")
-                .allowedOriginPatterns(mergeOrigins())
-                .allowedMethods("GET", "POST", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(true)
-                .maxAge(3600);
-        // F121：对象访问网关（图片 <img>/fetch 跨域）
-        registry.addMapping("/api/v1/files/**")
-                .allowedOriginPatterns(mergeOrigins())
-                .allowedMethods("GET", "POST", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(true)
-                .maxAge(3600);
-    }
-
-    /** CO-C6：本机 origin 附加开关（默认 false=不追加 localhost 通配——与 planning/gateway
-     *  同键同构；载体=kn yml travel.cors 节+local profile true 双位，E-158 同批；
-     *  true=原恒加行为回退键）。 */
-    @Value("${travel.cors.local-origins-enabled:false}")
-    private boolean localOriginsEnabled;
-
-    private String[] mergeOrigins() {
-        String[] exact = allowedOrigins.split(",");
-        if (!localOriginsEnabled) {
-            return exact; // CO-C6：门关=精确来源列表（与 planning WebConfig 同构）
-        }
-        String[] all = new String[exact.length + 2];
-        System.arraycopy(exact, 0, all, 0, exact.length);
-        all[exact.length] = "http://localhost:*";
-        all[exact.length + 1] = "http://127.0.0.1:*";
-        return all;
+        // CS-E5：单源注册（knowledge=双 mapping 三方法）
+        com.travel.common.config.CorsMappingsHelper.register(env, registry,
+                "GET,POST,OPTIONS", "/api/v1/attractions/**", "/api/v1/files/**");
     }
 
     @Override

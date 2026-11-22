@@ -29,8 +29,8 @@ public interface GroundingChecker {
 
     Logger LOG = LoggerFactory.getLogger(GroundingChecker.class);
 
-    /** CK-C5：业务话术迁业务——default 空实现（空=不标注），AttractionGroundingChecker
-     *  覆盖返回现文案（框架零业务词；接口消费方经 unknownSourceMark() 取值）。 */
+    /** CK-C5：业务话术迁业务——default 空实现（空=不标注），业务实现覆盖返回现文案
+     *  （框架零业务词；接口消费方经 unknownSourceMark() 取值）。 */
     default String unknownSourceMark() {
         return "";
     }
@@ -49,8 +49,8 @@ public interface GroundingChecker {
     Pattern TIME_PREFIX = Pattern.compile(
             "^\\s*\\d{1,2}:\\d{2}(?:\\s*[-—~至到]\\s*\\d{1,2}:\\d{2})?\\s*");
 
-    /** BU-13②（R27）：非景点行前缀词表——default 方法（缺省空表=框架中性）；
-     *  停用词=业务判断语义，业务实现覆盖注入（原常量词表迁 AttractionGroundingChecker）。 */
+    /** BU-13②（R27）：非业务行前缀词表——default 方法（缺省空表=框架中性）；
+     *  停用词=业务判断语义，业务实现覆盖注入（原常量词表迁业务实现）。 */
     default List<String> skipPrefixes() {
         return List.of();
     }
@@ -59,7 +59,7 @@ public interface GroundingChecker {
      * 校验子 Agent 输出 JSON 中引用的景点名是否落在候选集中。
      *
      * @param candidateNames 候选集条目名（宿主装配侧提供；空集=无候选，跳过校验）
-     * @param outputJson     子 Agent 输出的 attractions JSON 数组文本（或含该数组的整段回答）
+     * @param outputJson     子 Agent 输出的业务节点数组（载体键面）JSON 文本（或含该数组的整段回答）
      * @return 校验报告；候选集为空或输出不可解析时按“未校验”返回（total=0）
      */
     default GroundingReport check(Set<String> candidateNames, String outputJson) {
@@ -73,7 +73,7 @@ public interface GroundingChecker {
 
     /**
      * M8-7：对<b>任意输出文本</b>做引用校验——兼容三种形态：
-     * ① JSON 数组（原 check）；② 嵌套 JSON（routePlan {@code days[].attractions[].name}）；
+     * ① JSON 数组（原 check）；② 嵌套 JSON（计划结构 {@code days[].attractions[].name} 载体键形态）；
      * ③ 格式化文本（宿主渲染器输出的编号/圆点列表）。
      *
      * <p>真实链路实证：聊天回答被渲染成「1. 景点条目（分类·…）」形态、候选条目 routePlan 是
@@ -134,7 +134,7 @@ public interface GroundingChecker {
     }
 
     /** 从文本中提取 JSON 数组并解析每个元素的 name 字段（失败返回空列表）。
-     *  CM-E4：原名 extractNames 与迁移面冲突（extractAttractionNames→extractNames），
+     *  CM-E4：原名 extractNames 与迁移面冲突（原名含业务词→extractNames 改名消歧），
      *  本私有面改名 extractNamesFromJsonArray（名外语义消歧；唯一消费点=check():70）。 */
     private static List<String> extractNamesFromJsonArray(String text, java.util.List<String> skipPrefixes) {
         try {

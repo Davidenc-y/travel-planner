@@ -515,13 +515,16 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             // BU-1（E-111 三分）：限流→40301 上抛（禁吞成兜底文案，同额度语义）
             ModelQuotaExceptionSupport.rethrowIfRateLimited(e);
             ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
+            // CS-C2（修订④）：预算超限→40309 上抛（兜底折叠点 rethrow 族末尾，三折叠点齐配）
+            ModelQuotaExceptionSupport.rethrowIfBudgetExceeded(e);
             log.warn("[ChatRouting][graph-stream] 阻塞降级失败兜底: {}", e.getMessage());
             blocking = new ChatRoutingStep.RouteResult(
-                    com.travel.domain.service.support.ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true);
+                    com.travel.domain.service.support.ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true,
+                    null, com.travel.domain.agent.support.FallbackReason.classify(e).name());
         }
         // T-2：5 参构造透传 writtenItineraryId（阻塞降级路径回写 id 与图流分支对齐）
         return new ChatRoutingStep.StreamRouteResult(blocking.response(), blocking.aiTokens(),
-                blocking.fallback(), false, blocking.writtenItineraryId());
+                blocking.fallback(), false, blocking.writtenItineraryId(), blocking.fallbackReason());
     }
 
     /** M15-1：PLANNING/REFINE 前拼接天气参考段；不可用时不改变输入。 */

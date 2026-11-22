@@ -17,11 +17,11 @@ import java.util.Map;
  * <p>语义平移对照（逐字）：
  * <li>GTE/LTE 数值（BigDecimal compareTo≥0/≤0；null 值=过滤，评分面诚实降级同构）</li>
  * <li>LTE on 价格列：宿主折算面已归零的行值同构（折算语义由宿主持有）</li>
- * <li>EQ：equals（freeOnly 面=free_entry EQ 1）</li>
- * <li>COVERS：open_hours 文本（"HH:mm-HH:mm"）+ value="after,before" 访问窗——
+ * <li>EQ：equals（freeOnly 面=结构化字段示例 EQ 1）</li>
+ * <li>COVERS：结构化字段示例文本（"HH:mm-HH:mm"）+ value="after,before" 访问窗——
  *     HH:mm 同格式字典序=时间序（零依赖面；open ≤ after && close ≥ before 覆盖判定；
  *     文本不可解析=过滤=诚实降级同构）</li>
- * <li>SORT_KEY/sortBy：rating 降序（null 尾置）+ticket_price 升序（freeEntry 折算面同构）</li>
+ * <li>SORT_KEY/sortBy：结构化字段示例降序（null 尾置）+次字段升序（折算面同构）</li>
  * <li>空 spec 谓词=E-171 禁全表扫（validator 上游已拦；本方法防御面直返原样）</li></p>
  *
  * <p>并存定性（02 复审声明）：ConstraintFilterEngine 继续 serves RagController 后置面
@@ -57,8 +57,8 @@ public class InMemoryCompiler implements SpecCompiler {
         if (spec.sortBy() != null) {
             var fs = catalog == null ? null : catalog.field(spec.sortBy());
             String column = fs != null && fs.column() != null ? fs.column() : spec.sortBy();
-            // CO-C3b：排序方向声明化（FieldDef.sortDirection；缺省 desc=rating 现行为；
-            // ticket_price 现升序由 yml 声明 sort-direction: asc 承载=码内分派字面量退役）
+            // CO-C3b：排序方向声明化（FieldDef.sortDirection；缺省 desc=结构化字段示例缺省行为；
+            // 升序面由 yml 声明 sort-direction: asc 承载=码内分派字面量退役）
             String direction = fs != null && fs.sortDirection() != null
                     ? fs.sortDirection() : "desc";
             if ("asc".equalsIgnoreCase(direction)) {
@@ -110,7 +110,7 @@ public class InMemoryCompiler implements SpecCompiler {
         return val.compareTo(th) <= 0;
     }
 
-    /** COVERS：open_hours 文本 "HH:mm-HH:mm" × value "after,before" 访问窗覆盖判定。 */
+    /** COVERS：结构化字段示例文本 "HH:mm-HH:mm" × value "after,before" 访问窗覆盖判定。 */
     private boolean coversKeep(Object v, Object window) {
         String text = v == null ? "" : v.toString().trim();
         int sep = text.indexOf('-');
@@ -148,7 +148,7 @@ public class InMemoryCompiler implements SpecCompiler {
         }
     }
 
-    /** 降序（null 尾置——sortByRatingDesc 逐字）。 */
+    /** 降序（null 尾置——既有排序方法逐字）。 */
     private List<StructQueryResult.Row> sortByDesc(List<StructQueryResult.Row> rows, String column) {
         List<StructQueryResult.Row> out = new ArrayList<>(rows);
         Map<StructQueryResult.Row, BigDecimal> cache = new LinkedHashMap<>();

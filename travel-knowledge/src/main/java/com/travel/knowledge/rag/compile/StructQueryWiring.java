@@ -25,8 +25,8 @@ import java.util.List;
  * （行源 List.of() 占位）/Es/Milvus（expr 产物无执行适配器，胜出即 ISE 死端）三编译器
  * **从注册表移除**（类保留+javadoc 注记：待 CP 批接线后再注册）。择优空集=QueryExecutor
  * RejectException("no_compiler")=fail-closed 诚实态（优于 expr 串进 sql 槽死端）。
- * audit=缺省 null（t_agent_trace 适配列 D 系收尾候选）；rateLimiter=按面
- * 独立桶（structquery 面 key）。</p>
+ * audit=缺省 null（t_agent_trace 适配列 D 系收尾候选）；rateLimiter=共享 knowledge guard
+ * 桶（QPS 预算全局共享——独立桶为远期披露项）。</p>
  */
 @Slf4j
 @Configuration

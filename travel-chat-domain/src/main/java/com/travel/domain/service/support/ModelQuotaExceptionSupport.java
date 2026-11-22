@@ -208,4 +208,27 @@ public final class ModelQuotaExceptionSupport {
                     ErrorCode.MODEL_UNAVAILABLE.message(), e);
         }
     }
+
+    /**
+     * CS-C2（修订④）：沿 cause 链（最多 16 层，同族走查深度）识别 LLMBudgetGuard
+     * 预算超限异常 → 上抛业务异常 40309 USAGE_LIMIT_EXCEEDED（修订⑦：与 C1 用户配额
+     * 同码异文案——预算超限不再折成 GENERIC 兜底回复）。已是 40309 业务异常则原样上抛
+     * （同 rethrowIf* 族防多层包装形）。未命中则静默返回。
+     */
+    public static void rethrowIfBudgetExceeded(Throwable e) {
+        if (e instanceof BusinessException be
+                && be.getCode() == ErrorCode.USAGE_LIMIT_EXCEEDED.code()) {
+            throw be;
+        }
+        Throwable cur = e;
+        int depth = 0;
+        while (cur != null && depth < 16) {
+            if (cur instanceof com.agentic.framework.gateway.guard.LLMBudgetGuard.LLMBudgetExceededException) {
+                throw new BusinessException(ErrorCode.USAGE_LIMIT_EXCEEDED.code(),
+                        "模型用量已达本时段服务上限，请稍后再试", cur);
+            }
+            cur = cur.getCause();
+            depth++;
+        }
+    }
 }

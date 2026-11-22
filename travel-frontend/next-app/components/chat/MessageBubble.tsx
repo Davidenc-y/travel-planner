@@ -8,7 +8,7 @@ import type { ChatMessage, MessageProcess, ThinkingLine } from '@/types';
 import { groupThinkingLines, stageMeta } from '@/lib/thinking-stage';
 import { cn } from '@/lib/utils';
 import { buildItineraryUrl } from '@/lib/url-guard';
-import { STREAM_MARKDOWN_PREF_KEY } from '@/lib/constants';
+import { STREAM_MARKDOWN_PREF_KEY, FALLBACK_REASON_TEXT } from '@/lib/constants';
 import { copyText } from '@/lib/clipboard';
 import { formatClockTime, formatDurationShort } from '@/lib/time-format';
 import { RevealQueue } from '@/lib/reveal-queue';
@@ -201,6 +201,12 @@ function MessageBubbleInner({ message, onRegenerate, onEditResend }: MessageBubb
           <span className="text-[10px] text-ink-faint/70">
             {formatClockTime(message.createdAt)}
           </span>
+          {/* CS-C3：兜底归因 subdued 行（气泡尾部；FALLBACK_REASON_TEXT 集中码表映射） */}
+          {!isUser && message.fallbackReason && FALLBACK_REASON_TEXT[message.fallbackReason] && (
+            <span className="text-xs text-gray-400">
+              {FALLBACK_REASON_TEXT[message.fallbackReason]}
+            </span>
+          )}
           {!isUser && message.tokens != null && (
             <span className="text-[10px] text-ink-faint/70">· {message.tokens} tokens</span>
           )}

@@ -2,7 +2,9 @@ package com.travel.common.util;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * M18-2：classpath prompts/*.st 轻量加载器（common 层，knowledge/chat-domain 共用）。
@@ -13,7 +15,17 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PromptFiles {
 
-    private static final ConcurrentHashMap<String, String> CACHE = new ConcurrentHashMap<>();
+    /** CS-E4：LRU 帽 256——键域实际有限（磁盘提示词文件名），帽为防御性上界
+     *  （同族判例：LAST_CANCEL_AT 512 窗口清除；accessOrder+removeEldestEntry+
+     *  synchronizedMap=读写全互斥保证 accessOrder 结构变更线程安全；get() 的
+     *  computeIfAbsent 语义与缺失快速失败行为零变——异常时不落缓存）。 */
+    private static final Map<String, String> CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > 256;
+                }
+            });
 
     private PromptFiles() {
     }

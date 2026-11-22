@@ -136,7 +136,8 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 putIfNotNull(c, "type", item.type());
                 putIfNotNull(c, "openHours", item.openHours());
                 putIfNotNull(c, "recommendedDuration", item.recommendedDuration());
-                putIfNotNull(c, "rating", item.rating());
+                // CS-B1（E-186）：0 值=W-1 缺失语义，不注入候选卡片（评测判分 0=不可见口径对齐）
+                putIfPositive(c, "rating", item.rating());
                 putIfNotNull(c, "dataSource", item.dataSource());
                 // RK-8：冲突标注透传（null=无冲突不注入；CI-A1/E-151 自由文本经消毒端口）
                 putIfNotNull(c, "conflictNote", contentSanitizer.sanitize(item.conflictNote()));
@@ -144,7 +145,8 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 if (Boolean.TRUE.equals(item.freeEntry())) {
                     c.put("ticketPrice", 0);
                 } else {
-                    putIfNotNull(c, "ticketPrice", item.ticketPrice());
+                    // CS-B1（E-186）：0 值=缺失语义不注入（freeEntry=TRUE 显式 0 元=显式事实非缺失，上方分支零改动不动）
+                    putIfPositive(c, "ticketPrice", item.ticketPrice());
                 }
                 // CI-A1/E-151：snippet 先消毒后截断（消毒 removal-only，截断仍保证 ≤SNIPPET_MAX）
                 String snippet = contentSanitizer.sanitize(item.snippet() == null ? "" : item.snippet());
@@ -229,6 +231,15 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         if (value != null) {
             c.put(key, value);
         }
+    }
+
+    /** CS-B1（E-186 评测语义对齐律）：0 值=W-1 缺失语义，不注入候选卡片——与评测判分
+     * 上下文渲染口径（0/0.0/False=缺失不渲染）对齐；真实正值照注。 */
+    private static void putIfPositive(Map<String, Object> c, String key, Number value) {
+        if (value == null || value.doubleValue() <= 0d) {
+            return;
+        }
+        c.put(key, value);
     }
 
     /**

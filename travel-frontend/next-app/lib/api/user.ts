@@ -20,3 +20,12 @@ export const userApi = {
       params: { rangeDays },
     }),
 };
+
+/** CS-C3：用户 token 配额快照（QuotaBadge 数据源；修订⑥=planningApi.get<R<...>> 同款包装；
+ *  匿名 401/网络失败自然抛出，调用方 catch 静默隐藏）。 */
+export async function fetchUsageQuota(): Promise<import('@/types').UsageQuotaSnapshot | null> {
+  const resp = await planningApi.get<R<import('@/types').UsageQuotaSnapshot>>(
+    '/api/v1/users/me/usage-quota',
+  );
+  return resp.data?.data ?? null;
+}

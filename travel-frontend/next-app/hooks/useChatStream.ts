@@ -30,6 +30,8 @@ export interface StreamedResult {
   sessionTitle?: string;
   /** B3/09 C-07：done 事件携带的本轮 token 数（后端已有字段，此前被丢弃） */
   tokens?: number;
+  /** CS-C3：done 帧兜底归因（仅 fallback 轮发射；气泡尾部 subdued 行渲染） */
+  fallbackReason?: string;
   /** M10-1b：业务错误已在 hook 内处理（如 40303 已提示+气泡），调用方不再兜底 */
   handled?: boolean;
   suggestion?: AnchorSuggestion;
@@ -255,6 +257,8 @@ export function useChatStream(
     const doneState: {
       sessionTitle?: string;
       tokens?: number;
+      /** CS-C3：done 帧兜底归因透出 */
+      fallbackReason?: string;
       /** CR-A3：done 帧可选终稿（图流 token 流=裸文本，标注后全文经此替换展示） */
       finalContent?: string;
       suggestion?: { type: string; itineraryId: number; title: string };
@@ -317,6 +321,10 @@ export function useChatStream(
           onDone: (p) => {
             doneState.sessionTitle = p.sessionTitle;
             doneState.tokens = p.tokens;
+            // CS-C3：done 帧兜底归因（仅 fallback 轮发射）
+            if (p.fallbackReason) {
+              doneState.fallbackReason = p.fallbackReason;
+            }
             // CR-A3：finalContent 可选消费（存在=替换 streamed 文本；阻塞路径无此字段=字节等价）
             if (p.finalContent) {
               doneState.finalContent = p.finalContent;
@@ -348,6 +356,7 @@ export function useChatStream(
           text: finalText,
           sessionTitle: doneState.sessionTitle,
           tokens: doneState.tokens,
+          fallbackReason: doneState.fallbackReason,
           suggestion: doneState.suggestion,
           preferenceConflict: doneState.preferenceConflict,
           preferenceSync: doneState.preferenceSync,
@@ -374,6 +383,17 @@ export function useChatStream(
           const handled: StreamedResult = { text: '', handled: true };
           stashIfPageGone(handled);
           store.activeTurn = null; // CN-A4a：handled 收尾清档案
+          return handled;
+        }
+        // CS-C3（修订⑦配套）：40309 用户配额/服务预算超限——镜像 40303 handled 形态
+        // （toast 动态 message+⚠️ 气泡，handled=true 禁 JSON 重试）
+        if (code === ERROR_CODE.USAGE_LIMIT) {
+          const quotaText = getErrorMessage(err);
+          errorHandlers?.onToastError?.(quotaText);
+          errorHandlers?.onAssistantError?.(sid, `⚠️ ${quotaText}`);
+          const handled: StreamedResult = { text: '', handled: true };
+          stashIfPageGone(handled);
+          store.activeTurn = null;
           return handled;
         }
         // P1：中途断线（网络错误、无业务码）且已收到部分内容 → 同键 + Last-Event-ID 续传

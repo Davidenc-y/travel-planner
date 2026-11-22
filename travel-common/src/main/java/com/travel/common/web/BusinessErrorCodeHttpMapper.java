@@ -27,6 +27,8 @@ public final class BusinessErrorCodeHttpMapper implements ErrorCodeHttpMapper {
             Map.entry(40304, 503),
             // CA-4a：40305 CONTENT_BLOCKED 登记（新 ErrorCode 同轮同步判例；403 同族）
             Map.entry(40305, 403),
+            // CS-C1：40309 USAGE_LIMIT_EXCEEDED 登记（新 ErrorCode 同轮同步判例同款；用户级配额超限=429 同 RATE_LIMITED 40301 族）
+            Map.entry(40309, 429),
             Map.entry(40101, 401),
             Map.entry(40102, 401),
             Map.entry(40103, 401),

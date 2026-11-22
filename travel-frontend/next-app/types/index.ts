@@ -174,6 +174,8 @@ export interface ChatMessage {
   role: string;
   content: string;
   tokens?: number;
+  /** CS-C3：done 帧兜底归因透出（粗粒度类别名，FALLBACK_REASON_TEXT 映射渲染） */
+  fallbackReason?: string;
   createdAt?: string;
   /** PE-03/F-13：乐观消息的本地稳定 key（后端 id 到达前用作 React key） */
   localKey?: string;
@@ -181,6 +183,15 @@ export interface ChatMessage {
   process?: MessageProcess;
   /** B3/09 C-09：JSON 兜底路径返回的行程 id（SSE done 暂无该字段，就绪后自动获得） */
   itineraryId?: number;
+}
+
+/** CS-C3：用户 token 配额快照（对齐后端 UserQuotaService.QuotaSnapshot） */
+export interface UsageQuotaSnapshot {
+  enabled: boolean;
+  hourlyLimit: number;
+  hourlyUsed: number;
+  dailyLimit: number;
+  dailyUsed: number;
 }
 
 export interface ChatSession {

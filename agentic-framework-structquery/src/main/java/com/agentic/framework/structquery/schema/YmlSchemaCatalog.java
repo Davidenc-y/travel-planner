@@ -9,17 +9,17 @@ import java.util.Set;
 
 /**
  * CN-D5a：yml 声明式 SchemaCatalog（{@code agentic.structquery.schemas.*} 绑定；
- * 业务 yml 面=attraction 契约，§三 目标架构）。缺省空目录（fields 空=field(name) 返回
+ * 业务 yml 面=中性示例 entity 契约（宿主业务形态自持），§三 目标架构）。缺省空目录（fields 空=field(name) 返回
  * null=validate 面白名单全拒——fail-closed 语义，非 fail-open）。
  *
- * <p>绑定形态：attraction 面 fields 直挂（单 active schema 语义=SchemaCatalog 接口无
+ * <p>绑定形态：示例 entity 面 fields 直挂（单 active schema 语义=SchemaCatalog 接口无
  * schema 名参数；多 schema 扩展列 D 系后续裁决）。列权限=fields 白名单（E-171：非白名单
  * 列禁入谓词/排序）。</p>
  */
 @ConfigurationProperties(prefix = "agentic.structquery.schemas")
 public class YmlSchemaCatalog implements SchemaCatalog {
 
-    /** attraction 面 fields 白名单（键=逻辑字段名，值=列定义）。缺省空=fail-closed。 */
+    /** 示例 entity 面 fields 白名单（键=逻辑字段名，值=列定义）。缺省空=fail-closed。 */
     private Map<String, FieldDef> fields = new LinkedHashMap<>();
 
     /** 可排序列集合（SORT_KEY op 白名单）。 */

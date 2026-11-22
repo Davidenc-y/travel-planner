@@ -20,6 +20,7 @@ import com.travel.domain.service.support.ChatPreferenceLogSupport;
 import com.agentic.framework.stream.service.executor.ChatStreamExecutor;
 import com.agentic.framework.stream.service.executor.ChatProgressListener;
 import com.travel.memory.pipeline.ChatBreakpointStore;
+import com.travel.memory.pipeline.SessionTurnGateStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -126,6 +127,24 @@ public class StreamOrchestrationCoordinator {
         log.info("[ResumeLedger] enabled={}（false=Nacos 压键或旧包暴露面）", resumeLedgerEnabled);
     }
 
+    /** CS-A1b（E-189）：轮次门（可选件；直构路径默认 null→claim=-1 fail-open=纯旧语义）。 */
+    private SessionTurnGateStore turnGateStore;
+
+    /** CS-A1b（E-189）：轮次门——bean 路径 Spring 注入；直构路径 null→claim=-1 fail-open（同 resumeLedger 可选件语义）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTurnGateStore(SessionTurnGateStore turnGateStore) {
+        this.turnGateStore = turnGateStore;
+    }
+
+    /** CS-C1：用户级配额记账（可选件；null=跳过记账，修订⑩同款可选语义）。 */
+    private com.travel.domain.service.quota.UserQuotaService userQuotaService;
+
+    /** CS-C1：轮末记账——bean 路径 Spring 注入；直构路径 null→跳过记账（可选件语义）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUserQuotaService(com.travel.domain.service.quota.UserQuotaService userQuotaService) {
+        this.userQuotaService = userQuotaService;
+    }
+
 
     private final ChatPreferenceLogSupport chatPreferenceLogSupport = new ChatPreferenceLogSupport();
     private final ChatBudgetStep chatBudgetStep;
@@ -185,8 +204,12 @@ public class StreamOrchestrationCoordinator {
         CancellationState turnState = CancellationState.RUNNING;
         // M6-44：Redis 中断标记作为跨实例权威兜底——Pub/Sub 广播丢失/订阅未建立时，
         // 图流节点边界与拦截器仍能读到标记并停止（external check 由 isCancelled 组合）
+        // CS-A1b（E-189）：轮次门领号——跨实例位移仲裁（新轮 INR 覆盖式递增；-1=fail-open 跳过）
+        long turnEpoch = turnGateStore != null ? turnGateStore.claimEpoch(sessionId) : -1L;
+        // M6-44 原语义保留 + CS-A1b 位移复合：Redis 中断标记 ∨ epoch 被更新轮次取代
         cancellation.attachExternalCancelCheck(
-                () -> breakpointStore.isInterrupted(clientMessageId));
+                () -> breakpointStore.isInterrupted(clientMessageId)
+                        || (turnEpoch > 0 && turnGateStore.isDisplaced(sessionId, turnEpoch)));
         try {
             // M6-36：重试先清除旧中断标记，避免恢复时被残留标记再次取消
             breakpointStore.clearInterrupt(clientMessageId);
@@ -479,7 +502,7 @@ public class StreamOrchestrationCoordinator {
                 // JSON 路径 auto-anchor/preferenceSync/itineraryId 填充此前恒 null）
                 routed = new ChatRoutingStep.StreamRouteResult(blocking.response(),
                         blocking.aiTokens(), blocking.fallback(), false,
-                        blocking.writtenItineraryId());
+                        blocking.writtenItineraryId(), blocking.fallbackReason());
             } else {
                 routed = resumeSeed == null
                         ? chatRoutingStep.routeStream(intent, composed, userId, sessionId,
@@ -508,6 +531,11 @@ public class StreamOrchestrationCoordinator {
                 chatPersistenceStep.failTurn(clientMessageId);
             } else {
                 chatPersistenceStep.completeTurn(clientMessageId, assistantMessageId);
+            }
+            // CS-C1：轮末记账（best-effort 粗粒度：中断轮在上方 :513 检查点抛出不达此处=不计量；
+            // aiTokens=routed 产物局部可达处，failTurn/completeTurn 分支同形；null=可选件跳过）
+            if (userQuotaService != null) {
+                userQuotaService.recordUsage(userId, aiTokens);
             }
 
             // M6：真 token 流已在路由阶段逐增量输出，避免重复发送完整回答；
@@ -637,6 +665,11 @@ public class StreamOrchestrationCoordinator {
             if (response != null && !response.isBlank()) {
                 doneExtras.put("finalContent", response);
             }
+            // CS-C2：done 帧增量字段 fallbackReason（兜底归因透出；修订⑫d 通道预留超集=
+            // 未发射值永不渲染；doneExtras verbatim 透传=零框架改动）
+            if (routed.fallback() && routed.fallbackReason() != null) {
+                doneExtras.put("fallbackReason", routed.fallbackReason());
+            }
             return new ChatStreamExecutor.ChatStreamResult(
                     response, aiTokens, routed.fallback(),
                     assistantMessageId, prepared.sessionTitle(),
@@ -712,7 +745,8 @@ public class StreamOrchestrationCoordinator {
             chatPersistenceStep.failTurn(clientMessageId);
             throw e;
         } finally {
-            cancellationRegistry.remove(clientMessageId);
+            // CS-A2：条件移除——仅当 map 仍持本轮实例（新尝试已替换时不误删新令牌；NOOP 实例 remove(key,NOOP)=false 无害）
+            cancellationRegistry.remove(clientMessageId, cancellation);
         }
     }
 

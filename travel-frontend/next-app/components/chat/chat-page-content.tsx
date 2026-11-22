@@ -17,7 +17,8 @@ import { useAuth } from '@/lib/auth-context';
 import type { ChatMessage, ChatResponse } from '@/types';
 import { generateUUID } from '@/lib/utils';
 import { guardInput } from '@/lib/input-guard';
-import { ERROR_CODE } from '@/lib/constants';
+import { ERROR_CODE, FALLBACK_REASON_TEXT } from '@/lib/constants';
+import { QuotaBadge } from '@/components/chat/QuotaBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TurnScrollbar } from '@/components/chat/TurnScrollbar';
 import { Button } from '@/components/ui/button';
@@ -648,6 +649,7 @@ function ChatContent() {
         createdAt: new Date().toISOString(),
         localKey: `a-${clientMessageId}`,
         tokens: streamed.tokens,
+        fallbackReason: streamed.fallbackReason, // CS-C3：done 帧兜底归因（气泡尾部 subdued 行）
         process: {
           stages: stages.length > 0
             ? stages
@@ -672,16 +674,18 @@ function ChatContent() {
         return;
       }
       const code = httpErrorCode(err);
-      // M7 Batch 3：所选模型不可用 → 提示并回退智能默认（不重复尝试同模型）
-      if (code === ERROR_CODE.MODEL_NOT_FOUND) {
       // CP-D3①（F-2）：停止轮/拦截轮文案分流（禁共用泛化错误文案——CO E2E F-2 判例）：
       // 停止竞态已由上方 E-183 前置守卫分流（原内嵌 stopRequestedRef 检查冗余删除）；
       // 拦截轮（40308 注入/40305 毒性）=「内容包含违规内容已拦截」
+      // CS-C3④：修复嵌套错位——拦截分支原误嵌 MODEL_NOT_FOUND 块内永不生效；现并列前置
+      //（toast 用集中码表 FALLBACK_REASON_TEXT.SAFETY_BLOCKED，气泡不再走"抱歉"兜底）
       const interceptCode = httpErrorCode(err);
       if (interceptCode === ERROR_CODE.GUARD_INJECTION_BLOCKED || interceptCode === ERROR_CODE.CONTENT_BLOCKED) {
-        toast.error('内容包含违规内容已拦截');
+        toast.error(FALLBACK_REASON_TEXT.SAFETY_BLOCKED);
         return;
       }
+      // M7 Batch 3：所选模型不可用 → 提示并回退智能默认（不重复尝试同模型）
+      if (code === ERROR_CODE.MODEL_NOT_FOUND) {
         toast.error('所选模型不可用，已切换回智能默认');
         modelPref.select('');
         return;
@@ -940,6 +944,7 @@ function ChatContent() {
             模型选择语义不变：localStorage travel.model / dropUp / 40005 拦截，R11） */}
         <ComposerAreaWrapper
           input={input}
+          quotaRefreshKey={messages.length}
           onInputChange={(v) => setDrafts((prev) => ({ ...prev, [activeDraftKey]: v }))}
           onSend={() => handleSend()}
           onStop={handleStop}

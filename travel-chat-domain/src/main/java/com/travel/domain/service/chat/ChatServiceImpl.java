@@ -305,11 +305,15 @@ public class ChatServiceImpl implements ChatService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
 
+    /** CS-C1：用户级配额服务（可选字段注入=pipelineOrchestrator 同款；直构/受限上下文 null=配额面 fail-open）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.service.quota.UserQuotaService userQuotaService;
+
     private StreamPreparer streamPreparer() {
         if (streamPreparer == null) {
             streamPreparer = new StreamPreparer(chatGuardStep, chatPersistenceStep, sessionGuardProps,
                     titleProps, sessionStorePort, breakpointStore, cancellationRegistry,
-                    cancellationBroadcaster, modelRegistry, pipelineOrchestrator);
+                    cancellationBroadcaster, modelRegistry, pipelineOrchestrator, userQuotaService);
         }
         return streamPreparer;
     }
