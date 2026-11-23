@@ -1,11 +1,6 @@
 package com.travel.memory.prompt;
 
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
-
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * M3-20：Prompt 模板外置加载器（P1-17）。
@@ -17,22 +12,12 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class PromptTemplates {
 
-    private static final String DIR = "prompts/";
-
-    private final Map<String, String> cache = new ConcurrentHashMap<>();
-
-    /** 按模板名加载（prompts/&lt;name&gt;.st）；缺失即快速失败。 */
+    /** 按模板名加载（prompts/&lt;name&gt;.st）；缺失即快速失败。
+     *  CT-H1③：装载/缓存委托 travel-common PromptFiles（LRU 256 单缓存承接；
+     *  业务内委托方向合法=travel-memory pom 已依赖 common；签名保留=消费面零改动；
+     *  消息锚=classpath:/prompts/&lt;name&gt;.st 含原 "prompts/&lt;name&gt;.st" 子串=测试锚兼容）。 */
     public String load(String name) {
-        return cache.computeIfAbsent(name, this::read);
-    }
-
-    private String read(String name) {
-        try {
-            ClassPathResource resource = new ClassPathResource(DIR + name + ".st");
-            return resource.getContentAsString(StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            throw new IllegalStateException("Prompt 模板缺失: prompts/" + name + ".st", e);
-        }
+        return com.travel.common.util.PromptFiles.get(name);
     }
 
     // ---- Supervisor / 直答 / 回顾 ----

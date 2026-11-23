@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 
-import com.travel.planning.service.export.ItineraryVersionPortImpl;
+import com.travel.planning.service.export.ArtifactSyncAdapter;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -20,7 +20,7 @@ import java.util.List;
  * M18-2：聊天建行程/REFINE 回写的确定性解析词表（travel.itinerary-writeback.parse.*）。
  *
  * <p>此前 6 个正则与城市脏词黑名单（补丁式增长词表）硬编码于
- * {@code ItineraryVersionPortImpl}；本类 yml 单源（planning application.yml），
+ * {@code ArtifactSyncAdapter}；本类 yml 单源（planning application.yml），
  * 值与原代码字面量逐字一致（行为等价红线）。</p>
  */
 @Data

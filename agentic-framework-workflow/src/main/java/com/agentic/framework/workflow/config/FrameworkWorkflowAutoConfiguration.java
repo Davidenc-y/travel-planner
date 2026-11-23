@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 框架工作流装配（BE-9b 壳，BF-9 实质化，BG-4a 条件化；E-68/E-70）。
  *
- * <p>Properties 通道：{@code 迁移期旧键*} 旧键经桥接投影（BO-2b legacy 类已删）+
+ * <p>Properties 通道：{@code legacy 旧键*} 旧键经桥接投影（BO-2b legacy 类已删）+
  * // CH-C2①：ChatCancellationPubSubProperties（agentic.chat.cancellation.*）键绑定注册迁
  * framework-stream 模块 FrameworkStreamAutoConfiguration（CG-D1 合流后类居所=同模块注册）。
  * 注册迁至本类 @EnableConfigurationProperties（原 @Component 走三扫描锚退役）。

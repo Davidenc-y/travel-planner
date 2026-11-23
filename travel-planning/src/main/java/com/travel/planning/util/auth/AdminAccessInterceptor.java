@@ -10,9 +10,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * BY-4e：admin 面纵深第二层（HandlerInterceptor 形态）——/api/v1/admin/** 在
- * JwtAuthInterceptor 之后校验 {@link AdminAccessService#isAdmin}（40302 拒绝）。
+ * JwtAuthInterceptor 之后校验 {@link AdminAccessService#isAdmin}（40307 拒绝）。
  * 既有控制器逐方法 isAdmin 调用保留（纵深不拆，双校验幂等）；匿名（上下文无
- * userId）同 40302 拒绝（admin 面无匿名语义）。异常经 GlobalExceptionHandler
+ * userId）同 40307 拒绝（admin 面无匿名语义）。异常经 GlobalExceptionHandler
  * 走与控制器一致的 403 响应形态。
  */
 @Component
@@ -24,7 +24,7 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         // BZ-audit6：CORS 预检放行——OPTIONS 不携带 Authorization（预检协议如此），拦截器
-        // 抛 40302 会杀死预检导致浏览器面整请求 Network Error（BY-4e 引入的浏览器面看板
+        // 抛 40307（原 40302）会杀死预检导致浏览器面整请求 Network Error（BY-4e 引入的浏览器面看板
         // 回归，BZ E2E 实弹抓出：curl 面无预检故正常）；真实鉴权仍由后续实际请求承担
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
@@ -33,6 +33,6 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
         if (userId != null && adminAccessService.isAdmin(userId)) {
             return true;
         }
-        throw new BusinessException(40302, "无管理员权限");
+        throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无管理员权限");
     }
 }

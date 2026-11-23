@@ -2,6 +2,7 @@ package com.travel.knowledge.rerank;
 
 import org.springframework.validation.annotation.Validated;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -26,8 +27,10 @@ public class RerankProperties {
             "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank";
 
     /** CK-E5：模型键单源（原 DashScopeReranker 构造器 @Value 直注面收敛——键名不变
-     *  travel.rag.rerank.model，默认=BX-4d 换装值 qwen3.7-text-rerank）。 */
-    private String model = "qwen3.7-text-rerank";
+     *  travel.rag.rerank.model）。CT-A4：代码默认置空+@NotBlank（boot 期 fail-fast，
+     *  供值=yml :198/Nacos 双载体同值；缺失=boot 即断，禁静默落默认模型）。 */
+    @NotBlank
+    private String model;
 
     /** 精排前内部候选池大小：检索量放大到 max(topK, candidate-pool)，由 rerank 截回 topK */
     private int candidatePool = 20;

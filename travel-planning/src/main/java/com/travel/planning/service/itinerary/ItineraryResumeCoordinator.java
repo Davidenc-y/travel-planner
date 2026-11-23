@@ -75,7 +75,7 @@ public class ItineraryResumeCoordinator {
             throw new BusinessException(40401, "行程不存在: " + id);
         }
         if (!userId.equals(task.getUserId())) {
-            throw new BusinessException(40302, "无权访问该行程");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
         }
         String status = String.valueOf(task.getStatus());
         boolean resumable = "FAILED".equals(status)

@@ -41,8 +41,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class TokenUsageInterceptor extends ModelInterceptor {
 
     /**
-     * RunnableConfig metadata 传递请求 ID 的键（BM-1b/E-100：ns 拼接，ns=travel 时逐字节
-     * 等价旧字面量 {@code travel_request_id}；R2 矛盾〔BL-5b 声称 MDC ns 化未竟〕由本方法收口）。
+     * RunnableConfig metadata 传递请求 ID 的键（BM-1b/E-100：ns 拼接（缺省 ns 字节等价性凭证由 Nacos 快照与退役规程承载）。
      */
     public static String requestIdKey() {
         return nsHolder().prefix() + "_request_id";

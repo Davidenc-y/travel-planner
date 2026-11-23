@@ -16,7 +16,7 @@ import com.agentic.framework.rag.graph.GraphStorePort;
 /**
  * 框架 RAG 装配（BE-6b 壳，BF-9 实质化，BG-3 条件化；E-68/E-70）。
  *
- * <p>Properties 通道：RagRetrievalProperties（{@code 迁移期旧键*} 既有键绑定，
+ * <p>Properties 通道：RagRetrievalProperties（{@code legacy 旧键*} 既有键绑定，
  * 键零触碰）注册迁至本类 @EnableConfigurationProperties（原 @Component 走 knowledge 扫描退役，
  * 载体字节等价）。零 service @Bean 维持：strategy/rerank/router/RagDispatcher SPI 实现滞留
  * knowledge 侧，本模块无上下文无关的可注册 bean（QueryExpander 族需 LLM/embedding 依赖——
@@ -58,7 +58,7 @@ public class FrameworkRagAutoConfiguration {
      * BO-audit1（2026-10-13）：嵌套 Properties Bean 化——@EnableConfigurationProperties 只注册外层
      * AgenticRagProperties，静态嵌套类不随之成 Bean；WebSearchProviderRegistry 注入
      * AgenticRagProperties$WebSearch 无候选（knowledge 起服崩，仅起服可检缺陷族 #6：模块测试
-     * mock 上下文不装配宿主组合根）。桥接等价：迁移期旧键* 旧键经 NamespaceBridge
+     * mock 上下文不装配宿主组合根）。桥接等价：legacy 旧键* 旧键经 NamespaceBridge
      * 绑定到本 Bean 的字段（R4 绑定链）。
      */
     @Bean

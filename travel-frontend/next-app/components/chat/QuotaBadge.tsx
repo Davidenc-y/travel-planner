@@ -19,7 +19,7 @@ export function QuotaBadge({ refreshKey }: { refreshKey: number }) {
   const fmt = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1)}万` : String(n));
   const pct = (u: number, l: number) => (l > 0 ? Math.min(100, Math.round((u / l) * 100)) : 0);
   return (
-    <div className="flex items-center gap-2 text-[10px] text-gray-400" data-testid="quota-badge">
+    <div className="flex items-center gap-2 whitespace-nowrap shrink-0 text-[10px] text-gray-400" data-testid="quota-badge">
       <span>小时 {fmt(quota.hourlyUsed)}/{fmt(quota.hourlyLimit)}</span>
       <span>今日 {fmt(quota.dailyUsed)}/{fmt(quota.dailyLimit)}</span>
       {(pct(quota.hourlyUsed, quota.hourlyLimit) >= 80 || pct(quota.dailyUsed, quota.dailyLimit) >= 80)

@@ -25,19 +25,35 @@ public class GatewayCorsConfig {
     @org.springframework.beans.factory.annotation.Value("${travel.cors.local-origins-enabled:false}")
     private boolean localOriginsEnabled;
 
+    /** CT-D2：生产 CORS 白名单（默认空=保持现状全拒 fail-safe 方向；与 servlet 侧
+     *  CorsMappingsHelper 同键同形 String+split〔E-168 合规形态〕；逗号分隔，env 注入样例
+     *  ${TRAVEL_CORS_ORIGINS:} 见 gateway application.yml 注释键样）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.cors.allowed-origins:}")
+    private String allowedOrigins;
+
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public CorsWebFilter gatewayCorsWebFilter() {
+        CorsConfiguration config = buildConfiguration();
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return new CorsWebFilter(source);
+    }
+
+    /** CT-D2：配置组装抽出=包级可测面（白名单/本机开关/credentials 三面单测直验）。 */
+    CorsConfiguration buildConfiguration() {
         CorsConfiguration config = new CorsConfiguration();
         if (localOriginsEnabled) {
             config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        }
+        if (allowedOrigins != null && !allowedOrigins.isBlank()) {
+            config.setAllowedOrigins(java.util.Arrays.stream(allowedOrigins.split(","))
+                    .map(String::trim).filter(s -> !s.isEmpty()).toList());
         }
         config.addAllowedMethod("*");
         config.addAllowedHeader("*");
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
-        return new CorsWebFilter(source);
+        return config;
     }
 }

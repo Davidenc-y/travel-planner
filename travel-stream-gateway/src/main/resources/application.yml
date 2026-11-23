@@ -74,6 +74,10 @@ travel:
   # 代码 @Value 缺省 true 保留=键缺省兜底面；回退=revert）
   cors:
     local-origins-enabled: false
+    # CT-D2：生产白名单键样（默认注释态=键缺失=空列表=保持现状全拒 fail-safe；
+    # 启用=env 注入 TRAVEL_CORS_ORIGINS 逗号分隔（如 https://travel.example.com）；
+    # Nacos travel-gateway.yaml 对齐说明见 docs/zcode/20261122_ct/nacos_payloads/D2-cors-allowed-origins.md）
+    # allowed-origins: ${TRAVEL_CORS_ORIGINS:}
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
   # 唯一生效面=下方 agentic.common 块，值等价平移）；CK-E3 语义随新块承载。
   gateway:

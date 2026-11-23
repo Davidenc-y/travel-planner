@@ -48,9 +48,9 @@ public class ChatIntentClassifier {
             "${travel.precise-constraint.enabled:false}")
     private boolean preciseConstraintEnabled;
 
-    /** CN-K1a：用户段围栏开关（travel.guard.user-fence.enabled，committed true=CK-D7 翻真；
-     *  码内默认 false=键缺省兜底字节等值；包级 setter=单测直设面——QU 面 :97 先例同款）。 */
-    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    /** CN-K1a：用户段围栏开关（travel.guard.user-fence.enabled；CT-D1 safe-by-default：
+     *  码内默认 true（CK-D7 翻真后的安全向收敛）——yml 显式键保留=覆写位；包级 setter=单测直设面）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:true}")
     private boolean userFenceEnabled;
 
     /** 开关覆盖面（包级=单测直设）。 */

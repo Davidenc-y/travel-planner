@@ -202,7 +202,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     }
 
     @Autowired(required = false)
-    @Qualifier("itineraryVersionPortImpl")
+    @Qualifier("artifactSyncAdapter")
     void setItineraryVersionPort(ArtifactSyncPort itineraryVersionPort) {
         this.itineraryVersionPort = itineraryVersionPort;
     }
@@ -534,7 +534,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             return composed;
         }
         // M26-F4：注入当前日期上下文（确定性；用户未指定出发日期时禁止编造过去日期）
-        // M28-11：标记常量化（ItineraryVersionPortImpl 以此为右边界截取用户原始输入）
+        // M28-11：标记常量化（ArtifactSyncAdapter 以此为右边界截取用户原始输入）
         java.time.LocalDate today = java.time.LocalDate.now();
         String dow = today.getDayOfWeek().getDisplayName(
                 java.time.format.TextStyle.FULL, java.util.Locale.CHINESE);

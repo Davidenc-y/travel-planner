@@ -40,7 +40,7 @@ public class KnowledgeTraceRecorder {
     @Value("${travel.trace.enabled:true}")
     private boolean traceEnabled;
 
-    @Value("${travel.rag.trace.model:qwen3.8-max}")
+    @Value("${travel.rag.trace.model:}")
     private String modelName;
 
     /**
@@ -55,7 +55,8 @@ public class KnowledgeTraceRecorder {
         t.setRequestId(requestId);
         t.setTraceType("rag");
         t.setEndpoint("POST /api/v1/attractions/search");
-        t.setModelName(modelName); // 先用配置默认，实际路由模型在 runWith 内捕获后覆盖
+        // CT-A4：缺省记 sentinel（trace 展示面宽松不 fail-fast，方案修正③口径）；实际路由模型在 runWith 内捕获后覆盖
+        t.setModelName(modelName == null || modelName.isBlank() ? "unspecified" : modelName);
         t.setCallPath("[\"rag:" + (ragType == null || ragType.isBlank() ? "auto" : ragType) + "\"]");
         t.setInputSummary(truncate(query, 500));
         t.setStartTime(LocalDateTime.now());

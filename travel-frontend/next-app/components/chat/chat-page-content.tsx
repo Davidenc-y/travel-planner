@@ -12,9 +12,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ArrowDown } from 'lucide-react';
-import { chatApi, getErrorMessage, httpErrorCode, isAbortError, itineraryApi, reconcileStopLocalState } from '@/lib/api';
+import { chatApi, getErrorMessage, httpErrorCode, isAbortError, itineraryApi, modelApi, reconcileStopLocalState } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import type { ChatMessage, ChatResponse } from '@/types';
+import type { ChatMessage, ChatResponse, ModelOption } from '@/types';
 import { generateUUID } from '@/lib/utils';
 import { guardInput } from '@/lib/input-guard';
 import { ERROR_CODE, FALLBACK_REASON_TEXT } from '@/lib/constants';
@@ -26,7 +26,7 @@ import { MessageStreamWrapper, type InterruptedTurn } from '@/components/chat/pa
 import { useSessionAnchor } from '@/hooks/useSessionAnchor';
 import { useSessionPreference } from '@/hooks/useSessionPreference';
 import { mergePreferenceSync } from '@/lib/schemas';
-import { invalidateSwr } from '@/lib/use-api-query';
+import { invalidateSwr, useApiQuery } from '@/lib/use-api-query';
 import { mergePreferenceFromItinerary } from '@/lib/preference-merge';
 import { PreferencePanelWrapper } from '@/components/chat/panels/preference-panel-wrapper';
 import { ChatHeader } from '@/components/chat/ChatHeader';
@@ -173,6 +173,102 @@ function ChatContent() {
   });
   // M7 Batch 3：用户模型偏好（'' = 智能默认）
   const modelPref = useModelPreference();
+  // CT-B1（R1-a）：模型切换发送时提示——判据=该会话上次成功发送携带的模型（per-session
+  // localStorage 持久化=刷新判据连续；SSR 安全 mount 后水合，模式照抄 useModelPreference）。
+  // 显示名与 ModelSelector 同源（cacheKey 'chat:models' 合流=零额外请求）。
+  const { data: chatModels } = useApiQuery<ModelOption[]>(
+    useCallback(() => modelApi.list().then((res) => res.data.data || []), []),
+    [],
+    { cacheKey: 'chat:models', staleMs: 600_000 });
+  const [modelSwitchNotice, setModelSwitchNotice] = useState<{ from: string; to: string; sid: string } | null>(null);
+  const modelSwitchTimerRef = useRef<number | undefined>(undefined);
+  const lastSentModelRef = useRef<Record<string, string>>({});
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('travel.chat.lastSentModel');
+      if (saved) lastSentModelRef.current = JSON.parse(saved) as Record<string, string>;
+    } catch {
+      // localStorage 不可用=判据空（本轮不弹横幅，零行为差异）
+    }
+    return () => {
+      if (modelSwitchTimerRef.current !== undefined) window.clearTimeout(modelSwitchTimerRef.current);
+    };
+  }, []);
+  const writeLastSentModel = useCallback((sid: string, model: string) => {
+    lastSentModelRef.current = { ...lastSentModelRef.current, [sid]: model };
+    try {
+      localStorage.setItem('travel.chat.lastSentModel', JSON.stringify(lastSentModelRef.current));
+    } catch {
+      // 持久化失败=仅内存判据（本轮内仍连续）
+    }
+  }, []);
+  // CT-B2（R1-b）：发送时锚定差分——本次实际携带的 effectiveAnchorIds vs 上次成功发送
+  // 集不同 → SYSTEM 提示（文案=原 anchor-panel-wrapper 即时条同源；本地前插至本轮 user
+  // 消息前+appendSystemNote 端点复用落库）。首次成功发送=静默登记（同旧"加载完成首帧
+  // 静默锚定"语义）；自动锚定变化同样延迟至下次发送呈现（提示与生效同步）。
+  const emitAnchorChangeNoteIfDiffed = (sid: string) => {
+    const prevIds = lastSentAnchorRef.current[sid];
+    const curr = effectiveAnchorIds;
+    if (prevIds === undefined) {
+      writeLastSentAnchor(sid, curr);
+      return;
+    }
+    const added = curr.filter((x) => !prevIds.includes(x));
+    const removed = prevIds.filter((x) => !curr.includes(x));
+    if (added.length === 0 && removed.length === 0) return;
+    const titleOf = (id: number) =>
+      (effectiveAnchorBriefs as Record<number, { id: number; title?: string }>)?.[id]?.title
+      ?? (anchorState.briefs as Record<number, { title?: string }>)?.[id]?.title
+      ?? `行程 #${id}`;
+    let text: string;
+    if (added.length === 1 && removed.length === 1) {
+      text = `已从行程「${titleOf(removed[0])}」切换到行程「${titleOf(added[0])}」`;
+    } else if (added.length === 1) {
+      text = `已锚定行程「${titleOf(added[0])}」`;
+    } else if (removed.length === 1) {
+      text = `已取消锚定行程「${titleOf(removed[0])}」`;
+    } else {
+      text = `锚定基准已更新（新增 ${added.length}、取消 ${removed.length}）`;
+    }
+    const sysMsg = {
+      sessionId: sid,
+      role: 'system',
+      content: text,
+      createdAt: new Date().toISOString(),
+      localKey: `sys-${generateUUID()}`,
+    } as ChatMessage;
+    setMessages((prev) => {
+      const rest = [...prev];
+      rest.splice(Math.max(0, rest.length - 2), 0, sysMsg); // 本地前插至本轮 user 消息前
+      return rest;
+    });
+    chatApi.appendSystemNote(sid, text).catch(() => { /* 落库失败不阻断（本地仍可见） */ });
+    writeLastSentAnchor(sid, curr);
+  };
+  const modelDisplayName = useCallback((key: string) => {
+    if (!key) return '智能默认';
+    const m = chatModels?.find((x) => x.key === key);
+    return m?.displayName || key;
+  }, [chatModels]);
+  // CT-B2（R1-b）：锚定同构——per-session 上次成功发送携带的锚定集（localStorage 持久化
+  // =刷新/切会话零重放+判据连续；多标签页 last-writer-wins 与 B1 同口径披露）。
+  const lastSentAnchorRef = useRef<Record<string, number[]>>({});
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('travel.chat.lastSentAnchor');
+      if (saved) lastSentAnchorRef.current = JSON.parse(saved) as Record<string, number[]>;
+    } catch {
+      // localStorage 不可用=判据空（发送时按空基线处理，首次成功发送静默登记）
+    }
+  }, []);
+  const writeLastSentAnchor = useCallback((sid: string, ids: number[]) => {
+    lastSentAnchorRef.current = { ...lastSentAnchorRef.current, [sid]: ids };
+    try {
+      localStorage.setItem('travel.chat.lastSentAnchor', JSON.stringify(lastSentAnchorRef.current));
+    } catch {
+      // 仅内存判据
+    }
+  }, []);
   // M23（E1/E2）：会话锚定（per-turn truth 随消息发送；服务端存储仅恢复用）
   const anchor = useSessionAnchor(currentSessionId);
   const [anchorPanelOpen, setAnchorPanelOpen] = useState(false);
@@ -538,6 +634,15 @@ function ChatContent() {
       }
     }
 
+    // CT-B1（R1-a）：发送时模型差分（guard 已过+sid 已定）——与该会话上次成功发送的
+    // 模型不同 → ephemeral 横幅 5s 自清；写回只在成功收尾（停止/错误/handled 轮不写回）
+    const prevSentModel = lastSentModelRef.current[sid!];
+    if (prevSentModel !== undefined && prevSentModel !== modelPref.model) {
+      setModelSwitchNotice({ from: prevSentModel, to: modelPref.model, sid: sid! });
+      if (modelSwitchTimerRef.current !== undefined) window.clearTimeout(modelSwitchTimerRef.current);
+      modelSwitchTimerRef.current = window.setTimeout(() => setModelSwitchNotice(null), 5000);
+    }
+
     // M6-36：发起新消息 → 清除该会话旧断点（重试按钮永久消失）
     if (!isRetry) {
       const prevTurn = interruptedRef.current[sid!];
@@ -658,6 +763,11 @@ function ChatContent() {
         },
       };
       appendAssistantOrNotify(sid!, aiMsg);
+      // CT-B1/CT-B2：成功收尾才写回判据与发条（停止轮 stopRequestedRef 未清=不写回不发条）
+      if (!stopRequestedRef.current) {
+        writeLastSentModel(sid!, modelPref.model);
+        emitAnchorChangeNoteIfDiffed(sid!);
+      }
       if (streamed.sessionTitle) {
         sessionList.updateSessionTitle(sid!, streamed.sessionTitle);
       }
@@ -687,6 +797,7 @@ function ChatContent() {
       // M7 Batch 3：所选模型不可用 → 提示并回退智能默认（不重复尝试同模型）
       if (code === ERROR_CODE.MODEL_NOT_FOUND) {
         toast.error('所选模型不可用，已切换回智能默认');
+        setModelSwitchNotice(null); // CT-B1：防"已切换到 B"横幅与"B 不可用已回退"toast 并存
         modelPref.select('');
         return;
       }
@@ -719,6 +830,8 @@ function ChatContent() {
           void anchor.load(sid!);
           invalidateSwr('itinerary:'); // AW-9：JSON 回退轮同样失效跨页行程缓存
           appendAssistantOrNotify(sid!, aiMsg);
+          writeLastSentModel(sid!, modelPref.model); // CT-B1：JSON 回退成功收尾写回
+          emitAnchorChangeNoteIfDiffed(sid!); // CT-B2：JSON 回退路径同构发条
           if (data.sessionTitle) {
             sessionList.updateSessionTitle(sid!, data.sessionTitle);
           }
@@ -984,6 +1097,15 @@ function ChatContent() {
           }}
           textareaRef={textareaRef}
         />
+        {/* CT-B1（R1-a）：模型切换发送时提示（ephemeral 5s 自清；sid 匹配才显示；不落库不进 SYSTEM 消息） */}
+        {modelSwitchNotice && modelSwitchNotice.sid === currentSessionId && (
+          <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/5 px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1">
+              {`本轮模型：${modelDisplayName(modelSwitchNotice.from)} → ${modelDisplayName(modelSwitchNotice.to)}`}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setModelSwitchNotice(null)}>知道了</Button>
+          </div>
+        )}
         {/* M27（S6）：偏好-锚定冲突处理卡（M25 提示条升级：按偏好=解除锚定 / 保留=按锚定继续） */}
         {conflictNotice && (
           <div className="mx-2 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">

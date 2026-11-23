@@ -295,6 +295,10 @@ public class RagDispatcher {
         List<SearchResult> result = null;
         // S-B5a：路由层 span（上下文未绑定时空安全跳过——单测/直调路径零影响）
         SpanCollector.Span routingSpan = spanCollector.start("route", "routing");
+        // CT-A2（#18）：原始 LLM 路由输出观测旁路——auto 复杂查询 LLM 尝试面回填（最后一次
+        // 尝试为准）；heuristic/未尝试=null→attrs 记 "empty"；解析/异常面由路由 agent 记 "parse-error"
+        java.util.concurrent.atomic.AtomicReference<String> llmRawRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
         boolean hedgeLaunched = false;
         // S 审计修复：收割变量提升到外层作用域（heuristic 兜底分支需访问）
         java.util.concurrent.CompletableFuture<List<SearchResult>> hedgeFuture = null;
@@ -316,14 +320,14 @@ public class RagDispatcher {
                         break;
                     }
                     if ("supervisor".equals(mode)) {
-                        result = ragSupervisorAgent.route(intent, topK);
+                        result = ragSupervisorAgent.route(intent, topK, llmRawRef::set);
                         if (result != null) {
                             router = "supervisor";
                             strategyName = "supervisor";
                             break;
                         }
                     } else {
-                        result = autoRagRouterAgent.route(intent, topK);
+                        result = autoRagRouterAgent.route(intent, topK, llmRawRef::set);
                         if (result != null) {
                             router = "llm";
                             strategyName = "agent";
@@ -374,6 +378,7 @@ public class RagDispatcher {
             attrs.put("router", router);
             attrs.put("strategy", strategyName);
             attrs.put("hedgeLaunched", hedgeLaunched);
+            attrs.put("router_raw_output", capRawOutput(llmRawRef.get()));
             spanCollector.end(routingSpan, "ok", attrs);
         }
         metrics.record(router, strategyName, System.currentTimeMillis() - start);
@@ -397,6 +402,25 @@ public class RagDispatcher {
             case "heuristic" -> List.of();
             default -> List.of("supervisor");
         };
+    }
+
+    /** CT-A2（#18）：原始路由输出预截断（UTF-8 600 字节安全界）——attrs 总量保持
+     *  SpanCollector 既有单 span 2KB 预算内（router/strategy 键不被 {truncated,preview}
+     *  整体替换；超预算兜底仍由 drainSpansJson 既有机制执行=截断工具复用语义）。
+     *  null/空白（未尝试/无输出）记 sentinel "empty"。包级 static=单测直连。 */
+    static String capRawOutput(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "empty";
+        }
+        byte[] bytes = raw.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (bytes.length <= 600) {
+            return raw;
+        }
+        int cut = 600;
+        while (cut > 0 && (bytes[cut] & 0xC0) == 0x80) {
+            cut--;
+        }
+        return new String(bytes, 0, cut, java.nio.charset.StandardCharsets.UTF_8) + "…";
     }
 
     /**

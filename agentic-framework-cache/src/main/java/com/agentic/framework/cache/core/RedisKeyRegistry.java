@@ -33,7 +33,7 @@ public final class RedisKeyRegistry {
 
     /**
      * BL-3a（E-99）：键域模板占位符——ENTRIES 前缀系条目以 {ns} 起头，消费方经
-     * {@link #expand} 按 ns 展开（ns=travel 推导时逐字节等价于原 KEY_PREFIX="travel:" 拼接值）。
+     * {@link #expand} 按 ns 展开（ns 派生展开；缺省 ns 字节等价性凭证由 Nacos 快照与 NamespaceBridge 退役规程承载）。
      * 原 static 常量 KEY_PREFIX 废止（零外部消费者实测），运行时前缀统一走 ns 派生。
      */
     public static final String NS_PLACEHOLDER = "{ns}";

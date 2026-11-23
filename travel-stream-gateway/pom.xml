@@ -21,6 +21,12 @@
 
         <dependencyManagement>
         <dependencies>
+        <!-- CT-H2②：agentic-framework-core 显式声明（V3 传递依赖显式化——此前经
+             agentic-framework-stream 传递；直接消费面=AgenticNamespace 等） -->
+        <dependency>
+            <groupId>com.agentic.framework</groupId>
+            <artifactId>agentic-framework-core</artifactId>
+        </dependency>
             <!-- CN-F5②：agentic-bom import（框架坐标统一版本面） -->
             <dependency>
                 <groupId>com.agentic</groupId>

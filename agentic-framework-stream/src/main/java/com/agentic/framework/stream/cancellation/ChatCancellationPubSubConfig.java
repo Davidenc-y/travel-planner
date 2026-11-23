@@ -47,7 +47,7 @@ public class ChatCancellationPubSubConfig {
         CancellationObservabilityPort observer = cancellationObserverProvider.getIfAvailable();
         if (observer != null) {
             // BN-3（R3 定版）：第三参=观测展示键"传参字面量"非配置读取——改 AgenticNamespace
-            // 拼接（ns+".chat.cancellation.enabled"；ns=travel 下与原值逐字节等价；
+            // 拼接（ns+".chat.cancellation.enabled"；缺省 ns 下与原值的字节等价性由 Nacos 快照与退役规程承载；
             // 禁建配置键/禁 metadata，P0㉜）
             observer.register("redis-pubsub", "chat-cancellation",
                     AgenticNamespace.resolve(environment) + ".chat.cancellation.enabled",

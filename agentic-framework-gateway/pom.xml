@@ -83,5 +83,12 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
             <optional>true</optional>
         </dependency>
+        <!-- CT-D4：EnvironmentChangeEvent 编译面（optional=不传递；宿主自持 spring-cloud-context，
+             stream-gateway 无 spring-cloud=auto-config ConditionalOnClass 守卫零加载） -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-context</artifactId>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 </project>

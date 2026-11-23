@@ -41,9 +41,16 @@ public class DefaultSpecValidator implements SpecValidator {
         if (spec == null) {
             throw new SpecRejectException("null_spec");
         }
+        // CT-F3⑤：DistanceClause 校验（radius 帽 (0,500]；计为有效谓词=E-171 禁全表扫豁免面）
+        StructQuerySpec.DistanceClause dist = spec.distance();
+        if (dist != null) {
+            if (dist.radiusKm() <= 0 || dist.radiusKm() > 500) {
+                throw new SpecRejectException("distance_radius_out_of_range:" + dist.radiusKm() + " not in (0,500]");
+            }
+        }
         List<StructQuerySpec.Predicate> predicates = spec.predicates();
-        // ②E-171：禁全表扫——至少 1 谓词强制
-        if (predicates == null || predicates.isEmpty()) {
+        // ②E-171：禁全表扫——至少 1 谓词强制（DistanceClause 计为有效谓词）
+        if ((predicates == null || predicates.isEmpty()) && dist == null) {
             throw new SpecRejectException("no_predicates");
         }
         for (StructQuerySpec.Predicate p : predicates) {

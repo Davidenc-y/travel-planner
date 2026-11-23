@@ -15,7 +15,7 @@ import java.util.List;
  * 检索 {@link #doRetrieve} → 空结果放宽 {@link #relaxQuery}（返回 null=不支持放宽）→
  * 候选筛选 {@link #selectCandidates}（异常回退顺序截断 {@link #truncate}）→
  * 置顶加权 {@link #boostRank} → 结果补全 {@link #enrich}；全程墙钟日志+
- * {@link #recordDegraded} 降级观测钩子。旅游语义（城市/类型放宽规则、精确名置顶、
+ * {@link #recordDegraded} 降级观测钩子。领域语义（类型放宽规则、精确名置顶、
  * 事实补全器）全部经钩子留业务（上浮零业务依赖）。</p>
  *
  * @param <T> 业务检索结果类型（绑定 RagResult 子类）

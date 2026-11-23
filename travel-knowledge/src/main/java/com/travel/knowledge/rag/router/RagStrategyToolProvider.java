@@ -28,6 +28,7 @@ import java.util.List;
 @Component
 public class RagStrategyToolProvider {
 
+    private final java.util.List<String> permissionKeywords;
     private final NaiveRagStrategy naiveStrategy;
     private final HybridRagStrategy hybridStrategy;
     private final SelfRagStrategy selfRagStrategy;
@@ -44,7 +45,21 @@ public class RagStrategyToolProvider {
                                    CorrectiveRagStrategy correctiveRagStrategy,
                                    @org.springframework.beans.factory.annotation.Value(
                                            "${travel.knowledge.rag-route.error-keywords:限流,throttling,rate limit,429,额度}")
-                                   List<String> rateLimitKeywords) {
+                                   List<String> rateLimitKeywords,
+                                   com.travel.knowledge.rag.router.RouteKeywordProperties routeKeywords) {
+        // CT-E1②③：词面镜像删除收口——CT-R31 修正：@Value 对 YAML flow-list 形态在 boot
+        // 面解析空（E-168 家族同律=列表键禁 @Value；此处既有键兼容形态=默认 5 词兜底恢复，
+        // fail-fast 转防御性保留〔显式空串态仍拒〕；permission 面走 @ConfigurationProperties Binder=无恙）
+        if (rateLimitKeywords == null || rateLimitKeywords.stream().noneMatch(k -> k != null && !k.isBlank())) {
+            throw new IllegalStateException(
+                    "travel.knowledge.rag-route.error-keywords 未配置（CT-E1② fail-fast：缺词表禁静默）");
+        }
+        if (routeKeywords == null || routeKeywords.getPermissionKeywords() == null
+                || routeKeywords.getPermissionKeywords().stream().noneMatch(k -> k != null && !k.isBlank())) {
+            throw new IllegalStateException(
+                    "travel.knowledge.rag-route.permission-keywords 未配置（CT-E1③ fail-fast：缺词表禁静默）");
+        }
+        this.permissionKeywords = routeKeywords.getPermissionKeywords();
         this.naiveStrategy = naiveStrategy;
         this.hybridStrategy = hybridStrategy;
         this.selfRagStrategy = selfRagStrategy;
@@ -122,8 +137,7 @@ public class RagStrategyToolProvider {
             return new ToolError("TOOL_RATE_LIMITED", "retryable",
                     "检索限流：请稍后重试或缩小检索范围");
         }
-        if (message.contains("denied") || message.contains("无权") || message.contains("permission")
-                || message.contains("403")) {
+        if (permissionKeywords.stream().anyMatch(message::contains)) { // CT-E1③：词面外移绑定面
             return new ToolError("TOOL_PERMISSION_DENIED", "permission",
                     "无权执行该检索：请改用其他参数或换工具");
         }

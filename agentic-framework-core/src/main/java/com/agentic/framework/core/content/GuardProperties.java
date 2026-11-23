@@ -61,12 +61,33 @@ public class GuardProperties {
         private int windowChars = 12;
     }
 
+    /** CT-E2②：pattern-rules 正则规则结构（pattern/category/action/description；
+     *  PatternGuardRule 编译消费；装载失败=业务侧 fail-fast。框架持结构零值）。 */
+    private final List<PatternRuleSpec> patternRules = new ArrayList<>();
+
+    public List<PatternRuleSpec> getPatternRules() {
+        return patternRules;
+    }
+
+    /** CT-E2②：正则规则条目载体（action=BLOCK/WARN）。 */
+    @Data
+    public static class PatternRuleSpec {
+        private String pattern;
+        private String category;
+        private String action = "BLOCK";
+        private String description = "";
+    }
+
     /** CA-4a/E-131：毒性防线嵌套段——框架持结构零词值（词表由 yml 投影注入）；
-     * 独立子开关=规则级回退粒度；开启态空表由业务规则 fail-fast（与 PromptInjection 同构）。 */
+     * 独立子开关=规则级回退粒度；开启态空表由业务规则 fail-fast（与 PromptInjection 同构）。
+     * CT-E2①：单平表拆族——families 键=分类族名→词面列表（聚合消费；禁双读=blockKeywords
+     * 消费面退役，字段骨架保留零值=兼容形态）。 */
     @Data
     public static class Toxicity {
         private boolean enabled = true;
         private List<String> blockKeywords = new ArrayList<>();
+        /** CT-E2①：族键 Map（political/violence/porn/contraband/fraud/self-harm/trafficking/cyber/privacy-intent） */
+        private java.util.Map<String, List<String>> families = new java.util.LinkedHashMap<>();
     }
 
     @Data

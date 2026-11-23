@@ -109,8 +109,7 @@ export function ComposerAreaWrapper({
 }: ComposerAreaWrapperProps) {
   return (
     <>
-    {/* CS-C3：用户 token 配额条（enabled=false/读取失败=静默隐藏；done 轮刷新+60s 兜底轮询） */}
-    <QuotaBadge refreshKey={quotaRefreshKey} />
+    {/* CS-C3：用户 token 配额条（enabled=false/读取失败=静默隐藏；done 轮刷新+60s 兜底轮询）——CT-B3 移入底行右组 */}
     <Composer
       value={input}
       onChange={(v) => onInputChange(v)}
@@ -121,6 +120,7 @@ export function ComposerAreaWrapper({
       modelSlot={
         <ModelSelector value={modelPref.model} onChange={modelPref.select} dropUp compact />
       }
+      quotaSlot={<QuotaBadge refreshKey={quotaRefreshKey} />}
       anchorSlot={
         <div className="relative flex items-center gap-1">
           <AnchorPanelWrapper

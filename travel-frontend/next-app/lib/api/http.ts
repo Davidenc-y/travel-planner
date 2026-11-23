@@ -337,6 +337,15 @@ export function getErrorMessage(err: unknown): string {
   if (e?.response?.data?.code === 40305) {
     return e?.response?.data?.message || '输入包含不安全内容，请调整后重试';
   }
+  // CT-A3：会话/资源归属拒绝（40306）——透传后端 message（不做登录跳转：
+  // 会话拒绝在本系统语义=资源归属拒绝而非登录态失效）
+  if (e?.response?.data?.code === 40306) {
+    return e?.response?.data?.message || '无权访问该资源';
+  }
+  // CT-A3：管理功能访问拒绝（40307）——透传后端 message
+  if (e?.response?.data?.code === 40307) {
+    return e?.response?.data?.message || '无权访问管理功能';
+  }
   const msg = e?.response?.data?.message || e?.message || '';
   const code = e?.response?.data?.code;
   // G-3：已知友好文案白名单（正则匹配前缀，覆盖后端各业务异常消息）

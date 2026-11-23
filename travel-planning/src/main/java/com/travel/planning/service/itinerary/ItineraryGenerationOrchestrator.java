@@ -112,7 +112,7 @@ public class ItineraryGenerationOrchestrator {
                 req.getParty() == null ? "" : req.getParty());
         var guard = guardService.check(String.valueOf(userId), guardInput);
         if (!guard.allowed()) {
-            throw new BusinessException(40302, guard.reason());
+            throw new BusinessException(com.travel.common.exception.ErrorCode.GUARD_INJECTION_BLOCKED.code(), guard.reason());
         }
         if (TraceContext.active()) {
             TraceContext.Holder h = TraceContext.current();

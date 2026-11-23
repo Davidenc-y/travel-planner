@@ -21,6 +21,13 @@ import java.util.Map;
  * ratingMin 空信号（metric 全 0）→全部候选被过滤=空集诚实降级（方案断言面）。</p>
  */
 @Slf4j
+/*
+ * CT-F1③：收敛裁定=保留引擎本体（受挫登记）——框架 InMemoryCompiler 三面语义分歧实证：
+ * ①ticketPriceMax null/0 保留+计数（CM-F1 诚实放行）vs 框架 LTE null 过滤（SQL 诚实面）；
+ * ②ratingMin 0=无信号过滤 vs 框架 GTE 数值面；③openHours=OpenHoursParser 丰富解析 vs
+ * 框架 COVERS 朴素 HH:mm-HH:mm 切分。行为等价前提证伪（CT-F1④ 独立期望值凭证=
+ * InMemoryCompilerYmlSemanticsTest，yml schema 语义锚）→ F2 shadow 双跑量化后由审计段
+ * 裁决（禁本批硬改任一面）。本类=生产消费方 ConstraintRequestParams.apply 唯一权威面保留。 */
 public class ConstraintFilterEngine {
 
     private ConstraintFilterEngine() {

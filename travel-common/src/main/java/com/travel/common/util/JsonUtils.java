@@ -42,29 +42,14 @@ public final class JsonUtils {
      * JSON 字符串转 List
      */
     public static <T> List<T> parseList(String json, Class<T> elementType) {
-        if (json == null || json.isEmpty()) {
-            return Collections.emptyList();
-        }
-        try {
-            return MAPPER.readValue(json, MAPPER.getTypeFactory()
-                    .constructCollectionType(List.class, elementType));
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON List 反序列化失败: " + e.getMessage(), e);
-        }
+        return com.agentic.framework.core.util.JsonOps.parseList(json, elementType); // CT-H1①：委托收敛
     }
 
     /**
      * JSON 字符串转 TypeReference（支持泛型）
      */
     public static <T> T fromJson(String json, TypeReference<T> typeRef) {
-        if (json == null || json.isEmpty()) {
-            return null;
-        }
-        try {
-            return MAPPER.readValue(json, typeRef);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON 反序列化失败: " + e.getMessage(), e);
-        }
+        return com.agentic.framework.core.util.JsonOps.fromJson(json, typeRef); // CT-H1①：委托收敛
     }
 
     /**

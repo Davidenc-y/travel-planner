@@ -11,10 +11,10 @@ import java.util.Map;
 import java.math.BigDecimal;
 
 /**
- * 回写确定性解析器：自 ItineraryVersionPortImpl 原样迁出（重构 R1.1），行为与文案零变更。
+ * 回写确定性解析器：自 ArtifactSyncAdapter 原样迁出（重构 R1.1），行为与文案零变更。
  *
  * <p>无状态纯解析（词表/正则单源仍为 {@link ItineraryWritebackProperties}，M18-2），
- * 供 ItineraryVersionPortImpl 构造器注入调用。</p>
+ * 供 ArtifactSyncAdapter 构造器注入调用。</p>
  */
 @Slf4j
 @Component

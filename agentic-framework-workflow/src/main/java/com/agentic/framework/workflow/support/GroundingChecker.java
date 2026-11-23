@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * M8-2/BK-3b2：生成端确定性引用校验端口（R17 接口抽取——实现随宿主业务侧承载）。
  *
  * <p>延续 M7-8「确定性兜底优先」哲学：查询理解输入端已有 validateLlmType 锚定，
- * 本契约把同一思路扩展到<b>生成输出端</b>——校验子 Agent 输出的景点名是否落在
+ * 本契约把同一思路扩展到<b>生成输出端</b>——校验子 Agent 输出的条目名是否落在
  * 检索候选集中，未命中即可能来自训练数据编造，写入 trace 观测（默认不阻断输出，
  * 避免「示例实体 vs 示例实体博物院」类名称模糊误伤可用性）。</p>
  *
@@ -56,7 +56,7 @@ public interface GroundingChecker {
     }
 
     /**
-     * 校验子 Agent 输出 JSON 中引用的景点名是否落在候选集中。
+     * 校验子 Agent 输出 JSON 中引用的条目名是否落在候选集中。
      *
      * @param candidateNames 候选集条目名（宿主装配侧提供；空集=无候选，跳过校验）
      * @param outputJson     子 Agent 输出的业务节点数组（载体键面）JSON 文本（或含该数组的整段回答）
@@ -76,7 +76,7 @@ public interface GroundingChecker {
      * ① JSON 数组（原 check）；② 嵌套 JSON（计划结构 {@code days[].attractions[].name} 载体键形态）；
      * ③ 格式化文本（宿主渲染器输出的编号/圆点列表）。
      *
-     * <p>真实链路实证：聊天回答被渲染成「1. 景点条目（分类·…）」形态、候选条目 routePlan 是
+     * <p>真实链路实证：聊天回答被渲染成「1. 条目（分类·…）」形态、候选条目 routePlan 是
      * 嵌套 days 结构，原 check 只能解析 JSON 数组元素 name，两处挂载点均静默跳过
      * （groundingRate 从未落库）。本方法统一收口提取后校验。</p>
      */
@@ -89,8 +89,8 @@ public interface GroundingChecker {
     }
 
     /**
-     * S-D1：未命中标注——逐行扫描（复用行提取与 matches 归一化），行内景点名存在
-     * 未命中候选集者行尾追加"（非知识库来源，请核实）"。跳过行（备注/交通/门票等）
+     * S-D1：未命中标注——逐行扫描（复用行提取与 matches 归一化），行内条目名存在
+     * 未命中候选集者行尾追加"（非知识库来源，请核实）"。跳过行（备注/交通等非目标行）
      * 与已标注行不重复处理。契约 default=开关关闭语义（原样返回）；真实现由业务侧
      * strict 模式开关装配（宿主侧绑定键）。
      */
@@ -99,10 +99,10 @@ public interface GroundingChecker {
     }
 
     /**
-     * M8-6：保留性校验（观测）——原宿主条目景点集 vs 新输出景点集，静默丢失率写 trace。
+     * M8-6：保留性校验（观测）——原宿主条目名集 vs 新输出条目名集，静默丢失率写 trace。
      *
-     * @param previousNames 原宿主条目景点名集合
-     * @param newNames      新输出景点名集合
+     * @param previousNames 原宿主条目名集合
+     * @param newNames      新输出条目名集合
      */
     default RetentionReport checkRetention(Set<String> previousNames, Set<String> newNames) {
         if (previousNames == null || previousNames.isEmpty()) {
@@ -207,8 +207,8 @@ public interface GroundingChecker {
     }
 
     /**
-     * M8-7：从格式化文本中按行提取景点名。
-     * 支持 "1. 景点条目名（分类·…）" / "- 09:00-12:00 条目名（分类）" 等编号/列表行形态；
+     * M8-7：从格式化文本中按行提取条目名。
+     * 支持 "1. 条目名（分类·…）" / "- 09:00-12:00 条目名（分类）" 等编号/列表行形态；
      * 备注/说明/交通等行跳过。
      */
     static List<String> extractNamesFromFormattedLines(String text, java.util.List<String> skipPrefixes) {
@@ -328,7 +328,7 @@ public interface GroundingChecker {
         }
     }
 
-    /** M8-6：保留性观测报告（lost=原宿主条目中有、新输出中无的景点名） */
+    /** M8-6：保留性观测报告（lost=原宿主条目中有、新输出中无的条目名） */
     record RetentionReport(List<String> lostNames, int total, int kept) {
         public double rate() {
             return total == 0 ? 1.0 : (double) kept / total;

@@ -4,7 +4,7 @@ import com.agentic.framework.memory.config.LlmGovernor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 
-// BG-5 过渡期披露（方案 §六 P1）：本点为 @Value 嵌套默认值双读——agentic.* 新键优先，travel.* 旧键兜底；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
+// BL-2a 单读终态披露（BG-5 @Value 嵌套默认值双读已废止，CT-A4 对齐 LlmGovernor 表述）：本点键读取单源归 llmGovernor @Bean（单读 agentic.*，旧键由 NamespaceBridge 重写投影承载）；与 AgenticXxxProperties 类为不同决策点，同一决策点禁混用两种机制。
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Configuration;
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticMemory} 统一承载（E-73）：类路径
  * StringRedisTemplate + {@code agentic.memory.enabled}（原 agentic.framework.memory 键自
  * BF-9 引入以来全仓零引用，键面随 E-71 前缀方案统一为 agentic.memory，matchIfMissing
- * 语义不变）。既有 {@code 迁移期旧键*}/{@code 迁移期旧键*} 键零触碰
+ * 语义不变）。既有 {@code legacy 旧键*}/{@code legacy 旧键*} 键零触碰
  * （@Value 直读点留 BG-5 兼容层统一）。</p>
  */
 @AutoConfiguration
@@ -36,7 +36,7 @@ public class FrameworkMemoryAutoConfiguration {
     /**
      * LLM 后台调用并发治理：信号量许可限制同时进行的后台 LLM 调用数（F22 教训）。
      *
-     * <p>何时生效：始终装配（上下文无自定义 LlmGovernor bean 时）；{@code 迁移期旧键*}
+     * <p>何时生效：始终装配（上下文无自定义 LlmGovernor bean 时）；{@code legacy 旧键*}
      * 既有键读缺省值（键零触碰）。如何覆盖：业务侧声明自己的 LlmGovernor bean 即可让位。</p>
      */
     @Bean

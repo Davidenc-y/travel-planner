@@ -128,17 +128,9 @@ public interface ChatService extends ChatStreamExecutor {
      * 凡用户/模型可控文本嵌入固定格式模板前必经本函数。
      */
     static String sanitizeEmbedded(String raw, int maxLen) {
-        if (raw == null) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder(raw.length());
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
-            if (!Character.isISOControl(c)) {
-                sb.append(c);
-            }
-        }
-        String s = sb.toString().trim();
+        // CT-H1②：控字符剥离段委托框架 stripControlChars（语义逐字；长度上限语义留调用侧）
+        String s = com.agentic.framework.core.content.PromptSanitizers
+                .stripControlChars(raw).trim();
         return s.length() > maxLen ? s.substring(0, maxLen) : s;
     }
 }

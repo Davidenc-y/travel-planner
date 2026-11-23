@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * RAG 检索接口
@@ -29,6 +30,103 @@ public class RagController {
     /** CL-B1：检索出口消毒 Port（optional 注入=null=直构原行为；removal-only never-ADD）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
+
+    /** CT-F2：shadow 双跑开关（默认 false=零行为；E-33 观测纪律）。 */
+    @org.springframework.beans.factory.annotation.Value("${agentic.structquery.shadow-enabled:false}")
+    private boolean shadowEnabled;
+
+    /** CT-F2：shadow 对照记录（business vs framework 编译器管线；仅观测不改返回面）。 */
+    record ShadowReport(int businessAfter, int frameworkAfter, int diffIds,
+                        int nullPriceDivergence, int ratingZeroDivergence, int hoursParseDivergence) {
+    }
+
+    /** CT-F2：shadow 双跑纯函数（包可见=单测直连面）——同源 spec+同构行集，
+     *  框架 InMemoryCompiler.apply vs 业务 apply 产出的 id 集比对+三分歧面计数。
+     *  preResults=业务过滤前候选；businessIds=业务过滤后存活 id 集。 */
+    static ShadowReport shadowCompare(com.travel.knowledge.rag.support.ConstraintRequestParams params,
+                                      List<SearchResult> preResults, java.util.Set<String> businessIds,
+                                      java.util.function.Function<SearchResult, BigDecimal> priceOf,
+                                      java.util.function.Function<SearchResult, BigDecimal> ratingOf) {
+        var spec = params.toSpec();
+        // 行 fields 键=物理列名（m.*；F1④ yml schema 语义锚同形；SchemaCatalog 全接口 stub）
+        com.agentic.framework.structquery.schema.SchemaCatalog catalog = new com.agentic.framework.structquery.schema.SchemaCatalog() {
+            @Override
+            public com.agentic.framework.structquery.schema.SchemaCatalog.FieldSpec field(String name) {
+                return switch (name) {
+                    case "rating" -> new com.agentic.framework.structquery.schema.SchemaCatalog.FieldSpec(
+                            "m.rating", "double", null, null, false, false, "desc", null);
+                    case "ticket_price" -> new com.agentic.framework.structquery.schema.SchemaCatalog.FieldSpec(
+                            "m.ticket_price", "decimal", null, null, false, false, "asc", null);
+                    case "free_entry" -> new com.agentic.framework.structquery.schema.SchemaCatalog.FieldSpec(
+                            "m.free_entry", "int", null, null, false, false, "desc", null);
+                    case "open_hours" -> new com.agentic.framework.structquery.schema.SchemaCatalog.FieldSpec(
+                            "m.open_hours", "string", null, null, false, false, "desc", null);
+                    default -> null;
+                };
+            }
+
+            @Override
+            public java.util.Set<String> sortKeys() {
+                return java.util.Set.of("rating", "ticket_price");
+            }
+
+            @Override
+            public int maxTopN() {
+                return 20;
+            }
+
+            @Override
+            public long queryTimeoutMs() {
+                return 3000;
+            }
+
+            @Override
+            public int maxRows() {
+                return 200;
+            }
+        };
+        List<com.agentic.framework.structquery.model.StructQueryResult.Row> rows = new java.util.ArrayList<>();
+        int nullPriceDivergence = 0;
+        int ratingZeroDivergence = 0;
+        int hoursParseDivergence = 0;
+        for (SearchResult r : preResults) {
+            BigDecimal price = priceOf.apply(r);
+            BigDecimal rating = ratingOf.apply(r);
+            Map<String, Object> f = new java.util.LinkedHashMap<>();
+            f.put("m.rating", rating);
+            f.put("m.ticket_price", price);
+            f.put("m.free_entry", Boolean.TRUE.equals(r.getFreeEntry()) ? 1 : 0);
+            f.put("m.open_hours", r.getOpenHours());
+            rows.add(new com.agentic.framework.structquery.model.StructQueryResult.Row(r.getDocId(), f));
+            // 三分歧面计数（F1③ 登记面的量化观测点）
+            if (price == null || price.signum() <= 0) {
+                nullPriceDivergence++;
+            }
+            if (rating == null || rating.signum() == 0) {
+                ratingZeroDivergence++;
+            }
+            String h = r.getOpenHours();
+            if (h == null || h.indexOf('-') <= 0) {
+                hoursParseDivergence++;
+            }
+        }
+        var compiler = new com.agentic.framework.structquery.compile.InMemoryCompiler();
+        var frameworkOut = compiler.apply(spec, catalog, rows);
+        java.util.Set<String> frameworkIds = new java.util.HashSet<>();
+        for (var row : frameworkOut) {
+            frameworkIds.add(row.id());
+        }
+        int diff = 0;
+        for (var r : preResults) {
+            boolean inB = businessIds.contains(r.getDocId());
+            boolean inF = frameworkIds.contains(r.getDocId());
+            if (inB != inF) {
+                diff++;
+            }
+        }
+        return new ShadowReport(businessIds.size(), frameworkIds.size(), diff,
+                nullPriceDivergence, ratingZeroDivergence, hoursParseDivergence);
+    }
 
     /** CL-B1：每卡自由文本字段过 sanitize（title/snippet=RagResult 父类字段；控制字符剥离+词面消毒）。 */
     private List<SearchResult> sanitizeCards(List<SearchResult> results) {
@@ -98,7 +196,25 @@ public class RagController {
         java.util.function.Function<SearchResult, String> hoursOf = SearchResult::getOpenHours;
         // CM-F3：计数双载体同源（SearchResult 字段 + X-Constraint-Filtered 头=E2E 探针）
         int[] counts = new int[3];
+        // CT-F2：shadow 双跑（toggle 默认 false=零行为；同源 spec+行集→框架编译器对照，
+        // 仅落观测计数不改返回面；异常 WARN 降级=fail-safe 不 fail-fast）
+        java.util.Set<String> businessIds = null;
+        List<SearchResult> preResults = results;
         results = sanitizeCards(params.apply(results, priceOf, ratingOf, freeOf, hoursOf, counts));
+        if (shadowEnabled && !params.absent()) {
+            try {
+                businessIds = new java.util.HashSet<>();
+                for (SearchResult r : results) {
+                    businessIds.add(r.getDocId());
+                }
+                ShadowReport rep = shadowCompare(params, preResults, businessIds, priceOf, ratingOf);
+                log.info("[ConstraintShadow] business={} framework={} diff={} nullPrice={} ratingZero={} hoursParse={}",
+                        rep.businessAfter(), rep.frameworkAfter(), rep.diffIds(),
+                        rep.nullPriceDivergence(), rep.ratingZeroDivergence(), rep.hoursParseDivergence());
+            } catch (Exception shadowEx) {
+                log.warn("[ConstraintShadow] shadow 对照失败（保持业务面）: {}", shadowEx.toString());
+            }
+        }
         if (counts[0] != counts[1] || counts[2] > 0) {
             for (SearchResult r : results) {
                 r.setConstraintFilteredBefore(counts[0]);

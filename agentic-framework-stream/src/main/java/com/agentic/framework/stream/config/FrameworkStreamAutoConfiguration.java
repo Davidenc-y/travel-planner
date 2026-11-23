@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Configuration;
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticStream} 统一承载（E-73）：类路径 SseEmitter +
  * {@code agentic.stream.enabled}（原 agentic.framework.stream 键自 BF-9 引入以来全仓零引用，
  * 键面随 E-71 前缀方案统一为 agentic.stream，matchIfMissing 语义不变）。既有
- * {@code 迁移期旧键*} 旧键经桥接投影续命（BO-2b：legacy ChatStreamProperties 已删）。</p>
+ * {@code legacy 旧键*} 旧键经桥接投影续命（BO-2b：legacy ChatStreamProperties 已删）。</p>
  *
  * <p>BG-2 新增声明面：Properties 绑定（零依赖类，knowledge 上下文安全）+ 健康探针
  * （传输参数状态面，零扫描 bean 注入——不破坏 BE-5b 硬约束，探针形态论证见

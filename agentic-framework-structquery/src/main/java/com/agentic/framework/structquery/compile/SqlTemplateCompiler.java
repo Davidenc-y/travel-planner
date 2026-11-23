@@ -64,6 +64,11 @@ public class SqlTemplateCompiler implements SpecCompiler {
                 || catalog.tableFromJoin() == null || catalog.tableFromJoin().isBlank()) {
             return false;
         }
+        // CT-F3④：DistanceClause=模板承载面（supports 不再拒；谓词面 sqlOnly 拒绝保持=CQ-E4
+        // 声明位判据：distance_km 谓词形仍拒——distance 走 spec 级一等公民 DistanceClause）
+        if (spec.distance() != null) {
+            return true;
+        }
         List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
                 ? List.of() : spec.predicates();
         for (StructQuerySpec.Predicate p : predicates) {
@@ -87,9 +92,20 @@ public class SqlTemplateCompiler implements SpecCompiler {
             throw new IllegalStateException("compile-face catalog required (declared head assembly)");
         }
         StringBuilder sql = new StringBuilder("SELECT ")
-                .append(String.join(", ", catalog.selectColumns()))
-                .append(" FROM ").append(catalog.tableFromJoin());
+                .append(String.join(", ", catalog.selectColumns()));
         List<Object> bindings = new ArrayList<>();
+        // CT-F3②：haversine 计算列（a.lat/a.lng=t_attraction 坐标列〔join 头 a 别名〕；
+        // 公式常数入模板字面；绑定序=refLat,refLng,refLat〔SELECT 面〕→谓词值→radius→LIMIT）
+        StructQuerySpec.DistanceClause dist = spec.distance();
+        if (dist != null) {
+            sql.append(", ROUND(6371 * 2 * ASIN(SQRT(POW(SIN((RADIANS(?) - RADIANS(a.lat)) / 2), 2)"
+                    + " + COS(RADIANS(a.lat)) * COS(RADIANS(?)) * POW(SIN((RADIANS(?) - RADIANS(a.lng)) / 2), 2))), 3)"
+                    + " AS distance_km");
+            bindings.add(dist.refLat());
+            bindings.add(dist.refLat());
+            bindings.add(dist.refLng());
+        }
+        sql.append(" FROM ").append(catalog.tableFromJoin());
         List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
                 ? List.of() : spec.predicates();
         if (!predicates.isEmpty()) {
@@ -116,6 +132,14 @@ public class SqlTemplateCompiler implements SpecCompiler {
                         "compile-face sort whitelist reject: " + spec.sortBy());
             }
             sql.append(" ORDER BY ").append(fs.column());
+        }
+        // CT-F3②：HAVING distance_km <= ?（MySQL 计算列别名引用；E-171 禁全表扫=半径过滤为有效谓词）
+        if (dist != null) {
+            sql.append(" HAVING distance_km <= ?");
+            bindings.add(dist.radiusKm());
+            if (dist.sortByDistance()) {
+                sql.append(" ORDER BY distance_km ASC");
+            }
         }
         int limit = spec.topN() != null ? spec.topN()
                 : (catalog != null ? Math.min(DEFAULT_TOP_N, catalog.maxTopN()) : DEFAULT_TOP_N);

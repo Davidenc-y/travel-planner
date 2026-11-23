@@ -22,7 +22,7 @@ import java.util.Optional;
  *
  * <p>B3.3（阶段二首批收编）：按 R7-memory-mapping 取"只读、被外部调用最频"两入口——
  * anchor 读取 {@link #getAnchors(String)}（映射表三调用点：ChatService/SessionAnchorController/
- * ItineraryVersionPortImpl）与 profile 读取 {@link #getOrCreateProfile(Long)}（映射表七调用点，
+ * ArtifactSyncAdapter）与 profile 读取 {@link #getOrCreateProfile(Long)}（映射表七调用点，
  * longterm 级建议门面首入口）；MI-3 增补 shortterm 读入口 {@link #getSummary(String)} 与
  * knowledge 级 facts 触发入口 {@link #consolidateFacts(List)}。</p>
  *

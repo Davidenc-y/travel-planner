@@ -218,7 +218,7 @@ public class ChatServiceImpl implements ChatService {
     /**
      * 获取会话历史
      
- M21-2 SEC-02-03 止血：历史读取前先校验会话归属（40404 不存在 / 40302 非本人）。
+ M21-2 SEC-02-03 止血：历史读取前先校验会话归属（40404 不存在 / 40306 非本人）。
      * <p>Z-4b：方法体迁出至 {@link ChatSessionQueryService}（公共 API 签名零变）。</p> */
     public List<ChatMessage> getHistory(Long userId, String sessionId) {
         return chatSessionQueryService.getHistory(userId, sessionId);
@@ -256,7 +256,7 @@ public class ChatServiceImpl implements ChatService {
     /**
      * M6：流式发送的准备阶段（步骤 1~2 + 标题联动），与 JSON 路径共用。
      *
-     * <p>包含：40101/40302/40404 校验、Guard 注入检测、beginTurn 幂等门禁、
+     * <p>包含：40101/40306/40404 校验、Guard 注入检测、beginTurn 幂等门禁、
      * ARCHIVED 40902、用户消息追加、首条消息标题联动。</p>
      */
     @Override
@@ -532,7 +532,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40302）。
+     * M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40306）。
      */
     private ChatSession requireOwnedSession(Long userId, String sessionId) {
         if (userId == null || userId <= 0) {

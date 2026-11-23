@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Component
-public class ItineraryVersionPortImpl implements ArtifactSyncPort {
+public class ArtifactSyncAdapter implements ArtifactSyncPort {
 
     private final ItineraryMapper itineraryMapper;
     private final ItineraryPersistenceService persistenceService;
@@ -141,7 +141,7 @@ public class ItineraryVersionPortImpl implements ArtifactSyncPort {
     }
 
     /** R1.1：显式构造器（MM-1b.1 收编：原末两参 SessionAnchorStore/BehaviorProfileService 合并为 MemoryFacade）。 */
-    public ItineraryVersionPortImpl(ItineraryMapper itineraryMapper,
+    public ArtifactSyncAdapter(ItineraryMapper itineraryMapper,
                                     ItineraryPersistenceService persistenceService,
                                     ItinerarySliceWriter sliceWriter,
                                     MindmapGenerator mindmapGenerator,

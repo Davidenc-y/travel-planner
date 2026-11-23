@@ -42,19 +42,37 @@ public class InMemoryCompiler implements SpecCompiler {
         return CompiledQuery.inMemory();
     }
 
-    /** 内存过滤执行面（QueryExecutor inMemoryFn 供给；行 fields 键=物理列名）。 */
+    /** 内存过滤执行面（QueryExecutor inMemoryFn 供给；行 fields 键=物理列名）。
+     *  CT-F3⑥：distance 面条件化——仅对含坐标行集（fields 携带 m.lat/m.lng）执行半径过滤+
+     *  距离排序；检索行集无坐标（ES mapping 零 lat/lng 实锚）=距离面跳过（不可比=非静默丢弃，
+     *  与 F2 shadow 豁免同律披露）。 */
     public List<StructQueryResult.Row> apply(StructQuerySpec spec, SchemaCatalog catalog,
                                              List<StructQueryResult.Row> rows) {
         if (spec == null) {
             return rows;
         }
         List<StructQueryResult.Row> out = new ArrayList<>(rows);
+        StructQuerySpec.DistanceClause dist = spec.distance();
+        if (dist != null) {
+            boolean coordinatesPresent = rows.stream().anyMatch(r ->
+                    r.fields() != null && r.fields().containsKey("m.lat") && r.fields().containsKey("m.lng"));
+            if (coordinatesPresent) {
+                out = applyDistance(out, dist);
+            }
+            // 无坐标行集=距离面跳过（条件化语义；排序面 sortByDistance 仅在有坐标面生效）
+            spec = dist.sortByDistance() && coordinatesPresent
+                    ? new StructQuerySpec(spec.predicates(), spec.topN(), "distance_km", dist)
+                    : new StructQuerySpec(spec.predicates(), spec.topN(), spec.sortBy(), dist);
+            if (dist.sortByDistance() && coordinatesPresent) {
+                spec = new StructQuerySpec(spec.predicates(), spec.topN(), null, dist); // sortBy=distance_km 走专面，不落通用排序
+            }
+        }
         for (StructQuerySpec.Predicate p : spec.predicates()) {
             var fs = catalog == null ? null : catalog.field(p.field());
             String column = fs != null && fs.column() != null ? fs.column() : p.field();
             out = applyPredicate(out, column, p.op(), p.value());
         }
-        if (spec.sortBy() != null) {
+        if (spec.sortBy() != null && !"distance_km".equals(spec.sortBy())) {
             var fs = catalog == null ? null : catalog.field(spec.sortBy());
             String column = fs != null && fs.column() != null ? fs.column() : spec.sortBy();
             // CO-C3b：排序方向声明化（FieldDef.sortDirection；缺省 desc=结构化字段示例缺省行为；
@@ -62,12 +80,37 @@ public class InMemoryCompiler implements SpecCompiler {
             String direction = fs != null && fs.sortDirection() != null
                     ? fs.sortDirection() : "desc";
             if ("asc".equalsIgnoreCase(direction)) {
-                out = sortByPriceAsc(out, column);
+                out = sortByNumericAsc(out, column);
             } else {
                 out = sortByDesc(out, column);
             }
         }
         return out;
+    }
+
+    /** CT-F3⑥：内存面距离（fields 键 m.lat/m.lng；半径过滤+haversine 升序；数值=模板公式同源）。 */
+    private List<StructQueryResult.Row> applyDistance(List<StructQueryResult.Row> rows,
+                                                      StructQuerySpec.DistanceClause dist) {
+        List<StructQueryResult.Row> kept = new ArrayList<>();
+        for (StructQueryResult.Row r : rows) {
+            Object lat = r.fields().get("m.lat");
+            Object lng = r.fields().get("m.lng");
+            if (!(lat instanceof Number ln) || !(lng instanceof Number gn)) {
+                continue; // 行面坐标缺失=半径语义不可判=过滤（诚实降级同构）
+            }
+            double km = dist.haversineKm(ln.doubleValue(), gn.doubleValue());
+            if (km <= dist.radiusKm()) {
+                kept.add(r);
+            }
+        }
+        if (dist.sortByDistance()) {
+            kept.sort(java.util.Comparator.comparingDouble(r -> {
+                Object lat = r.fields().get("m.lat");
+                Object lng = r.fields().get("m.lng");
+                return dist.haversineKm(((Number) lat).doubleValue(), ((Number) lng).doubleValue());
+            }));
+        }
+        return kept;
     }
 
     private List<StructQueryResult.Row> applyPredicate(List<StructQueryResult.Row> rows,
@@ -167,7 +210,7 @@ public class InMemoryCompiler implements SpecCompiler {
     }
 
     /** 升序（宿主折算面同构=业务行值已含 0 折算；null 按 0）。 */
-    private List<StructQueryResult.Row> sortByPriceAsc(List<StructQueryResult.Row> rows, String column) {
+    private List<StructQueryResult.Row> sortByNumericAsc(List<StructQueryResult.Row> rows, String column) {
         List<StructQueryResult.Row> out = new ArrayList<>(rows);
         Map<StructQueryResult.Row, BigDecimal> cache = new LinkedHashMap<>();
         for (StructQueryResult.Row r : out) {

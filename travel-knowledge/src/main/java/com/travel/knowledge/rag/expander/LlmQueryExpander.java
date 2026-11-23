@@ -91,7 +91,7 @@ public class LlmQueryExpander implements QueryExpander, com.agentic.framework.ra
     }
 
     /** CN-K1b：围栏开关（同 HydeQueryRewriter 面；码内默认 false=字节等值）。 */
-    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:true}")
     private boolean userFenceEnabled;
 
     /** 开关覆盖面（包级=单测直设）。 */

@@ -115,12 +115,12 @@ public class ItineraryServiceImpl implements ItineraryService {
     }
 
     /**
-     * 查询行程详情（M21-2 SEC-02-01 止血：增加归属校验——非本人行程 40302，
+     * 查询行程详情（M21-2 SEC-02-01 止血：增加归属校验——非本人行程 40306，
      * 与 ItineraryVersionService.requireOwner 同语义）。
      */
     public ItineraryResponseDTO getById(Long id, Long userId) {
         // HC-3：详情读缓存——命中且归属匹配时零 DB 直返；未命中走原路径并回写（TTL 10min）。
-        // 归属校验语义不变：命中但非本人 → 落回原库路径抛 40401/40302。
+        // 归属校验语义不变：命中但非本人 → 落回原库路径抛 40401/40306。
         ItineraryDetailCache.CachedDetail cached = detailCache == null ? null : detailCache.get(id);
         if (cached != null && cached.dto() == null) {
             // BB-4：空值缓存命中（60s 窗口内确认不存在）——跳过 DB 直接 40401（穿透防护）
@@ -140,7 +140,7 @@ public class ItineraryServiceImpl implements ItineraryService {
             throw new BusinessException(40401, "行程不存在: " + id);
         }
         if (!userId.equals(entity.getUserId())) {
-            throw new BusinessException(40302, "无权访问该行程");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
         }
         ensureMindmap(entity);
         ItineraryResponseDTO dto = toResponseDTO(entity);
@@ -192,7 +192,7 @@ public class ItineraryServiceImpl implements ItineraryService {
         return PageResult.of(list.stream().map(this::toResponseDTO).toList(), total, page, size);
     }
 
-    /** 删除行程（M21-2 SEC-02-01 止血：归属校验——不存在 40401，非本人 40302）；
+    /** 删除行程（M21-2 SEC-02-01 止血：归属校验——不存在 40401，非本人 40306）；
      * CE-C2（D3 声明清理面）：@Transactional 使删除/级联快照/锚定联动三写原子。 */
     @org.springframework.transaction.annotation.Transactional
     public void delete(Long id, Long userId) {
@@ -201,7 +201,7 @@ public class ItineraryServiceImpl implements ItineraryService {
             throw new BusinessException(40401, "行程不存在: " + id);
         }
         if (!userId.equals(entity.getUserId())) {
-            throw new BusinessException(40302, "无权访问该行程");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
         }
         itineraryMapper.deleteById(id);
         // BX-1h（G-2）：级联删除版本快照——孤儿快照（行程已删、t_itinerary_version 仍引用

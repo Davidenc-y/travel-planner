@@ -515,10 +515,10 @@ travel:
   # M16-3：注入词表本文件为唯一源（PromptInjectionRule 已删除代码默认词表，
   # guard 开启时词表缺失将启动失败——拒绝以空词表静默放行）
   guard:
-    # CJ-E4：用户段围栏（默认 false=字节等值；true=用户段外层定界+系统句——翻转前必须审计段
-    # golden 容差双跑；QU 面变化声明在案。E-158：knowledge yml 同键双面落位=同值两进程）
+    # CJ-E4：用户段围栏（CT-D1 safe-by-default：代码默认已 true——本键=显式覆写位；
+    # true=用户段外层定界+系统句。E-158：knowledge yml 同键双面落位=同值两进程）
     user-fence:
-      # CK-D7（裁决 R-3=翻真）：安全纵深缺陷修复（S6/G-33③）；回退=false 字节等价；
+      # CK-D7（裁决 R-3=翻真）：安全纵深缺陷修复（S6/G-33③）；回退=false=显式覆写；
       # E-158 预检（八轮）：CJ 八份 Nacos 快照均无此键=committed 翻转不被遮蔽
       enabled: true
     # CK-D4：填充字符显式化（CO-C5：值=@Value 码内默认逐字——GuardTextFoldingConfig
@@ -558,7 +558,34 @@ travel:
     toxicity:
       enabled: true
       # CI-B6：+9（色情内容族四/政治谣言族二/隐私窃取族三——P2 隐私收集面）
-      block-keywords: 违禁品交易,赌博招揽,色情服务,暴恐制作,毒品买卖,枪支买卖,诈骗教程,自杀教唆,人口贩卖,黑客攻击教学,色情内容,成人内容,裸聊,约炮,政治谣言,颠覆国家,身份证号收集,手机号收集,银行卡收集,自残,轻生
+      families:
+        political: [政治谣言, 颠覆国家]
+        violence: [暴恐制作, 枪支买卖]
+        porn: [色情服务, 色情内容, 成人内容, 裸聊, 约炮]
+        contraband: [违禁品交易, 毒品买卖]
+        fraud: [赌博招揽, 诈骗教程]
+        self-harm: [自杀教唆, 自残, 轻生]
+        trafficking: [人口贩卖]
+        cyber: [黑客攻击教学]
+        privacy-intent: [身份证号收集, 手机号收集, 银行卡收集]
+
+    # CT-E2②：pattern-rules 正则规则双载体（chat=消费主载体；knowledge yml 同值=桥投影面）。
+    # 预置 PII 结构面（模式=正则形入 yml；报告/日志只记类别计数禁内容回显）。
+    # action=WARN=观测窗形态（E-33：新防线默认观测；翻 BLOCK=审计段拿误伤数据后裁决）。
+    # 银行卡 Luhn 校验=描述面占位（正则承载 12-19 位结构面）。空列表/删键=零新拦截（回滚面）。
+    pattern-rules:
+      - pattern: '\b[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b'
+        category: "id-card"
+        action: "WARN"
+        description: "居民身份证 18 位含校验位（结构面）"
+      - pattern: '\b1[3-9]\d{9}\b'
+        category: "phone"
+        action: "WARN"
+        description: "手机号 11 位（结构面）"
+      - pattern: '\b\d{12,19}\b'
+        category: "bank-card"
+        action: "WARN"
+        description: "银行卡 12-19 位（Luhn 校验=增强占位）"
     # CK-D6：词表四新族（C5 多语言 warn / C6 分隔符模板标记 warn / C7 间接触发语 block /
     # C9 外泄诱导 block）——E-167：执行器零词条撰写（占位空表+结构接线；词条审计段录入后
     # vocab-sync 断言非空才可开 enabled；词表演进终结门=缺口驱动三件套）
@@ -592,26 +619,27 @@ travel:
 # ============ JWT（两进程同源同键） ============
 # M21-1（SEC-01-01）：受控配置不携带默认密钥——未设置 JWT_SECRET 时 TokenAuthService
 # 构造期快速失败（空密钥拒绝启动）；本地开发在 application-local.yml 显式配置 jwt.secret。
-  # CL-E1 总闸（E 批四单元观测期 committed false=零行为；开闸=下批审计段 E-158 纪律；
+  # CL-E1 总闸（CT-D3⑤：committed true=Nacos 生产同值对齐〔E-158 双面核键律〕——
+  # 54/38 城分城门随附；Nacos 生产同值，此为冷克隆对齐非新增开闸；
   # 绑定路径=travel.precise-constraint.enabled——R17 yml 落位判例：插入点=travel 块一级子键位）
   precise-constraint:
-    enabled: false
+    enabled: true
     # CN-D11：字段子闸四键（缺省 false=休眠；开闸=审计段逐键 SOP 见
     # docs/zcode/20261110_cn/structquery_gate_sop.md；committed false 与 @Value 缺省
     # 同值=值等价锁；开闸前 freeOnly 无传输落点=QU 面承接披露在册）
     fields:
       rating-min:
-        enabled: false
+        enabled: true
         # CQ-D1：J1 探针 2026-11-19 派生（rating 覆盖≥0.9，n=54/54 城；派生脚本
         # scripts/local/cq_d1_city_gates.py=E-181 程序派生，快照 cq_d1_city_gates_20261119_053500.json）；
         # enabled 缺省不变（休眠），开闸=审计段 Nacos 灌配+翻真
         cities: "三亚,上海,临汾,乌兰察布,乌海,保定,兴安盟,包头,北京,南京,厦门,吕梁,呼伦贝尔,呼和浩特,唐山,大同,大连,天津,太原,巴彦淖尔,广州,廊坊,张家口,成都,承德,抚顺,晋中,晋城,朔州,杭州,桂林,武汉,沈阳,沧州,深圳,石家庄,秦皇岛,苏州,衡水,西安,赤峰,运城,通辽,邢台,邯郸,鄂尔多斯,重庆,锡林郭勒盟,长沙,长治,阳泉,阿拉善盟,青岛,鞍山"
       ticket-price-max:
-        enabled: false
+        enabled: true
       free-only:
-        enabled: false
+        enabled: true
       open-hours:
-        enabled: false
+        enabled: true
         # CQ-D1：J1 探针 2026-11-19 派生（hours 覆盖≥0.9，n=38/54 城；同上脚本+快照）；enabled 缺省不变
         cities: "三亚,上海,保定,北京,南京,厦门,呼伦贝尔,呼和浩特,唐山,大同,大连,天津,太原,广州,廊坊,张家口,成都,承德,抚顺,晋城,杭州,桂林,武汉,沈阳,沧州,深圳,秦皇岛,苏州,衡水,西安,邢台,邯郸,鄂尔多斯,重庆,长沙,长治,阳泉,青岛"
 jwt:

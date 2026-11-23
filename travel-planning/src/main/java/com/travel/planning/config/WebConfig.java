@@ -79,7 +79,7 @@ public class WebConfig implements WebMvcConfigurer {
                         // 自校验，同 TokenAuthService+黑名单链）
                         "/api/v1/chat/turns/interrupt-beacon");
         // BY-4e：admin 面纵深第二层——注册序=执行序（JwtAuth 先注入身份，本拦截器后置
-        // 校验 AdminAccessService.isAdmin，40302 拒绝；控制器逐方法校验保留=双校验幂等）
+        // 校验 AdminAccessService.isAdmin，40307 拒绝；控制器逐方法校验保留=双校验幂等）
         registry.addInterceptor(adminAccessInterceptor)
                 .addPathPatterns("/api/v1/admin/**");
     }

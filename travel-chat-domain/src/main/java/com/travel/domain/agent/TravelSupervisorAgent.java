@@ -146,7 +146,7 @@ public class TravelSupervisorAgent {
     /** CM-audit3：用户段围栏开关真值（chat yml:440 声明 true；下传 new 构造的直答执行器——
      *  家族静默模式修复面，此前 @Value 默认 false 静默吞声明）。 */
     @org.springframework.beans.factory.annotation.Value(
-            "${travel.guard.user-fence.enabled:false}")
+            "${travel.guard.user-fence.enabled:true}")
     private boolean userFenceEnabled;
 
     /**

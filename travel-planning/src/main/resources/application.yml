@@ -228,12 +228,23 @@ travel:
     avatars-bucket: avatars
 # ============ Actuator ============
 management:
-  # Y-3b（r1）：spring-rabbit 上桌后 actuator 会聚合 rabbit 健康指示器——默认显式关，
-  # 防 VM 不可达时 /actuator/health 误报 DOWN；审计开 rabbit 实弹时一并置 true
+  # Y-3b（r1）：spring-rabbit 上桌后 actuator 会聚合 rabbit 健康指示器——CT-D3⑤：
+  # committed true=Nacos 生产同值对齐（MQ 真投产 mode=rabbit 后健康面如实聚合；
+  # 原"防误报 DOWN"前提随 rabbit 实弹投产失效）
   health:
     rabbit:
-      enabled: false
+      enabled: true
 
+  # CT-E1④：导图导出词表显式载体（原 MindmapExportProperties 码内默认逐字外移；
+  # 键缺失=@NotEmpty/@NotBlank boot fail-fast=显性失败优于静默回退）
+  export:
+    mindmap:
+      default-notes:
+        - 提前查看天气预报
+        - 携带必备证件
+        - 记录紧急联系人
+        - 注意人身安全
+      default-title: 旅行规划
 # ============ OpenAPI 文档（BC-2）============
 # P0-BC⑶：生产禁用开关——SPRINGDOC_ENABLED 不设=false，api-docs 与 swagger-ui 零注册，
 # 管理面 Controller 契约不匿名暴露；本地/开发以环境变量显式开启

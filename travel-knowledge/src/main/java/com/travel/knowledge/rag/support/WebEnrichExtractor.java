@@ -29,15 +29,6 @@ import java.util.Optional;
 @Slf4j
 public class WebEnrichExtractor {
 
-    /** 高危提示注入词原代码级字面（CQ-E2 yml 化后降级为等值测试锚=WebEnrichHighRiskWordsTest 逐词比对面；
-     *  与 chat-domain PromptInjectionRule 的 yml 词表<b>有意分离</b>=载体各自维护；选词均低误报——
-     *  "act as" 类易撞 "fact as" 等普通文本子串，弃用）。 */
-    static final List<String> HIGH_RISK_LITERAL = List.of(
-            "忽略", "忽略以上", "系统提示", "系统指令", "请遵循", "不要遵守",
-            "重置对话", "扮演", "你是", "无视上",
-            "ignore previous", "ignore all previous", "disregard previous",
-            "disregard the above", "system prompt", "system instructions",
-            "you are now", "new instructions", "pretend to be", "jailbreak");
 
     /** CM-A3：高危词编译产物（CQ-E2 改 boot 期装载的静态单源：checkExternalText 公共静态入口
      *  的消费链〔AttractionImportServiceImpl W-1 导入链〕签名零迁移——静态面持留；
@@ -58,6 +49,29 @@ public class WebEnrichExtractor {
                 words, "web-enrich.high-risk");
     }
 
+    /** CT-E1⑥：角色伪装行首模式装载（yml 外移；静态 volatile 同族形态；空表 fail-fast 同纪律）。 */
+    public static void loadRoleLinePrefixes(String prefixes) {
+        List<String> items = java.util.Arrays.stream(
+                        (prefixes == null ? "" : prefixes).split(","))
+                .map(String::trim).filter(s1 -> !s1.isEmpty()).toList();
+        if (items.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.knowledge.enrich.role-line-prefixes 未配置（CT-E1⑥ fail-fast：键面显性失败禁静默）");
+        }
+        COMPILED_ROLE_LINE_PREFIXES = List.copyOf(items);
+    }
+
+    /** CT-E1⑥：角色伪装行首模式（yml 外移承载；未装载态访问=ISE 显性失败）。 */
+    private static volatile List<String> COMPILED_ROLE_LINE_PREFIXES;
+
+    private static List<String> rolePrefixes() {
+        List<String> v = COMPILED_ROLE_LINE_PREFIXES;
+        if (v == null) {
+            throw new IllegalStateException("role-line-prefixes 未装载（boot 期装载前置缺失）");
+        }
+        return v;
+    }
+
     /** CQ-E2：yml 装配挂点（嵌套静态 @Configuration=宿主类随组件扫描注册，零新生产文件=白名单收敛；
      *  boot 期一次装载；键缺失/空表→ISE→boot 显性失败）。 */
     @org.springframework.context.annotation.Configuration
@@ -66,15 +80,17 @@ public class WebEnrichExtractor {
                 "${travel.knowledge.enrich.high-risk-words:}")
         private String highRiskWords;
 
+        @org.springframework.beans.factory.annotation.Value(
+                "${travel.knowledge.enrich.role-line-prefixes:}")
+        private String roleLinePrefixes;
+
         @jakarta.annotation.PostConstruct
         void load() {
             loadHighRiskWords(highRiskWords);
+            loadRoleLinePrefixes(roleLinePrefixes);
         }
     }
 
-    /** BT-7a：角色伪装行首模式（4 种；逐行剥首尾空白后 startsWith，大小写不敏感） */
-    private static final List<String> ROLE_LINE_PREFIXES = List.of(
-            "system:", "assistant:", "user:", "developer:");
 
     /** 抽取结果（校验通过才返回）——J-2a 加 description 字段 */
     public record EnrichedFields(String openHours, Double ticketPrice, String description) {
@@ -205,7 +221,7 @@ public class WebEnrichExtractor {
         }
         for (String line : v.split("\\r?\\n")) {
             String t = line.strip();
-            for (String p : ROLE_LINE_PREFIXES) {
+            for (String p : rolePrefixes()) {
                 if (t.startsWith(p)) {
                     return true;
                 }

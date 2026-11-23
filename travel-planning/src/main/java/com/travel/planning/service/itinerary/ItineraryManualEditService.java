@@ -100,7 +100,7 @@ public class ItineraryManualEditService {
             throw new BusinessException(40401, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(existing.getUserId())) {
-            throw new BusinessException(40302, "无权访问该行程");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
         }
         List<EditableDay> days = validateAndNormalize(existing, request);
 
@@ -262,7 +262,7 @@ public class ItineraryManualEditService {
         return v == null ? 0.0 : v;
     }
 
-    /** 确定性思维导图重生成（ItineraryVersionPortImpl.buildMindmap 同形态：失败保留 null）。 */
+    /** 确定性思维导图重生成（ArtifactSyncAdapter.buildMindmap 同形态：失败保留 null）。 */
     private String buildMindmap(Itinerary holder, List<EditableDay> days, String contentJson) {
         try {
             ItineraryResponseDTO.MindmapData mindmap = mindmapGenerator.generate(

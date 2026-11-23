@@ -39,7 +39,7 @@ public class ItineraryIcsService {
 
     /**
      * 导出本人行程的 .ics 字节（UTF-8）。
-     * 归属语义与详情端点一致：不存在 40401 / 非本人 40302。
+     * 归属语义与详情端点一致：不存在 40401 / 非本人 40306。
      */
     public byte[] exportIcs(Long userId, Long itineraryId) {
         Itinerary entity = itineraryMapper.selectById(itineraryId);
@@ -47,7 +47,7 @@ public class ItineraryIcsService {
             throw new BusinessException(40401, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(entity.getUserId())) {
-            throw new BusinessException(40302, "无权访问该行程");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
         }
         return generate(entity, dtoAssembler.toResponseDTO(entity, false))
                 .getBytes(StandardCharsets.UTF_8);

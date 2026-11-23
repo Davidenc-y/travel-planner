@@ -1,6 +1,6 @@
 package com.travel.planning.service;
 
-import com.travel.planning.service.export.ItineraryVersionPortImpl;
+import com.travel.planning.service.export.ArtifactSyncAdapter;
 
 import com.agentic.framework.cache.core.TtlJitter;
 import com.travel.common.dto.ItineraryResponseDTO;
@@ -18,7 +18,7 @@ import java.time.Duration;
  *
  * <p>读路径缓存命中且归属匹配时直接返回（跳过 DB 查询与 DTO 组装）；未命中按原逻辑
  * 组装并回写。写点主动失效挂在 ItineraryController 四个写端点（重命名/约束 PATCH/
- * 版本切换/rollback）；聊天 REFINE 写库（ItineraryVersionPortImpl）不在本步白名单，
+ * 版本切换/rollback）；聊天 REFINE 写库（ArtifactSyncAdapter）不在本步白名单，
  * 由 10min TTL 自然过期兜底（最大陈旧窗口 10 分钟）。
  * 开关 {@code perf.itinerary-cache.enabled}（默认 true=唯一开关；CK-B7b：灰度第二道门
  * {@code gray.itinerary-detail-cache.enabled} 毕业——三点门控/GRAY_KEY/KNOWN_KEYS 登记/

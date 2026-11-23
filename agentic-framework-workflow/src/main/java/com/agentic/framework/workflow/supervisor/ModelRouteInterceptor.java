@@ -34,7 +34,7 @@ public class ModelRouteInterceptor extends ModelInterceptor {
 
     /**
      * RunnableConfig metadata 中传递模型 key 的键（仿 turnCancellationKey()）。
-     * BM-1b（E-100）：ns 拼接（大写形态，ns=travel 时逐字节等价旧字面量 {@code TRAVEL_MODEL_KEY}；
+     * BM-1b（E-100）：ns 拼接（大写形态，ns 派生拼接；缺省 ns 字节等价性凭证由 Nacos 快照与退役规程承载；
      * ns 单源复用 {@link TokenUsageInterceptor} 包内 holder）。
      */
     public static String modelKey() {

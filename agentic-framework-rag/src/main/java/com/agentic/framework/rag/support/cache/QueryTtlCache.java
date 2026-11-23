@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * 顺带执行（无后台线程），读路径惰性过期。TTL 默认 60s、上限 256 条（写入超限时
  * 按时间戳截断最旧条目）。</p>
  *
- * <p>开关 迁移期旧键 默认 true、迁移期旧键
+ * <p>开关 legacy 旧键 默认 true、legacy 旧键
  * 默认 60000；开关关闭时 get/put 双直通（零缓存行为）。</p>
  *
  * @author david_ency

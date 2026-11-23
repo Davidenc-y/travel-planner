@@ -11,14 +11,14 @@ import java.util.Map;
  * {@link #dlqKey} XADD+XLEN 观测；Rabbit 通道 DLX 已队列化零改）。
  *
  * <p>键域：主流键 {@code {ns}:eventbus:writeback}（CJ-C1 中立化，原 {ns}:chat:writeback）的
- * 死信伴生键 {@code :dlq}（与消费者/发布器同源键域派生——ns=travel 时与
+ * 死信伴生键 {@code :dlq}（与消费者/发布器同源键域派生——缺省 ns 下与
  * BusinessRedisKeyCatalog 的 {@code {ns}:eventbus:writeback:dlq} 登记行同值）。
  * 运维面：XLEN 观测积压，人工重放读回字段面（eventId/sessionId/itineraryId/content/reason/ts）。</p>
  */
 @Slf4j
 public class WritebackDlqStore {
 
-    /** 死信 Stream 键（CG-D2/E-96：主流键同源派生 :dlq 伴生键——ns=travel 时与
+    /** 死信 Stream 键（CG-D2/E-96：主流键同源派生 :dlq 伴生键——缺省 ns 下与
      * BusinessRedisKeyCatalog {ns}:eventbus:writeback:dlq 登记行同值；CJ-C1 键名随主流键中立化）。 */
     private final String dlqKey;
 

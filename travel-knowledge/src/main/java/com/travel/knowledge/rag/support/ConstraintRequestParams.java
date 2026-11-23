@@ -109,6 +109,27 @@ public class ConstraintRequestParams {
      *  CM-F1：budgetMax Σ聚合截断退役（整趟预算属规划面非检索面）；ticketPriceMax 改逐个
      *  比较（未知价格保留+计数）；+freeOnly（free_entry==1 硬过滤）+sortBy=rating 排序。
      *  candidates 元素须可经 adapter 取 metric/openHours/docId（知识检索卡面）。 */
+    /** CT-F2：StructQuerySpec 纯映射（7 字段同构=shadow 双跑同源面；distance 子句豁免=
+     *  constraint 参数面无距离形=toSpec 恒零 DistanceClause〔F2 shadow 对 distance 豁免披露，
+     *  同 PREDICT_GAP 族〕；F2 实现面无坐标行集=距离面对照不可比〔F3⑥ 条件化同律〕）—— 
+*  ratingMin→GTE / openHours after,before→COVERS 单谓词〔框架窗口格式〕/     *  freeOnly→EQ 1 / ticketPriceMax→LTE / sortBy / topN。零行为副作用。 */    public com.agentic.framework.structquery.model.StructQuerySpec toSpec() {
+    List<com.agentic.framework.structquery.model.StructQuerySpec.Predicate> predicates =                new java.util.ArrayList<>();
+    if (ratingMin != null) {
+        predicates.add(new com.agentic.framework.structquery.model.StructQuerySpec.Predicate(                    "rating", com.agentic.framework.structquery.model.StructQuerySpec.Op.GTE, ratingMin));
+    }
+    if (openHoursAfter != null || openHoursBefore != null) {
+        String after = openHoursAfter == null ? "" : openHoursAfter;
+        String before = openHoursBefore == null ? "" : openHoursBefore;
+        predicates.add(new com.agentic.framework.structquery.model.StructQuerySpec.Predicate(                    "open_hours", com.agentic.framework.structquery.model.StructQuerySpec.Op.COVERS,                    after + "," + before));
+    }
+    if (freeOnly != null && freeOnly) {
+        predicates.add(new com.agentic.framework.structquery.model.StructQuerySpec.Predicate(                    "free_entry", com.agentic.framework.structquery.model.StructQuerySpec.Op.EQ, 1));
+    }
+    if (ticketPriceMax != null) {
+        predicates.add(new com.agentic.framework.structquery.model.StructQuerySpec.Predicate(                    "ticket_price", com.agentic.framework.structquery.model.StructQuerySpec.Op.LTE, ticketPriceMax));
+    }
+    return new com.agentic.framework.structquery.model.StructQuerySpec(predicates, topN, sortBy);
+}
     public <T> List<T> apply(List<T> candidates,
                              java.util.function.Function<T, BigDecimal> ticketPriceOf,
                              java.util.function.Function<T, BigDecimal> ratingOf,

@@ -17,7 +17,7 @@ public interface SupervisorResponseRenderer {
     /**
      * BN-2（G-BN2/E-100 边界终审）：段键映射业务知识钩子——state 段键 → trace path 段键。
      * 缺省空 map=框架退化仅 supervisor 段（无业务键知识）；宿主运行时由业务实现承载同映射
-     * （ns=travel 下 trace path 输出逐字节不变，等价断言锚）。
+     * （ns 派生展开；缺省 ns 字节等价性凭证由 Nacos 快照与 NamespaceBridge 退役规程承载）。
      */
     default java.util.Map<String, String> segmentKeys() {
         return java.util.Map.of();

@@ -61,13 +61,14 @@ public class AuthController {
      */
     @PostMapping("/login")
     public R<Map<String, Object>> login(@RequestBody Map<String, String> body,
+                                        HttpServletRequest request,
                                         HttpServletResponse response) {
         String username = body.get("username");
         String password = body.get("password");
         Map<String, Object> result = userService.login(username, password);
         // CK-E6：enabled=Set-Cookie 下发+响应驱动标记（body refreshToken 保留=旧客户端兼容面，
         // XSS 缓解主体=HttpOnly cookie；前端据此不持久化；CK-audit2=以返回拷贝为准防不可变 UOE）
-        result = applyRefreshCookie(response, result);
+        result = applyRefreshCookie(request, response, result);
         return R.ok(result);
     }
 
@@ -86,7 +87,7 @@ public class AuthController {
             refreshToken = body.get("refreshToken");
         }
         Map<String, Object> result = userService.refreshToken(refreshToken);
-        result = applyRefreshCookie(response, result); // 刷新轮换=新 cookie 下发（CK-audit2 返回拷贝）
+        result = applyRefreshCookie(request, response, result); // 刷新轮换=新 cookie 下发（CK-audit2 返回拷贝）
         return R.ok(result);
     }
 
@@ -121,14 +122,34 @@ public class AuthController {
      *  审计实弹修复（2026-11-04）：原实现 result.put 直接改入参——userService 返回 Map.of 不可变
      *  形态，enabled=true 时登录/刷新全链 UOE→50000（单测 mock 结构未覆盖真实不可变返回体；
      *  N-5 默认 false 门=生产未伤）。终案=返回可变拷贝，调用方以返回值为准（入参零改动）。 */
-    private Map<String, Object> applyRefreshCookie(HttpServletResponse response, Map<String, Object> result) {
+    /** CT-D5a：本地/回环判定（getServerName；IPv4 127.0.0.0/8 前缀+IPv6 ::1 两种字面形态
+     *  +localhost 名；null/空=非本地保守→Secure）。包可见=单测直验面。 */
+    static boolean isLocalHost(HttpServletRequest request) {
+        if (request == null) {
+            return false;
+        }
+        String host = request.getServerName();
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        String h = host.trim().toLowerCase();
+        return h.equals("localhost") || h.equals("127.0.0.1") || h.startsWith("127.")
+                || h.equals("::1") || h.equals("[::1]");
+    }
+
+    private Map<String, Object> applyRefreshCookie(HttpServletRequest request,
+                                                    HttpServletResponse response,
+                                                    Map<String, Object> result) {
         if (!refreshCookieEnabled || result == null || result.get("refreshToken") == null) {
             return result;
         }
         long maxAgeSeconds = Math.max(0, refreshExpirationMs / 1000);
+        // CT-D5a：Secure 判定收窄——prod（原行为不变）∨ 非 localhost/回环 host（HTTP 联调
+        // 非 localhost 场景加 Secure；localhost/127.x/::1 开发面保持无 Secure 可联调）
+        boolean secure = isProdProfile() || !isLocalHost(request);
         response.addHeader("Set-Cookie", REFRESH_COOKIE + "=" + result.get("refreshToken")
                 + "; Path=/; HttpOnly; SameSite=Strict"
-                + (isProdProfile() ? "; Secure" : "")
+                + (secure ? "; Secure" : "")
                 + "; Max-Age=" + maxAgeSeconds);
         Map<String, Object> withFlag = new java.util.LinkedHashMap<>(result);
         // CL-B6：body 双通道收口——enabled 时 body 不再回真值 refreshToken（掩码"via-cookie"；

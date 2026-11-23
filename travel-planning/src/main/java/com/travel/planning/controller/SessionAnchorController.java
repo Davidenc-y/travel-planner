@@ -66,7 +66,7 @@ public class SessionAnchorController {
             throw new BusinessException(40404, "会话不存在");
         }
         if (!userId.equals(session.getUserId())) {
-            throw new BusinessException(40302, "无权访问该会话");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该会话");
         }
     }
 

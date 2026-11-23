@@ -10,14 +10,14 @@ package com.travel.common.prompt;
  * <p>生产/消费关系（M16-2 实证）：</p>
  * <ul>
  *   <li>{@link #CURRENT_QUESTION}：ContextComposer 生产（composed 末段）；
- *       PlanningHeuristics / DirectAnswerExecutor / ItineraryVersionPortImpl 消费
+ *       PlanningHeuristics / DirectAnswerExecutor / ArtifactSyncAdapter 消费
  *       （截取其后内容即用户原始输入）</li>
  *   <li>{@link #SESSION_SUMMARY} / {@link #SESSION_KNOWLEDGE} / {@link #ATTRACTION_CANDIDATES}：
  *       ContextComposer 生产</li>
  *   <li>{@link #USER_PROFILE}：ProfileContextAssembler 生产（聊天链与行程链注入）</li>
  *   <li>{@link #WEATHER_REFERENCE}：WeatherContextBuilder 生产（planning 侧）</li>
  *   <li>{@link #LEGACY_USER_ID_SUFFIX}：历史遗留防御契约（早期版本曾把
- *       {@code ", userId=N"} 拼在问题尾部，当前主链路无生产方，ItineraryVersionPortImpl
+ *       {@code ", userId=N"} 拼在问题尾部，当前主链路无生产方，ArtifactSyncAdapter
  *       解析时仍防御性截取）</li>
  * </ul>
  */
@@ -34,7 +34,7 @@ public final class Markers {
 
     /**
      * 当前日期行（ChatRoutingStep 生产，拼在【当前问题】段之后）。
-     * M28-11：ItineraryVersionPortImpl 消费——从【当前问题】尾段截取用户原始
+     * M28-11：ArtifactSyncAdapter 消费——从【当前问题】尾段截取用户原始
      * 输入时以此为右边界（用户消息本身不含此行）。
      */
     public static final String CURRENT_DATE = "【当前日期】";

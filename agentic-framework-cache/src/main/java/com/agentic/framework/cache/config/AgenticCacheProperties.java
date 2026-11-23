@@ -9,7 +9,7 @@ import org.springframework.validation.annotation.Validated;
  * 框架缓存配置属性（BG-1，前缀 {@code agentic.cache.*}——E-71 全覆盖铁律）。
  *
  * <p>面向新部署：外部项目引入依赖后以 {@code agentic.cache.*} 键获得类型安全+IDE 提示。
- * 既有部署 {@code travel.*} 旧键经 BG-5 兼容层（@Value 嵌套默认值双读）继续生效，零破坏（§六）。</p>
+ * 既有部署 {@code travel.*} 旧键经 NamespaceBridge 重写投影为 {@code agentic.cache.*} 继续生效（BG-5 @Value 嵌套默认值双读已废止，CT-A4 对齐单读终态），零破坏（§六）。</p>
  *
  * <p>BW-10⑦（RED-13 漂移修正）：{@code ttlJitterPercent} 消费接线已在 TtlJitter 落地
  * （TtlJitter.java 读取本属性参与抖动计算）——原"声明面未接线"披露作废。</p>

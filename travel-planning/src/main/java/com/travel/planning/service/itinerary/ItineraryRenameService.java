@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 /**
  * M28-6：行程标题重命名（详情页双击编辑）。
  *
- * <p>独立小服务（仅 ItineraryMapper 依赖）：归属校验 40401/40302 与详情端点同语义；
+ * <p>独立小服务（仅 ItineraryMapper 依赖）：归属校验 40401/40306 与详情端点同语义；
  * 新旧标题一致幂等返回（前端同值不发包，后端兜底防重放）；空/超长 40001。
  * 标题是主表元信息，不动版本链。</p>
  */
@@ -40,7 +40,7 @@ public class ItineraryRenameService {
             throw new BusinessException(40401, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(entity.getUserId())) {
-            throw new BusinessException(40302, "无权访问该行程");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
         }
         if (title.equals(entity.getTitle())) {
             return title; // 同值幂等：不产生 UPDATE（前端同值已不发包，此处兜底）

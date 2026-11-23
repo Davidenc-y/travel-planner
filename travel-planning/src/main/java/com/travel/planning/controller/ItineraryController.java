@@ -133,7 +133,7 @@ public class ItineraryController {
 
     /**
      * M27（E7）：导出行程 .ics（iCalendar）——确定性生成，零 LLM。
-     * 认证 + 归属（40401/40302 与详情端点同语义）。
+     * 认证 + 归属（40401/40306 与详情端点同语义）。
      */
     @GetMapping("/{id}/export.ics")
     public ResponseEntity<byte[]> exportIcs(@PathVariable Long id) {
@@ -164,7 +164,7 @@ public class ItineraryController {
 
     /**
      * BX-2d：行程手动编辑保存（E-122 不变式：建版必经 updateCompleted，收敛在编辑服务）。
-     * 归属校验对齐删除写法（resolveUserId 传服务，服务内 40401/40302）。
+     * 归属校验对齐删除写法（resolveUserId 传服务，服务内 40401/40306）。
      */
     @org.springframework.web.bind.annotation.PutMapping("/{id}/content")
     public R<ItineraryContentEditResponse> editContent(@PathVariable Long id,

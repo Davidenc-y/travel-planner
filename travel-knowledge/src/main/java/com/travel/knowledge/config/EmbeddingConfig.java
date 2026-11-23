@@ -46,10 +46,13 @@ public class EmbeddingConfig {
 
     private final ModelRegistry modelRegistry;
     private final Environment environment;
+    private final com.agentic.framework.gateway.core.EmbeddingModelFactory embeddingModelFactory;
 
-    public EmbeddingConfig(ModelRegistry modelRegistry, Environment environment) {
+    public EmbeddingConfig(ModelRegistry modelRegistry, Environment environment,
+                           com.agentic.framework.gateway.core.EmbeddingModelFactory embeddingModelFactory) {
         this.modelRegistry = modelRegistry;
         this.environment = environment;
+        this.embeddingModelFactory = embeddingModelFactory;
     }
 
     @Bean
@@ -70,40 +73,15 @@ public class EmbeddingConfig {
         if (!embeddingModelKey.equals(descriptor.key())) {
             throw new GatewayException("Embedding 模型键不一致: " + descriptor.key());
         }
-        // CN-H1：按描述符 provider 分派（DASHSCOPE_NATIVE=现路径字节不变；OPENAI_COMPATIBLE=
-        // ChatModelFactory 同款 OpenAI 兼容构建——normalizeOpenAiBaseUrl 复用单源+resolveKey 同链）
-        Integer dims = descriptor.dimensions() == null ? 1536 : descriptor.dimensions();
-        if (descriptor.provider() == ModelProviderType.OPENAI_COMPATIBLE) {
-            OpenAiApi api = OpenAiApi.builder()
-                    .baseUrl(ChatModelFactory.normalizeOpenAiBaseUrl(descriptor.baseUrl()))
-                    .apiKey(resolveKey(descriptor))
-                    .build();
-            OpenAiEmbeddingOptions opts = OpenAiEmbeddingOptions.builder()
-                    .model(embeddingModelKey)
-                    .dimensions(dims)
-                    .build();
-            return new OpenAiEmbeddingModel(api, MetadataMode.EMBED, opts);
-        }
-        DashScopeApi api = DashScopeApi.builder().apiKey(resolveKey(descriptor)).build();
-        // BX-4c：模型/维度显式选项化（旧形态依赖 SDK 默认模型=v2；换型后必须显式传递）。
-        // dimensions 默认 1536 与 Milvus 集合一致，勿改（改=全量重嵌入+集合重建）；
-        // CN-H1：维度上移描述符字段——descriptor.dimensions() 显式值优先，缺省兜底 1536=旧行为。
-        DashScopeEmbeddingOptions opts = DashScopeEmbeddingOptions.builder()
-                .model(embeddingModelKey)
-                .dimensions(dims)
-                .build();
-        return new DashScopeEmbeddingModel(api, MetadataMode.EMBED, opts);
-    }
-
-    private String resolveKey(ModelDescriptor descriptor) {
-        String value = environment.getProperty(descriptor.apiKeyEnv());
-        if (value == null || value.isBlank()) {
-            value = System.getenv(descriptor.apiKeyEnv());
-        }
-        if (value == null || value.isBlank()) {
+        // CT-H3：客户端构建全委托网关工厂（provider 分叉/baseUrl 规范化/dimensions 缺省 1536/
+        // key 解析链=工厂单源；模型名=descriptor.key()〔键一致性校验已在本方法上方业务语义面〕）。
+        // 工厂 null-safe fail-closed（disabled/key 空解析=null）→ 业务侧保持 GatewayException
+        // fail-fast（消息锚="API Key 缺失"=既有测试契约）。
+        EmbeddingModel created = embeddingModelFactory.obtain(descriptor, environment);
+        if (created == null) {
             throw new GatewayException("Embedding API Key 缺失: " + descriptor.apiKeyEnv());
         }
-        return value;
+        return created;
     }
 
     /** CL-C7：冷克隆降级形态（none 哨兵/注册表缺键）——boot 可起；embed/call 调用显式降级失败语义。

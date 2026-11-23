@@ -33,8 +33,13 @@ public class MemorySanitizerWiring {
         // ROLE_TOKENS 已由 injectionPatterns() 单编译内含（CB-2a 去重面）
         List<Pattern> patterns = new ArrayList<>(patternProvider.injectionPatterns());
         GuardProperties.Toxicity toxicity = guardProperties.getToxicity();
-        if (toxicity != null && toxicity.getBlockKeywords() != null && !toxicity.getBlockKeywords().isEmpty()) {
-            patterns.addAll(PromptSanitizers.buildPatterns(toxicity.getBlockKeywords()));
+        // CT-E2①：族聚合消费（禁双读=blockKeywords 平表面退役）
+        if (toxicity != null && toxicity.getFamilies() != null && !toxicity.getFamilies().isEmpty()) {
+            java.util.List<String> agg = new java.util.ArrayList<>();
+            toxicity.getFamilies().values().forEach(v -> { if (v != null) agg.addAll(v); });
+            if (!agg.isEmpty()) {
+                patterns.addAll(PromptSanitizers.buildPatterns(agg));
+            }
         }
         return new ContentSanitizerPort(patterns);
     }

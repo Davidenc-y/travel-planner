@@ -51,6 +51,33 @@ public final class JsonOps {
         }
     }
 
+    /** CT-H1①：parseList 收敛签名（语义=travel-common JsonUtils.parseList 逐字迁移：
+     *  null/空→空表；集合类型读取；失败 RuntimeException 包装） */
+    public static <T> java.util.List<T> parseList(String json, Class<T> elementType) {
+        if (json == null || json.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        try {
+            return MAPPER.readValue(json, MAPPER.getTypeFactory()
+                    .constructCollectionType(java.util.List.class, elementType));
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("JSON List 反序列化失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** CT-H1①：TypeReference 泛型读取收敛签名（语义=JsonUtils.fromJson(TypeReference) 逐字：
+     *  null→null；失败 RuntimeException 包装） */
+    public static <T> T fromJson(String json, com.fasterxml.jackson.core.type.TypeReference<T> typeRef) {
+        if (json == null || json.isEmpty()) {
+            return null;
+        }
+        try {
+            return MAPPER.readValue(json, typeRef);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("JSON 反序列化失败: " + e.getMessage(), e);
+        }
+    }
+
     /** JSON 读树（直通 mapper，异常由调用方处理——与原 getMapper().readTree 形态一致） */
     public static JsonNode readTree(String json) {
         try {

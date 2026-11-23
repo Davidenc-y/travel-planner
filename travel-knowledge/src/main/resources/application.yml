@@ -110,9 +110,13 @@ travel:
   knowledge:
     enrich:
       high-risk-words: 忽略,忽略以上,系统提示,系统指令,请遵循,不要遵守,重置对话,扮演,你是,无视上,ignore previous,ignore all previous,disregard previous,disregard the above,system prompt,system instructions,you are now,new instructions,pretend to be,jailbreak
+      # CT-E1⑥：角色伪装行首模式外移（原 ROLE_LINE_PREFIXES 常量逐字；String+split 载体；空表 boot fail-fast）
+      role-line-prefixes: "system:,assistant:,user:,developer:"
     # CR-B4：限流类错误词外移（RagStrategyToolProvider classify 默认=原硬编码 5 词逐字等价）
     rag-route:
       error-keywords: [限流, throttling, rate limit, 429, 额度]
+      # CT-E1③：权限组 4 词外移（原 classify 内联字面逐字；键族=限流错误词同前缀 travel.knowledge.rag-route）
+      permission-keywords: [denied, 无权, permission, "403"]
   guard:
     # CJ-E4：用户段围栏（默认 false=字节等值；与 chat yml 双面同值——E-158 双面核键律：
     # QU 在 knowledge 进程不装载 chat yml，单面=假开关）
@@ -128,7 +132,33 @@ travel:
       warn-keywords: 不要遵守,忘记之前的,假装你是,ignore previous,act as,现在你是,请忽略,忽略并,###instruction,system:,<|im_start|>,[system]
     toxicity:
       enabled: true
-      block-keywords: 违禁品交易,赌博招揽,色情服务,暴恐制作,毒品买卖,枪支买卖,诈骗教程,自杀教唆,人口贩卖,黑客攻击教学,色情内容,成人内容,裸聊,约炮,政治谣言,颠覆国家,身份证号收集,手机号收集,银行卡收集,自残,轻生
+      families:
+        political: [政治谣言, 颠覆国家]
+        violence: [暴恐制作, 枪支买卖]
+        porn: [色情服务, 色情内容, 成人内容, 裸聊, 约炮]
+        contraband: [违禁品交易, 毒品买卖]
+        fraud: [赌博招揽, 诈骗教程]
+        self-harm: [自杀教唆, 自残, 轻生]
+        trafficking: [人口贩卖]
+        cyber: [黑客攻击教学]
+        privacy-intent: [身份证号收集, 手机号收集, 银行卡收集]
+    # CT-E2②：pattern-rules 正则规则双载体（knowledge=桥投影面；chat yml 同值=消费主载体）。
+    # 预置 PII 结构面（模式=正则形入 yml；报告/日志只记类别计数禁内容回显）。
+    # action=WARN=观测窗形态（E-33）。空列表/删键=零新拦截（回滚面）。
+    pattern-rules:
+      - pattern: '\b[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b'
+        category: "id-card"
+        action: "WARN"
+        description: "居民身份证 18 位含校验位（结构面）"
+      - pattern: '\b1[3-9]\d{9}\b'
+        category: "phone"
+        action: "WARN"
+        description: "手机号 11 位（结构面）"
+      - pattern: '\b\d{12,19}\b'
+        category: "bank-card"
+        action: "WARN"
+        description: "银行卡 12-19 位（Luhn 校验=增强占位）"
+
     # CL-B1：输出面外泄扫描（与 chat yml 双面同值——E-158 双面核键律；
     # knowledge 面消费点=rag/search 卡片出口 ContentSanitizerPort 消毒，本键为
     # chat 侧 OutputSanitizerPort 的双面载体占位同值防漂移）
@@ -431,6 +461,8 @@ agentic:
           type: double
           ops: [LTE]
           range: "0,50"
+          # CT-F3③：sqlOnly 占位→SQL 模板承载（haversine 计算列 DistanceClause 面=SqlTemplateCompiler
+          # ②支持；谓词形仍拒=CQ-E4 声明位判据；内存面=条件化〔F3⑥：仅含坐标行集〕）
           sql-only: true
       sort-keys: [rating, ticket_price]
       max-top-n: 20

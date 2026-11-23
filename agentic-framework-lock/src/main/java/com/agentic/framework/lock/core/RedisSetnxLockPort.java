@@ -26,7 +26,7 @@ public class RedisSetnxLockPort implements LockPort {
     private final StringRedisTemplate redis;
     private final String prefix;
 
-    /** BM-1a（E-100 收口）：setnx 锁键前缀 ns 派生（ns=travel 时逐字节等价旧前缀字面量 travel:lock:setnx:）。 */
+    /** BM-1a（E-100 收口）：setnx 锁键前缀 ns 派生（ns 派生拼接；缺省 ns 字节等价性凭证由 Nacos 快照与 NamespaceBridge 退役规程承载）。 */
     public RedisSetnxLockPort(StringRedisTemplate redis, Environment environment) {
         this.redis = redis;
         this.prefix = com.agentic.framework.core.AgenticNamespace.resolve(environment) + ":lock:setnx:";

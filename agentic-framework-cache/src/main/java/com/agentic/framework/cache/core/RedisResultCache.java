@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  *   <li><b>线程安全</b>：无进程内状态，全部操作委托 StringRedisTemplate；多实例安全（Redis 为共享层）。</li>
  * </ul>
  *
- * <p>注意：不做互斥重建（击穿防护）——当前量级（看板单管理员 + 城市列表日变）不值得引入
+ * <p>注意：不做互斥重建（击穿防护）——当前量级（低频管理面 + 列表日变）不值得引入
  * 分布式锁复杂度；如未来高并发场景需要，在此类内加 SETNX singleflight 即可（接口不变）。</p>
  */
 @Slf4j

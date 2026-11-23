@@ -51,7 +51,7 @@ public class ModelController {
     public R<Map<String, Object>> snapshot() {
         Long userId = AuthUtils.resolveUserId();
         if (!adminAccessService.isAdmin(userId)) {
-            throw new BusinessException(40302, "无权访问模型注册表快照");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问模型注册表快照");
         }
         List<ModelSummary> models = modelRegistry.snapshot();
         Map<String, Object> out = new LinkedHashMap<>();

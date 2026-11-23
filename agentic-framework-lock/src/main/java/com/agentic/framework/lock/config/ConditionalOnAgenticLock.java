@@ -14,7 +14,7 @@ import java.lang.annotation.Target;
  * 框架锁复合条件（BG-2，装配风格参照 spring-cloud-commons:ConditionalOnDiscoveryEnabled——E-70）。
  *
  * <p>语义：类路径存在 StringRedisTemplate（RedisSetnxLockPort 真实依赖）且
- * {@code agentic.lock.enabled} 缺省或为 true 时装配。既有 迁移期旧键* 旧键业务开关
+ * {@code agentic.lock.enabled} 缺省或为 true 时装配。既有 legacy 旧键* 旧键业务开关
  * （redisson/setnx 通道）经 NamespaceBridge 桥接投影续命、零触碰（E-71/红线⑧），本注解只承载框架层总开关。</p>
  *
  * @author david_ency

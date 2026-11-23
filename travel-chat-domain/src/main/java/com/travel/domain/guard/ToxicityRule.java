@@ -68,20 +68,34 @@ public class ToxicityRule implements GuardRule, GuardVocabRefreshListener.Staged
             log.warn("[ToxicityGuard] 防护已关闭（travel.guard.enabled/toxicity.enabled=false），跳过词表校验");
             return null;
         }
-        List<String> block = props.getToxicity().getBlockKeywords();
-        if (block == null || block.isEmpty()) {
+        // CT-E2①：族聚合消费（禁双读——blockKeywords 平表面退役；各族词面聚合=有效 block 集）
+        java.util.Map<String, List<String>> families = props.getToxicity().getFamilies();
+        if (families == null || families.isEmpty()
+                || families.values().stream().allMatch(v -> v == null || v.isEmpty())) {
             throw new IllegalStateException(
-                    "travel.guard.toxicity.block-keywords 未配置：毒性防线词表已收敛为配置单源"
-                            + "（classpath:application-chat.yml），拒绝以空词表静默放行");
+                    "travel.guard.toxicity.{family} 族词表未配置（CT-E2① fail-fast：九族聚合空集=拒绝静默放行）");
         }
-        List<String> newBlock = List.copyOf(block);
+        // 聚合（族名→词面平铺；计数面日志=族数+总词数，禁词条原文）
+        List<String> aggregated = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, List<String>> e : families.entrySet()) {
+            if (e.getValue() == null || e.getValue().isEmpty()) {
+                continue;
+            }
+            aggregated.addAll(e.getValue());
+        }
+        final int famCount = (int) families.entrySet().stream()
+                .filter(e -> e.getValue() != null && !e.getValue().isEmpty()).count();
+        if (aggregated.isEmpty()) {
+            throw new IllegalStateException("travel.guard.toxicity 族聚合空集（CT-E2① fail-fast）");
+        }
+        List<String> newBlock = List.copyOf(aggregated);
         // CM-A2：编译期过滤+预归一（每消息免逐词重复归一；block 匹配循环保持逐词子串判定）
         List<String> newCompiled = com.agentic.framework.core.content.GuardTextNormalizer
-                .compileMatchKeywords(block, "toxicity.block");
+                .compileMatchKeywords(aggregated, "toxicity.block");
         return () -> {
             this.blockKeywords = newBlock;
             this.compiledBlockKeywords = newCompiled;
-            log.info("[ToxicityGuard] 词表已加载（单源 yml）：block={} 词", newBlock.size());
+            log.info("[ToxicityGuard] 族词表已加载（CT-E2① 聚合）：families={} words={}", famCount, newBlock.size());
         };
     }
 

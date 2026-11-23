@@ -4,7 +4,7 @@ import com.travel.common.config.GrayFlags;
 import com.travel.common.result.R;
 import com.travel.common.web.support.InternalTokenSupport;
 import com.travel.domain.workflow.ArtifactSyncPort;
-import com.travel.planning.service.export.ItineraryVersionPortImpl;
+import com.travel.planning.service.export.ArtifactSyncAdapter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +20,7 @@ import java.util.Map;
  * M13-2f：聊天行程回写 HTTP 桥（供 8083 WebFlux 进程调用 8081 的本地实现）。
  *
  * <p>WebFlux 试点模块不依赖 travel-planning，无法注入
- * {@link ItineraryVersionPortImpl}；本端点让中立 Port 在 MVC 侧执行建行程/REFINE 建版，
+ * {@link ArtifactSyncAdapter}；本端点让中立 Port 在 MVC 侧执行建行程/REFINE 建版，
  * 8083 通过 WebClient 调用后仍保持“回写失败静默降级”语义。</p>
  */
 @Slf4j

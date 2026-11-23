@@ -28,12 +28,14 @@ export interface ComposerProps {
   anchorTags?: ReactNode;
   /** M23c（E4）：偏好圆钮+选择面板（page 注入，锚定钮右侧） */
   preferenceSlot?: ReactNode;
+  /** CT-B3：配额条槽位（底行右组：模型槽→配额→停止/发送） */
+  quotaSlot?: ReactNode;
   /** M23c（E4）：偏好标签行（发送区上侧，横向排布，每枚独立 ×） */
   preferenceTags?: ReactNode;
   textareaRef: RefObject<HTMLTextAreaElement>;
 }
 
-export function Composer({ value, onChange, onSend, onStop, showStop, canSend, modelSlot, anchorSlot, anchorTags, preferenceSlot, preferenceTags, textareaRef }: ComposerProps) {
+export function Composer({ value, onChange, onSend, onStop, showStop, canSend, modelSlot, anchorSlot, anchorTags, preferenceSlot, preferenceTags, quotaSlot, textareaRef }: ComposerProps) {
   // B3/09 C-01：textarea 自动增高（1~8 行）
   useEffect(() => {
     const el = textareaRef.current;
@@ -75,44 +77,47 @@ export function Composer({ value, onChange, onSend, onStop, showStop, canSend, m
             </span>
           </div>
         )}
-        <div className="flex items-center justify-between gap-1 px-3 pb-2.5 pt-1">
+        <div className="flex items-center gap-1 px-3 pb-2.5 pt-1">
           {/* M23（E1）：左下角锚定圆钮（+右侧预留偏好按钮位） */}
           <div className="flex items-center gap-1">
             {anchorSlot}
             {preferenceSlot}
           </div>
-          {(!anchorSlot) && <span />}
-          {/* M7 Batch 3 + C1r3：模型选择固定宽度容器（w-48 + 截断）——修复紧凑形态随模型名伸缩的问题 */}
-          <div className="w-48 flex-shrink-0">
-            {/* M7-7：贴底向上展开；智能默认=不传 model */}
-            {modelSlot}
+          {/* CT-B3：右侧组（模型槽→配额条→停止/发送）——发送钮=对齐基准最右；原独立配额行与 :84 死分支删除 */}
+          <div className="ml-auto flex items-center gap-2">
+            {/* M7 Batch 3 + C1r3：模型选择固定宽度容器（w-48 + 截断）——修复紧凑形态随模型名伸缩的问题 */}
+            <div className="w-48 flex-shrink-0">
+              {/* M7-7：贴底向上展开；智能默认=不传 model */}
+              {modelSlot}
+            </div>
+            {quotaSlot}
+            {showStop ? (
+              <button
+                type="button"
+                onClick={onStop}
+                title="停止"
+                aria-label="停止"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-danger text-white transition-opacity hover:opacity-90 magnetic focus-ring"
+              >
+                <Square className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSend}
+                disabled={!canSend}
+                aria-label="发送"
+                className={cn(
+                  'flex h-9 w-9 items-center justify-center rounded-full transition-all magnetic focus-ring',
+                  canSend
+                    ? 'bg-ink text-surface hover:opacity-90 dark:bg-surface dark:text-ink'
+                    : 'bg-surface-2 text-ink-faint cursor-not-allowed'
+                )}
+              >
+                <ArrowUp className="h-4 w-4" />
+              </button>
+            )}
           </div>
-          {showStop ? (
-            <button
-              type="button"
-              onClick={onStop}
-              title="停止"
-              aria-label="停止"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-danger text-white transition-opacity hover:opacity-90 magnetic focus-ring"
-            >
-              <Square className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSend}
-              disabled={!canSend}
-              aria-label="发送"
-              className={cn(
-                'flex h-9 w-9 items-center justify-center rounded-full transition-all magnetic focus-ring',
-                canSend
-                  ? 'bg-ink text-surface hover:opacity-90 dark:bg-surface dark:text-ink'
-                  : 'bg-surface-2 text-ink-faint cursor-not-allowed'
-              )}
-            >
-              <ArrowUp className="h-4 w-4" />
-            </button>
-          )}
         </div>
       </div>
     </div>

@@ -81,7 +81,7 @@
     {
       "name": "agentic.rag.mcp.client-info",
       "type": "java.lang.String",
-      "description": "MCP 客户端标识（缺省经 agentic.namespace 拼接，ns=travel 时逐字节等价旧值 travel-knowledge；BM-1a R6 同单元联动）"
+      "description": "MCP 客户端标识（缺省经 agentic.namespace 拼接，ns 派生拼接；缺省 ns 字节等价性凭证由 Nacos 快照与 NamespaceBridge 退役规程承载）"
     },
     {
       "name": "agentic.rag.web-search.enabled",
@@ -91,7 +91,7 @@
     {
       "name": "agentic.rag.tavily.credits-key-prefix",
       "type": "java.lang.String",
-      "description": "Tavily 月度积分计数键前缀（BM-1a 起 ns 拼接缺省，ns=travel 时 travel:tavily:credits:；BM-2 镜像补全）"
+      "description": "Tavily 月度积分计数键前缀（BM-1a 起 ns 拼接缺省，缺省 ns 前缀形态由键空间文档承载；BM-2 镜像补全）"
     },
     {
       "name": "agentic.rag.web-search.timeout-ms",

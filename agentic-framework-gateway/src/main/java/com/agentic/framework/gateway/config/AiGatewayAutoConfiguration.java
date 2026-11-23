@@ -73,6 +73,14 @@ public class AiGatewayAutoConfiguration {
             return new ChatModelFactory(properties.getModelRegistry(), environment);
         }
 
+        /** CT-H3：Embedding 模型工厂（同壳同门控；@ConditionalOnMissingBean=容忍业务自定义）。 */
+        @Bean
+        @ConditionalOnMissingBean
+        public com.agentic.framework.gateway.core.EmbeddingModelFactory embeddingModelFactory(
+                AgenticGatewayModelProperties properties, Environment environment) {
+            return new com.agentic.framework.gateway.core.EmbeddingModelFactory();
+        }
+
         /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）；CL-A2=enabled 逐调用读（rebind 热更），熔断参数保持构造期。 */
         @Bean
         @ConditionalOnMissingBean

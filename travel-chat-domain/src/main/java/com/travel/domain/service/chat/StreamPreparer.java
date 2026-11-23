@@ -74,7 +74,7 @@ public class StreamPreparer {
         this.userQuotaService = userQuotaService;
     }
 
-    /** M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40302）——自门面逐字迁移。 */
+    /** M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40306）——自门面逐字迁移。 */
     private ChatSession requireOwnedSession(Long userId, String sessionId) {
         if (userId == null || userId <= 0) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED.code(), ErrorCode.UNAUTHORIZED.message());

@@ -49,7 +49,7 @@ public class CrawlManualController {
                         expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                         (internalToken == null ? "" : internalToken)
                                 .getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
-            return R.fail(40302, "无权访问该端点");
+            return R.fail(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问该端点");
         }
         if (req == null || !AttractionRaw.hasValidName(req.name())
                 || !AttractionRaw.hasValidCity(req.city())) {

@@ -81,7 +81,19 @@ public class AutoRagRouterAgent {
      * Agent 路由入口；失败/超时返回 null（由调用方回退）
      */
     public List<SearchResult> route(QueryIntent intent, int topK) {
+        return route(intent, topK, null);
+    }
+
+    /**
+     * CT-A2（#18）：带原始路由输出观测旁路的入口——rawSink 非空时回填原始 LLM 输出
+     * （文本原样，截断由 RagDispatcher 落盘侧统一执行）；null=既有调用零变化。
+     * 空/异常面 sentinel："empty"（未初始化/空输出）/"parse-error"（JSON 提取失败/异常面）。
+     */
+    public List<SearchResult> route(QueryIntent intent, int topK, java.util.function.Consumer<String> rawSink) {
         if (agent == null) {
+            if (rawSink != null) {
+                rawSink.accept("empty");
+            }
             return null;
         }
         // S-B0/B-1（L1b，skill F23 清单）：与 RagSupervisorAgent 同构——future 提到 try 外持有引用，
@@ -98,8 +110,14 @@ public class AutoRagRouterAgent {
         try {
             AssistantMessage message = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             String text = message == null ? null : message.getText();
+            if (rawSink != null) {
+                rawSink.accept(text == null || text.isBlank() ? "empty" : text);
+            }
             String json = RagJsonExtractor.extract(text);
             if (json == null) {
+                if (rawSink != null) {
+                    rawSink.accept("parse-error");
+                }
                 log.warn("[AutoRagRouter] Agent 输出未包含有效 JSON，回退启发式");
                 return null;
             }
@@ -111,6 +129,9 @@ public class AutoRagRouterAgent {
             log.info("[AutoRagRouter] Agent 路由成功, 结果 {} 条", results.size());
             return results;
         } catch (Exception e) {
+            if (rawSink != null) {
+                rawSink.accept("parse-error");
+            }
             future.cancel(true);
             log.warn("[AutoRagRouter] Agent 路由失败，回退启发式: {}", e.getMessage());
             return null;

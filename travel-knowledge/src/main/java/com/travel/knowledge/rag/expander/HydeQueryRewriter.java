@@ -126,8 +126,8 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         return Mode.HYDE;
     }
 
-    /** CN-K1b：围栏开关（travel.guard.user-fence.enabled，QU 面 :97 先例同款；码内默认 false=字节等值）。 */
-    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    /** CN-K1b：围栏开关（travel.guard.user-fence.enabled）。CT-audit1（D1 扩展）：码内默认 true=safe-by-default（CT-D1 判据同款；yml 显式 true=覆写位，删键不再静默回退）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:true}")
     private boolean userFenceEnabled;
 
     /** 开关覆盖面（包级=单测直设）。 */

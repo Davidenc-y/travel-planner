@@ -10,7 +10,6 @@
  */
 import { useEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { chatApi } from '@/lib/api';
 import type { AnchorBrief, ChatMessage } from '@/types';
 import type { SessionAnchorState } from '@/hooks/useSessionAnchor';
 import { AnchorDotButton, AnchorPanel } from '@/components/chat/composer/anchor-panel';
@@ -54,15 +53,14 @@ export function AnchorPanelWrapper({
   // currentSessionRef：CM-B5 起判定面改用 props currentSessionId（ref 闭包过期=误写根因）；
   // 接口字段保留=调用方（composer-area-wrapper）零改动
   // currentSessionRef,
-  setMessages,
   fillPreferenceFromItinerary,
   anchor,
   onToggle,
   onRequestClose,
 }: AnchorPanelWrapperProps) {
-  // M28-15：锚定基准变化 → 会话内系统提示消息（落库 t_chat_message role=system，
-  // 像一条消息永久显示在会话中央，半透明小字——替代 M28-14 的悬浮条）。
-  // 单锚替换="已从行程X切换到行程Y"；增/删=锚定/取消；自动锚定同样落一条。
+  // M28-15 语义已被 CT-B2（R1-b）接管：锚定变化不再即时落 SYSTEM 消息——本组件只
+  // 维护基线（勾选/自动锚定/回读差分全静默），提示统一在下次发送时差分落条
+  // （chat-page-content lastSentAnchor 主案；提示与生效同步+刷新/切会话零重放）。
   // CM-B5：基线记 {sid, ids}——sid 变化（切会话）仅重置基线**不发消息**（旧版跨会话
   // 误写根因：旧版用 currentSessionRef.current 取落库目标〔父 effect 同步晚于子 effect
   // =闭包过期面〕且异步锚定加载完成时 ids 相对旧基线变化被误判为用户勾选）。
@@ -85,34 +83,8 @@ export function AnchorPanelWrapper({
       prevAnchorRef.current = { sid, ids: effectiveAnchorIds }; // 加载完成后首帧=锚定基线
       return;
     }
-    const prevIds = prev.ids;
-    const added = effectiveAnchorIds.filter((x) => !prevIds.includes(x));
-    const removed = prevIds.filter((x) => !effectiveAnchorIds.includes(x));
+    // CT-B2：一切差分只静默更新基线（sid 基线/loading 门控保留=CM-B5 修复禁回退）
     prevAnchorRef.current = { sid, ids: effectiveAnchorIds };
-    if (added.length === 0 && removed.length === 0) return;
-    const titleOf = (id: number) =>
-      (effectiveAnchorBriefs as Record<number, { id: number; title?: string }>)?.[id]?.title
-      ?? (anchorState.briefs as Record<number, { title?: string }>)?.[id]?.title
-      ?? `行程 #${id}`;
-    let text: string;
-    if (added.length === 1 && removed.length === 1) {
-      text = `已从行程「${titleOf(removed[0])}」切换到行程「${titleOf(added[0])}」`;
-    } else if (added.length === 1) {
-      text = `已锚定行程「${titleOf(added[0])}」`;
-    } else if (removed.length === 1) {
-      text = `已取消锚定行程「${titleOf(removed[0])}」`;
-    } else {
-      text = `锚定基准已更新（新增 ${added.length}、取消 ${removed.length}）`;
-    }
-    // 本地即时插入 + 后端落库（落库目标=props currentSessionId=当前会话）
-    setMessages((prev) => [...prev, {
-      sessionId: sid,
-      role: 'system',
-      content: text,
-      createdAt: new Date().toISOString(),
-      localKey: `sys-${crypto.randomUUID()}`,
-    } as ChatMessage]);
-    chatApi.appendSystemNote(sid, text).catch(() => { /* 落库失败不阻断（本地仍可见） */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveAnchorIds, currentSessionId, anchorState.loading]);
 

@@ -24,6 +24,22 @@ public final class PromptSanitizers {
     private PromptSanitizers() {
     }
 
+    /** CT-H1②：全控制字符剥离（语义=业务 sanitizeEmbedded 内段逐字——含 tab/LF/CR 全剥，
+     *  与 sanitize 保留三符形态刻意分歧=两面语义不同载；长度上限语义留调用侧） */
+    public static String stripControlChars(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (!Character.isISOControl(c)) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
     /** 词面量正则编译（Pattern.quote 字面量编译防元字符注入 + CASE_INSENSITIVE；
      * CB-1c：空串词项源头掐断——quote("") 产生零长匹配=NFKC 偏移映射 AIOOBE 的唯一触发前提）。 */
     public static List<Pattern> buildPatterns(List<String> keywords) {

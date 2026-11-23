@@ -29,7 +29,7 @@ import java.time.YearMonth;
 @Slf4j
 public class TavilyQuotaManager {
 
-    /** Redis 计数键前缀（BK-2b R4 配置化；BM-1a E-100 收口：缺省经 ns 拼接，ns=travel 时逐字节等价旧值 travel:tavily:credits:——计数器零分裂零重置）。 */
+    /** Redis 计数键前缀（BK-2b R4 配置化；BM-1a E-100 收口：缺省经 ns 拼接，ns 派生拼接；缺省 ns 字节等价性凭证由 Nacos 快照与 NamespaceBridge 退役规程承载）。 */
     private final String keyPrefix;
 
     private final StringRedisTemplate redis;

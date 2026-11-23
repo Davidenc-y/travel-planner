@@ -38,7 +38,7 @@ public class PreciseConstraintParser {
     private final ObjectMapper mapper;
 
     /** CN-K1a：用户段围栏开关（同 ChatIntentClassifier 面——committed true/码内默认 false 兜底）。 */
-    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:true}")
     private boolean userFenceEnabled;
 
     /** 开关覆盖面（包级=单测直设）。 */

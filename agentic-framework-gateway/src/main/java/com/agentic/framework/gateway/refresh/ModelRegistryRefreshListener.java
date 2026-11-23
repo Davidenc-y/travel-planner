@@ -1,4 +1,4 @@
-package com.travel.domain.guard;
+package com.agentic.framework.gateway.refresh;
 
 import com.agentic.framework.gateway.config.AgenticGatewayModelProperties;
 import com.agentic.framework.gateway.core.ModelRegistry;
@@ -7,7 +7,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
@@ -16,20 +15,24 @@ import java.util.Map;
  * EnvironmentChangeEvent→Binder 重绑 agentic.ai→与现行描述符集 equals 比对→有差异才
  * registry.rebuild+WARN 计数摘要（E-170：models=N enabled=M 计数面）；无差异零动作幂等）。
  *
- * <p>落业务侧=chat-domain（GuardVocabRefreshListener 同包先例；gateway pom 零 spring-cloud
- * 依赖=RefreshEvent 类型编译期依赖不可入框架——架构判例）。不做 origin 过滤（origin=dataId
- * 非键前缀，过滤面脆弱——修订③①）。行为等价红线=无推送零触发（@EventListener 无事件=零动作）。</p>
+ * <p>CT-D4 框架化迁移（原 travel-chat-domain/com.travel.domain.guard.AgenticModelRefreshListener，
+ * 逻辑逐字平移；注册形态 @Component→refresh 包 auto-config 条件装配——
+ * 防宿主双监听双 rebuild：chat-domain 原类同 commit 删除=迁移非复制）。
+ * knowledge 进程自动获得热更（gateway 在其 classpath）；stream-gateway 无 gateway 依赖
+ * 不受影响（auto-config ConditionalOnClass 字符串形守卫零加载）。</p>
+ *
+ * <p>不做 origin 过滤（origin=dataId 非键前缀，过滤面脆弱——修订③①）。
+ * 行为等价红线=无推送零触发（@EventListener 无事件=零动作）。</p>
  */
-@Component
-public class AgenticModelRefreshListener {
+public class ModelRegistryRefreshListener {
 
     private static final org.slf4j.Logger log =
-            org.slf4j.LoggerFactory.getLogger(AgenticModelRefreshListener.class);
+            org.slf4j.LoggerFactory.getLogger(ModelRegistryRefreshListener.class);
 
     private final ModelRegistry registry;
     private final Environment environment;
 
-    public AgenticModelRefreshListener(ModelRegistry registry, Environment environment) {
+    public ModelRegistryRefreshListener(ModelRegistry registry, Environment environment) {
         this.registry = registry;
         this.environment = environment;
     }

@@ -107,14 +107,14 @@ public class ChatController {
         this.chatMessageIdemMapper = m;
     }
 
-    /** CE-D1：会话存在+属主核验（语义对齐 SessionAnchorController.requireOwnedSession：40404/40302）。 */
+    /** CE-D1：会话存在+属主核验（语义对齐 SessionAnchorController.requireOwnedSession：40404/40306）。 */
     private void requireOwnedSession(Long userId, String sessionId) {
         var session = sessionStoreService.findBySessionId(sessionId);
         if (session == null) {
             throw new com.travel.common.exception.BusinessException(40404, "会话不存在");
         }
         if (!userId.equals(session.getUserId())) {
-            throw new com.travel.common.exception.BusinessException(40302, "无权访问该会话");
+            throw new com.travel.common.exception.BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该会话");
         }
     }
 
@@ -185,7 +185,7 @@ public class ChatController {
             throw new com.travel.common.exception.BusinessException(40402, "会话不存在");
         }
         if (!userId.equals(session.getUserId())) {
-            throw new com.travel.common.exception.BusinessException(40302, "无权访问该会话");
+            throw new com.travel.common.exception.BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该会话");
         }
         String content = body.get("content");
         if (content == null || content.isBlank() || content.length() > 200) {

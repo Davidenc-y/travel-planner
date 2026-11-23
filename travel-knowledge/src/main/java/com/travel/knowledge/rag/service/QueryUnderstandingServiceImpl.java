@@ -93,7 +93,7 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
      * 查询理解入口：优先 LLM 抽取（可配置开关），失败回退启发式；结果 LRU 缓存
      */
     /** CJ-E4：围栏开关（@Value 默认 false=字节等值；包级 setter=单测直设面）。 */
-    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:true}")
     private boolean userFenceEnabled;
 
     /** 开关覆盖面（包级=单测直设）。 */

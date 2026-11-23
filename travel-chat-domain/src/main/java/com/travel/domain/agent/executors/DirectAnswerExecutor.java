@@ -62,7 +62,7 @@ public final class DirectAnswerExecutor {
     private final com.agentic.framework.workflow.supervisor.SupervisorTraceSupport traceSupport;
 
     /** CJ-E4：用户段围栏开关（默认 false=字节等值；翻转=审计段 golden 容差双跑后）。 */
-    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:false}")
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:true}")
     private boolean userFenceEnabled;
 
     /** CJ-E4：开关覆盖面（包级=单测直设）。 */

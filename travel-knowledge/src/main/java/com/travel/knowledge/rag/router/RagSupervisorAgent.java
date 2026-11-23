@@ -113,7 +113,20 @@ public class RagSupervisorAgent {
      * 多步组合检索入口；失败/超时返回 null（由调用方回退）
      */
     public List<SearchResult> route(QueryIntent intent, int topK) {
+        return route(intent, topK, null);
+    }
+
+    /**
+     * CT-A2（#18）：带原始路由输出观测旁路的入口——rawSink 非空时回填原始 LLM 路由
+     * 输出（路由决策轨迹，见 {@link #routingDecisionTrail}）；null=既有调用零变化。
+     * 空/异常面 sentinel：无输出/未初始化/state 缺席="empty"；JSON 提取失败/执行
+     * 异常="parse-error"（观测面契约，不影响返回值语义）。
+     */
+    public List<SearchResult> route(QueryIntent intent, int topK, java.util.function.Consumer<String> rawSink) {
         if (supervisor == null) {
+            if (rawSink != null) {
+                rawSink.accept("empty");
+            }
             return null;
         }
         // S-B0/B-1（L1b，skill F23 清单）：future 提到 try 外持有引用，超时/异常路径统一 cancel(true)——
@@ -126,11 +139,20 @@ public class RagSupervisorAgent {
             OverAllState state = future.get()
                     .orElse(null);
             if (state == null) {
+                if (rawSink != null) {
+                    rawSink.accept("empty");
+                }
                 return null;
             }
             String text = lastMeaningfulOutput(state);
+            if (rawSink != null) {
+                rawSink.accept(routingDecisionTrail(state, text));
+            }
             String json = RagJsonExtractor.extract(text);
             if (json == null) {
+                if (rawSink != null) {
+                    rawSink.accept("parse-error");
+                }
                 log.warn("[RagSupervisor] 输出未包含有效 JSON，回退单步 Agent");
                 return null;
             }
@@ -139,10 +161,47 @@ public class RagSupervisorAgent {
             log.info("[RagSupervisor] 多步组合完成, 结果 {} 条", results == null ? 0 : results.size());
             return results;
         } catch (Exception e) {
+            if (rawSink != null) {
+                rawSink.accept("parse-error");
+            }
             future.cancel(true);
             log.warn("[RagSupervisor] 执行失败，回退单步 Agent/启发式: {}", e.getMessage());
             return null;
         }
+    }
+
+    /** CT-A2（#18）：主代理路由决策轨迹——FINISH/[]/短标签数组形 AssistantMessage
+     *  按序 "→" 连接；含 JSON 键值形（":"）或超 120 字符的文本=结果集回声不入轨迹；
+     *  空轨迹回退最终输出文本（仍空="empty"）。包级 static=单测直连。 */
+    static String routingDecisionTrail(OverAllState state, String fallback) {
+        Object messages = state.value("messages").orElse(null);
+        if (messages instanceof List<?> list) {
+            StringBuilder sb = new StringBuilder();
+            for (Object m : list) {
+                if (!(m instanceof AssistantMessage am)) {
+                    continue;
+                }
+                String s = am.getText();
+                if (s == null) {
+                    continue;
+                }
+                s = s.trim();
+                boolean routingLabel = "FINISH".equalsIgnoreCase(s) || "[]".equals(s)
+                        || (s.startsWith("[") && s.endsWith("]") && s.length() <= 120
+                            && !s.contains("\":"));
+                if (!routingLabel) {
+                    continue;
+                }
+                if (sb.length() > 0) {
+                    sb.append(" → ");
+                }
+                sb.append(s);
+            }
+            if (sb.length() > 0) {
+                return sb.toString();
+            }
+        }
+        return fallback == null || fallback.isBlank() ? "empty" : fallback;
     }
 
     /**

@@ -177,6 +177,25 @@ public class StreamOrchestrationCoordinator {
         return false;
     }
 
+    /**
+     * CS-A1（#17）：中断终态标记前置 epoch 位移判定（迟到 finalize 守卫）。
+     *
+     * <p>窄窗竞态：旧轮 catch(TurnInterruptedException) 收尾时新尝试已同键重试
+     * （epoch INCR 领号更大=SessionTurnGateStore.isDisplaced=true），旧轮 CAS
+     * PENDING→INTERRUPTED 会把新轮刚复用的标记重置。守卫：isDisplaced=true →
+     * 跳过终态标记仅记日志（新尝试拥有幂等键）；未位移（含 store 缺席/claim=-1
+     * fail-open）照旧标记=旧语义。中断链家族终结判据（第四触）：本守卫=类级修复，
+     * 审计段实弹后再现同族竞态→升级设计级重构（单写者轮次状态机），禁再落个例补丁。</p>
+     */
+    private void markTurnInterruptedIfCurrent(String sessionId, String clientMessageId, long turnEpoch) {
+        if (turnGateStore != null && turnGateStore.isDisplaced(sessionId, turnEpoch)) {
+            log.warn("[ChatInterrupt] 迟到 finalize：epoch 已被更新轮次取代，跳过 INTERRUPTED 标记: sessionId={}, key={}",
+                    sessionId, clientMessageId);
+            return;
+        }
+        chatPersistenceStep.markTurnInterrupted(sessionId, clientMessageId);
+    }
+
 /**
      * T-5c：三路决策纯函数——断点不在=stale-skipped（非重试轮，不注入）；
      * 断点在+台账空=full-rerun（冻结上下文整图重跑=现状行为）；断点在+台账非空=seeded。
@@ -688,7 +707,9 @@ public class StreamOrchestrationCoordinator {
             }
             assertTurnTransition(turnState, CancellationState.CANCELLED);
             turnState = CancellationState.CANCELLED;
-            chatPersistenceStep.markTurnInterrupted(sessionId, clientMessageId);
+            // CS-A1（#17）：迟到 finalize 守卫——epoch 已被更新轮次取代（新尝试同键重试
+            // 领号更大）时跳过 INTERRUPTED 标记，防旧轮 CAS 重置新轮 PENDING（窄窗 <1s 竞态）
+            markTurnInterruptedIfCurrent(sessionId, clientMessageId, turnEpoch);
             log.warn("[ChatInterrupt] 轮次已中断，跳过落库: key={}", clientMessageId);
             throw e;
         } catch (Exception e) {
@@ -708,7 +729,8 @@ public class StreamOrchestrationCoordinator {
                 }
                 assertTurnTransition(turnState, CancellationState.CANCELLED);
                 turnState = CancellationState.CANCELLED;
-                chatPersistenceStep.markTurnInterrupted(sessionId, clientMessageId);
+                // CS-A1（#17）：同守卫覆盖（Redis 命令中断=中断终态第二形态）
+                markTurnInterruptedIfCurrent(sessionId, clientMessageId, turnEpoch);
                 // M10-2d：预期取消的重复 WARN 收敛为 DEBUG（功能不受影响；
                 // 同键取消/重试语义由 TurnInterruptedException + INTERRUPTED 状态负责）
                 log.debug("[ChatInterrupt] Redis 命令被线程中断，按轮次取消处理: sessionId={}, key={}",

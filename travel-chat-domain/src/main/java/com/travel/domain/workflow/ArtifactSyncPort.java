@@ -58,7 +58,7 @@ public interface ArtifactSyncPort {
 
     /**
      * CN-B3d：按会话查行程 id 列表（REFINE 有效目标门端口1）。default 返回 null=
-     * 端口未提供该能力（调用方按"缺失"fail-open 放行）；ItineraryVersionPortImpl 覆写实值。
+     * 端口未提供该能力（调用方按"缺失"fail-open 放行）；ArtifactSyncAdapter 覆写实值。
      */
     default java.util.List<Long> findSessionItineraryIds(String sessionId) {
         return null;

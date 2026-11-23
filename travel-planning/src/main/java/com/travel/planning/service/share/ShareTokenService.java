@@ -33,14 +33,14 @@ public class ShareTokenService {
     @Value("${jwt.secret}")
     private String jwtSecret;
 
-    /** 签发分享 token（本人行程；不存在 40401 / 非本人 40302）。 */
+    /** 签发分享 token（本人行程；不存在 40401 / 非本人 40306）。 */
     public String issue(Long userId, Long itineraryId) {
         var entity = itineraryMapper.selectById(itineraryId);
         if (entity == null) {
             throw new BusinessException(40401, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(entity.getUserId())) {
-            throw new BusinessException(40302, "无权访问该行程");
+            throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
         }
         int ttl = Math.min(Math.max(tokenTtlDays, 1), 30); // clamp 1~30 天
         long expiryEpochDay = LocalDate.now().toEpochDay() + ttl;
