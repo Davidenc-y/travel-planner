@@ -15,7 +15,8 @@ import org.springframework.validation.annotation.Validated;
  * 严格相等（语义镜像零漂移）。既有部署旧键经 NamespaceBridge 重写投影继续生效（BG-5 兼容层双读已废止=CT-A4 单读终态）（§六：同一决策点
  * 禁混用两种机制）。web-search/source-registry 两附属前缀不纳入本外观面（后续批按需扩展）。</p>
  * QualityProperties({@code legacy 旧键*}) 已随 BK-1a 迁宿主业务模块（键名前缀不变，业务模块合法）。
- * RagRetrievalProperties/QueryUnderstandingProperties 亦已随 BK-1c 迁宿主业务模块（rag.config）；本类镜像字段经 BG-5 兼容层双读旧键继续生效。
+ * RagRetrievalProperties/QueryUnderstandingProperties 亦已随 BK-1c 迁宿主业务模块（rag.config）；本类镜像字段单读
+ * 绑定（BG-5 过渡期双读已废止——CT-A4/audit 终态对齐，旧键仅经 NamespaceBridge 重写投影生效）。
  * R4（BO-2a）：webSearch 嵌套镜像新增（原"两附属前缀不纳入"裁定由 BO 批 R4 反转）——
  * WebSearchProperties({@code legacy 旧键*}) 字段逐字迁入含 ProviderProperties
  * 与行为方法；消费方迁移与 legacy 终删按 E-103 时序随 BO-2a 下半段/BO-2b。
