@@ -39,8 +39,13 @@ public class CandidateQualityFilter {
             return pool;
         }
         try {
+            // CU-6（遗留 #25）：名称精确/包含式命中的条目优先（ExactMatchBoostRule 在截断前打标）。
+            // 本过滤器按"融合分×质量加权"重排后才截断，命中条目的融合分若偏低会被重排到截断线外
+            // （真实直答链路 topK=3、目标原始第 4 即被丢弃），故把命中提到排序键首位。
+            // 无任何命中标记时 comparator 退化为原"分数 + 原池位置"双键=行为逐字节等价。
             List<SearchResult> selected = pool.stream()
-                    .sorted(Comparator.comparingDouble(this::adjustedScore).reversed()
+                    .sorted(Comparator.comparing((SearchResult r) -> !Boolean.TRUE.equals(r.getExactMatch()))
+                            .thenComparing(Comparator.comparingDouble(this::adjustedScore).reversed())
                             .thenComparingInt(pool::indexOf))
                     .limit(topK)
                     .toList();

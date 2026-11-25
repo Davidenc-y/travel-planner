@@ -53,4 +53,16 @@ public class QualityProperties {
 
     /** M9-1：精确名称命中优先开关（默认 true，纯排序规则无数据风险；false=直通现状） */
     private boolean exactMatchBoost = true;
+
+    /**
+     * CU-1（遗留 #25）：查询包含完整景点名即置顶（不受长度差门限制）。
+     * 缺省 false=行为与 M9-1 逐字节等价（可一键回退）。开启后形如
+     * "小平岛广场在大连哪个区"（长度差 5）的精确事实问句才命中——M9-1 的
+     * {@code abs(len(q)-len(name)) <= 2} 只覆盖"雍和宫（北京）"式窄后缀场景。
+     * 最短名长门（{@link #exactMatchContainMinNameLen}）防短名（如"公园"）误命中。
+     */
+    private boolean exactMatchContainBoost = false;
+
+    /** 包含式置顶的最短景点名长度（低于此值不触发包含式，防泛名误命中）。 */
+    private int exactMatchContainMinNameLen = 3;
 }

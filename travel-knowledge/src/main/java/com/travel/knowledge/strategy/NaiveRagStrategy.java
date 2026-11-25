@@ -164,8 +164,22 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
     protected List<SearchResult> boostRank(List<SearchResult> selected, String rawQuery) {
         return exactMatchBoostRule != null && qualityProperties != null
                 && qualityProperties.isExactMatchBoost()
-                ? exactMatchBoostRule.apply(selected, rawQuery)
+                ? exactMatchBoostRule.apply(selected, rawQuery,
+                        qualityProperties.isExactMatchContainBoost(),
+                        qualityProperties.getExactMatchContainMinNameLen())
                 : selected;
+    }
+
+    /** CU-5（遗留 #25 补修）：截断前置顶——语义同 HybridRagStrategy.preSelectBoost（两策略同构）。 */
+    @Override
+    protected List<SearchResult> preSelectBoost(List<SearchResult> pool, String rawQuery) {
+        return exactMatchBoostRule != null && qualityProperties != null
+                && qualityProperties.isExactMatchBoost()
+                && qualityProperties.isExactMatchContainBoost()
+                ? exactMatchBoostRule.apply(pool, rawQuery,
+                        qualityProperties.isExactMatchContainBoost(),
+                        qualityProperties.getExactMatchContainMinNameLen())
+                : pool;
     }
 
     @Override

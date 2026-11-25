@@ -333,8 +333,29 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     protected List<SearchResult> boostRank(List<SearchResult> selected, String rawQuery) {
         return exactMatchBoostRule != null && qualityProperties != null
                 && qualityProperties.isExactMatchBoost()
-                ? exactMatchBoostRule.apply(selected, rawQuery)
+                ? exactMatchBoostRule.apply(selected, rawQuery,
+                        qualityProperties.isExactMatchContainBoost(),
+                        qualityProperties.getExactMatchContainMinNameLen())
                 : selected;
+    }
+
+    /**
+     * CU-5（遗留 #25 补修）：截断前置顶——在【完整候选池】上应用名称精确/包含式置顶。
+     *
+     * <p>仅当包含式开关开启时生效（{@code exact-match-contain-boost}，与 CU-1 同一开关；
+     * 关=直通=原行为）。M9-1 原 boostRank 位于 topK 截断之后，对排在截断线之外的精确命中
+     * 无能为力（真实直答链路 topK=3，目标原始排第 4 即被丢弃）；本钩子在其之前把命中条目
+     * 提到池首，使其必然进入候选。无命中时 ExactMatchBoostRule 返回入参原对象=零重排。</p>
+     */
+    @Override
+    protected List<SearchResult> preSelectBoost(List<SearchResult> pool, String rawQuery) {
+        return exactMatchBoostRule != null && qualityProperties != null
+                && qualityProperties.isExactMatchBoost()
+                && qualityProperties.isExactMatchContainBoost()
+                ? exactMatchBoostRule.apply(pool, rawQuery,
+                        qualityProperties.isExactMatchContainBoost(),
+                        qualityProperties.getExactMatchContainMinNameLen())
+                : pool;
     }
 
     @Override

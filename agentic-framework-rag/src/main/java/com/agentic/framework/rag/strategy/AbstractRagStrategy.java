@@ -63,12 +63,22 @@ public abstract class AbstractRagStrategy<T extends RagResult> implements RagStr
             log.error("[{}] 检索失败", getType(), e);
             results = Collections.emptyList();
         }
+        // CU-5：截断前置顶钩子——在【完整候选池】上重排（默认直通=零行为变化）。
+        // 置后置的 boostRank 只能看到已截断的 topK，无法救回排在截断线之外的精确命中
+        // （遗留 #25：真实直答链路 topK=3，目标原始排第 4 → 截断即丢弃，置顶规则无从生效）。
+        List<T> pooled = results == null ? Collections.emptyList() : results;
+        try {
+            List<T> reordered = preSelectBoost(pooled, expanded);
+            pooled = reordered == null ? pooled : reordered;
+        } catch (Exception e) {
+            log.warn("[{}] 截断前置顶异常，保持原候选池顺序: {}", getType(), e.getMessage());
+        }
         List<T> selected;
         try {
-            selected = selectCandidates(results == null ? Collections.emptyList() : results, topK);
+            selected = selectCandidates(pooled, topK);
         } catch (Exception e) {
             log.warn("[{}] 候选筛选异常，回退顺序截断: {}", getType(), e.getMessage());
-            selected = truncate(results, topK);
+            selected = truncate(pooled, topK);
         }
         List<T> gated = applyGate(selected);
         List<T> ranked = boostRank(gated, expanded);
@@ -76,6 +86,22 @@ public abstract class AbstractRagStrategy<T extends RagResult> implements RagStr
         log.info("[{}] 检索完成, 耗时={}ms, 结果数={}",
                 getType(), System.currentTimeMillis() - start, enriched.size());
         return enriched;
+    }
+
+    /**
+     * CU-5：截断前置顶钩子——入参为 doRetrieve 返回的【完整候选池】（未经 topK 截断）。
+     *
+     * <p>与 {@link #boostRank} 的区别：boostRank 作用于已截断的候选，只能在其内部重排；
+     * 本钩子作用于完整池，可把排在截断线之外的条目提前，使其进入候选。缺省直通（返回入参）
+     * =对所有既有策略零行为变化；仅业务子类按需覆写。返回 null 视为直通；抛异常时保持原序
+     * （与 selectCandidates 异常回退同律，fail-open 不阻断检索）。</p>
+     *
+     * @param pool      完整候选池（可能大于 topK）
+     * @param rawQuery  扩展前的原始查询（与 boostRank 入参同源）
+     * @return 重排后的候选池；null=保持原序
+     */
+    protected List<T> preSelectBoost(List<T> pool, String rawQuery) {
+        return pool;
     }
 
     private List<T> applyGate(List<T> selected) {

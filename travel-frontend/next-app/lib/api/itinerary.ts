@@ -1,6 +1,6 @@
 import type { R } from '@/types';
 import { consumeSseStream, type SseStreamHandlers } from '../sse';
-import { PLANNING_BASE, planningApi } from './http';
+import { PLANNING_BASE, planningApi, getAccessTokenMemory } from './http';
 
 // ==================== Itinerary ====================
 export const itineraryApi = {
@@ -13,10 +13,10 @@ export const itineraryApi = {
     handlers: SseStreamHandlers,
   ) => {
     const headers: Record<string, string> = {};
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('accessToken');
-      if (token) headers.Authorization = `Bearer ${token}`;
-    }
+    // CU-3（遗留 #36）：行程生成 SSE 不经 axios 拦截器，鉴权头须显式携带；改读内存单源
+    // （原读 localStorage，CN-K6a 已退役，恒空→请求不带 Authorization）。
+    const token = getAccessTokenMemory();
+    if (token) headers.Authorization = `Bearer ${token}`;
     return consumeSseStream(
       `${PLANNING_BASE}/api/v1/itineraries/generate/stream`,
       { ...data },

@@ -1,6 +1,6 @@
 import type { R } from '@/types';
 import { consumeSseStream, type SseStreamHandlers } from '../sse';
-import { PLANNING_BASE, planningApi } from './http';
+import { PLANNING_BASE, planningApi, getAccessTokenMemory } from './http';
 
 /**
  * V-3d：流式基址单路径配置化（用户决策②无 fallback）——设 NEXT_PUBLIC_STREAM_BASE
@@ -76,7 +76,9 @@ export const chatApi = {
    *  body accessToken 自校验（sendBeacon 无法携带 Authorization 头）。 */
   interruptTurnBeacon: (sessionId: string, clientMessageId: string) => {
     if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
-    const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+    // CU-3（遗留 #36）：CN-K6a 起 accessToken 为内存单源（localStorage 键已退役）——原读
+    // localStorage 恒空致刷新中断 beacon 静默不发；改读内存单源，恢复"刷新即中断"设计。
+    const token = getAccessTokenMemory();
     if (!token) return;
     navigator.sendBeacon(
       `${PLANNING_BASE}/api/v1/chat/turns/interrupt-beacon`,
@@ -95,7 +97,8 @@ export const chatApi = {
    *  为 sendBeacon 设计（AW-2 改道 PLANNING_BASE，语义与后端设计对齐）。 */
   prewriteTurn: (sessionId: string, clientMessageId: string, message: string) => {
     if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
-    const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+    // CU-3（遗留 #36）：同 interruptTurnBeacon——改读内存单源（原读 localStorage 恒空）。
+    const token = getAccessTokenMemory();
     if (!token) return;
     navigator.sendBeacon(
       `${PLANNING_BASE}/api/v1/chat/turns/prewrite`,
@@ -119,10 +122,10 @@ export const chatApi = {
     preferences?: Record<string, unknown>,
   ) => {
     const headers: Record<string, string> = {};
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('accessToken');
-      if (token) headers.Authorization = `Bearer ${token}`;
-    }
+    // CU-3（遗留 #36）：SSE 走 fetch 不经 axios 拦截器，鉴权头须由此显式携带；原读 localStorage
+    // （CN-K6a 已退役）恒空→流式请求不带 Authorization。改读内存单源。
+    const token = getAccessTokenMemory();
+    if (token) headers.Authorization = `Bearer ${token}`;
     // P1：断线续传——携带最近收到的事件 id（仅 COMPLETED 重放生效）
     if (lastEventId) headers['Last-Event-ID'] = lastEventId;
 
