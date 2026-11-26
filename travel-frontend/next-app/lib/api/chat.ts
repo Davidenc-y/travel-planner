@@ -48,7 +48,7 @@ export const chatApi = {
     planningApi.get<R<import('@/types').TurnStatus>>(
       `/api/v1/chat/sessions/${sessionId}/turns/${clientMessageId}`),
   /** CP-A3（E-177 候选·取消确认式律）：停止确认式下发——interrupt await+失败重试（500ms×3
-   *  指数退避）+ getTurnStatus 状态回查（INTERRUPTED/FAILED=行终态确认）。全部未确认→
+   *  指数退避）+ getTurnStatus 状态回查（INTERRUPTED/FAILED/COMPLETED=行终态确认；CV-direct #55：COMPLETED=停止晚于后端完成，同为终态）。全部未确认→
    *  confirmed:false（调用方 toast"停止未确认，行程可能继续生成"）。禁 fire-and-forget
    *  吞失败（F-1 判例：取消是唯一权威信号通道）。delayFn 可注入（测试零真实等待）。 */
   confirmStopTurn: async (
@@ -63,7 +63,7 @@ export const chatApi = {
       try {
         const resp = await chatApi.getTurnStatus(sessionId, clientMessageId);
         status = resp?.data?.data?.status ?? null; // axios 双层：AxiosResponse.data=R envelope，再 .data=TurnStatus
-        if (status === 'INTERRUPTED' || status === 'FAILED') {
+        if (status === 'INTERRUPTED' || status === 'FAILED' || status === 'COMPLETED') {
           return { confirmed: true, status };
         }
       } catch { /* 回查失败→继续重试链 */ }
@@ -159,13 +159,13 @@ export interface StopConfirmOutcome {
 }
 
 /**
- * CP-A3：确认后本地中断态对齐（纯函数）——FAILED=行终态且 M6-42 口径"FAILED 不显示重试"
+ * CP-A3：确认后本地中断态对齐（纯函数）——FAILED/COMPLETED=行终态且 M6-42 口径"FAILED 不显示重试"
  * →清该会话"已中断"卡；INTERRUPTED（保留重试入口，M6-36 语义）与未确认（保留+toast）均原样。
  */
 export function reconcileStopLocalState<V extends { clientMessageId: string; text: string }>(
     prev: Record<string, V>, sid: string, status: string | null, confirmed: boolean,
 ): Record<string, V> {
-  if (!confirmed || status !== 'FAILED') return prev;
+  if (!confirmed || (status !== 'FAILED' && status !== 'COMPLETED')) return prev;
   const next = { ...prev };
   delete next[sid];
   return next;

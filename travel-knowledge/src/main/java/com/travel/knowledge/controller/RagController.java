@@ -40,6 +40,12 @@ public class RagController {
                         int nullPriceDivergence, int ratingZeroDivergence, int hoursParseDivergence) {
     }
 
+    /** CV-direct：SearchResult.freeEntry（Boolean 三态）→ freeOnly 过滤器取值（null=未知/1=免费/0=收费）。 */
+    static Integer freeEntryOf(SearchResult r) {
+        Boolean free = r.getFreeEntry();
+        return free == null ? null : (free ? 1 : 0);
+    }
+
     /** CT-F2：shadow 双跑纯函数（包可见=单测直连面）——同源 spec+同构行集，
      *  框架 InMemoryCompiler.apply vs 业务 apply 产出的 id 集比对+三分歧面计数。
      *  preResults=业务过滤前候选；businessIds=业务过滤后存活 id 集。 */
@@ -192,7 +198,9 @@ public class RagController {
                 r -> r.getTicketPrice() == null ? null : java.math.BigDecimal.valueOf(r.getTicketPrice());
         java.util.function.Function<SearchResult, java.math.BigDecimal> ratingOf =
                 r -> r.getRating() == null ? null : java.math.BigDecimal.valueOf(r.getRating());
-        java.util.function.Function<SearchResult, Integer> freeOf = r -> null;
+        // CV-direct（freeOnly 清空缺陷）：原 `r -> null` 使 CO-D1 透传后的 freeOnly=true 在后置链
+        // 清空全部候选（filterByFreeOnly 仅保留取值 1 者）——改读 SearchResult.freeEntry
+        java.util.function.Function<SearchResult, Integer> freeOf = RagController::freeEntryOf;
         java.util.function.Function<SearchResult, String> hoursOf = SearchResult::getOpenHours;
         // CM-F3：计数双载体同源（SearchResult 字段 + X-Constraint-Filtered 头=E2E 探针）
         int[] counts = new int[3];

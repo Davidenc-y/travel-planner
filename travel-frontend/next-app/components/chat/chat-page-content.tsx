@@ -682,7 +682,7 @@ function ChatContent() {
     chatStream.setStreamState(sid!, (s) => ({
       ...s,
       phase: 'thinking',
-      thinkingLines: [{ stage: '', message: '已收到，Agent 正在思考…', ts: 0 }], // audit4：tsc 类型面归一
+      thinkingLines: [{ stage: '', message: '已收到，Agent 正在思考…', ts: Date.now() }], // CV-direct（#54）：种子行带真实时间戳——ts=0 使 thinking-stage 基准不前推，下一行耗时=Date.now()
       streamingText: '',
     }));
     turnStartRef.current = Date.now();

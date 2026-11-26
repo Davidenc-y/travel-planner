@@ -1,30 +1,10 @@
 import type { R } from '@/types';
-import { consumeSseStream, type SseStreamHandlers } from '../sse';
-import { PLANNING_BASE, planningApi, getAccessTokenMemory } from './http';
+import { planningApi } from './http';
 
 // ==================== Itinerary ====================
 export const itineraryApi = {
   generate: (data: import('@/types').ItineraryGenerateRequest) =>
     planningApi.post<R<import('@/types').ItineraryResponse>>('/api/v1/itineraries/generate', data),
-  /** M6-16：行程流式生成（SSE）——失败由调用方回退 JSON generate */
-  generateStream: (
-    data: import('@/types').ItineraryGenerateRequest,
-    signal: AbortSignal,
-    handlers: SseStreamHandlers,
-  ) => {
-    const headers: Record<string, string> = {};
-    // CU-3（遗留 #36）：行程生成 SSE 不经 axios 拦截器，鉴权头须显式携带；改读内存单源
-    // （原读 localStorage，CN-K6a 已退役，恒空→请求不带 Authorization）。
-    const token = getAccessTokenMemory();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    return consumeSseStream(
-      `${PLANNING_BASE}/api/v1/itineraries/generate/stream`,
-      { ...data },
-      headers,
-      signal,
-      handlers,
-    );
-  },
   getById: (id: number) =>
     planningApi.get<R<import('@/types').ItineraryResponse>>(`/api/v1/itineraries/${id}`),
   /** M27（E7）/RK-18（E-12）：导出 .ics——二进制下载改经 planningApi（responseType:'blob'，

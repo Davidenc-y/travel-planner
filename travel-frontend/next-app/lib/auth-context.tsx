@@ -124,9 +124,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isTokenExpired(savedToken)) {
         clearLocalAuth();
         clearAuthCookie();
+        // CV-direct（遗留 #60）：直达 /login、/register 时的过期清理静默——不弹过期提示、不重定向
+        const onAuthPage = window.location.pathname === '/login' || window.location.pathname === '/register';
+        if (!onAuthPage) {
         toast.error('登录已过期，请重新登录');
         if (window.location.pathname !== '/') {
           router.replace('/');
+        }
         }
       } else {
         setToken(savedToken);

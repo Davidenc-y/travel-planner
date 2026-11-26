@@ -32,12 +32,13 @@ public class CrawlTestController {
         if (invalid != null) {
             return invalid;
         }
+        // CV-direct（遗留 #50）：@RequestBody 缺失由 Spring 框架层以 400 拒，validate 已保证非 null——删不可达判空
         return R.ok(crawlService.testRotate(
-                req == null || req.rounds() == null ? 3 : req.rounds(),
-                req == null ? null : req.citiesPerRound(),
-                req == null ? null : req.city(),
-                req == null ? null : req.pageLimit(),
-                req == null ? null : req.dryRun()));
+                req.rounds() == null ? 3 : req.rounds(),
+                req.citiesPerRound(),
+                req.city(),
+                req.pageLimit(),
+                req.dryRun()));
     }
 
     /** F104 2.8：rounds/citiesPerRound/pageLimit 越界 → 400（40001） */

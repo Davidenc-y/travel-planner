@@ -87,7 +87,7 @@ public class CrawlServiceImpl implements CrawlService {
     public Map<String, Object> testRotate(int rounds, Integer citiesPerRound, String city,
                                           Integer pageLimit, Boolean dryRun) {
         if (dryRun != null && dryRun) {
-            List<String> plan = pickCities(city, citiesPerRound == null
+            List<String> plan = peekCities(city, citiesPerRound == null
                     ? props.getBatchCitiesPerRound() : citiesPerRound);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("dryRun", true);
@@ -346,7 +346,8 @@ public class CrawlServiceImpl implements CrawlService {
         return List.of();
     }
 
-    private List<String> pickCities(String override, int batch) {
+    /** CV-direct（遗留 #44）：纯计算——按当前游标预览下一批城市，不推进、不持久化（dry-run 专用）。 */
+    private List<String> peekCities(String override, int batch) {
         List<String> all = props.getAmap().getCities();
         if (all == null || all.isEmpty()) {
             return List.of();
@@ -360,7 +361,17 @@ public class CrawlServiceImpl implements CrawlService {
         for (int i = 0; i < b; i++) {
             out.add(all.get((cityCursor + i) % n));
         }
-        cityCursor = (cityCursor + b) % n;
+        return out;
+    }
+
+    /** 真实轮取城市=预览后推进游标并持久化（空清单/指定 city=不推进，与原行为一致）。 */
+    private List<String> pickCities(String override, int batch) {
+        List<String> out = peekCities(override, batch);
+        List<String> all = props.getAmap().getCities();
+        if (all == null || all.isEmpty() || (override != null && !override.isBlank())) {
+            return out;
+        }
+        cityCursor = (cityCursor + out.size()) % all.size();
         persistCursor();
         return out;
     }
