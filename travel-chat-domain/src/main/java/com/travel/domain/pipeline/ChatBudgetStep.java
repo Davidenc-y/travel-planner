@@ -210,6 +210,22 @@ public class ChatBudgetStep implements ChatPipelineStep {
         this.directAnswerRetrievalTopK = v;
     }
 
+    /**
+     * CU-2（遗留 #42）：budget span 增记「本轮实际提供给模型的候选 docId」。
+     *
+     * <p>忠实度评测的判官上下文必须取被测链路的真实上下文：检索含 LLM 扩展（HyDE/查询扩展），
+     * 逐次结果不稳定，事后按原始问句重检索（即使同 topK）不等于本轮当时所见；判官若用独立检索
+     * 当事实依据，会把库内真实候选误判为「编造」。仅观测属性、零行为影响；
+     * 缺省 false=span 属性逐字节等价。</p>
+     */
+    @Value("${travel.trace.candidate-doc-ids-enabled:false}")
+    private boolean candidateDocIdsEnabled;
+
+    /** 配置面（单测注入用；生产由 @Value 绑定） */
+    void setCandidateDocIdsEnabled(boolean v) {
+        this.candidateDocIdsEnabled = v;
+    }
+
     /** CK-A3：A1 定位词表复用（可选注入=@ConditionalOnResource 装配面；缺省=旧行为不放行）。 */
     @Autowired(required = false)
     com.travel.common.config.ChatWordLists wordLists;
@@ -275,6 +291,12 @@ public class ChatBudgetStep implements ChatPipelineStep {
                 attrs.put("intent", String.valueOf(intent));
                 attrs.put("inputTokens", ctx.inputTokens());
                 attrs.put("composedChars", ctx.composed() == null ? 0 : ctx.composed().length());
+                if (candidateDocIdsEnabled) {
+                    // CU-2（遗留 #42）：终态候选（RagJudge 剥离/拒答指引之后）的 docId 序=本轮真实所见
+                    List<String> candidateDocIds = extractCandidateDocIds(ctx.candidates());
+                    attrs.put("candidateDocIds", candidateDocIds);
+                    attrs.put("candidateCount", candidateDocIds.size());
+                }
                 spanCollector.endSpan(rid, span, "ok", attrs);
             }
             return ctx;
@@ -283,6 +305,62 @@ public class ChatBudgetStep implements ChatPipelineStep {
                 spanCollector.endSpan(rid, span, "error", Map.of("intent", String.valueOf(intent)));
             }
             throw e;
+        }
+    }
+
+    /**
+     * CU-2（遗留 #42）：从最终注入的候选载体提取 docId 序（保持注入序）。
+     *
+     * <p>载体形态不是纯 JSON：{@code 说明文本 + "\n" + JSON 数组}，其后还可能拼接联网补全/冲突提示
+     * （KnowledgeRetrievalServiceImpl 返回值）；说明文本内含行内方括号（如来源编号 {@code [1][3]}），
+     * 故数组必定位「行首的 '['」而非首个 '['。非 JSON（拒答指引文案）→ 空表；
+     * 解析异常 fail-open 空表（观测属性不得阻断主链）。</p>
+     */
+    static List<String> extractCandidateDocIds(String candidates) {
+        if (candidates == null || candidates.isBlank()) {
+            return List.of();
+        }
+        List<Map> items = parseCandidateArray(candidates);
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = new ArrayList<>();
+        for (Map item : items) {
+            if (item == null) {
+                continue;
+            }
+            Object id = item.get("docId") != null ? item.get("docId") : item.get("id");
+            if (id != null && !String.valueOf(id).isBlank()) {
+                ids.add(String.valueOf(id));
+            }
+        }
+        return List.copyOf(ids);
+    }
+
+    /** 定位并解析候选 JSON 数组：优先行首 '['（Jackson 不校验尾随 token=其后提示文本可容忍），
+     *  逐个候选起始位试解析；均败再按整串纯数组兜底；仍败返回空表。 */
+    private static List<Map> parseCandidateArray(String text) {
+        int nl = -1;
+        while (true) {
+            nl = text.indexOf("\n[", nl + 1);
+            if (nl < 0) {
+                break;
+            }
+            List<Map> parsed = tryParseArray(text.substring(nl + 1));
+            if (parsed != null && !parsed.isEmpty()) {
+                return parsed;
+            }
+        }
+        List<Map> whole = tryParseArray(text.trim());
+        return whole != null ? whole : List.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map> tryParseArray(String json) {
+        try {
+            return (List<Map>) com.travel.common.util.JsonUtils.parseList(json, Map.class);
+        } catch (Exception e) {
+            return null;
         }
     }
 
