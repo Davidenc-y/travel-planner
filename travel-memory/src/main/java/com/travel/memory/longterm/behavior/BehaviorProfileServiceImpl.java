@@ -238,8 +238,9 @@ public class BehaviorProfileServiceImpl implements BehaviorProfileService {
         }
     }
 
-    /** 同步重算（有界查询 + upsert；异常不外抛）。AC-2b：返回成功重算行（失败/单飞让位=null，供回写接线消费）。 */
-    public UserBehaviorProfile recompute(Long userId) {
+    /** 同步重算（有界查询 + upsert；异常不外抛）。AC-2b：返回成功重算行（失败/单飞让位=null，供回写接线消费）。
+     *  CV-I1⑧/CV 审计：仅类内自用，自接口退役并收窄为私有。 */
+    private UserBehaviorProfile recompute(Long userId) {
         if (userId == null || userId <= 0) {
             return null;
         }

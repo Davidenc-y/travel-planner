@@ -21,12 +21,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class CrawlTestController {
 
     private final CrawlService crawlService;
+    /** CV-B6（op3）：文件存储面（死信回放；同 store bean）。 */
+    private final com.travel.crawl.store.LocalCrawlFileStore fileStore;
 
     public record RotateRequest(Integer rounds, Integer citiesPerRound, String city,
                                 Integer pageLimit, Boolean dryRun) {
     }
 
-    @PostMapping("/test/rotate")
+        /** CV-B6（op3）：死信回放——2_dead_* 移回 0_*（dryRun=true 只统计不移动）。 */
+    @org.springframework.web.bind.annotation.PostMapping("/dead/replay")
+    public R<Object> deadReplay(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") Boolean dryRun) {
+        if (Boolean.TRUE.equals(dryRun)) {
+            return R.ok(fileStore.deadReplayStats());
+        }
+        int replayed = fileStore.replayDead();
+        return R.ok(java.util.Map.of("replayed", replayed));
+    }
+
+@PostMapping("/test/rotate")
     public R<Object> rotate(@RequestBody RotateRequest req) {
         R<Object> invalid = validate(req);
         if (invalid != null) {

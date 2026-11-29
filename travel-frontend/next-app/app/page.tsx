@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Sparkles, ArrowRight, Compass, Map, MessagesSquare, Search, ClipboardList } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
+import { visibleNav } from '@/lib/nav-config';
 
 /**
  * 首页（F96）+ B3 改造（04 §4.1，D-10：欢迎页+能力卡）：
@@ -27,7 +28,10 @@ const CAPABILITIES = [
 
 function WelcomePage() {
   const router = useRouter();
-  const { username, isAuthenticated, mounted } = useAuth();
+  const { username, isAuthenticated, isAdmin, mounted } = useAuth();
+  // CV-D6a：能力卡随 nav-config visibleNav 面（管理员隐藏 user 面卡片）
+  const capabilities = CAPABILITIES.filter((c) =>
+    visibleNav(Boolean(isAdmin)).some((n) => n.href === c.href));
   const [visible, setVisible] = useState(0);
 
   useEffect(() => {
@@ -84,7 +88,7 @@ function WelcomePage() {
 
       {/* 能力卡（D-10）：纯静态入口，无数据依赖 */}
       <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 max-w-4xl w-full">
-        {CAPABILITIES.map((cap, idx) => {
+        {capabilities.map((cap, idx) => {
           const Icon = cap.icon;
           return (
             <button

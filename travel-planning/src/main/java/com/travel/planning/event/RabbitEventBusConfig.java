@@ -5,6 +5,7 @@ import com.agentic.framework.etl.event.EventEnvelope;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -30,6 +31,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 @Configuration
 @ConditionalOnExpression("'${travel.eventbus.mode:redis}'.equals('rabbit') || '${travel.eventbus.mode:redis}'.equals('dual') || '${travel.eventbus.type:redis}'.equals('rabbit')")
 public class RabbitEventBusConfig {
+
+    /** CV-H6⑦：旧键 type 一版保留 WARN（退役随"先迁调用方"时序） */
+    @Value("${travel.eventbus.type:redis}")
+    private String legacyType;
+
+    @jakarta.annotation.PostConstruct
+    void warnLegacyKeys() {
+        if (legacyType != null && !"redis".equals(legacyType)) {
+            log.warn("[RabbitEventBusConfig] 旧键 travel.eventbus.type={} 生效（新键 travel.eventbus.mode 未配）——旧键一版后退役", legacyType);
+        }
+    }
 
     /** rabbit 通道名（StreamBridge 目标 binding；队列拓扑与实弹归审计，见 RabbitMQ实弹手册） */
     public static final String TRAVEL_EVENT_CHANNEL = "travel-event";

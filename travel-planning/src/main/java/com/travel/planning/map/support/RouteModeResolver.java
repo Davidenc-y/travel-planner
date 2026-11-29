@@ -18,12 +18,22 @@ public class RouteModeResolver {
         this.mapProps = mapProps;
     }
 
+    /** CV-G5 C1：触发词单源注入（travel.planning.map.route-mode-words；field 注入=零 ctor 涟漪 D2 判例） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.planning.map.support.MapRouteProperties routeProps;
+
+    /** CV-G5 C1：包级供值缝（CL-C10 判例；直构测试供触发词面）。 */
+    public void setRouteModeWords(com.travel.planning.map.support.MapRouteProperties props) {
+        this.routeProps = props;
+    }
+
     public MapRouteMode resolve(DayPlan day, GeoPoint a, GeoPoint b) {
         String text = day == null ? "" : (day.getTransportMode() == null ? "" : day.getTransportMode());
-        if (containsAny(text, "自驾", "打车", "包车", "租车", "驾车", "汽车")) {
+        // CV-G5 C1：触发词读配置单源（未装配 props=两分支跳过→haversine 距离面兜底）
+        if (routeProps != null && containsAny(text, routeProps.words("driving").toArray(new String[0]))) {
             return MapRouteMode.DRIVING;
         }
-        if (containsAny(text, "步行", "漫步", "观光", "骑行")) {
+        if (routeProps != null && containsAny(text, routeProps.words("walking").toArray(new String[0]))) {
             return MapRouteMode.WALKING;
         }
         // 公交/地铁等暂不单独接入方向 API：可视化统一走驾车路网，

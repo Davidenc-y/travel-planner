@@ -157,11 +157,45 @@ travel:
   planning:
     prompt-guard:
       enabled: true
+    # CV-G1：meal-factor 单源迁读者前缀 travel.planning.validation（原 travel.validation.* 死键退役）
+    map:
+      # CV-G5 C1：地图路线模式触发词（原 RouteModeResolver 码内 10 词 retired；键序=driving/walking）
+      route-mode-words:
+        driving: [自驾, 打车, 包车, 租车, 驾车, 汽车]
+        walking: [步行, 漫步, 观光, 骑行]
+
+    validation:
+      # CV-G1：回退键（默认 true=恢复设计意图；false=回到校验静默失效的旧有效行为）——
+      # 平级键面（方案字面 meal-factor.enabled 与 Map<String,Double> 绑定冲突：enabled 会被
+      # 吞进 Map 且 Double 转换失败=BindException，偏差登记）
+      meal-factor-enabled: true
+      meal-factor:
+        ECONOMICAL: 0.6
+        STANDARD: 1.0
+        COMFORT: 1.8
+        LUXURY: 2.4
+    # CV 审计修复（P0 启动阻断）：本块原在 travel.planning 之下；CV-F4 插入 travel.chat 段时未恢复父级，
+    # 使其变成 travel.chat.export.mindmap，而 MindmapExportProperties 前缀是 travel.planning.export.mindmap
+    # （@NotBlank/@NotEmpty fail-fast）→ 生产模式下 planning 启动即败。
     # CR-B4：导图导出词表外移（默认值=MindmapGenerator 原硬编码逐字等价；键缺失=码内默认同值）
     export:
       mindmap:
         default-title: 旅行规划
         default-notes: [提前查看天气预报, 携带必备证件, 记录紧急联系人, 注意人身安全]
+  # CV-F7a（op1）：JSON 请求体上限（默认 1MB；读取前 Content-Length 判定；回退=键置极大）
+  http:
+    max-json-body-bytes: 1048576
+  # CV-F7a（op1）：chunked 无长度面兜底（Spring 上游；Py 增键随拍）
+  server-max-swallow-size-note: "server.max-http-request-size/max-swallow-size 由宿主 server 段承接"
+  # CV-F4（op1）：system-note 类型化模板注册表（E-168 Map 键值面；占位 {k} 直替，
+  # params 值消毒+≤100 字；文案逐字保留自前端既有文案=预检清单；回退=revert）
+  chat:
+    system-note:
+      templates:
+        anchor-switch: 已从行程「{removedTitle}」切换到行程「{addedTitle}」
+        anchor-set: 已锚定行程「{title}」
+        anchor-cancel: 已取消锚定行程「{title}」
+        anchor-update: 锚定基准已更新（新增 {added}、取消 {removed}）
   # CK-E6（裁决 R-5）：HttpOnly refresh cookie 通道——CM-audit2 对齐：Nacos 生产=true（CK 审计
   # 浏览器四步实弹后保持开启态），committed 声明同步翻真（零行为变化=两面同值；冷克隆不再分叉）
   auth:
@@ -214,7 +248,25 @@ travel:
     token-ttl-days: ${SHARE_TOKEN_TTL_DAYS:7}
   # M11-3：可靠性看板管理员白名单（空=无管理员，生产用环境变量 ADMIN_USER_IDS 注入）
   admin:
-    user-ids: ${ADMIN_USER_IDS:2}
+    user-ids: ${ADMIN_USER_IDS:} # CV-F5（#75）：缺省置空（空库第 2 注册者不再成管理员；现网 Nacos 2,133 不受影响）
+    # CV-D4：能力矩阵（key→{label,roles[]}；展示/前端过滤依据=授权仍走 D3 role 端点；
+    # 绑定面=Binder mapOf〔C10 四探针判例：POJO-map 对象面不绑〕——AdminCapabilityCatalog 单点）
+    capabilities:
+      view_reliability:
+        label: 可靠性看板
+        roles: [ADMIN]
+      view_latency:
+        label: 慢轮次分析
+        roles: [ADMIN]
+      cache_purge:
+        label: 缓存清理
+        roles: [ADMIN]
+      attraction_ops:
+        label: 景点运维（编辑/重建索引/扫描）
+        roles: [ADMIN]
+      user_management:
+        label: 用户管理
+        roles: [ADMIN]
   # AE-2b：profile.slot-enabled/style-inference-enabled 已上收 Nacos travel-planning.yaml（wave-1 集中化；
   # 消费点 @Value 代码默认均 false=E-33 关闭态——chat-domain ContextComposer/ProfileCollector/
   # TravelProfileServiceImpl + travel-memory BehaviorProfileServiceImpl，键缺省即默认关，各环境行为中性）
@@ -235,16 +287,6 @@ management:
     rabbit:
       enabled: true
 
-  # CT-E1④：导图导出词表显式载体（原 MindmapExportProperties 码内默认逐字外移；
-  # 键缺失=@NotEmpty/@NotBlank boot fail-fast=显性失败优于静默回退）
-  export:
-    mindmap:
-      default-notes:
-        - 提前查看天气预报
-        - 携带必备证件
-        - 记录紧急联系人
-        - 注意人身安全
-      default-title: 旅行规划
 # ============ OpenAPI 文档（BC-2）============
 # P0-BC⑶：生产禁用开关——SPRINGDOC_ENABLED 不设=false，api-docs 与 swagger-ui 零注册，
 # 管理面 Controller 契约不匿名暴露；本地/开发以环境变量显式开启
@@ -265,6 +307,13 @@ springdoc:
 # 本显式配置=planning 宿主子代理名的唯一来源（㊿ 时序：本块先于框架默认值清除落盘）。
 # 规范序语义=M20-2 数据依赖序（route 消费 attraction 输出、budget 消费 route 输出）。
 agentic:
+  eventbus:
+    redis:
+      # CV-H1⑦：流键显式回填（占位符前缀=原 ns 组合语义等价；APP_FALLBACK=app 同缺省）
+      stream-key: "${agentic.namespace:app}:eventbus:writeback"
+  # CV-G1：SETNX 锁读者键（原 travel.lock.* 死键退役；true=多实例下 @AgenticLock 不再退化进程内锁；
+  # Nacos travel-common.yaml 同键 payload 入 G6）
+  # CV-G1：local 面锁键随读者键退役（主文档 agentic.lock.setnx.enabled: true 已承载）
   workflow:
     subagent-order:
       - preference_analysis
@@ -283,6 +332,4 @@ travel:
   # CN-K7：local profile=CORS 本机 origin 附加开启（开发面；主文档默认 false=生产硬化）
   cors:
     local-origins-enabled: true
-  lock:
-    setnx:
-      enabled: true
+  # CV-G1：local 面锁键随读者键退役（主文档 agentic.lock.setnx.enabled: true 已承载）

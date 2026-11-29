@@ -5,6 +5,7 @@ import com.travel.planning.repository.DataQualityMapper;
 import com.travel.planning.service.writeback.RabbitWritebackConfig;
 import com.travel.planning.service.writeback.WritebackEventConsumer;
 import com.travel.planning.event.WritebackEventPublisher;
+import com.travel.common.result.R;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,15 +44,22 @@ public class DataQualityService {
     /** AZ-3：eventbus 类型门（缺省 redis=现状零变更；type!=rabbit 时深度段=null，P0-AZ⑸）。 */
     private final String eventbusType;
 
+    /** CV-B5（op3）：knowledge 管理面 Feign 客户端（optional=对象提供者软化，单测直构零破坏）。 */
+    private final org.springframework.beans.factory.ObjectProvider<
+            com.travel.domain.client.KnowledgeClient> knowledgeClientProvider;
+
     public DataQualityService(DataQualityMapper dataQualityMapper, StringRedisTemplate redisTemplate,
             org.springframework.beans.factory.ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
             @Value("${travel.eventbus.type:redis}") String eventbusType,
-            org.springframework.core.env.Environment environment) {
+            org.springframework.core.env.Environment environment,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.travel.domain.client.KnowledgeClient> knowledgeClientProvider) {
         this.dataQualityMapper = dataQualityMapper;
         this.redisTemplate = redisTemplate;
         this.rabbitTemplateProvider = rabbitTemplateProvider;
         this.eventbusType = eventbusType;
         this.environment = environment;
+        this.knowledgeClientProvider = knowledgeClientProvider;
     }
 
     public Map<String, Object> dataQualitySnapshot() {
@@ -65,7 +73,17 @@ public class DataQualityService {
         snapshot.put("writebackStream", writebackStreamSection());
         snapshot.put("rabbitWriteback", rabbitWritebackDepth()); // AZ-3：type!=rabbit/异常→null（fail-open）
 
-        snapshot.put("consistencyCheck", "not-implemented");
+        // CV-B5（op3）：consistencyCheck 改读 knowledge 对账端点（不可用=显式失败键，不伪造数据）
+        var client = knowledgeClientProvider.getIfAvailable();
+        if (client != null) {
+            try {
+                snapshot.put("consistencyCheck", client.consistency().getData());
+            } catch (Exception e) {
+                snapshot.put("consistencyCheck", Map.of("error", "knowledge 不可用"));
+            }
+        } else {
+            snapshot.put("consistencyCheck", Map.of("error", "knowledge 客户端不可用"));
+        }
         return snapshot;
     }
 

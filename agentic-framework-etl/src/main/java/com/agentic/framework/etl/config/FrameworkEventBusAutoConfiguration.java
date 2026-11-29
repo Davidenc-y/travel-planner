@@ -2,7 +2,7 @@ package com.agentic.framework.etl.config;
 
 import com.agentic.framework.etl.event.EventConsumerRegistry;
 import com.agentic.framework.etl.event.RedisStreamEventBus;
-import com.agentic.framework.etl.event.WritebackDlqStore;
+import com.agentic.framework.etl.event.EventDlqStore;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -15,7 +15,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
- * 框架事件总线装配（CH-C1④）：EventBus 家族三件（RedisStreamEventBus/WritebackDlqStore/
+ * 框架事件总线装配（CH-C1④）：EventBus 家族三件（RedisStreamEventBus/EventDlqStore/
  * EventConsumerRegistry）注册自宿主窄包扫描（{@code scanBasePackages="com.agentic.framework.etl.event"}，
  * CG-D2 boot 冒烟补丁）迁 AutoConfiguration imports 通道——宿主扫描面退役（E-63 中性化收尾：
  * 框架 bean 注册不再依赖业务宿主扫描宽度）。
@@ -30,6 +30,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @AutoConfiguration
 @AutoConfigureAfter(RedisAutoConfiguration.class)
 @ConditionalOnClass(StringRedisTemplate.class)
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.etl.eventbus", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2③：可配置关闭（缺省恒开语义保持）
 public class FrameworkEventBusAutoConfiguration {
 
     /**
@@ -48,8 +49,8 @@ public class FrameworkEventBusAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        public WritebackDlqStore writebackDlqStore(StringRedisTemplate redisTemplate, Environment environment) {
-            return new WritebackDlqStore(redisTemplate, environment);
+        public EventDlqStore writebackDlqStore(StringRedisTemplate redisTemplate, Environment environment) {
+            return new EventDlqStore(redisTemplate, environment);
         }
 
         @Bean

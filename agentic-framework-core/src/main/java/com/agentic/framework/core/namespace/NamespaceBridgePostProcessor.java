@@ -44,8 +44,16 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
     public static final String PROPERTY_SOURCE_NAME = "agenticNamespaceBridge";
 
     /** BL-11b：投影键数预算阈值（BL-10 挂账；超限 warn 不阻断，公开预算面可断言）。
-     * CA-4e：计数口径排除数组索引键（R3-1——投影面零变化）。 */
-    public static final int PROJECTION_WARN_THRESHOLD = 384; // CP-D3②：256→384（现值 283+词面增长余量；阈值越界 WARN 误报消除）
+     * CA-4e：计数口径排除数组索引键（R3-1——投影面零变化）。
+     * CV-H1⑥：默认值保留 384（现值等价），实例阈值可经 agentic.namespace.projection-warn-threshold 覆盖。 */
+    public static final int PROJECTION_WARN_THRESHOLD_DEFAULT = 384; // CP-D3②：256→384
+
+    /** CV-H1⑥：实例阈值（ctor 自 env 读；缺省=常量默认）。 */
+    private final int projectionWarnThreshold;
+
+    /** CV-H1⑥：键重写外置映射（agentic.namespace.key-rewrites，默认空=零重写；etl 三映射=业务 yml 回填）。 */
+    /** static=静态内层类 rewriteTarget 调用面共享（BFPP 单实例生命周期=等价）； */
+    private static final java.util.Map<String, String> keyRewrites = new java.util.HashMap<>();
 
     /** CA-4e：数组索引键形态（yml 列表展开投影键，如 models[0].name）。 */
     private static final java.util.regex.Pattern ARRAY_INDEX_KEY_PATTERN =
@@ -54,6 +62,17 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
     private final ConfigurableEnvironment environment;
 
     public NamespaceBridgePostProcessor(ConfigurableEnvironment environment) {
+        this.projectionWarnThreshold = environment.getProperty(
+                "agentic.namespace.projection-warn-threshold", Integer.class,
+                PROJECTION_WARN_THRESHOLD_DEFAULT);
+        String rw = environment.getProperty("agentic.namespace.key-rewrites", "");
+        // CV-H1⑥：逗号形态 source=target 对（禁 yaml 嵌套=BFPP 环境读取面标量兼容）
+        for (String pair : rw.split(",")) {
+            String[] kv = pair.split("=", 2);
+            if (kv.length == 2 && !kv[0].isBlank() && !kv[1].isBlank()) {
+                keyRewrites.put(kv[0].trim(), kv[1].trim());
+            }
+        }
         this.environment = environment;
     }
 
@@ -107,9 +126,9 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
         long counted = origins.keySet().stream()
                 .filter(key -> !ARRAY_INDEX_KEY_PATTERN.matcher(key).find())
                 .count();
-        if (counted > PROJECTION_WARN_THRESHOLD) {
+        if (counted > projectionWarnThreshold) {
             log.warn("[AgenticNamespace] 桥接投影键数 {}（数组索引键 {} 不计）超预算阈值 {}，请核查键域膨胀来源",
-                    counted, projected - counted, PROJECTION_WARN_THRESHOLD);
+                    counted, projected - counted, projectionWarnThreshold);
         }
         if (!origins.isEmpty() || !fixedOverrides.isEmpty()) {
             PropertySource<String> bridgeSource =
@@ -252,12 +271,8 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
         // 源键 travel.etl.change-scan.* 在 local yml 与 Nacos 快照始终在场；identity-only 使
         // agentic.etl.scan-enabled 永不绑定 → EtlChangeScanService 兜底对账停摆。
         // 三精确键重写复权；源键双面清零后按 E-179 三验再退役。
-        switch (target) {
-            case "agentic.etl.change-scan.enabled": return "agentic.etl.scan-enabled";
-            case "agentic.etl.change-scan.batch-size": return "agentic.etl.scan-batch-size";
-            case "agentic.etl.change-scan.interval-ms": return "agentic.etl.scan-interval-ms";
-            default: return target;
-        }
+        // CV-H1⑥：重写映射外置（agentic.namespace.key-rewrites=业务 yml 回填 etl 三对；默认空=恒等）
+        return keyRewrites.getOrDefault(target, target);
     }
 
     /**

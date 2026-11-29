@@ -106,8 +106,8 @@ public class MapQuotaGuardService {
         return rows;
     }
 
-    /** 单 API 配额水位：dayUsed/dayLimit/monthUsed/monthLimit */
-    public Map<String, Object> usageOf(String api) {
+    /** 单 API 配额水位：dayUsed/dayLimit/monthUsed/monthLimit（CV-I1⑧：仅类内自用,缩 private） */
+    private Map<String, Object> usageOf(String api) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("api", api);
         row.put("dayUsed", readCount(dayKey(api)));

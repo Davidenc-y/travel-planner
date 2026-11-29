@@ -43,10 +43,10 @@ public class RagStrategyToolProvider {
                                    HybridRagStrategy hybridStrategy,
                                    SelfRagStrategy selfRagStrategy,
                                    CorrectiveRagStrategy correctiveRagStrategy,
-                                   @org.springframework.beans.factory.annotation.Value(
-                                           "${travel.knowledge.rag-route.error-keywords:限流,throttling,rate limit,429,额度}")
-                                   List<String> rateLimitKeywords,
                                    com.travel.knowledge.rag.router.RouteKeywordProperties routeKeywords) {
+        // CV-G5 B1：error-keywords 改 @ConfigurationProperties 列表绑定（E-168 修复"改 yml 无效"；
+        // 码内 5 词默认 retired——yml 现值原样生效；缺词表 fail-fast 保持）
+        List<String> rateLimitKeywords = routeKeywords.getErrorKeywords();
         // CT-E1②③：词面镜像删除收口——CT-R31 修正：@Value 对 YAML flow-list 形态在 boot
         // 面解析空（E-168 家族同律=列表键禁 @Value；此处既有键兼容形态=默认 5 词兜底恢复，
         // fail-fast 转防御性保留〔显式空串态仍拒〕；permission 面走 @ConfigurationProperties Binder=无恙）
@@ -115,7 +115,7 @@ public class RagStrategyToolProvider {
             // CJ-E5 轮二：Port 面 retrieve（intent 经 withIntentPayload 挂载）
             List<SearchResult> results = (List<SearchResult>) strategy.retrieve(
                     new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
-                            java.util.Map.of("intent", intent)).withIntentPayload(intent), req.topK());
+                            java.util.Map.of()).withIntentPayload(intent), req.topK()); // CV-I1⑤：attrs 旧键退役
             return JsonUtils.toJson(results);
         } catch (Exception e) {
             return JsonUtils.toJson(classify(e));

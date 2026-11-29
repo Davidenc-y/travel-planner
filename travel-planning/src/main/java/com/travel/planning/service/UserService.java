@@ -18,10 +18,8 @@ public interface UserService {
     /** 登录。 */
     Map<String, Object> login(String username, String password);
 
-    /** 按 id 查询（不存在返回 null）。 */
-    User findById(Long userId);
-
-    /** 按 id 查询（不存在抛业务异常）。 */
+    /** 按 id 可空查询（不存在返回 null；头像清理等 best-effort 场景）。
+     *  "必须存在"语义由实现类内部私有方法承载（CV-I1⑧/CV 审计：原 findById 仅类内自用，自接口退役）。 */
     User getById(Long userId);
 
     /** 更新头像。 */

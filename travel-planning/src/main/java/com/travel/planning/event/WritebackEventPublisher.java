@@ -16,7 +16,7 @@ import java.util.UUID;
  *
  * <p>CH-C1①（E-63 中性化收尾）：业务语义类（writeback/REFINE 载荷形）自 framework-etl
  * 回迁业务侧 travel-planning.event——框架事件家族仅存中立件
- * （EventBusPort/RedisStreamEventBus/WritebackDlqStore/EventConsumerRegistry/EventEnvelope）。
+ * （EventBusPort/RedisStreamEventBus/EventDlqStore/EventConsumerRegistry/EventEnvelope）。
  *
  * <p>选型辩证（方案 §六 HC-5）：<b>RabbitMQ 弃</b>——新增中间件运维面；
  * <b>canal 弃</b>——binlog 权限+部署面，且本场景是应用级事件而非数据复制；

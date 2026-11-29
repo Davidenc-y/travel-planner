@@ -27,15 +27,7 @@ public class RagRetrievalProperties {
     /** city 参与评分时的底分 boost（constant 加分，不影响文本相对顺序） */
     private double cityScoreBoost = 0.5;
 
-    /** 规则化意图扩展总开关（生产默认关，local 灰度开） */
-    private boolean planningExpansionEnabled = false;
-
-    /** 触发扩展的规划类关键词（命中任一且 city 非空、type 为空才扩展）——
-     * E-148（CH-A5④）：yml 单源（planning-trigger-keywords），码内默认已删+fail-fast。 */
-    @NotEmpty(message = "travel.rag.retrieval.planning-trigger-keywords must be configured in yml (E-148)")
-    private List<String> planningTriggerKeywords = new java.util.ArrayList<>();
-
-    /** 追加到检索文本的扩展词（已包含的词不重复追加）——E-148（CH-A5④）同上 */
-    @NotEmpty(message = "travel.rag.retrieval.planning-expansion-words must be configured in yml (E-148)")
-    private List<String> planningExpansionWords = new java.util.ArrayList<>();
+    // CV-E3（op3）：planning-expansion-enabled/planning-trigger-keywords/planning-expansion-words
+    // 三键退役（唯一消费者 RuleBasedPlanningQueryExpander 已删=零生产调用 grep 实锚；
+    // Nacos 面清理入 G6 payload）
 }

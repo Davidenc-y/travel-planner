@@ -105,7 +105,14 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
         AtomicInteger tokenSeq = new AtomicInteger(0);
         return Flux.<StreamEvent>create(sink -> {
             // M6-40：客户端断开（abort/切会话/关页）→ 取消在途轮次
-            sink.onCancel(() -> cancellationRegistry.cancel(request.clientMessageId()));
+            // CV-A5（E-188）：优先消费控制器铸造的 turnAttemptRef（网关 DELETE 按同 ref
+            // 定向取消）；缺省自铸。禁按 cmid 裸寻址的新增取消入口
+            Object attrRef = request.attributes() == null
+                    ? null : request.attributes().get("turnAttemptRef");
+            final String attemptRef = (attrRef instanceof String r && !r.isBlank())
+                    ? cancellationRegistry.reserveRef(request.clientMessageId(), r)
+                    : cancellationRegistry.reserve(request.clientMessageId());
+            sink.onCancel(() -> cancellationRegistry.cancelByRef(attemptRef));
             try {
                 ChatStreamExecutor.ChatStreamResult result = executor.runStream(prepared,
                         new ChatProgressListener() {

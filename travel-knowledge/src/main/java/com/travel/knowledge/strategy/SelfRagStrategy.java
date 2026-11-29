@@ -66,7 +66,7 @@ public class SelfRagStrategy implements com.agentic.framework.rag.strategy.RagSt
 
         // Step 2: 执行混合检索
         List<SearchResult> results = (List<SearchResult>) baseStrategy.retrieve(new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
-                java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
+                java.util.Map.of()).withIntentPayload(intent), topK); // CV-I1⑤：attrs 旧键退役
 
         // Step 3: 过滤低质量结果
         List<SearchResult> filtered = results.stream()

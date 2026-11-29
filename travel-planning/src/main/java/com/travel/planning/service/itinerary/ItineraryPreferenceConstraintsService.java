@@ -6,6 +6,7 @@ import com.travel.planning.service.itinerary.ItineraryDtoAssembler;
 
 import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.planning.repository.ItineraryMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +35,7 @@ public class ItineraryPreferenceConstraintsService {
             String party, List<String> interests) {
         Itinerary current = itineraryMapper.selectById(id);
         if (current == null) {
-            throw new BusinessException(40401, "行程不存在: " + id);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + id);
         }
         if (!userId.equals(current.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");

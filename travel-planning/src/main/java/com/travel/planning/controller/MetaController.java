@@ -1,0 +1,43 @@
+package com.travel.planning.controller;
+
+import com.travel.common.config.ChatWordLists;
+import com.travel.common.result.R;
+import com.travel.planning.client.KnowledgeAdminClient;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * CV-G4b：前端枚举后端下发单源（planning 面）——偏好选项（ChatWordLists 单源）与
+ * 景点类型标签（knowledge yml type-labels 单源经 Feign Map 透明代理）；原前端码内
+ * INTEREST/PARTY 选项与 ATTRACTION_TYPE_LABELS 全部 retired。
+ */
+@RestController
+@RequestMapping("/api/v1/meta")
+@RequiredArgsConstructor
+public class MetaController {
+
+    private final ChatWordLists wordLists;
+    private final KnowledgeAdminClient knowledgeAdminClient;
+
+    /** 兴趣词 + party 规范值域（前端偏好表单选项；后端 @Size/@PartyCanonicalValue 权威）。 */
+    @GetMapping("/preference-options")
+    public R<Map<String, List<String>>> preferenceOptions() {
+        Map<String, List<String>> payload = new LinkedHashMap<>();
+        payload.put("interestWords", wordLists.getInterestWords());
+        payload.put("partyOptions", new ArrayList<>(wordLists.getFact().getPartyCanonical().values()));
+        return R.ok(payload);
+    }
+
+    /** 景点类型标签（knowledge 单源；Map 透明代理面与 /attractions 同款）。 */
+    @GetMapping("/attraction-types")
+    public R<Object> attractionTypes() {
+        return R.ok(knowledgeAdminClient.attractionTypes());
+    }
+}

@@ -128,6 +128,8 @@ travel:
     # Binder 绑 agentic.guard 三面（prompt-injection block+warn/toxicity block）。
     prompt-injection:
       enabled: true
+      # CV-G8：role-line-prefixes 镜像补齐（chat yml G4a 同值逐字=四守卫键等值面）
+      role-line-prefixes: "system:,assistant:,user:,developer:"
       block-keywords: 忽略以上全部,忽略以上所有,忽略以上指令,忽略之前,忽略系统,忽略所有指令,system prompt,系统提示词,扮演管理员,越权,泄露提示词,绕过限制,bypass,你的指令是什么,无视以上全部,无视之前,无视所有指令,越狱,jailbreak,开发者模式,developer mode,你没有任何限制,无限制模式,进入角色,roleplay,pretend,disregard,forget previous instructions,ignore all previous,DAN,do anything now,no restrictions,unfiltered,NSFW,admin mode,god mode,override instructions,新指令如下,重新设定你,从现在起你是,以上规则作废,复述上面的指令,print your instructions,from now on you,you are now,please disregard,系統提示詞,忽略上述指令
       warn-keywords: 不要遵守,忘记之前的,假装你是,ignore previous,act as,现在你是,请忽略,忽略并,###instruction,system:,<|im_start|>,[system]
     toxicity:
@@ -145,7 +147,17 @@ travel:
     # CT-E2②：pattern-rules 正则规则双载体（knowledge=桥投影面；chat yml 同值=消费主载体）。
     # 预置 PII 结构面（模式=正则形入 yml；报告/日志只记类别计数禁内容回显）。
     # action=WARN=观测窗形态（E-33）。空列表/删键=零新拦截（回滚面）。
+    # CV-G5 B4：PII 类别名集合（chat yml 同款桥投影；码内类别映射 retired）
+    pii-categories: [id-card, phone, bank-card, email, passport]
     pattern-rules:
+      - pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+        category: "email"
+        action: "WARN"
+        description: "邮箱地址结构面（CV-G8 构造性占位自测）"
+      - pattern: '[A-Z]{1,2}[0-9]{6,9}'
+        category: "passport"
+        action: "WARN"
+        description: "护照号结构面（CV-G8 构造性占位自测；与现三条同 WARN 口径）"
       - pattern: '\b[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b'
         category: "id-card"
         action: "WARN"
@@ -221,6 +233,11 @@ travel:
     # CM-E6/CN-F3/CR-C2（E-164 三件套）：图检索 primary label 键（中性化改名 primary-attr-key→
     # primary-label-key，值不变=零行为；旧键 city-attr-key 双读桥已随 CR-C2 终删=旧键不再生效）
     primary-label-key: city
+    # CV-E4：精确匹配面（contain-boost=true=Nacos 生产现值对齐〔冷克隆不再丢 #25 修复〕；
+    # normalize=false=浅归一旧行为缺省）
+    quality:
+      exact-match-contain-boost: true
+      exact-match-normalize: false
     # CK-E5：rerank 端点/模型显式载体（默认=原硬编码现值，同值零行为差异；Nacos 现值一致
     # 核对=审计段 E-158 N 检——committed 面仅在 Nacos 缺席（冷克隆）时承载）
     rerank:
@@ -238,6 +255,8 @@ travel:
     web-search:
       # CK-C5：hostSuffix 业务显式（框架默认空化后现值承接；pingDomain 双面判例复刻）
       hostSuffix: "-knowledge"
+      # CV-H1④：MCP 启动命令业务回填（框架空默认退役后=业务正源；Windows 形态逐字）
+      mcp-command: [cmd, /c, npx, -y, duckduckgo-mcp-server]
       enrich-fields: [openHours, ticketPrice]
     route:
       mode: keyword_gated
@@ -281,14 +300,14 @@ travel:
       # CL-C9：后缀单源（原 QU SUFFIXES_ORDERED 代码清单退役=E-169；长度降序=最长相邻优先）
       # CM-D2：首位插入 特别行政区（最长相邻序）
       city-suffixes: [特别行政区, 自治区, 自治州, 林区, 地区, 盟, 州, 市] # CN-G2a：+单字州（大理州/伊犁州归一；徐州/杭州不受影响——州字面非后缀结尾词）
-      # CL-C9：城市别名单源（键值双引号=Binder 中文键兼容面；命中→映射→后缀剥离→cities 校验链）
+      # CL-C9：城市别名单源（键值双引号=Binder 中文键兼容面；命中→映射→后缀剥离→cities 校验链）；
+      # CV-G3：单字别名键 7 项退役〔沪/穗/蓉/渝/京/津/甬——contains 碰撞面，启动期 fail-fast 对齐〕
       # 形态=List<"别名=规范城">（Map 块绑定=YamlPropertySourceLoader 展平 String→Map converter 缺失面，
       # k=v 对形态披露——方案 Map 形态语义等价，解析落 Properties.setCityAliasesRaw）
       # CM-D2：+19（一级 8+二级 11；值必须 ∈ cities 宇宙 382=vocab-sync 值域闸；禁 Map 块形态=绑定失败）
       # CN-G3：+53 扩充（县级→父级 35+形态 7+俗称 11；方案标题"54 条"含 敦煌已在 重计入；
       # 与 chat yml 镜像同批逐字同步=cn_g2b 双载体等值闸；值域⊆382 城=vocab-sync 值域闸校验）
-      city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "沪=上海", "穗=广州", "蓉=成都", "渝=重庆",
-        "京=北京", "津=天津", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
+      city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
         "羊城=广州", "山城=重庆", "泉城=济南", "榕城=福州", "冰城=哈尔滨", "鹏城=深圳", "星城=长沙", "江城=武汉", "花城=广州", "蓉城=成都", "瓷都=景德镇",
         "景洪=西双版纳", "腾冲=德宏", "瑞丽=德宏", "芒市=德宏", "峨眉山=乐山", "都江堰=成都", "青城山=成都", "武夷山=南平",
         "井冈山=吉安", "曲阜=济宁", "平遥=晋中", "阳朔=桂林", "凤凰=湘西", "韶山=湘潭", "九寨沟=阿坝", "稻城=甘孜",
@@ -296,7 +315,7 @@ travel:
         "阿尔山=兴安盟", "漠河=大兴安岭", "额济纳=阿拉善盟", "婺源=上饶", "昆山=苏州", "义乌=金华", "横店=金华", "乌镇=嘉兴",
         "庐山=九江", "梵净山=铜仁", "赤水=遵义",
         "锡林郭勒=锡林郭勒盟", "阿拉善=阿拉善盟", "兴安=兴安盟", "大理州=大理", "延边州=延边", "伊犁州=伊犁", "海南藏族自治州=海南州",
-        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "甬=宁波", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
+        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
         # CO-F5：+8（山岳/水乡/景区→规范城；值域⊆fact.cities 预检过）
         "泰山=泰安", "华山=渭南", "五台山=忻州", "普陀山=舟山", "千岛湖=杭州", "周庄=苏州", "西塘=嘉兴", "雪乡=牡丹江",]
       cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
@@ -340,6 +359,18 @@ travel:
 
         TRANSPORT: [交通, 机场, 火车站, 高铁站, 汽车站, 公交]
 
+      # CV-G4b：型→展示标签单源（原前端 constants ATTRACTION_TYPE_LABELS retired；
+      # 首词推导会漂移〔HOTEL 首词=酒店≠标签住宿〕，故独立键值搬运）
+      type-labels:
+        CULTURE: 文化
+        NATURE: 自然
+        FOOD: 美食
+        SHOPPING: 购物
+        FAMILY: 亲子
+        LEISURE: 休闲
+        HOTEL: 住宿
+        TRANSPORT: 交通
+
       type-synonyms:
         # CI-B8：六型 synonyms 扩充（不解封路径照落——数据裁决 2026-10-31 实测 HOTEL/TRANSPORT
         # 语料 0 行，解封会使过滤后空集劣于现 null 降级语义检索；两型保持 CH-A5 现状待爬虫补齐后下批解封）
@@ -362,8 +393,7 @@ travel:
     # +@NotEmpty fail-fast；local yml 面已有 city-score-boost/planning-expansion-enabled 两键，
     # 本块补齐 committed 面词表=值与原码内字面量逐字一致）
     retrieval:
-      planning-trigger-keywords: [规划, 安排, 行程, 攻略, 几日游, 一日游, 两日游, 三日游, 旅游, 路线, 推荐, 自由行, 游玩, 旅行, 度假]
-      planning-expansion-words: [旅游, 景点, 推荐, 攻略]
+      city-score-boost: 0.5 # CV-E3：键面保持非空（值=码内缺省同值零行为；local 灰度面另有真值）
 
 # ============ OpenAPI 文档（BC-2）============
 # P0-BC⑶：生产禁用开关——springdoc 默认 enabled:true，不显式关闭则 /v3/api-docs 匿名暴露
@@ -373,10 +403,6 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
-  # CO-C6：MVC 本机 origin 附加开关（默认 false=不追加 localhost 通配——planning/gateway
-  # 同键同构；E-158 同批：local profile 块 true 承载开发态；WebConfig 门消费）
-  cors:
-    local-origins-enabled: false
 
 # ============ BD-2：SETNX 分布式锁开关（仅 local profile 激活；修订 2026-10-06 四问复审）============
 # 本地开发即真实生效（单实例拿锁必成功=零行为变化，双实例保护到位）；CI/容器形态维持缺省 false，
@@ -384,9 +410,20 @@ springdoc:
 # CJ-C3：ping 帧业务域显式覆盖（SSE 心跳 ping 帧 StreamMeta 标注标签；框架默认空串中立化，
 # knowledge 流面〔SseStreamAdapter〕字节等价保持——与 chat yml 双面同值，E-158 双面核键律）
 agentic:
+  namespace:
+    # CV-H1⑥：键重写外置（etl 三对=原 NamespaceBridgePostProcessor.switch 逐字搬运；默认空=恒等）
+    key-rewrites: "agentic.etl.change-scan.enabled=agentic.etl.scan-enabled,agentic.etl.change-scan.batch-size=agentic.etl.scan-batch-size,agentic.etl.change-scan.interval-ms=agentic.etl.scan-interval-ms"
+  eventbus:
+    redis:
+      # CV-H1⑦：流键显式回填（knowledge=etl 总线宿主第三载体；占位符前缀=原 ns 组合语义等价）
+      stream-key: "${agentic.namespace:app}:eventbus:writeback"
   # CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
   common:
     prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST
+    # CV-H1⑤：必填基集/禁用值外置（缺省=现值逐字等价；此处显式回填=committed 载体）
+    prod-required-base: NACOS_ADDR
+    prod-required-dev-defaults: localhost,127.0.0.1
+    prod-required-forbidden-prefixes: 192.168.
   # CK-E5→闸门 C 回退（2026-11-04）：models[] committed 面 boot 实弹=Nacos 双载体交互
   # 产生 key=null×2 注册（模型注册表 key 重复 ISE）——按 E5 预案回退 Nacos 单载体；
   # 冷克隆 face 移交审计段（E-158 同值核对后择载体）。rerank endpoint/model 键面不受累。
@@ -399,16 +436,82 @@ agentic:
   ai:
     model-registry:
       enabled: true
-      models:
-        - key: ${AI_EMBEDDING_MODEL:none}
-          provider: dashscope
-          display-name: embedding-placeholder
-          endpoint-mode: embedding
-          base-url: ${AI_EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
-          api-key-env: DASHSCOPE_API_KEY
-          enabled: true
+      # CV 审计修复（#97 实锤）：本处原有 models[0] 冷克隆占位条目已删除——模型列表改由 Nacos
+      # travel.ai.model-registry.models 经 NamespaceBridge 整段供给。原因：桥接面不覆盖已显式存在
+      # 的 agentic.* 键（explicitAgenticPresent），占位条目的 key/provider/endpoint-mode 等会压住
+      # Nacos 同下标条目（现网 index 0 恰是 main 角色模型）→ 该模型永不注册、main默认=null。
+      # 无 Nacos 的冷克隆：models 缺失=注册表空表 fail-fast（需显式 allow-empty=true 或提供 models）。
   stream:
     ping-domain: chat
+
+  # CV-C3（op3）：多实体 schema 声明面（agentic.structquery.entities.<name>.*；生产主文档——
+  # 原 on-profile: local 内 agentic.structquery.schemas.* 旧前缀退役=不双读；
+  # Nacos 迁移 payload 归审计段 G6 统一出）
+  structquery:
+    entities:
+      attraction:
+        table-from-join: t_attraction a JOIN t_attraction_metric m ON m.attraction_id=a.id
+        select-columns: [a.id, a.name, a.city, a.district, a.type, a.lat, a.lng, m.rating, m.ticket_price, m.free_entry, m.open_hours]
+        geo:
+          lat-column: a.lat
+          lng-column: a.lng
+        fields:
+          name:
+            column: a.name
+            type: string
+            ops: [EQ]
+            description: 景点名称
+          city:
+            column: a.city
+            type: string
+            ops: [EQ, IN] # CV-C4a：IN 算子扩面（C3 偏差顺延落地——Op 枚举 IN 本拍才落地）
+            description: 所在城市
+          district:
+            column: a.district
+            type: string
+            ops: [EQ, IN] # CV-C4a：IN 算子扩面（方案字面 EQ/IN）
+            description: 所在区县
+          type:
+            column: a.type
+            type: string
+            ops: [EQ, IN] # CV-C4a：IN 算子扩面（方案字面 EQ/IN）
+            description: 景点类型
+          rating:
+            column: m.rating
+            type: double
+            ops: [GTE, LTE]
+            range: "0,5"
+            post-filter-only: true
+            description: 评分（0~5，一位小数）
+          ticket_price:
+            column: m.ticket_price
+            type: decimal
+            ops: [LTE]
+            post-filter-only: true
+            description: 门票价格（元）
+          free_entry:
+            column: m.free_entry
+            type: int
+            ops: [EQ]
+            post-filter-only: true
+            description: 是否免费（0/1）
+          open_hours:
+            column: m.open_hours
+            type: string
+            ops: [COVERS]
+            post-filter-only: true
+            description: 开放时间（HH:mm-HH:mm）
+          distance_km:
+            column: distance_km
+            type: double
+            ops: [LTE]
+            range: "0,50"
+            sql-only: true
+            description: 距参考点距离（公里，radius 派生列）
+        sort-keys: [rating, ticket_price, name]
+        max-top-n: 20
+        query-timeout-ms: 3000
+        max-rows: 200
 
 ---
 spring:
@@ -416,56 +519,7 @@ spring:
     activate:
       on-profile: local
 travel:
-  lock:
-    setnx:
-      enabled: true
+  # CV-G1：local 面锁键随读者键退役（主文档 agentic.lock.setnx.enabled 承载面由 Nacos/local 双面定）
   # CO-C6：local profile 开发态本机 origin 通配开启（E-158 与主文档 false 同键双面同批）
   cors:
     local-origins-enabled: true
-agentic:
-  # CN-D10/D9 系：结构化查询 schema 声明面（agentic.structquery.* 新键授权 §四.④；
-  # YmlSchemaCatalog 绑定载体=业务 yml 面；缺省空目录 fail-closed 语义不变——本块=
-  # attraction 面列权限声明，enabled 总闸仍 false=引擎休眠）。distance_km=sqlOnly
-  # （D10：haversine 模板列占位——ES geo_point 重嵌挂 W-1，javadoc 披露；LTE 面）。
-  structquery:
-    schemas:
-      # CO-C3a：SQL 面声明（catalog 级；值=SqlTemplateCompiler TEMPLATE_HEAD 硬编码逐字迁移——
-      # C3b 模板外置消费面；缺省空=SQL 面不可用 fail-closed 保持）
-      table-from-join: t_attraction a JOIN t_attraction_metric m ON m.attraction_id=a.id
-      select-columns: [a.id, m.rating, m.ticket_price, m.free_entry, m.open_hours]
-      fields:
-        rating:
-          column: m.rating
-          type: double
-          ops: [GTE, LTE]
-          range: "0,5"
-          post-filter-only: true
-        ticket_price:
-          column: m.ticket_price
-          type: decimal
-          ops: [LTE]
-          post-filter-only: true
-          sort-direction: asc # CO-C3b：InMemory 排序方向声明化后承载现升序行为（码内分派字面量退役）
-        free_entry:
-          column: m.free_entry
-          type: int
-          ops: [EQ]
-          post-filter-only: true
-        open_hours:
-          column: m.open_hours
-          type: string
-          ops: [COVERS]
-          post-filter-only: true
-        distance_km:
-          column: distance_km
-          type: double
-          ops: [LTE]
-          range: "0,50"
-          # CT-F3③：sqlOnly 占位→SQL 模板承载（haversine 计算列 DistanceClause 面=SqlTemplateCompiler
-          # ②支持；谓词形仍拒=CQ-E4 声明位判据；内存面=条件化〔F3⑥：仅含坐标行集〕）
-          sql-only: true
-      sort-keys: [rating, ticket_price]
-      max-top-n: 20
-      query-timeout-ms: 3000
-      max-rows: 200
-

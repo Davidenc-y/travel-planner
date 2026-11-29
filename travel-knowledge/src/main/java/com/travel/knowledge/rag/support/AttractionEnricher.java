@@ -169,7 +169,7 @@ public class AttractionEnricher {
 
     /**
      * RK-8：记录内确定性矛盾检测（零 LLM）。规则：
-     * 1) freeEntry=true 且 ticketPrice&gt;0；2) description 含"免费"且 ticketPrice&gt;0；
+     * 1) freeEntry=true 且 ticketPrice&gt;0；2) description 命中 free-ticket-keywords 词表且 ticketPrice&gt;0；
      * 3) description 含"闭馆/维修/暂停"字样。命中即写 conflictNote（一句话）。
      */
     /** CK-D2c：闭馆族关键词 yml 单源（travel.rag.enricher.conflict-words，committed 逗号串标量）。
@@ -204,12 +204,42 @@ public class AttractionEnricher {
         this.conflictClosedWords = words;
     }
 
+    /** CV-G4a：免费词表配置单源（travel.rag.query-understanding.free-ticket-keywords）；
+     *  field 注入=零 ctor 涟漪（D2 判例）；直构测试未装配=分支跳过（安全降级）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.rag.config.QueryUnderstandingProperties queryUnderstandingProperties;
+
+    /** CV-G4a：单测直注入面（包级；CL-C10 同款——直构测试供 free-ticket 词面）。 */
+    void setFreeTicketWords(java.util.List<String> words) {
+        this.freeTicketWordsOverride = words;
+    }
+
+    private transient volatile java.util.List<String> freeTicketWordsOverride;
+
+    /** CV-G4a：描述命中免费词表任一词（供值缝→配置单源；两路皆空=false 安全降级）。 */
+    private boolean containsFreeWord(String desc) {
+        java.util.List<String> words = freeTicketWordsOverride;
+        if (words == null && queryUnderstandingProperties != null) {
+            words = queryUnderstandingProperties.getFreeTicketKeywords();
+        }
+        if (words == null) {
+            return false;
+        }
+        for (String w : words) {
+            if (desc.contains(w)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private String detectConflict(SearchResult r) {
         String desc = r.getSnippet() == null ? "" : r.getSnippet();
         if (Boolean.TRUE.equals(r.getFreeEntry()) && r.getTicketPrice() != null && r.getTicketPrice() > 0) {
             return "免费标记与票价(" + r.getTicketPrice() + "元)不一致";
         }
-        if (desc.contains("免费") && r.getTicketPrice() != null && r.getTicketPrice() > 0) {
+        // CV-G4a：免费词表读配置单源（码内字面 retired；未装配 properties=分支跳过）
+        if (containsFreeWord(desc) && r.getTicketPrice() != null && r.getTicketPrice() > 0) {
             return "描述称免费与票价(" + r.getTicketPrice() + "元)不一致";
         }
         // CL-C10：yml 唯一源面——缺键/空（直构/绑定缺失）=跳过闭馆族标注（降级安全语义承继原注释；

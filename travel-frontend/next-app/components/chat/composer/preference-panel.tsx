@@ -7,11 +7,10 @@ import { PagedMultiSelect, PagedSingleSelect } from '@/components/ui/paged-optio
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
-  INTEREST_OPTIONS,
-  PARTY_OPTIONS,
   preferenceTagTexts,
   type PreferenceTags,
 } from '@/lib/schemas';
+import { interestOptionsSnapshot, partyOptionsSnapshot, useMetaOptions } from '@/lib/meta-options';
 
 /** M23c（E4）：偏好圆钮（锚定圆钮右侧同族）。M28-10：思考/流式期间锁定。 */
 export function PreferenceDotButton({
@@ -86,6 +85,8 @@ export function PreferencePanel({
   onChange: (tags: PreferenceTags) => void;
   onClose: () => void;
 }) {
+  // CV-G4b：选项后端下发装载触发（快照经状态翻转触发重渲染）
+  useMetaOptions();
   const [error, setError] = useState<string | null>(null);
   if (!open) return null;
 
@@ -151,7 +152,7 @@ export function PreferencePanel({
       <div>
         <label className="mb-1 block text-xs text-ink-faint">同行人</label>
         <PagedSingleSelect
-          options={PARTY_OPTIONS.map((p) => ({ label: p, value: p }))}
+          options={partyOptionsSnapshot().map((p) => ({ label: p, value: p }))}
           value={tags.party}
           onChange={(v) => set({ party: v as PreferenceTags['party'] })}
           placeholder="选择同行人"
@@ -161,11 +162,11 @@ export function PreferencePanel({
       <div>
         <label className="mb-1 block text-xs text-ink-faint">兴趣（最多 6 项）</label>
         <PagedMultiSelect
-          options={INTEREST_OPTIONS.map((p) => ({ label: p, value: p }))}
+          options={interestOptionsSnapshot().map((p) => ({ label: p, value: p }))}
           selected={tags.interests ?? []}
           onToggle={(v) => {
             const cur = tags.interests ?? [];
-            const interest = v as (typeof INTEREST_OPTIONS)[number];
+            const interest = v as string;
             set({
               interests: cur.includes(interest)
                 ? cur.filter((x) => x !== interest)

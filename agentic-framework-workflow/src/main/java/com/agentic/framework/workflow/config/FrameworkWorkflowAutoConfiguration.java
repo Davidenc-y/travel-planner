@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 框架工作流装配（BE-9b 壳，BF-9 实质化，BG-4a 条件化；E-68/E-70）。
  *
- * <p>Properties 通道：{@code legacy 旧键*} 旧键经桥接投影（BO-2b legacy 类已删）+
+ * <p>Properties 通道：{@code 迁移期旧键族} 旧键经桥接投影（BO-2b legacy 类已删）+
  * // CH-C2①：ChatCancellationPubSubProperties（agentic.chat.cancellation.*）键绑定注册迁
  * framework-stream 模块 FrameworkStreamAutoConfiguration（CG-D1 合流后类居所=同模块注册）。
  * 注册迁至本类 @EnableConfigurationProperties（原 @Component 走三扫描锚退役）。
@@ -28,11 +28,16 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(AgenticWorkflowProperties.class)  // CI-D7：AgenticTraceProperties 注册迁回 TraceAutoConfiguration（重复注册退役；bean 供给不变）
 public class FrameworkWorkflowAutoConfiguration {
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(FrameworkWorkflowAutoConfiguration.class);
+
     /** BM-3（R17）：Supervisor 渲染中性接口缺省 no-op（业务侧 chat-domain 桥接 bean 声明后让位；
      *  框架单测/无业务宿主环境 toText=空串/textLen=0，路径段不误标——R5 披露）。 */
     @Bean
     @ConditionalOnMissingBean(com.agentic.framework.workflow.supervisor.SupervisorResponseRenderer.class)
     public com.agentic.framework.workflow.supervisor.SupervisorResponseRenderer supervisorResponseRenderer() {
+        // CV-H2⑧：兜底 no-op 被使用时 WARN（提示宿主未提供业务渲染实现=路径段标记退化面）
+        log.warn("[SupervisorRenderer] 兜底 no-op 渲染器装配生效——宿主未提供 SupervisorResponseRenderer 业务实现（路径段标记退化=toText 空串）");
         return new com.agentic.framework.workflow.supervisor.SupervisorResponseRenderer() {
             @Override public String toText(Object value) { return ""; }
             @Override public int textLen(String text) { return 0; }

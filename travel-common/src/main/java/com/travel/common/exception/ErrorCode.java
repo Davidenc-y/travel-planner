@@ -25,6 +25,10 @@ public enum ErrorCode {
     UNAUTHORIZED(40101, 401, "用户未登录"),
     AUTH_TOKEN_INVALID(40102, 401, "refreshToken 无效或已过期"),
     AUTH_TOKEN_EXPIRED(40103, 401, "refreshToken 已失效，请重新登录"),
+    /** CV-H7a④：登录失败（用户名/密码错误——原 40101 复用拆分；40102/40103 已占用顺延登记） */
+    LOGIN_FAILED(40104, 401, "用户名或密码错误"),
+    /** CV-H7a④：内部凭证无效（仅服务间返回、前端不展示——原 40101 复用拆分顺延） */
+    INTERNAL_TOKEN_INVALID(40105, 401, "内部调用凭证缺失或不匹配"),
     RATE_LIMITED(40301, 429, "请求过于频繁"),
     /** S-A3/A-5（P1-②）：模型不可用/无权限（DashScope 403 且错误体无额度码——原 FORBIDDEN 通用文案零使用，按方案改造） */
     MODEL_UNAVAILABLE(40302, 403, "该模型当前不可用，请切换模型"),
@@ -47,6 +51,10 @@ public enum ErrorCode {
     ITINERARY_PROCESSING(40905, 409, "行程正在生成中，请稍后重试或使用继续生成"),
     /** CF-C3（R1-1 40302 三用分叉）：幂等键已绑定其他会话（40906 在册轮次中断顺延，40907 全仓空闲实锚） */
     IDEMPOTENCY_SESSION_BOUND(40907, 409, "幂等键已绑定其他会话，请刷新会话后重试"),
+    /** CV-B4（op2）：管理编辑乐观并发冲突（expectedUpdatedAt 与行 updated_at 不符） */
+    ADMIN_EDIT_CONFLICT(40908, 409, "数据已被他人修改，请刷新后重试"),
+    /** CV-B4（op2）：管理编辑字段白名单/消毒校验不过（message 由服务面按字段给明细） */
+    ADMIN_PATCH_INVALID(40010, 400, "修改内容不合法"),
     /** MM-8-fix（二次审批）：方法级开关未启用（如灰度动态写默认关闭）——ResponseStatusException
      *  不被 GlobalExceptionHandler 识别会吞成 50000，改走 BusinessException 通道后 HTTP 405 可达客户端 */
     METHOD_NOT_ALLOWED(40501, 405, "方法不被允许（功能开关未启用）"),
@@ -59,6 +67,12 @@ public enum ErrorCode {
     SESSION_ACCESS_DENIED(40306, 403, "无权访问该会话"),
     /** CK-B3（W-4 消解）：管理功能访问拒绝（Admin 控制器 40302 字面量收编） */
     ADMIN_FORBIDDEN(40307, 403, "无权访问管理功能"),
+    /** CV-D2：账号禁用/令牌版本不符（重置密码/禁用后旧令牌；HTTP 401=清态重登） */
+    USER_DISABLED(40310, 401, "账号已被禁用或密码已重置，请重新登录"),
+    /** CV-D3：最后一个活跃管理员守卫（禁自我拆台面；409=冲突语义） */
+    ADMIN_LAST_ADMIN(40311, 409, "不能移除或禁用最后一个活跃管理员"),
+    /** CV-D3：对自己改角色/禁用守卫 */
+    ADMIN_SELF_OPERATION(40312, 403, "不能对自己执行该操作"),
     /** CK-B3（W-4 消解）：注入防线阻断（ChatGuardStep 40302 字面量收编；40305 毒性不变） */
     GUARD_INJECTION_BLOCKED(40308, 403, "输入包含不安全指令，请调整后重试"),
 
@@ -72,7 +86,22 @@ public enum ErrorCode {
     /** BX-2b：行程当前状态不支持手动编辑（仅 GENERATED/CONFIRMED 可编辑） */
     ITINERARY_NOT_EDITABLE(40912, 409, "行程当前状态不支持手动编辑"),
     /** BY-3a⑦：并发编辑冲突（期望版本条件更新未命中=他人已先保存，前端提示刷新重试） */
-    ITINERARY_VERSION_CONFLICT(40913, 409, "行程已被并发修改，请刷新后重试");
+    ITINERARY_VERSION_CONFLICT(40913, 409, "行程已被并发修改，请刷新后重试"),
+
+    /** CV-H7a①：轮次已中断（GlobalExceptionHandler 40906 硬编码面收敛入册） */
+    TURN_INTERRUPTED(40906, 409, "轮次已中断"),
+    /** CV-H7a①：用户不存在（UserServiceImpl 字面量面收敛入册） */
+    USER_NOT_FOUND(40403, 404, "用户不存在"),
+    /** CV-H7a①：内部操作失败（Etl/File/FileAccess 三控制器 50003 字面量面收敛入册） */
+    OPERATION_FAILED(50003, 500, "操作失败，请稍后重试"),
+    /** CV-H7a③：ETL 导入目录未配置（40302 非模型语义分叉） */
+    ETL_IMPORT_DIR_NOT_CONFIGURED(40011, 400, "导入目录未配置"),
+    /** CV-H7a③：ETL 文件越出基目录（路径穿越防御面） */
+    ETL_FILE_OUT_OF_BASE(40012, 400, "文件路径越出导入目录"),
+    /** CV-H7a③：ETL 目录不可用（不存在/非目录） */
+    ETL_DIR_UNAVAILABLE(40013, 400, "导入目录不可用"),
+    /** CV-H7a③：图片扩展名非法 */
+    IMAGE_EXT_INVALID(40014, 400, "图片扩展名非法");
 
     private final int code;
     private final int httpStatus;
@@ -82,6 +111,17 @@ public enum ErrorCode {
         this.code = code;
         this.httpStatus = httpStatus;
         this.message = message;
+    }
+    public int getCode() {
+        return code;
+    }
+
+    public int getHttpStatus() {
+        return httpStatus;
+    }
+
+    public String getMessage() {
+        return message;
     }
 
     public int code() {

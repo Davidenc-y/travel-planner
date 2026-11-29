@@ -4,13 +4,16 @@ import com.agentic.framework.core.content.GuardProperties;
 import com.agentic.framework.core.content.PatternProvider;
 import com.agentic.framework.core.content.ToolOutputSanitizer;
 import com.agentic.framework.core.guard.CircuitBreaker;
+import com.agentic.framework.core.observe.DegradationRecorder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.core.env.Environment;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * CO-E3：框架 guard 框架件 AutoConfig 上提（chat-domain GuardDomainConfig 与 knowledge
@@ -22,8 +25,16 @@ import org.springframework.boot.context.properties.bind.Binder;
  * 命名空间（E-126 键引合规：框架持框架键）。程序化校验 ISE fail-fast 文案逐字随迁
  * （修订⑤⑤——BZ-1b 校验落业务侧设计由绑定上提而同步上移，非注解=零注解红线不破）。</p>
  */
-@Configuration
+@AutoConfiguration  // CV-H2②：Boot 3.5 @AutoConfiguration 无 proxyBeanMethods 元素（javap 3.5.0 实锚：value/before/beforeName/after/afterName 五元素）——@AliasFor(Configuration) 默认 proxy 面由 Boot 装配语义承载
 public class FrameworkCoreGuardAutoConfiguration {
+
+    /** CV-H8a：DegradationRecorder 自动装配（静态共享 install；宿主无 MeterRegistry=no-op）。 */
+    @Bean(destroyMethod = "uninstall")
+    public DegradationRecorder degradationRecorder(ObjectProvider<MeterRegistry> registry) {
+        DegradationRecorder r = new DegradationRecorder(registry.getIfAvailable());
+        DegradationRecorder.install(r);
+        return r;
+    }
 
     /** BZ-1b：GuardProperties 绑定桥（prefix=agentic.guard；校验文案逐字随迁）。 */
     @Bean
@@ -40,13 +51,17 @@ public class FrameworkCoreGuardAutoConfiguration {
         return properties;
     }
 
-    /** BZ-1b（R4-2）：@Value 落 @Bean 参数（agentic.guard.*=框架键框架持，E-126 合规）。 */
+    /** BZ-1b（R4-2）/CV-H2②：词面单源=GuardProperties 绑定（@Value 双载退役——
+     *  agentic.guard 与 travel.guard 两前缀同键经 GuardProperties Binder 单源；
+     *  List 拼逗号串=PatternProvider 原始形态等价；role-line-prefixes=chat 域 committed 载体）。 */
     @Bean
     @ConditionalOnMissingBean
-    public PatternProvider corePatternProvider(
-            @Value("${agentic.guard.prompt-injection.block-keywords:}") String blockKeywordsRaw,
-            @Value("${agentic.guard.prompt-injection.warn-keywords:}") String warnKeywordsRaw) {
-        return new PatternProvider(blockKeywordsRaw, warnKeywordsRaw);
+    public PatternProvider corePatternProvider(GuardProperties properties) {
+        var pi = properties.getPromptInjection();
+        return new PatternProvider(
+                pi.getBlockKeywords() == null ? "" : String.join(",", pi.getBlockKeywords()),
+                pi.getWarnKeywords() == null ? "" : String.join(",", pi.getWarnKeywords()),
+                pi.getRoleLinePrefixes() == null ? "" : String.join(",", pi.getRoleLinePrefixes()));
     }
 
     @Bean

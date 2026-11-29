@@ -1,6 +1,7 @@
 package com.agentic.framework.gateway.refresh;
 
 import com.agentic.framework.gateway.core.ModelRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -24,7 +25,11 @@ public class RefreshListenerAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public ModelRegistryRefreshListener modelRegistryRefreshListener(
-            ModelRegistry registry, Environment environment) {
-        return new ModelRegistryRefreshListener(registry, environment);
+            ModelRegistry registry, Environment environment,
+            // CV-H8c③④：工厂/活 properties/熔断守卫三 provider（缺位=对应热更面 no-op）
+            ObjectProvider<com.agentic.framework.gateway.core.ChatModelFactory> factory,
+            ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> liveProps,
+            ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> circuitGuard) {
+        return new ModelRegistryRefreshListener(registry, environment, factory, liveProps, circuitGuard);
     }
 }

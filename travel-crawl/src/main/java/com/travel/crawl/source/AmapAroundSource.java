@@ -6,7 +6,6 @@ import com.travel.common.util.CityNames;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
 import com.agentic.framework.core.guard.ExternalApiGuard;
-import com.agentic.framework.core.guard.QuotaGuard;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -31,16 +30,14 @@ import java.util.Optional;
 public class AmapAroundSource implements CrawlSource {
 
     private final CrawlProperties props;
-    private final QuotaGuard quotaGuard;
     private final ExternalApiGuard apiGuard;
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
 
-    public AmapAroundSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard,
+    public AmapAroundSource(ObjectMapper mapper, CrawlProperties props,
             @org.springframework.beans.factory.annotation.Qualifier("amapExternalApiGuard") ExternalApiGuard apiGuard) {
         this.mapper = mapper;
         this.props = props;
-        this.quotaGuard = quotaGuard;
         this.apiGuard = apiGuard;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
@@ -65,14 +62,14 @@ public class AmapAroundSource implements CrawlSource {
         if (location == null || location.isBlank()) {
             return List.of();
         }
-        // CF-B3：tryAcquire 预检 ISE 止轮语义保留；熔断三键为 around 新增面（旧直组无熔断
-        // 且异常内吞自消=熔断永不计数——现异常传播组合器计失败，返回面仍 List.of() 等价）。
-        if (!quotaGuard.tryAcquire()) {
+        // B6b：配额耗尽=guard QUOTA 拒绝→止轮（单点计量）；熔断/探针/异常=单次跳过
+        final String loc = location;
+        com.agentic.framework.core.guard.ExternalApiGuard.Outcome<java.util.List<com.travel.crawl.model.AttractionRaw>> o =
+                apiGuard.executeWithReason(name(), () -> Optional.of(doFetch(loc, pageNum, query)));
+        if (o.reject() == com.agentic.framework.core.guard.ExternalApiGuard.Reject.QUOTA) {
             throw new com.travel.crawl.exception.CrawlQuotaExhaustedException("月度配额已用完，停止抓取");
         }
-        final String loc = location;
-        return apiGuard.execute(name(), () -> Optional.of(doFetch(loc, pageNum, query)))
-                .orElse(List.of());
+        return o.value().orElse(List.of());
     }
 
     /** 组装 v5 place/around 请求 URL（包可见=单测断言官方参数；CL-B2 与 Text 源 buildUrl 形态对齐） */

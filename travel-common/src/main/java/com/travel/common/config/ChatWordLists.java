@@ -48,6 +48,10 @@ import java.util.regex.PatternSyntaxException;
 @ConfigurationProperties(prefix = "travel.chat.word-lists")
 public class ChatWordLists {
 
+    /** CV-G2b：城市目录（optional 注入；enabled=false 空表=零合并=旧行为） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.common.geo.CityCatalog cityCatalog;
+
     /** 组1：意图分类规则（Map 注入；消费方按 FUNCTIONAL→PROFILE→CHAT→REFINE→RECALL 固定优先级遍历） */
     private Map<ChatIntent, List<String>> intents = new EnumMap<>(ChatIntent.class);
 
@@ -57,7 +61,8 @@ public class ChatWordLists {
     /** 组3：会话知识切片词表 */
     private Chunker chunker = new Chunker();
 
-    /** 组4：会话事实共识主题词（CH-A1：cities=341 全国地级行政区 yml 单源——H5 决策承继） */
+    /** 组4：会话事实共识主题词（CH-A1：cities=341 全国地级行政区 yml 单源——H5 决策承继；
+     *  CV-G2b：catalog enabled 时=CityCatalog.cities() ∪ cities-extra〔yml 内联 382 项不再读取=无双读〕） */
     private FactConsolidator fact = new FactConsolidator();
 
     /** 组5：偏好陈述触发词 + 消费风格映射词 */
@@ -69,9 +74,9 @@ public class ChatWordLists {
     /** 组6（M23b/E3）：偶然偏移（DETOUR）高频模式——与主线无关的提问主题词（观测期判定用） */
     private List<String> detour = new ArrayList<>();
 
-    /** CK-D2a：问候词单源（键 travel.chat.word-lists.intents.chat-greeting-word；
-     *  yml 缺省值=词面首词语义保底；空/缺键=代码缺省"你好"）。 */
-    private String chatGreetingWord = "你好";
+    /** CK-D2a/CV-G5 B3：问候词单源（键 travel.chat.word-lists.chat-greeting-word；
+     *  yml 显式值承载；码内"你好"缺省 retired——空/缺键=validate() fail-fast）。 */
+    private String chatGreetingWord = "";
 
     /** CK-D2a：party→style 映射单源（键 travel.chat.word-lists.fact.party-style-map；
      *  空/缺键=未识别走 default COMFORT=现状语义，非 fail-fast）。 */
@@ -101,14 +106,7 @@ public class ChatWordLists {
     public java.util.Map<String, String> cityAliasMap() {
         java.util.Map<String, String> parsed = cityAliasMapView;
         if (parsed == null) {
-            java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
-            for (String pair : cityAliases) {
-                int idx = pair.indexOf('=');
-                if (idx > 0 && idx < pair.length() - 1) {
-                    m.put(pair.substring(0, idx).trim(), pair.substring(idx + 1).trim());
-                }
-            }
-            parsed = java.util.Collections.unmodifiableMap(m);
+            parsed = com.travel.common.geo.CityAliases.parse(cityAliases); // CV-H6⑤：解析单点
             cityAliasMapView = parsed;
         }
         return parsed;
@@ -154,10 +152,15 @@ public class ChatWordLists {
     @Data
     public static class FactConsolidator {
         private List<String> cities = new ArrayList<>();
+        /** CV-G2b：扩展层键 travel.chat.word-lists.fact.cities-extra（默认空；catalog enabled 时并入） */
+        private List<String> citiesExtra = new ArrayList<>();
         private List<String> partyPatterns = new ArrayList<>();
         private List<String> stylePatterns = new ArrayList<>();
         /** CH-A3（H6/E-148）：party 词→规范值映射 yml 单源（原 PreferenceVocabulary.PARTY_CANONICAL 已删） */
         private Map<String, String> partyCanonical = new LinkedHashMap<>();
+        /** CV-G4a：事实整合主题触发词单源（键=BUDGET/DAY-MARKER/DESTINATION/INTEREST；
+         *  原 SessionFactConsolidator 码内触发字面 retired） */
+        private Map<String, List<String>> topicWords = new LinkedHashMap<>();
     }
 
     /** CN-B4a：写回质量门词表（占位景点名族；yml travel.chat.word-lists.quality-gate.* 单源）。 */
@@ -175,6 +178,12 @@ public class ChatWordLists {
         private List<String> styleComfort = new ArrayList<>();
     }
 
+    /** CV-G4a：事实整合主题触发词视图（fact.topic-words 单源）。 */
+    public java.util.List<String> factTopicWords(String key) {
+        java.util.List<String> v = fact.getTopicWords().get(key);
+        return v == null ? java.util.List.of() : v;
+    }
+
     /** 启动校验：必填组 fail-fast；正则编译校验；跨意图重复词告警。 */
     @PostConstruct
     public void validate() {
@@ -188,6 +197,18 @@ public class ChatWordLists {
         requireGroup(chunker.getConstraintSubstrings(), "travel.chat.word-lists.chunker.constraint-substrings");
         requireGroup(chunker.getFeedbackPatterns(), "travel.chat.word-lists.chunker.feedback-patterns");
         requireGroup(chunker.getConstraintRegex(), "travel.chat.word-lists.chunker.constraint-regex");
+        // CV-G5 B3：问候词单源 fail-fast（码内"你好"兜底 retired）
+        if (chatGreetingWord == null || chatGreetingWord.isBlank()) {
+            throw new IllegalStateException(
+                    "词表缺失: travel.chat.word-lists.chat-greeting-word ——问候词 yml 单源（CV-G5 B3）");
+        }
+        // CV-G4a：事实整合主题触发词四键 fail-fast
+        for (String k : java.util.List.of("BUDGET", "DAY-MARKER", "DESTINATION", "INTEREST")) {
+            requireGroup(fact.getTopicWords().get(k), "travel.chat.word-lists.fact.topic-words." + k);
+        }
+        // CV-G4a：装填 party 规范值域静态载体（@Pattern 退役后校验器值域单源）
+        com.travel.common.validation.PartyCanonicalValueValidator.install(
+                new java.util.LinkedHashSet<>(fact.getPartyCanonical().values()));
         for (String regex : chunker.getConstraintRegex()) {
             try {
                 chunker.getCompiledRegex().add(Pattern.compile(regex));
@@ -195,6 +216,15 @@ public class ChatWordLists {
                 throw new IllegalStateException("travel.chat.word-lists.chunker.constraint-regex 非法正则: "
                         + regex + " (" + e.getMessage() + ")");
             }
+        }
+        // CV-G2b：catalog enabled → cities = CityCatalog.cities() ∪ cities-extra（yml 内联不读）
+        if (cityCatalog != null && cityCatalog.isEnabled()) {
+            java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(cityCatalog.cities());
+            if (fact.getCitiesExtra() != null) {
+                merged.addAll(fact.getCitiesExtra());
+            }
+            fact.setCities(new ArrayList<>(merged));
+            log.info("[ChatWordLists] city-catalog enabled: fact.cities={} (catalog+extra)", fact.getCities().size());
         }
         requireGroup(fact.getCities(), "travel.chat.word-lists.fact.cities");
         requireGroup(fact.getPartyPatterns(), "travel.chat.word-lists.fact.party-patterns");

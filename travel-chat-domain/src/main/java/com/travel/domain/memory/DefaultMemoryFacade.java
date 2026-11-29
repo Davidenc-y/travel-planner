@@ -82,16 +82,6 @@ public class DefaultMemoryFacade implements MemoryFacade {
     }
 
     @Override
-    public void beginRequest() {
-        sessionMemoryPort.beginRequest();
-    }
-
-    @Override
-    public void endRequest() {
-        sessionMemoryPort.endRequest();
-    }
-
-    @Override
     public String composeHistory(String sessionId, int maxTurns) {
         return sessionMemoryPort.composeHistoryContext(sessionId, maxTurns);
     }
@@ -129,13 +119,6 @@ public class DefaultMemoryFacade implements MemoryFacade {
     @Override
     public String truncateByTokens(String text, int maxTokens) {
         return sessionMemoryPort.truncateByTokens(text, maxTokens);
-    }
-
-    @Override
-    public TravelProfile updateProfile(Long userId, String preferredDestinations, String preferredInterests,
-                                       String budgetRange, String travelStyle, String consumeLevel) {
-        return travelProfileService.update(userId, preferredDestinations, preferredInterests,
-                budgetRange, travelStyle, consumeLevel);
     }
 
     @Override

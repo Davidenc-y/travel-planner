@@ -21,8 +21,7 @@
         {
             "name": "agentic.lock.redisson.enabled",
             "type": "java.lang.Boolean",
-            "description": "Redisson 锁通道开关（BL-2a 条件键迁移）",
-            "defaultValue": "true"
+            "description": "Redisson 锁通道开关（BL-2a 条件键迁移；havingValue=true 无 matchIfMissing=缺省关，元数据不声明默认）"
         }
     ],
     "hints": []

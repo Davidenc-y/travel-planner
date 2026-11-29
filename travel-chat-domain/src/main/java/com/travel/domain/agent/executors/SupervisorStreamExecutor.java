@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.common.util.UserFence;
+import com.agentic.framework.core.content.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -59,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * M6-58/T9 Step4：Supervisor 图级流式执行器（streamPlanningWithUsage 从
@@ -235,14 +236,19 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                 // invokeParallel CM-A8 短路读取 resumeBinding.seed()）；clientMessageId 无独立形参
                 // =sessionId 键面（T-5c 语义：seed 键匹配即短路，clientMessageId 仅审计溯源面）。
                 // 并发暴露注：共享字段通道=阻塞面既有设计（CM-A7），审计面知悉。
-                if (resumeSeed != null && !resumeSeed.isEmpty()) {
-                    graphExecutor.setResultLedger(null,
-                            new com.travel.domain.memory.ResumeBinding(sessionId, sessionId, resumeSeed));
-                }
+                // CV-A8a（#71 参数化）：请求域 scope 直传——种子非空=重试轮绑定种子；种子空=
+                // 非重试轮绑定 null（无残留短路面，共享字段通道已删）
+                com.travel.domain.memory.ResumeBinding turnBinding =
+                        (resumeSeed != null && !resumeSeed.isEmpty())
+                                ? new com.travel.domain.memory.ResumeBinding(sessionId, sessionId, resumeSeed)
+                                : null;
+                SupervisorGraphExecutor.TurnScope turnScope =
+                        new SupervisorGraphExecutor.TurnScope(turnBinding, null);
                 try {
                     Optional<OverAllState> deterministic = graphExecutor.dispatchGraph(
                             supervisor, userInput, config,
-                            System.currentTimeMillis() + budgetWallSeconds() * 1000L, cancel, wrappedThinking);
+                            System.currentTimeMillis() + budgetWallSeconds() * 1000L, cancel, wrappedThinking,
+                            turnScope);
                     if (deterministic.isPresent()
                             && com.travel.domain.agent.render.SupervisorResponseSupport
                                     .hasSectionOutput(deterministic.get())) {
@@ -250,6 +256,11 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                         deterministicHit = true;
                     }
                 } catch (Exception deterministicFailure) {
+                    // CV-A8a（op4）：中断不回退——TIE 直抛（回退 vendor Flux=中断轮继续烧预算）；
+                    // 其余异常保持回退旧行为
+                    if (deterministicFailure instanceof com.agentic.framework.stream.cancellation.TurnInterruptedException tie) {
+                        throw tie;
+                    }
                     log.warn("[StreamDeterministic] 确定性相失败回退 vendor Flux: {}",
                             deterministicFailure.getMessage());
                 }
@@ -332,7 +343,7 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
 
             // F77/B4-2：四键全空且疑似规划 → 整图重试一次；仍空走直答兜底（镜像阻塞路径语义）
             if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)
-                    && planningHeuristics.looksLikePlanningRequest(userInput)
+                    && planningHeuristics.looksLikePrimaryIntent(userInput)
                     && !planningHeuristics.isRecallQuery(userInput)) {
                 // M6-40：整图重试前检查取消
                 cancel.throwIfCancelled();
@@ -415,6 +426,7 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                         ? direct.getResult().getOutput().getText() : null;
                 if (text != null && !text.isBlank()) {
                     result = text.trim();
+                    DegradationRecorder.shared().record("direct_answer_fallback");
                     if (direct.getMetadata() != null && direct.getMetadata().getUsage() != null) {
                         Usage u = direct.getMetadata().getUsage();
                         totalTokens += u.getTotalTokens() != null ? u.getTotalTokens() : 0;

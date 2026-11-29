@@ -113,7 +113,15 @@ public final class ParallelPreExecutor {
      *   E-155/四硬规则#1 对齐）；join 抛出（外层中断）时本方法内也先 cancel(true) 全量再传播。 */
     public static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig,
                               long deadlineMs, List<CompletableFuture<?>> registry) {
-        if (deadlineMs <= 0 && registry == null) {
+        return run(units, input, parentConfig, deadlineMs, registry, null);
+    }
+
+    /** CV-A8b（op3）：单元线程视图形入口——views 非空时提交面注册真单元线程
+     *  （TaskCtx.cancelAll 中断面；ParallelTask→LeafTask→本方法贯通）。 */
+    public static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig,
+                              long deadlineMs, List<CompletableFuture<?>> registry,
+                              List<java.util.function.Supplier<Thread>> unitThreadViews) {
+        if (deadlineMs <= 0 && registry == null && (unitThreadViews == null || unitThreadViews.isEmpty())) {
             return run(units, input, parentConfig);
         }
         if (units == null || units.isEmpty() || input == null || input.isBlank()) {
@@ -121,9 +129,18 @@ public final class ParallelPreExecutor {
         }
         Invoker invoker = (unit, cfg) -> invokeSafely(unit, input, cfg);
         List<CompletableFuture<Map<String, Object>>> futures = units.stream()
-                .map(unit -> CompletableFuture.supplyAsync(
-                        () -> executeUnit(unit, parentConfig, invoker, true), // CM-A5：5 参路径中断重抛
-                        ExecutorsHolder.EXECUTOR))
+                .map(unit -> {
+                    // CV-A8b（op3）：提交面注册真单元线程（ExecutorsHolder worker=单元睡眠/运行线程）
+                    java.util.concurrent.atomic.AtomicReference<Thread> unitThread =
+                            new java.util.concurrent.atomic.AtomicReference<>();
+                    if (unitThreadViews != null) {
+                        unitThreadViews.add(unitThread::get);
+                    }
+                    return CompletableFuture.supplyAsync(() -> {
+                        unitThread.set(Thread.currentThread());
+                        return executeUnit(unit, parentConfig, invoker, true); // CM-A5：5 参路径中断重抛
+                    }, ExecutorsHolder.EXECUTOR);
+                })
                 .toList();
         if (registry != null) {
             registry.addAll(futures);
@@ -198,6 +215,9 @@ public final class ParallelPreExecutor {
         try {
             RunnableConfig cfg = RunnableConfig.builder(parentConfig)
                     .threadId("ppx_" + unit.name() + "_" + UUID.randomUUID())
+                    // CV-A8b（op4）：单元名入 metadata——SpanModelInterceptor 据此命名子任务 span
+                    .addMetadata(com.agentic.framework.workflow.supervisor.SpanModelInterceptor.unitNameKey(),
+                            unit.name())
                     .build();
             Optional<OverAllState> stateOpt = invoker.apply(unit, cfg);
             if (stateOpt.isEmpty()) {

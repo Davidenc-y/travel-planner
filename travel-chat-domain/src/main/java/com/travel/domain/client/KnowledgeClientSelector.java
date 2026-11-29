@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * AK-2b：Knowledge Client 传输模式选择器（E-61 发现模式灰度）。
@@ -75,14 +76,17 @@ public class KnowledgeClientSelector {
             if (r != null && r.getCode() == 50301) {
                 com.alibaba.csp.sentinel.Tracer.traceEntry(
                         new IllegalStateException("knowledge-degraded"), e);
+                DegradationRecorder.shared().record("knowledge_feign_fallback");
             }
             return r;
         } catch (com.alibaba.csp.sentinel.slots.block.BlockException be) {
+            DegradationRecorder.shared().record("knowledge_feign_fallback");
             return fallback.get();
         } catch (Throwable t) {
             if (e != null) {
                 com.alibaba.csp.sentinel.Tracer.traceEntry(t, e);
             }
+            DegradationRecorder.shared().record("knowledge_feign_fallback");
             return fallback.get();
         } finally {
             if (e != null) {

@@ -44,7 +44,7 @@ import reactor.core.publisher.Mono;
 public class PlanningStreamClient {
 
     /** W-1b：转发观测 Timer 名与请求关联 ID 头名。 */
-    static final String TIMER_FORWARD = "gateway.stream.forward";
+    static final String TIMER_FORWARD = "travel.gateway.stream.forward"; // CV-H8c⑥：travel. 业务前缀统一
     static final String HEADER_REQUEST_ID = "X-Request-Id";
     static final String STREAM_URI = "/api/v1/chat/sessions/{sessionId}/messages/stream";
 
@@ -180,11 +180,15 @@ public class PlanningStreamClient {
      * 语义=取消在途/无在途皆 200 幂等）；缺参放行 planning 原生 400（canonical 形态不网关代判）。
      */
     public Mono<ResponseEntity<String>> cancelStream(String sessionId, String clientMessageId,
-                                                     String userAuthorization) {
+                                                     String attemptRef, String userAuthorization) {
         return resolveClient().delete()
                 .uri(b -> b.path(STREAM_URI).queryParam("clientMessageId",
                         clientMessageId == null ? "" : clientMessageId).build(sessionId))
                 .headers(h -> {
+                    // CV-A5：尝试引用头透传（planning deleteStream 迟到/陈旧守卫的匹配依据）
+                    if (attemptRef != null && !attemptRef.isBlank()) {
+                        h.set("X-Turn-Attempt", attemptRef);
+                    }
                     if (userAuthorization != null && !userAuthorization.isBlank()) {
                         h.set(HttpHeaders.AUTHORIZATION, userAuthorization);
                     }

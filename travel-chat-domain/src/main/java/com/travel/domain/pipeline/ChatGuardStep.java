@@ -1,14 +1,17 @@
 package com.travel.domain.pipeline;
 
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.core.content.GuardService; // BZ-1b: migrated, bean via GuardDomainConfig
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
  * M3-10：MessagePipeline 第三步切片——步骤 1「安全防护」。
  * 将 Guard 检查从 ChatService 抽出为独立可测步骤。
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ChatGuardStep implements ChatPipelineStep {
@@ -23,15 +26,39 @@ public class ChatGuardStep implements ChatPipelineStep {
 
     private final GuardService guardService;
 
+    /** CV-F2（op1）：统一长度闸（键 travel.guard.max-message-chars，默认 2000；
+     *  流式端点既有 200 字上限在控制器面保持不变——两闸独立面）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.guard.max-message-chars:2000}")
+    private int maxMessageChars;
+
     void check(Long userId, String message) {
+        // CV-F2（op1）：JSON 路径现无上限→统一受闸（超限 40001）；
+        // 直构/未装配面 maxMessageChars=0 → 视为未设（不拒绝，防直构测试断闸）
+        if (maxMessageChars > 0 && message != null && message.length() > maxMessageChars) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "消息过长（≤" + maxMessageChars + "字），请精简后重试");
+        }
         var guard = guardService.check(String.valueOf(userId), message);
+        // CV-F3（op4）：WARN 态放行+计数（观测窗）
+        if (guard.allowed() && guard.category() != null) {
+            log.info("[ChatGuard] WARN 放行: category={}, reason={}", guard.category(), guard.reason());
+            return;
+        }
         if (!guard.allowed()) {
-            // CA-4a：毒性防线 deny 独立出码 40305（以规则固定 deny 理由判别——
-            // GuardResult 中立 record 不携带码）；CK-B3：注入分支 40302→GUARD_INJECTION_BLOCKED(40308)
-            throw new BusinessException(
-                    com.travel.domain.guard.ToxicityRule.DENY_REASON.equals(guard.reason())
-                            ? 40305 : com.travel.common.exception.ErrorCode.GUARD_INJECTION_BLOCKED.code(),
-                    guard.reason());
+            // CV-F3（op2）：出码按 category 单源（理由串保留供日志不参与出码）；
+            // category=null（旧调用面）→40305 兜底（CK-B3/CT-A3 判例族语义归属复核：
+            // 40305=毒性 deny 面、40308=注入/PII 面——与本表一致）
+            int code = switch (guard.category() == null ? null : guard.category()) {
+                case null -> 40305;
+                // CV-F3 判例归属复核（方案 op2 授权"与本表不符以判例为准"）：CK-B3=
+                // 注入分支 40308（GUARD_INJECTION_BLOCKED）——PROMPT_INJECTION/PII 走 40308，
+                // 毒性族（TOXICITY/VOCAB/OBFUSCATION）走 40305
+                case PROMPT_INJECTION, PII ->
+                        com.travel.common.exception.ErrorCode.GUARD_INJECTION_BLOCKED.code();
+                case TOXICITY, VOCAB, OBFUSCATION -> 40305;
+                case INPUT_TOO_LONG -> 40001;
+            };
+            throw new BusinessException(code, guard.reason());
         }
     }
 

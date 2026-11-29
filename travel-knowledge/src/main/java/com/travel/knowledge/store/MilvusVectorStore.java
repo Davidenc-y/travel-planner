@@ -63,21 +63,35 @@ public class MilvusVectorStore {
         try {
             UpsertParam upsertParam = UpsertParam.newBuilder()
                     .withCollectionName(collection).withFields(fields).build();
-            client.upsert(upsertParam);
+            // CV-B2（#70）：SDK 返回值收检——R.getStatus()!=0 亦按失败上抛（原静默忽略=
+            // 写失败静默缺口）；异常上抛→etlOne 捕获→FAILED（B1 链路接管）
+            io.milvus.param.R<?> r = client.upsert(upsertParam);
+            requireOk(r, "upsert");
         } catch (Exception e) {
             // BW-4a②：回退改 delete(ids)+insert——纯 insert 在行已存在时产生同 id 重复行
             // （upsert 失败的常见态=实体已在），先删后插保持单行不变式
             log.warn("[MilvusStore] upsert 失败，回退 delete+insert: {}", e.getMessage());
             try {
-                client.delete(DeleteParam.newBuilder()
+                io.milvus.param.R<?> dr = client.delete(DeleteParam.newBuilder()
                         .withCollectionName(collection)
                         // CI-A2/E-150：裸拼 expr 收口经 builder（id in ["x"] ≡ id == "x" 单元素语义等价）
                         .withExpr(MilvusExprs.eq("id", docId))
                         .build());
+                requireOk(dr, "delete");
             } catch (Exception de) {
                 log.warn("[MilvusStore] 回退 delete 失败（继续尝试 insert）: {}", de.getMessage());
             }
-            client.insert(insertParam);
+            io.milvus.param.R<?> ir = client.insert(insertParam);
+            requireOk(ir, "insert");
+        }
+    }
+
+    /** CV-B2（#70）：SDK 结果收检——null/状态非 0 一律 IllegalStateException（msg 带状态与说明）。 */
+    private static void requireOk(io.milvus.param.R<?> r, String action) {
+        if (r == null || r.getStatus() == null || r.getStatus() != 0) {
+            throw new IllegalStateException("milvus " + action + " failed: status="
+                    + (r == null ? "null" : r.getStatus()) + ", msg="
+                    + (r == null ? "" : r.getMessage()));
         }
     }
 
@@ -144,5 +158,12 @@ public class MilvusVectorStore {
     }
 
     public record SearchRow(String id, float score, Map<String, Object> fields) {
+    }
+
+    /** CV-E2：Java 侧并列分确定性稳定排序（distance asc=score asc〔L2 低=近〕，id asc
+     *  决胜；List.sort 稳定=同键原序保持）。静态=knn 消费面与测试共用。 */
+    public static void stableTieBreak(List<SearchRow> rows) {
+        rows.sort(java.util.Comparator.comparingDouble(SearchRow::score)
+                .thenComparing(SearchRow::id));
     }
 }

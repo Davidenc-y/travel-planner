@@ -1,5 +1,6 @@
 package com.travel.domain.service.chat;
 
+import com.travel.domain.service.support.SessionOwnership;
 import com.travel.common.entity.chat.ChatSession;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
@@ -76,15 +77,8 @@ public class StreamPreparer {
 
     /** M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40306）——自门面逐字迁移。 */
     private ChatSession requireOwnedSession(Long userId, String sessionId) {
-        if (userId == null || userId <= 0) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED.code(), ErrorCode.UNAUTHORIZED.message());
-        }
-        ChatSession session = chatPersistenceStep.requireSession(sessionId);
-        if (!userId.equals(session.getUserId())) {
-            throw new BusinessException(ErrorCode.SESSION_ACCESS_DENIED.code(),
-                    ErrorCode.SESSION_ACCESS_DENIED.message());
-        }
-        return session;
+        // CV-H6④：守卫单点收敛（原四副本逐字同体 private 面委托 SessionOwnership）
+        return SessionOwnership.requireOwnedSession(chatPersistenceStep, userId, sessionId);
     }
 
     /**

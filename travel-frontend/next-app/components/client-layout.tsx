@@ -3,19 +3,25 @@
 import { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { MapPin, MessageSquare, Search, LogOut, Compass, BarChart3 } from 'lucide-react';
+import { MapPin, MessageSquare, Search, LogOut, Compass, LayoutDashboard, Users, ShieldCheck, Database } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { NAV_ITEMS, visibleNav, isAdminPath } from '@/lib/nav-config';
 import { ThemeToggle } from './theme-toggle';
 import { useAuth } from '@/lib/auth-context';
 import { UserAvatar } from './ui/user-avatar';
 import { useConfirm } from './ui/confirm-dialog';
 
-const navItems = [
-  // M23（E1/P-C）：规划独立入口移除——规划收敛为聊天会话内"行程话题锚定"（/plan 常驻 307 到 /chat）
-  { href: '/itinerary', label: '行程', icon: MapPin },
-  { href: '/chat', label: '聊天', icon: MessageSquare },
-  { href: '/attractions', label: '景点', icon: Search },
-];
+// CV-D6a：图标面随 nav-config href 映射（nav-config 本体纯数据零依赖面）
+const NAV_ICONS: Record<string, typeof Compass> = {
+  '/chat': MessageSquare,
+  '/itinerary': MapPin,
+  '/attractions': Search,
+  '/profile': Compass,
+  '/admin/attractions': Database,
+  '/admin/users': Users,
+  '/admin/permissions': ShieldCheck,
+  '/admin/reliability': LayoutDashboard,
+};
 
 export function ClientLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -25,13 +31,13 @@ export function ClientLayout({ children }: { children: ReactNode }) {
 
   const isAuthPage = pathname === '/login' || pathname === '/register';
 
-  // M11-3：管理员导航项仅对白名单用户可见（普通用户界面不变）
-  const visibleNavItems = [
-    ...navItems,
-    ...(isAuthenticated && isAdmin
-      ? [{ href: '/admin/reliability', label: '看板', icon: BarChart3 }]
-      : []),
-  ];
+  // CV-D6a：管理路由由 AdminLayout 独立壳承担（用户壳不再包裹管理面）
+  if (!isAuthPage && isAdminPath(pathname)) {
+    return <div className="min-h-screen">{children}</div>;
+  }
+
+  // CV-D6a：导航=nav-config 单源 visibleNav（管理员不再出现聊天/行程）
+  const visibleNavItems = visibleNav(Boolean(isAuthenticated && isAdmin));
 
   // B3（04 §4.0）：登出前确认；确认后行为与原实现一致（清凭据 + 整页回首页，R2）
   const handleLogout = async () => {
@@ -55,7 +61,7 @@ export function ClientLayout({ children }: { children: ReactNode }) {
 
           <nav className="hidden md:flex items-center gap-1">
             {visibleNavItems.map((item) => {
-              const Icon = item.icon;
+              const Icon = NAV_ICONS[item.href] ?? Compass;
               const active = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
               return (
                 <Link
@@ -112,7 +118,7 @@ export function ClientLayout({ children }: { children: ReactNode }) {
         {/* Mobile nav */}
         <nav className="md:hidden flex items-center justify-around border-t border-line px-2 py-1">
           {visibleNavItems.map((item) => {
-            const Icon = item.icon;
+            const Icon = NAV_ICONS[item.href] ?? Compass;
             const active = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
             return (
               <Link

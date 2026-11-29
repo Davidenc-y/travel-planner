@@ -32,6 +32,12 @@ public class ProfileCollector {
     @Value("${travel.profile.slot-enabled:false}")
     private boolean profileSlotEnabled = false;
 
+    /** CV-G7a（#62/#63/#88/#41）：评测冻结开关（travel.memory.profile-write-enabled；
+     *  默认 true=旧行为；false=画像/时段/模型用量回写全停。评测进程以环境变量置 false
+     *  （审计段起服注入，不动 Nacos）；字段缺省 true=直构测试字节等价） */
+    @Value("${travel.memory.profile-write-enabled:true}")
+    boolean profileWriteEnabled = true;
+
     /** AB-5c→CK-E2：画像结构化端口（ObjectProvider 构造注入；测试直设经构造器传 Provider）。 */
     private ObjectProvider<ProfileSlotPort> profileSlotPortProvider;
 
@@ -70,6 +76,10 @@ public class ProfileCollector {
      * =零调用零 DB 写；fail-open（采集异常不阻断主流程，同画像更新降级口径）。
      */
     public void collectSlotUsage(Long userId) {
+        // CV-G7a：评测冻结——false=零回写（含时段槽）
+        if (!profileWriteEnabled) {
+            return;
+        }
         // CK-audit1：空守卫（ChatServiceImpl:204 手动 new 兜底路径 provider 恒 null——
         // “未注入=null 零采集”语义在此收口，禁 NPE 穿透 fail-open 边界）
         if (profileSlotEnabled && profileSlotPortProvider != null
@@ -102,6 +112,10 @@ public class ProfileCollector {
      */
     public void collectModelUsage(ChatStreamExecutor.ChatStreamPrepared prepared,
                            ChatStreamExecutor.ChatStreamResult result) {
+        // CV-G7a：评测冻结——false=零回写（模型×时段用量）
+        if (!profileWriteEnabled) {
+            return;
+        }
         if (!profileSlotEnabled || profileSlotPortProvider.getIfAvailable() == null) {
             return;
         }

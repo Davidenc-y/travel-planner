@@ -32,6 +32,14 @@ public class SqlTemplateCompiler implements SpecCompiler {
 
     private static final int DEFAULT_TOP_N = 10;
 
+    /** CV-C4b：SQL 面已实现过滤算子集（EQ/NEQ/GT/LT/GTE/LTE/IN/NIN 可渲染；COVERS/SORT_KEY
+     *  非本面〔covers=InMemory/ES 承载〕；E-176 支持=可渲染）。 */
+    private static final java.util.Set<StructQuerySpec.Op> SQL_RENDER_OPS =
+            java.util.Set.of(StructQuerySpec.Op.EQ, StructQuerySpec.Op.NEQ,
+                    StructQuerySpec.Op.GT, StructQuerySpec.Op.LT,
+                    StructQuerySpec.Op.GTE, StructQuerySpec.Op.LTE,
+                    StructQuerySpec.Op.IN, StructQuerySpec.Op.NIN);
+
     private final ReadOnlyDataSourceProvider provider;
 
     public SqlTemplateCompiler(ReadOnlyDataSourceProvider provider) {
@@ -64,15 +72,21 @@ public class SqlTemplateCompiler implements SpecCompiler {
                 || catalog.tableFromJoin() == null || catalog.tableFromJoin().isBlank()) {
             return false;
         }
-        // CT-F3④：DistanceClause=模板承载面（supports 不再拒；谓词面 sqlOnly 拒绝保持=CQ-E4
-        // 声明位判据：distance_km 谓词形仍拒——distance 走 spec 级一等公民 DistanceClause）
-        if (spec.distance() != null) {
-            return true;
-        }
+        // CV-C2（op1）：距离短路删除——距离仅当 catalog.geo() 声明时支持（fail-closed）；
+        // 谓词检查（算子集/sqlOnly）对所有 spec 执行（不再被距离短路绕过）
         List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
                 ? List.of() : spec.predicates();
+        if (spec.distance() != null && catalog.geo() == null) {
+            return false; // 无 geo 声明=距离不可编译
+        }
+        // CV-C4b：聚合面组合收缩（ORDER BY agg_value 单源——distance/sortBy 与聚合互斥=模板面）
+        if (spec.aggregate() != null && (spec.distance() != null || spec.sortBy() != null)) {
+            return false;
+        }
         for (StructQuerySpec.Predicate p : predicates) {
-            if (p.op() == StructQuerySpec.Op.COVERS) {
+            // CV-C4a：SQL 渲染算子集守卫（COVERS 判据并入集合=单源；集合外一律 false
+            // =E-176 支持=可渲染）
+            if (!SQL_RENDER_OPS.contains(p.op())) {
                 return false;
             }
             // CQ-E4："distance_km" 字面量退役——声明位判据（SchemaCatalog.FieldSpec.sqlOnly()
@@ -91,71 +105,211 @@ public class SqlTemplateCompiler implements SpecCompiler {
         if (catalog == null) {
             throw new IllegalStateException("compile-face catalog required (declared head assembly)");
         }
-        StringBuilder sql = new StringBuilder("SELECT ")
+        // CV-C2（op2）：内层 body + 距离派生表结构（HAVING 无 GROUP BY 方言行为退役——
+        // 半径过滤走派生表 WHERE；ORDER BY col dir 方向化〔dir=spec.sortDesc 缺省 FieldSpec 声明〕）
+        // CV-C4b：聚合面分流（distance/sortBy 组合=supports 已拒；直调防御同律 fail-closed——
+        // 聚合模板 ORDER BY agg_value 单源，与 col 排序面互斥）
+        if (spec.aggregate() != null) {
+            if (spec.distance() != null || spec.sortBy() != null) {
+                throw new IllegalStateException(
+                        "aggregate face excludes distance/sortBy (fail-closed)");
+            }
+            return compileAggregate(catalog, spec, spec.aggregate());
+        }
+        StringBuilder body = new StringBuilder("SELECT ")
                 .append(String.join(", ", catalog.selectColumns()));
         List<Object> bindings = new ArrayList<>();
-        // CT-F3②：haversine 计算列（a.lat/a.lng=t_attraction 坐标列〔join 头 a 别名〕；
-        // 公式常数入模板字面；绑定序=refLat,refLng,refLat〔SELECT 面〕→谓词值→radius→LIMIT）
         StructQuerySpec.DistanceClause dist = spec.distance();
+        com.agentic.framework.structquery.schema.SchemaCatalog.GeoSpec geo =
+                dist != null ? catalog.geo() : null;
+        if (dist != null && geo == null) {
+            throw new IllegalStateException(
+                    "distance face requires catalog.geo (lat/lng column declaration; fail-closed)");
+        }
         if (dist != null) {
-            sql.append(", ROUND(6371 * 2 * ASIN(SQRT(POW(SIN((RADIANS(?) - RADIANS(a.lat)) / 2), 2)"
-                    + " + COS(RADIANS(a.lat)) * COS(RADIANS(?)) * POW(SIN((RADIANS(?) - RADIANS(a.lng)) / 2), 2))), 3)"
-                    + " AS distance_km");
+            body.append(", ROUND(6371 * 2 * ASIN(SQRT(POW(SIN((RADIANS(?) - RADIANS(")
+                    .append(geo.latColumn()).append(")) / 2), 2) + COS(RADIANS(")
+                    .append(geo.latColumn()).append(")) * COS(RADIANS(?)) * POW(SIN((RADIANS(?) - RADIANS(")
+                    .append(geo.lngColumn()).append(")) / 2), 2))), 3) AS distance_km");
             bindings.add(dist.refLat());
             bindings.add(dist.refLat());
             bindings.add(dist.refLng());
         }
-        sql.append(" FROM ").append(catalog.tableFromJoin());
-        List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
-                ? List.of() : spec.predicates();
-        if (!predicates.isEmpty()) {
-            sql.append(" WHERE ");
-            for (int i = 0; i < predicates.size(); i++) {
-                StructQuerySpec.Predicate p = predicates.get(i);
-                var fs = catalog == null ? null : catalog.field(p.field());
-                if (fs == null || fs.column() == null) {
-                    // validator 上游已拦；编译面防御（白名单外列不拼——E-171 防御纵深）
-                    throw new IllegalStateException(
-                            "compile-face whitelist reject: " + p.field());
-                }
-                if (i > 0) {
-                    sql.append(" AND ");
-                }
-                sql.append(fs.column()).append(' ').append(sqlOp(p.op())).append(" ?");
-                bindings.add(p.value());
-            }
+        body.append(" FROM ").append(catalog.tableFromJoin());
+        // CV-C4b：WHERE 面单源（(mand AND 链) ∨ OR 组时各组括号包裹 OR 连；无组=既有裸 AND 链形不变）
+        String where = whereClause(catalog, spec, bindings);
+        if (!where.isEmpty()) {
+            body.append(where);
         }
+        // ORDER BY col dir（方向化：spec.sortDesc 显式 > FieldSpec.sortDirection 缺省）
         if (spec.sortBy() != null) {
-            var fs = catalog == null ? null : catalog.field(spec.sortBy());
+            var fs = catalog.field(spec.sortBy());
             if (fs == null || fs.column() == null) {
                 throw new IllegalStateException(
                         "compile-face sort whitelist reject: " + spec.sortBy());
             }
-            sql.append(" ORDER BY ").append(fs.column());
-        }
-        // CT-F3②：HAVING distance_km <= ?（MySQL 计算列别名引用；E-171 禁全表扫=半径过滤为有效谓词）
-        if (dist != null) {
-            sql.append(" HAVING distance_km <= ?");
-            bindings.add(dist.radiusKm());
-            if (dist.sortByDistance()) {
-                sql.append(" ORDER BY distance_km ASC");
-            }
+            boolean desc = spec.sortDesc() == null
+                    ? !"asc".equalsIgnoreCase(fs.sortDirection())
+                    : spec.sortDesc();
+            body.append(" ORDER BY ").append(fs.column()).append(desc ? " DESC" : " ASC");
         }
         int limit = spec.topN() != null ? spec.topN()
-                : (catalog != null ? Math.min(DEFAULT_TOP_N, catalog.maxTopN()) : DEFAULT_TOP_N);
-        sql.append(TEMPLATE_TAIL);
-        bindings.add(limit);
-        return new CompiledQuery(sql.toString(), List.copyOf(bindings));
+                : Math.min(DEFAULT_TOP_N, catalog.maxTopN());
+        String sql;
+        if (dist == null) {
+            sql = body + " LIMIT ?";
+            bindings.add(limit);
+        } else {
+            // 半径过滤走派生表 WHERE（不依赖 HAVING 无 GROUP BY 的方言行为）；
+            // sortBy 冲突已由校验器拒（sort_conflict）——distance.sortByDistance 独占排序面
+            sql = "SELECT * FROM (" + body + ") t WHERE t.distance_km <= ?"
+                    + (dist.sortByDistance() ? " ORDER BY t.distance_km ASC" : "")
+                    + " LIMIT ?";
+            bindings.add(dist.radiusKm());
+            bindings.add(limit);
+        }
+        return new CompiledQuery(sql, List.copyOf(bindings));
     }
 
-    /** Op→SQL 比较符（白名单五 op 逐一映射；SORT_KEY 非过滤 op=编译面防御拒绝）。 */
-    private static String sqlOp(StructQuerySpec.Op op) {
+    /** CV-C4b：WHERE 面——无 OR 组=既有裸 AND 链形（字节不变）；有 OR 组=
+     *  {@code (mand…) OR (g1…) OR (g2…)} 各组括号包裹（mandatory 空时不产空括号组）。 */
+    private String whereClause(SchemaCatalog catalog, StructQuerySpec spec, List<Object> bindings) {
+        List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
+                ? List.of() : spec.predicates();
+        List<List<StructQuerySpec.Predicate>> orGroups = spec.orGroups();
+        if (orGroups == null || orGroups.isEmpty()) {
+            if (predicates.isEmpty()) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder(" WHERE ");
+            appendPredicateChain(catalog, predicates, sb, bindings);
+            return sb.toString();
+        }
+        StringBuilder sb = new StringBuilder(" WHERE ");
+        boolean first = true;
+        if (!predicates.isEmpty()) {
+            sb.append('(');
+            appendPredicateChain(catalog, predicates, sb, bindings);
+            sb.append(')');
+            first = false;
+        }
+        for (List<StructQuerySpec.Predicate> group : orGroups) {
+            if (!first) {
+                sb.append(" OR ");
+            }
+            sb.append('(');
+            appendPredicateChain(catalog, group, sb, bindings);
+            sb.append(')');
+            first = false;
+        }
+        return sb.toString();
+    }
+
+    /** 谓词 AND 链拼接（白名单防御=validator 上游已拦+E-171 纵深；IN/NIN 逐项占位绑定）。 */
+    private void appendPredicateChain(SchemaCatalog catalog, List<StructQuerySpec.Predicate> preds,
+                                      StringBuilder sb, List<Object> bindings) {
+        for (int i = 0; i < preds.size(); i++) {
+            StructQuerySpec.Predicate p = preds.get(i);
+            var fs = catalog.field(p.field());
+            if (fs == null || fs.column() == null) {
+                // validator 上游已拦；编译面防御（白名单外列不拼——E-171 防御纵深）
+                throw new IllegalStateException(
+                        "compile-face whitelist reject: " + p.field());
+            }
+            if (i > 0) {
+                sb.append(" AND ");
+            }
+            switch (p.op()) {
+                case EQ -> sb.append(fs.column()).append(" = ?");
+                case NEQ -> sb.append(fs.column()).append(" <> ?");
+                case GT -> sb.append(fs.column()).append(" > ?");
+                case LT -> sb.append(fs.column()).append(" < ?");
+                case GTE -> sb.append(fs.column()).append(" >= ?");
+                case LTE -> sb.append(fs.column()).append(" <= ?");
+                case IN, NIN -> {
+                    sb.append(fs.column()).append(p.op() == StructQuerySpec.Op.IN ? " IN (" : " NOT IN (");
+                    java.util.Collection<?> items = (java.util.Collection<?>) p.value();
+                    for (int j = 0; j < items.size(); j++) {
+                        if (j > 0) {
+                            sb.append(", ");
+                        }
+                        sb.append('?');
+                    }
+                    sb.append(')');
+                    for (Object item : items) {
+                        bindings.add(item);
+                    }
+                }
+                case COVERS, SORT_KEY -> throw new IllegalStateException(
+                        "op not renderable on sql face: " + p.op());
+            }
+            if (p.op() != StructQuerySpec.Op.IN && p.op() != StructQuerySpec.Op.NIN) {
+                bindings.add(p.value());
+            }
+        }
+    }
+
+    /** CV-C4b：聚合面——{@code SELECT [groupByCol,] AGG(col) AS agg_value, COUNT(*) AS agg_count
+     *  FROM … WHERE … GROUP BY g [HAVING AGG op ?] [ORDER BY agg_value dir] LIMIT ?}
+     *  （无 groupBy 纯聚合不写 GROUP BY/HAVING/ORDER BY；ORDER BY 恒带方向，缺省 DESC）。 */
+    private CompiledQuery compileAggregate(SchemaCatalog catalog, StructQuerySpec spec,
+                                           StructQuerySpec.Aggregate agg) {
+        StringBuilder body = new StringBuilder("SELECT ");
+        List<Object> bindings = new ArrayList<>();
+        if (agg.groupBy() != null) {
+            var gfs = catalog.field(agg.groupBy());
+            if (gfs == null || gfs.column() == null) {
+                throw new IllegalStateException(
+                        "compile-face groupBy whitelist reject: " + agg.groupBy());
+            }
+            body.append(gfs.column()).append(", ");
+        }
+        body.append(aggExpression(catalog, agg))
+                .append(" AS agg_value, COUNT(*) AS agg_count")
+                .append(" FROM ").append(catalog.tableFromJoin());
+        String where = whereClause(catalog, spec, bindings);
+        if (!where.isEmpty()) {
+            body.append(where);
+        }
+        if (agg.groupBy() != null) {
+            body.append(" GROUP BY ").append(catalog.field(agg.groupBy()).column());
+            if (agg.havingOp() != null) {
+                body.append(" HAVING ").append(aggExpression(catalog, agg))
+                        .append(' ').append(comparisonOp(agg.havingOp())).append(" ?");
+                bindings.add(agg.havingValue());
+            }
+            boolean desc = spec.sortDesc() == null || spec.sortDesc();
+            body.append(" ORDER BY agg_value ").append(desc ? "DESC" : "ASC");
+        }
+        int limit = spec.topN() != null ? spec.topN()
+                : Math.min(DEFAULT_TOP_N, catalog.maxTopN());
+        String sql = body + " LIMIT ?";
+        bindings.add(limit);
+        return new CompiledQuery(sql, List.copyOf(bindings));
+    }
+
+    /** 聚合表达式（field=null=COUNT(*) 面；col 全名=白名单 FieldSpec.column）。 */
+    private String aggExpression(SchemaCatalog catalog, StructQuerySpec.Aggregate agg) {
+        if (agg.field() == null) {
+            return "COUNT(*)";
+        }
+        var fs = catalog.field(agg.field());
+        if (fs == null || fs.column() == null) {
+            throw new IllegalStateException(
+                    "compile-face aggregate whitelist reject: " + agg.field());
+        }
+        return agg.func().name() + "(" + fs.column() + ")";
+    }
+
+    /** HAVING 比较符（validator having 五集 {GT,GTE,LT,LTE,EQ}；集合外=防御拒绝）。 */
+    private static String comparisonOp(StructQuerySpec.Op op) {
         return switch (op) {
-            case EQ -> "=";
+            case GT -> ">";
             case GTE -> ">=";
+            case LT -> "<";
             case LTE -> "<=";
-            case COVERS -> "BETWEEN"; // 值=闭区间绑定（业务面 value 形态约束）
-            case SORT_KEY -> throw new IllegalStateException("SORT_KEY is not a filter op");
+            case EQ -> "=";
+            default -> throw new IllegalStateException("having op not renderable: " + op);
         };
     }
 }

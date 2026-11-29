@@ -18,6 +18,7 @@ import com.travel.planning.service.ChatTurnPrewriteService;
 import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry;
 import com.agentic.framework.stream.config.AgenticStreamProperties;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.stream.service.SseStreamAdapter;
 import com.travel.planning.util.auth.AuthUtils;
 import lombok.RequiredArgsConstructor;
@@ -100,7 +101,7 @@ public class ChatController {
                 return userId;
             }
         }
-        throw new BusinessException(40101, "用户未登录");
+        throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户未登录");
     }
 
     void setChatMessageIdemMapper(com.travel.domain.repository.ChatMessageIdemMapper m) {
@@ -111,7 +112,7 @@ public class ChatController {
     private void requireOwnedSession(Long userId, String sessionId) {
         var session = sessionStoreService.findBySessionId(sessionId);
         if (session == null) {
-            throw new com.travel.common.exception.BusinessException(40404, "会话不存在");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.SESSION_NOT_FOUND, "会话不存在");
         }
         if (!userId.equals(session.getUserId())) {
             throw new com.travel.common.exception.BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该会话");
@@ -128,7 +129,7 @@ public class ChatController {
         com.travel.common.entity.chat.ChatMessageIdem row =
                 chatMessageIdemMapper.selectById(clientMessageId);
         if (row == null || !sessionId.equals(row.getSessionId())) {
-            throw new com.travel.common.exception.BusinessException(40401, "消息不存在或不属于该会话");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.NOT_FOUND, "消息不存在或不属于该会话");
         }
     }
 
@@ -176,20 +177,72 @@ public class ChatController {
      * M28-15：系统提示消息（锚定切换等前端事件落库——会话内永久可见的中央小字，
      * 与用户/AI 消息同存于 history；归属校验同会话操作）。
      */
+    /** CV-F4（op1）：system-note 模板注册表（键 travel.chat.system-note.templates.<type>，
+     *  E-168 列表键 @ConfigurationProperties 形态→yml 多文档载体=Map 键值面绑定）。 */
+    private final org.springframework.core.env.Environment environment;
+    private final com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer;
+
+    /** CV-F4：渲染面测试缝（包内静态载体=单测直构；生产路径经实例字段同参数）。 */
+    static class RenderHarness {
+        private final org.springframework.core.env.Environment environment;
+        private final com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer;
+
+        RenderHarness(org.springframework.core.env.Environment environment,
+                      com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer) {
+            this.environment = environment;
+            this.contentSanitizer = contentSanitizer;
+        }
+
+        String render(String type, java.util.Map<String, String> params) {
+            return ChatController.renderSystemNote(environment, contentSanitizer, type, params);
+        }
+    }
+
+    /** 模板渲染面（占位 {k} 直替；值经消毒+限长 100）。 */
+    static String renderSystemNote(org.springframework.core.env.Environment environment,
+                                   com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer,
+                                   String type, java.util.Map<String, String> params) {
+        String tpl = environment.getProperty("travel.chat.system-note.templates." + type);
+        if (tpl == null || tpl.isBlank()) {
+            return null; // 未知类型=调用方 40001
+        }
+        String out = tpl;
+        if (params != null) {
+            for (var e : params.entrySet()) {
+                String v = e.getValue() == null ? "" : e.getValue();
+                if (v.length() > 100) {
+                    v = v.substring(0, 100);
+                }
+                v = contentSanitizer.sanitize(v);
+                out = out.replace("{" + e.getKey() + "}", v);
+            }
+        }
+        return out;
+    }
+
+    /** CV-F4（op1）：类型化 system-note——不再接受自由文本 content（40001）。 */
     @PostMapping("/sessions/{sessionId}/system-note")
     public R<Void> appendSystemNote(@PathVariable String sessionId,
-                                    @RequestBody java.util.Map<String, String> body) {
+                                    @RequestBody java.util.Map<String, Object> body) {
         Long userId = AuthUtils.resolveUserId();
         var session = sessionStoreService.findBySessionId(sessionId);
         if (session == null) {
-            throw new com.travel.common.exception.BusinessException(40402, "会话不存在");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.NOT_FOUND_ITEM, "会话不存在");
         }
         if (!userId.equals(session.getUserId())) {
             throw new com.travel.common.exception.BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该会话");
         }
-        String content = body.get("content");
-        if (content == null || content.isBlank() || content.length() > 200) {
-            throw new com.travel.common.exception.BusinessException(40001, "提示内容为空或超长（≤200）");
+        Object typeObj = body.get("type");
+        if (typeObj == null || String.valueOf(typeObj).isBlank()) {
+            throw new com.travel.common.exception.BusinessException(ErrorCode.BAD_REQUEST, "缺少 type");
+        }
+        String type = String.valueOf(typeObj);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, String> params = body.get("params") instanceof java.util.Map<?, ?> m
+                ? (java.util.Map<String, String>) m : java.util.Map.of();
+        String content = renderSystemNote(environment, contentSanitizer, type, params);
+        if (content == null || content.isBlank()) {
+            throw new com.travel.common.exception.BusinessException(ErrorCode.BAD_REQUEST, "未知 type: " + type);
         }
         sessionStoreService.appendMessage(sessionId,
                 com.travel.common.enums.ChatRole.SYSTEM, content.trim(), null);
@@ -233,7 +286,8 @@ public class ChatController {
     public Object streamMessage(@PathVariable String sessionId,
                                 @Valid @RequestBody ChatMessageRequest body,
                                 @RequestHeader(value = "Accept", required = false) String accept,
-                                @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
+                                @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId,
+                                jakarta.servlet.http.HttpServletResponse resp) {
         if (!chatStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
@@ -266,6 +320,10 @@ public class ChatController {
         if (model != null && !model.isBlank()) {
             attrs.put("model", model);
         }
+        // CV-A5（E-188）：控制器铸造尝试引用——attributes 携带（doStream reserveRef 绑定）
+        // + 响应头透传（网关存入去重表，断连转发 DELETE 按同 ref 定向取消）
+        String attemptRef = java.util.UUID.randomUUID().toString();
+        attrs.put("turnAttemptRef", attemptRef);
         ChatTransportAttrs.put(attrs, com.travel.domain.service.chat.ChatTurnRequest.preferencesToMap(body.getPreferences()),
                 body.getAnchoredItineraryIds());
         // BJ-6（R16）：JSON 分支不消费 Last-Event-ID（重试幂等由 clientMessageId/TurnGate 承担）
@@ -287,7 +345,9 @@ public class ChatController {
                 chatStreamService.stream(request, preflight),
                 chatStreamProps.getTimeoutMs(),
                 chatStreamProps.getKeepaliveMs(),
-                () -> cancellationRegistry.cancel(clientMessageId));
+                () -> cancellationRegistry.cancelByRef(attemptRef));
+        // CV-A5：响应头透传尝试引用（网关读取存入去重表）
+        resp.setHeader("X-Turn-Attempt", attemptRef);
         return emitter;
     }
 
@@ -340,7 +400,8 @@ public class ChatController {
      */
     @DeleteMapping("/sessions/{sessionId}/messages/stream")
     public ResponseEntity<Void> deleteStream(@PathVariable String sessionId,
-            @RequestParam("clientMessageId") String clientMessageId) {
+            @RequestParam("clientMessageId") String clientMessageId,
+            @RequestHeader(value = "X-Turn-Attempt", required = false) String attemptRef) {
         if (!chatStreamProps.isEnabled()) {
             return ResponseEntity.notFound().build();
         }
@@ -348,9 +409,32 @@ public class ChatController {
         Long userId = AuthUtils.resolveUserId();
         requireOwnedSession(userId, sessionId);
         requireIdemBinding(sessionId, clientMessageId);
+        // CV-A5（E-188）：迟到/陈旧取消守卫——ref 匹配当前在途尝试才取消+写标志；
+        // 不匹配（已结束/新尝试/伪造）=200 空操作+WARN（回退开关 requires-attempt=false 走旧行为）
+        boolean requiresAttempt = chatStreamProps.getDeleteCancel().isRequiresAttempt();
+        if (attemptRef != null && !attemptRef.isBlank()) {
+            com.agentic.framework.stream.cancellation.TurnCancellation t =
+                    cancellationRegistry.byRef(attemptRef);
+            if (t != null && clientMessageId.equals(t.clientMessageId())) {
+                httpChannel.cancelByRef(attemptRef);
+                if (breakpointStore != null) {
+                    breakpointStore.markInterrupted(clientMessageId, t.attemptEpoch());
+                } else {
+                    log.warn("[ChatStream][delete] breakpointStore 缺失，中断标记未写: key={}", clientMessageId);
+                }
+                return ResponseEntity.ok().build();
+            }
+            log.warn("[ChatStream][delete] 迟到/陈旧取消（ref 不匹配），200 空操作: key={}", clientMessageId);
+            return ResponseEntity.ok().build();
+        }
+        if (requiresAttempt) {
+            log.warn("[ChatStream][delete] 缺 X-Turn-Attempt（requires-attempt=true），200 空操作: key={}",
+                    clientMessageId);
+            return ResponseEntity.ok().build();
+        }
+        // 回退路径（requires-attempt=false）：旧行为=当前轮显式取消+中断标志
         httpChannel.cancel(clientMessageId);
-        // CP-A5：本地 registry.cancel 之外补 Redis 中断标记（幂等 SET TTL 覆写；store 缺失
-        // 仅 WARN 不阻断——广播暂不可用不阻塞应用同律，权威=他实例 externalCancelCheck 外查）
+        // CP-A5：本地取消之外补 Redis 中断标记（幂等 SET TTL 覆写；store 缺失仅 WARN 不阻断）
         if (breakpointStore != null) {
             breakpointStore.markInterrupted(clientMessageId);
         } else {

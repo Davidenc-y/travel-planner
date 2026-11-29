@@ -97,6 +97,6 @@ public class ChatTurnPrewriteService {
                 return userId;
             }
         }
-        throw new BusinessException(40101, "用户未登录");
+        throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户未登录");
     }
 }

@@ -19,6 +19,8 @@ function buildCsp({ scriptSrc, reportUri, planningBase = "http://localhost:8081"
     `img-src 'self' data: blob: ${IMG_SRC_HOSTS.join(" ")} ${knowledgeBase} ${minioBase}`,
     `connect-src 'self' ws: wss: ${planningBase} ${knowledgeBase} ${streamBase}`,
     `font-src 'self' data:`, `object-src 'none'`, `base-uri 'self'`,
+    // CV-F9（#92 P3 杂项）：点击劫持与表单面收口
+    `frame-ancestors 'none'`, `form-action 'self'`,
     `report-uri ${reportUri}`,
   ].join("; ");
 }

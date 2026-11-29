@@ -2,7 +2,6 @@ package com.agentic.framework.rag.support.misc;
 
 
 import com.agentic.framework.rag.core.RetrievedDoc;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;

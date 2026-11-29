@@ -10,7 +10,7 @@
       "name": "agentic.trace.store",
       "type": "java.lang.String",
       "description": "Trace 存储选择 log|mysql（BL-2b 绑定面；LogTraceStore 条件键 agentic.trace.store=log）",
-      "defaultValue": "mysql"
+      "defaultValue": "log"
     },
     {
       "name": "agentic.trace.buffer-size",

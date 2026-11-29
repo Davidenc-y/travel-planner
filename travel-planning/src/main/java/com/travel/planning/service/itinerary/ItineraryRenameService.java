@@ -3,6 +3,7 @@ package com.travel.planning.service.itinerary;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.planning.repository.ItineraryMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,14 +31,14 @@ public class ItineraryRenameService {
     public String rename(Long userId, Long itineraryId, String rawTitle) {
         String title = rawTitle == null ? "" : rawTitle.trim();
         if (title.isEmpty()) {
-            throw new BusinessException(40001, "标题不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能为空");
         }
         if (title.length() > MAX_TITLE_LEN) {
-            throw new BusinessException(40001, "标题不能超过" + MAX_TITLE_LEN + "个字符");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能超过" + MAX_TITLE_LEN + "个字符");
         }
         Itinerary entity = itineraryMapper.selectById(itineraryId);
         if (entity == null) {
-            throw new BusinessException(40401, "行程不存在: " + itineraryId);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(entity.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");

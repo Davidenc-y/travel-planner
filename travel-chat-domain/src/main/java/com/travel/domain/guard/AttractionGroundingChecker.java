@@ -1,6 +1,7 @@
 package com.travel.domain.guard;
 
 import com.agentic.framework.workflow.support.GroundingChecker;
+import com.agentic.framework.workflow.support.ResponseLineParser;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -88,7 +89,7 @@ public class AttractionGroundingChecker implements GroundingChecker {
                     || skipPrefixes.stream().anyMatch(trimmed::startsWith)
                     || trimmed.endsWith("：") || trimmed.endsWith(":");
             List<String> names = skippable ? List.of()
-                    : GroundingChecker.extractNames(line, skipPrefixes);
+                    : extractNames(line, skipPrefixes);
             boolean hasUnmatched = names.stream().anyMatch(n -> !matchedAny(candidateNames, n));
             out.append(line);
             if (hasUnmatched && !line.contains(UNKNOW_SOURCE_MARK)) {
@@ -98,6 +99,52 @@ public class AttractionGroundingChecker implements GroundingChecker {
             out.append(newline);
         }
         return changed ? out.substring(0, out.length() - 1) : outputText;
+    }
+
+    /** CV-H4①：业务行解析器（时间段前缀剥离+全角括注截断=原框架 static 面迁入承载）。 */
+    static final ResponseLineParser BUSINESS_LINE_PARSER = new ResponseLineParser() {
+        private final java.util.regex.Pattern LINE_ITEM =
+                java.util.regex.Pattern.compile("^\\s*(?:\\d+[.、)]|[-*•])\\s*(.*)$");
+        private final java.util.regex.Pattern TIME_PREFIX =
+                java.util.regex.Pattern.compile("^\\s*\\d{1,2}:\\d{2}(?:\\s*[-—~至到]\\s*\\d{1,2}:\\d{2})?\\s*");
+
+        @Override
+        public boolean supports(String line) {
+            return line != null && LINE_ITEM.matcher(line.trim()).matches();
+        }
+
+        @Override
+        public java.util.List<String> extractNames(String line) {
+            String item = line == null ? "" : line.trim();
+            java.util.regex.Matcher m = LINE_ITEM.matcher(item);
+            if (!m.matches()) {
+                return java.util.List.of();
+            }
+            String name = m.group(1).trim();
+            name = TIME_PREFIX.matcher(name).replaceFirst("").trim();
+            int paren = name.indexOf("（");
+            if (paren > 0) {
+                name = name.substring(0, paren).trim();
+            }
+            return name.isEmpty() ? java.util.List.of() : java.util.List.of(name);
+        }
+    };
+
+    /** CV-H4①：lineParser 覆盖（业务解析器注册面=bean 形态自证）。 */
+    @Override
+    public ResponseLineParser lineParser() {
+        return BUSINESS_LINE_PARSER;
+    }
+
+    /** CV-H4①：静态业务提取面（SupervisorResponseSupport 既有 static 调用点承载；
+     *  全管线=JSON 递归+业务行解析器——匿名宿主+lineParser 覆盖注册）。 */
+    public static java.util.List<String> extractNamesFromText(String text, java.util.List<String> skipPrefixes) {
+        return new GroundingChecker() {
+            @Override
+            public ResponseLineParser lineParser() {
+                return BUSINESS_LINE_PARSER;
+            }
+        }.extractNames(text, skipPrefixes);
     }
 
     private static boolean matchedAny(Set<String> candidates, String outputName) {

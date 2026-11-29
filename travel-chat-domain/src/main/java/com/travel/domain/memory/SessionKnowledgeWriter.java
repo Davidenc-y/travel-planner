@@ -223,18 +223,9 @@ public class SessionKnowledgeWriter {
         }
     }
 
+    /** CV-H6⑥：sha256 收敛 MemoryTextSupport 单点（原双副本同体 util 退役）。 */
     private static String sha256(String text) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(text.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : bytes) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            return Integer.toHexString(text.hashCode());
-        }
+        return com.travel.domain.service.support.MemoryTextSupport.sha256(text);
     }
 
     /**

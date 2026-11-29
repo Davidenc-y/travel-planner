@@ -23,11 +23,22 @@ public class RagRouteProperties {
     private RagRouteDecider.Mode mode = RagRouteDecider.Mode.HYBRID_ONLY;
     private boolean allowNaiveSimple;
     private List<String> structuredMarkers = List.of();
+
+    /** CV-G2b：catalog enabled → structured-markers 同源生成（=CityCatalog.cities()） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.common.geo.CityCatalog cityCatalog;
+
+    @jakarta.annotation.PostConstruct
+    void mergeCatalogMarkers() {
+        if (cityCatalog != null && cityCatalog.isEnabled()) {
+            structuredMarkers = java.util.List.copyOf(cityCatalog.cities());
+        }
+    }
     private List<String> naiveFriendlyKeywords = List.of();
     private List<String> selfRagTriggers = List.of();
     private List<String> correctiveTriggers = List.of();
 
-    /** CK-C4：auto-router 热更面（键 travel.rag.auto-router；缺省 "supervisor"=原 @Value 缺省语义）。 */
+    /** CK-C4：auto-router 热更面（键 travel.rag.route.auto-router-mode〔CV-G1 注释修正〕；缺省 "supervisor"=原 @Value 缺省语义）。 */
     private String autoRouterMode = "supervisor";
 
     /** CK-C4：hedge 热更面（键 travel.rag.hedge-enabled；缺省 false=E-33 关闭态回退面）。 */

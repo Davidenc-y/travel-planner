@@ -31,11 +31,6 @@ public class DualEventBus implements EventBusPort {
         this.environment = environment;
     }
 
-    /** 兼容旧构造（单测可达）：无 Environment 时固定 dual 行为。 */
-    public DualEventBus(EventBusPort redisBus, EventBusPort rabbitBus) {
-        this(redisBus, rabbitBus, null);
-    }
-
     private String effectiveMode() {
         if (environment != null) {
             String mode = environment.getProperty("travel.eventbus.mode");
@@ -43,6 +38,8 @@ public class DualEventBus implements EventBusPort {
                 return mode.trim();
             }
             if ("rabbit".equals(environment.getProperty("travel.eventbus.type"))) {
+                // CV-H6⑦：旧键 type 一版保留（WARN；退役随"先迁调用方"时序，G6 payload 注记）
+                log.warn("[DualEventBus] 旧键 travel.eventbus.type=rabbit 生效（新键 travel.eventbus.mode 未配）——旧键一版后退役");
                 return "rabbit";
             }
         }

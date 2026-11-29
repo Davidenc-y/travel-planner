@@ -151,9 +151,9 @@ async function tryRefresh(): Promise<string | null> {
     );
     const data = res.data.data;
     setAccessTokenMemory(data.accessToken); // CN-K6a：内存单源（localStorage 写退役）
-    // CK-E6：cookie 通道=body refreshToken 已抹空（后端 Set-Cookie 轮换承载）→空串守卫跳过
-    // CK-audit3（2026-11-04 浏览器实弹）：后端刷新响应=兼容面仍携带 body refreshToken，
-    // cookie 模式下同样禁持久化（否则 XSS 目标复燃——登录面已抹空、刷新面回写=半实现）
+    // CK-audit3（2026-11-04 浏览器实弹，CV-I1⑩ 合并被其推翻的 CK-E6 旧句）：后端刷新响应
+    // =兼容面仍携带 body refreshToken（非"已抹空"），cookie 模式下同样禁持久化
+    // （否则 XSS 目标复燃——登录面已抹空、刷新面回写=半实现）
     if (data.refreshToken && !viaCookie) {
       localStorage.setItem('refreshToken', data.refreshToken);
     }
@@ -305,7 +305,8 @@ export function createClient(baseURL: string): AxiosInstance {
 }
 
 export const planningApi = createClient(PLANNING_BASE);
-export const knowledgeApi = createClient(KNOWLEDGE_BASE);
+// CV-F6（op2）：knowledgeApi 实例退役（knowledge 全面内部化=前端零直连；
+// attractions 面经 planningApi 代理）。KNOWLEDGE_BASE 常量保留（环境自检面引用）。
 
 /**
  * 统一错误信息提取（F87）：优先后端 message，其次 axios 错误文本。
@@ -345,6 +346,23 @@ export function getErrorMessage(err: unknown): string {
   // CT-A3：管理功能访问拒绝（40307）——透传后端 message
   if (e?.response?.data?.code === 40307) {
     return e?.response?.data?.message || '无权访问管理功能';
+  }
+  // CV-B4（op2）：管理编辑乐观并发冲突（40908）——toast 后端 message（提示刷新重试）
+  if (e?.response?.data?.code === 40908) {
+    return e?.response?.data?.message || '数据已被他人修改，请刷新后重试';
+  }
+  // CV-D2：账号禁用/令牌版本不符（40310）——清登录态跳登录（旧令牌按版本失效面）
+  if (e?.response?.data?.code === 40310) {
+    clearAuth();
+    redirectToLogin();
+    return e?.response?.data?.message || '账号已被禁用或密码已重置，请重新登录';
+  }
+  // CV-D3：管理用户守卫（40311 最后管理员 409 / 40312 自操作 403）——透传后端 message
+  if (e?.response?.data?.code === 40311) {
+    return e?.response?.data?.message || '不能移除或禁用最后一个活跃管理员';
+  }
+  if (e?.response?.data?.code === 40312) {
+    return e?.response?.data?.message || '不能对自己执行该操作';
   }
   const msg = e?.response?.data?.message || e?.message || '';
   const code = e?.response?.data?.code;

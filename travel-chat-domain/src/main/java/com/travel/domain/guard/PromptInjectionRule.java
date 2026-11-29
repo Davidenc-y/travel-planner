@@ -2,6 +2,7 @@ package com.travel.domain.guard;
 
 import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.text.Normalizer;
@@ -25,6 +26,7 @@ import java.util.List;
  * {@code travel.guard.enabled=false}（整体回滚开关）时不校验词表。</p>
  */
 @Slf4j
+@Order(10)
 @Component
 public class PromptInjectionRule implements GuardRule, GuardVocabRefreshListener.StagedReload { // BZ-1b: framework SPI + CM-A3 两阶段热更
 
@@ -73,11 +75,14 @@ public class PromptInjectionRule implements GuardRule, GuardVocabRefreshListener
                     "travel.guard.prompt-injection.block-keywords 未配置：注入防护词表已收敛为配置单源"
                             + "（classpath:application-chat.yml），拒绝以空词表静默放行");
         }
-        List<String> newBlock = List.copyOf(block);
-        List<String> newWarn = warn == null ? List.of() : List.copyOf(warn);
+        // CV-G8 ③：最短词长门（minTermLength 默认 1=零过滤；审计段置 2 后短词面装载期剔除）
+        List<String> newBlock = List.copyOf(props.filterTerms(block));
+        List<String> newWarn = warn == null ? List.of() : List.copyOf(props.filterTerms(warn));
         // CM-A2：编译期过滤+预归一（每消息免逐词重复归一；block 匹配循环保持逐词子串判定）
+        // CV 审计修复：编译面必须以**过滤后**的 newBlock 为源——check()/matchedKeywords() 匹配的是
+        // compiledBlockKeywords；首版从未过滤的 block 编译，minTermLength 对拦截面是半死开关。
         List<String> newCompiled = com.agentic.framework.core.content.GuardTextNormalizer
-                .compileMatchKeywords(block, "prompt-injection.block");
+                .compileMatchKeywords(newBlock, "prompt-injection.block");
         return () -> {
             this.blockKeywords = newBlock;
             this.warnKeywords = newWarn;
@@ -109,7 +114,7 @@ public class PromptInjectionRule implements GuardRule, GuardVocabRefreshListener
                 // BV-2：拒绝消息通用化——命中词只进服务端日志，不回显给调用方
                 // （回显=防御词表探测面：调用方可逐词试探勾勒过滤词表）
                 log.warn("[PromptGuard] 命中高危注入关键词并拦截: userId={}, keyword={}", userId, kw);
-                return GuardResult.deny("输入包含不安全指令");
+                return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.PROMPT_INJECTION, "输入包含不安全指令");
             }
         }
         // CM-A2：warn 多词两侧对称切 structural 视图（旧形 kw 侧仅小写未归一=含空格词永不命中）

@@ -56,6 +56,7 @@ public class ReadonlyDataSourceConfig {
         hc.setMinimumIdle(0);
         hc.setConnectionTimeout(3000);
         hc.setPoolName("structquery-readonly");
+        hc.setReadOnly(true); // CV-C5（op4）：连接级只读护栏（池面；写路径=驱动层拒绝）
         try {
             cached = new HikariDataSource(hc);
             log.info("[ReadonlyDS] 只读数据源已建立: {}:{}/travel_planner", host, port);

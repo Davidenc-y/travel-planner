@@ -32,6 +32,9 @@ interface AuthContextType {
   username: string | null;
   avatar: string | null;
   isAdmin: boolean;
+  /** CV 审计修复：登录态下 /users/me 首次返回前为 false（isAdmin 初值 false=角色未知）——
+   *  依赖 isAdmin 的守卫须先等它，否则硬刷新直达管理页会把管理员误判为非管理员弹回首页 */
+  roleLoaded: boolean;
   token: string | null;
   isAuthenticated: boolean;
   /** BX-1f（F-6）：token 恢复进行中标记——恢复完成前页面守卫不得判定（整页直达首帧误判回落修复） */
@@ -50,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [roleLoaded, setRoleLoaded] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   // BX-1f（F-6）：初始 true=恢复未完成；恢复 effect 末尾（含无 token/过期分支）置 false
@@ -168,6 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUserId(userId);
       setUsername(username);
       setIsAdmin(false);
+      setRoleLoaded(false);
       setAvatar(null);
     applyMe();
   };
@@ -185,6 +190,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch {
       // 静默：刷新失败保持现状
+    } finally {
+      // 成功/失败都置真：守卫据此判定（失败时 isAdmin 保持现状），不永久停在骨架
+      setRoleLoaded(true);
     }
   };
 
@@ -214,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsername(null);
     setAvatar(null);
     setIsAdmin(false);
+    setRoleLoaded(false);
     // M5-1：主动登出整页跳转默认首页，避免与页面守卫 router.push('/login') 竞态
     window.location.assign('/');
   };
@@ -228,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       username,
       avatar,
       isAdmin,
+      roleLoaded,
       token,
       isAuthenticated: !!token,
       authLoading,

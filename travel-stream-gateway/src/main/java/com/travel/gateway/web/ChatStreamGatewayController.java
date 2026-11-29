@@ -93,13 +93,16 @@ public class ChatStreamGatewayController {
                 .stream(sessionId, rawBody, authorization, clientRequestId, clientAccept)
                 .map(resp -> {
                     Flux<DataBuffer> body = resp.getBody();
+                    // CV-A5：上游响应头 X-Turn-Attempt（控制器铸造的尝试引用）——断连转发
+                    // DELETE 时按同 ref 定向取消（planning 侧迟到/陈旧守卫的匹配依据）
+                    String attemptRef = resp.getHeaders().getFirst("X-Turn-Attempt");
                     if (body != null && disconnectCancelEnabled && clientMessageId != null) {
                         body = body.doFinally(sig -> {
                             // CP-A5（F-1 Fix5）：断连面扩 ON_ERROR——上游错误关闭同样非正常完成，
                             // 不转发=断连信号丢失第三通道（除 CANCEL 外唯一非 COMPLETE 终止形态）；
                             // COMPLETE 禁误转发=R3 律保持；60s 去重先例不变
                             if (sig == SignalType.CANCEL || sig == SignalType.ON_ERROR) {
-                                forwardCancel(sessionId, clientMessageId, authorization);
+                                forwardCancel(sessionId, clientMessageId, attemptRef, authorization);
                             }
                         });
                     }
@@ -127,9 +130,11 @@ public class ChatStreamGatewayController {
     /** CJ-B6③：断连取消转发——调 planningStreamClient.cancelStream（既有 DELETE 处理器同款
      *  委托路径，planning 端点=ChatController DELETE /sessions/{id}/messages/stream）；
      *  失败仅 WARN 不影响响应面（fire-and-forget subscribe）。 */
-    private void forwardCancel(String sessionId, String clientMessageId, String authorization) {
+    private void forwardCancel(String sessionId, String clientMessageId, String attemptRef,
+                               String authorization) {
         long now = System.currentTimeMillis();
-        String key = sessionId + "|" + clientMessageId;
+        // CV-A5：去重键含尝试引用（cm#attemptRef）——新尝试的断连取消不被旧尝试窗口吞掉
+        String key = sessionId + "|" + clientMessageId + "#" + attemptRef;
         Long last = LAST_CANCEL_AT.get(key);
         if (last != null && now - last < DEDUP_WINDOW_MS) {
             return;
@@ -139,7 +144,7 @@ public class ChatStreamGatewayController {
         }
         LAST_CANCEL_AT.put(key, now);
         try {
-            planningStreamClient.cancelStream(sessionId, clientMessageId, authorization)
+            planningStreamClient.cancelStream(sessionId, clientMessageId, attemptRef, authorization)
                     .subscribe(r -> log.info("[GatewayCancel] 断连取消已转发: sessionId={} cmid={} planningStatus={}",
                                     sessionId, clientMessageId, r.getStatusCode()),
                             e -> log.warn("[GatewayCancel] 断连取消转发失败（不影响响应面）: sessionId={} cmid={} err={}",
@@ -171,12 +176,14 @@ public class ChatStreamGatewayController {
     public Mono<ResponseEntity<String>> cancelStream(
             @PathVariable String sessionId,
             @RequestParam(value = "clientMessageId", required = false) String clientMessageId,
+            @RequestHeader(value = "X-Turn-Attempt", required = false) String attemptRef,
             @RequestHeader(value = "Authorization", required = false) String authorization,
             ServerWebExchange exchange) {
         Long userId = exchange.getAttribute(ReactiveJwtAuthFilter.ATTR_USER_ID);
         if (userId == null || userId <= 0) {
             return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
         }
-        return planningStreamClient.cancelStream(sessionId, clientMessageId, authorization);
+        // CV-A5：X-Turn-Attempt 透传（planning 侧按 ref 定向取消；缺头=planning 按回退开关裁决）
+        return planningStreamClient.cancelStream(sessionId, clientMessageId, attemptRef, authorization);
     }
 }

@@ -143,6 +143,11 @@ public final class LLMBudgetGuard {
         if (!budgetEnabled()) {
             return;
         }
+        // CV-H1③：限值 0=未配置 → fail-fast（业务默认 600k/3M 已退役；yml 显式值承载）
+        if (dailyTokens() <= 0 || hourlyTokens() <= 0) {
+            throw new IllegalStateException(
+                    "LLM budget limit 未配置（daily/hourly=0；CV-H1③ 业务默认值退役——业务 yml 须显式限值）");
+        }
         checkCount.incrementAndGet();
         rollIfNeeded();
         if (redisEnabled) {

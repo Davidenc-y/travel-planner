@@ -1,0 +1,290 @@
+package com.travel.common.geo;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.InputStream;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * CV-G2a：权威城市数据集单源（民政部·国家地名信息库快照确定性生成产物装载）。
+ *
+ * <p>开关 {@code travel.geo.city-catalog.enabled}（默认 false=完全旧行为=不装载数据集）；
+ * true 时启动期一次性装载 classpath {@code geo/cities-cn.json}（权威层：34 省级单列 +
+ * 392 城市）与 {@code geo/cities-cn-county.json}（扩展层：364 县级市）→ 不可变表。
+ * 缺资源文件 → fail-fast（IllegalStateException，E-15）。
+ *
+ * <p>设计约束：①省名不进城市识别表（cities() 只取 cities 层 shortName——省名当城市
+ * 过滤会零召回）②台湾补充条目 adcode=null（权威源资料暂缺不杜撰）③amapAdcodeOf
+ * 条目无该字段时回落 adcode（四直辖市爬虫面）。</p>
+ */
+public class CityCatalog {
+
+    /** 单条城市/省级条目（不可变面）。 */
+    public record Entry(String name, String shortName, String pinyin, String type,
+                        Integer adcode, String level, Integer amapAdcode) {
+    }
+
+    private final boolean enabled;
+
+    private final Map<String, Entry> citiesByName;
+
+    private final Map<String, Entry> provincesByName;
+
+    private final Map<String, Entry> countyByName;
+
+    private final Map<Integer, Entry> byAdcode;
+
+    public CityCatalog(boolean enabled) {
+        this.enabled = enabled;
+        if (!enabled) {
+            citiesByName = Map.of();
+            provincesByName = Map.of();
+            countyByName = Map.of();
+            byAdcode = Map.of();
+            matchKeys = Set.of();
+            return;
+        }
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode base = readResource("/geo/cities-cn.json", mapper);
+            JsonNode county = readResource("/geo/cities-cn-county.json", mapper);
+
+            Map<String, Entry> cities = new LinkedHashMap<>();
+            Map<String, Entry> provinces = new LinkedHashMap<>();
+            Map<Integer, Entry> byAd = new LinkedHashMap<>();
+            fill(base.get("cities"), cities, byAd);
+            fill(base.get("provinces"), provinces, byAd);
+
+            Map<String, Entry> countyMap = new LinkedHashMap<>();
+            fill(county.get("countyLevelCities"), countyMap, byAd);
+
+            citiesByName = Collections.unmodifiableMap(cities);
+            provincesByName = Collections.unmodifiableMap(provinces);
+            countyByName = Collections.unmodifiableMap(countyMap);
+            byAdcode = Collections.unmodifiableMap(byAd);
+            initMatchKeys();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(
+                    "CV-G2a：城市数据集装载失败（geo/cities-cn.json 缺资源文件=E-15 fail-fast）", e);
+        }
+    }
+
+    private static JsonNode readResource(String path, ObjectMapper mapper) throws java.io.IOException {
+        InputStream in = CityCatalog.class.getResourceAsStream(path);
+        if (in == null) {
+            throw new java.io.FileNotFoundException("classpath" + path);
+        }
+        return mapper.readTree(in);
+    }
+
+    private static void fill(JsonNode array, Map<String, Entry> into, Map<Integer, Entry> byAd) {
+        if (array == null || !array.isArray()) {
+            return;
+        }
+        for (JsonNode n : array) {
+            Integer adcode = n.path("adcode").isNull() || n.path("adcode").isMissingNode()
+                    ? null : n.path("adcode").asInt();
+            Integer amap = n.path("amapAdcode").isNull() || n.path("amapAdcode").isMissingNode()
+                    ? null : n.path("amapAdcode").asInt();
+            Entry e = new Entry(
+                    n.path("name").asText(),
+                    n.path("shortName").asText(),
+                    n.path("pinyin").asText(),
+                    n.path("type").asText(),
+                    adcode,
+                    n.path("level").asText(),
+                    amap);
+            into.put(e.shortName(), e);
+            if (e.adcode() != null) {
+                byAd.put(e.adcode(), e);
+            }
+        }
+    }
+
+    /** 数据集开关（false=完全旧行为面）。 */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /** 城市识别名集（cities 层 shortName；**不含省名**）。 */
+    public Set<String> cities() {
+        return citiesByName.keySet();
+    }
+
+    /** 省级名集（单列面）。 */
+    public Set<String> provinces() {
+        return provincesByName.keySet();
+    }
+
+    /** 扩展层（县级市）名集。 */
+    public Set<String> county() {
+        return countyByName.keySet();
+    }
+
+    public Entry byName(String shortName) {
+        return citiesByName.get(shortName);
+    }
+
+    /**
+     * CV 审计（G2 开关评估实弹抓出）："仅省名"判定——文本等于某省级条目的短名或全称，且不等于任何
+     * 城市条目的短名/全称（四个直辖市两集并存=不算仅省名）。省名不是城市过滤值：库内景点存地级市名，
+     * 用"海南"过滤会零召回。
+     */
+    public boolean isProvinceOnly(String text) {
+        if (text == null || text.isBlank() || !enabled) {
+            return false;
+        }
+        for (Entry e : citiesByName.values()) {
+            if (text.equals(e.shortName()) || text.equals(e.name())) {
+                return false;
+            }
+        }
+        for (Entry e : provincesByName.values()) {
+            if (text.equals(e.shortName()) || text.equals(e.name())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public Entry adcodeOf(int adcode) {
+        return byAdcode.get(adcode);
+    }
+
+    /** 高德 adcode（条目无该字段时回落 adcode——四直辖市爬虫面）。 */
+    public Integer amapAdcodeOf(String shortName) {
+        Entry e = citiesByName.get(shortName);
+        if (e == null) {
+            return null;
+        }
+        return e.amapAdcode() != null ? e.amapAdcode() : e.adcode();
+    }
+
+    // ==================== CV-G3：城市识别健壮性（robust 面） ====================
+
+    /** resolve 选项（健壮面参数载体；null 字段=该面关闭）。 */
+    public static final class ResolveOptions {
+        final java.util.Set<String> blocklist;
+        final java.util.Set<String> poiNames;
+        final java.util.Map<String, String> aliases;
+
+        private ResolveOptions(java.util.Set<String> blocklist,
+                               java.util.Set<String> poiNames,
+                               java.util.Map<String, String> aliases) {
+            this.blocklist = blocklist;
+            this.poiNames = poiNames;
+            this.aliases = aliases;
+        }
+
+        public static ResolveOptions of(java.util.Set<String> blocklist,
+                                        java.util.Set<String> poiNames,
+                                        java.util.Map<String, String> aliases) {
+            return new ResolveOptions(blocklist, poiNames, aliases);
+        }
+    }
+
+    /** G2a 简面： cities 层最长 contains 匹配（含全称键），无命中=null。 */
+    public String resolve(String text) {
+        if (text == null || text.isBlank() || !enabled) {
+            return null;
+        }
+        String n = normalizeBasic(text);
+        String best = null;
+        for (String key : matchKeys) {
+            if (n.contains(key) && (best == null || key.length() > best.length())) {
+                best = key;
+            }
+        }
+        return best == null ? null : canonical(best);
+    }
+
+    /** G3 健壮面：归一前置+单字别名禁用+块名单+POI 名抑制（options 非 robust 字段=关闭）。 */
+    public String resolve(String text, ResolveOptions o) {
+        if (!enabled) {
+            return null;
+        }
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String n = normalizeBasic(text);
+        // 候选键=cities 匹配键 ∪ 别名键（robust：单字别名键禁用）
+        String best = null;
+        for (String key : matchKeys) {
+            if (n.contains(key) && (best == null || key.length() > best.length())) {
+                best = key;
+            }
+        }
+        String bestAlias = null;
+        if (o != null && o.aliases != null) {
+            for (String k : o.aliases.keySet()) {
+                if (k.length() >= 2 && n.contains(k)
+                        && (bestAlias == null || k.length() > bestAlias.length())) {
+                    bestAlias = k;
+                }
+            }
+        }
+        String winner;
+        if (best != null && (bestAlias == null || best.length() >= bestAlias.length())) {
+            winner = canonical(best);
+        } else if (bestAlias != null && o != null) {
+            winner = o.aliases.get(bestAlias);
+        } else {
+            return null;
+        }
+        // POI 名抑制：胜出城市串被更长的已知 POI 名完整包含 → 丢弃信号（“中山陵→中山”族）
+        if (o != null && o.poiNames != null) {
+            for (String poi : o.poiNames) {
+                if (poi.length() > winner.length() && poi.contains(winner) && n.contains(poi)) {
+                    return null;
+                }
+            }
+        }
+        // 块名单：胜出词命中黑名单 → 丢弃
+        if (o != null && o.blocklist != null && o.blocklist.contains(winner)) {
+            return null;
+        }
+        return winner;
+    }
+
+    /** 基础归一（NFKC+零宽族剥离+小写；无 core 依赖=独立面，繁简折叠面归调用方归一前置） */
+    private static String normalizeBasic(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC)
+                .replaceAll("[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]", "")
+                .toLowerCase();
+    }
+
+    /** 匹配键集（robust 装载面：短名∪全称；城市层 only）。 */
+    private Set<String> matchKeys = Set.of();
+
+    /** 匹配键 → 规范短名（CV 审计修复：全称键命中须归一为短名——库内 city 值=短名，
+     *  返回"杭州市"会直接成为过滤条件导致零召回）。 */
+    private Map<String, String> canonicalByKey = Map.of();
+
+    /** G3：robust 匹配键初始化（短名∪全称； enabled 时调用一次）。 */
+    public void initMatchKeys() {
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+        Map<String, String> canonical = new LinkedHashMap<>();
+        for (Map.Entry<String, Entry> e : citiesByName.entrySet()) {
+            keys.add(e.getKey());
+            canonical.put(e.getKey(), e.getKey());
+            if (e.getValue().name() != null) {
+                keys.add(e.getValue().name());
+                canonical.put(e.getValue().name(), e.getKey());
+            }
+        }
+        this.matchKeys = Collections.unmodifiableSet(keys);
+        this.canonicalByKey = Collections.unmodifiableMap(canonical);
+    }
+
+    /** 匹配键 → 规范短名（非目录键=原样）。 */
+    private String canonical(String key) {
+        return canonicalByKey.getOrDefault(key, key);
+    }
+}

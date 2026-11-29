@@ -27,11 +27,8 @@ public interface BehaviorProfileService {
     /** 行为画像查询（无则 Optional.empty）。 */
     Optional<UserBehaviorProfile> getBehavior(Long userId);
 
-    /** 开关控制的重算（关闭=零副作用）。 */
+    /** 开关控制的重算（关闭=零副作用）。同步重算本体仅实现类内部使用（CV-I1⑧/CV 审计：自接口退役）。 */
     void recomputeIfEnabled(Long userId);
-
-    /** 行为画像重算（聚合→写回）。 */
-    UserBehaviorProfile recompute(Long userId);
 
     /** 可靠性门槛（D-Q2）：行程数或会话数达门槛才可注入。 */
     boolean isReliable(UserBehaviorProfile row);

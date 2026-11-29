@@ -25,10 +25,6 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "travel.rag.query-understanding")
 public class QueryUnderstandingProperties {
 
-    /** E-148：六核心型固定序（CH-A5 词表扩展只增 yml 词面，型集合扩展须同步本清单） */
-    private static final List<String> REQUIRED_TYPES =
-            List.of("CULTURE", "NATURE", "FOOD", "SHOPPING", "FAMILY", "LEISURE");
-
     /** LLM 结构化抽取开关；false 时仅用启发式（零 LLM 成本） */
     private boolean enabled = true;
 
@@ -52,6 +48,17 @@ public class QueryUnderstandingProperties {
     @NotEmpty(message = "travel.rag.query-understanding.cities must be configured in yml (E-148 single-source)")
     private List<String> cities = new ArrayList<>();
 
+    /** CV-G2b：扩展层键（默认空；catalog enabled 时并入=cities 内联不读） */
+    private List<String> citiesExtra = new ArrayList<>();
+
+    public List<String> getCitiesExtra() {
+        return citiesExtra;
+    }
+
+    public void setCitiesExtra(List<String> citiesExtra) {
+        this.citiesExtra = citiesExtra;
+    }
+
     /** CJ-D4→CK-D2c（G-29）：名称型查询定位词（yml 单源 travel.rag.query-understanding.locate-words；
      *  码内默认删+@NotEmpty 镜像 cities 模式；显式 yml 清空=启动失败）。 */
     @NotEmpty(message = "travel.rag.query-understanding.locate-words must be configured in yml (E-148 single-source)")
@@ -74,14 +81,7 @@ public class QueryUnderstandingProperties {
     public java.util.Map<String, String> cityAliasMap() {
         java.util.Map<String, String> parsed = cityAliasMapView;
         if (parsed == null) {
-            java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
-            for (String pair : cityAliases) {
-                int idx = pair.indexOf('=');
-                if (idx > 0 && idx < pair.length() - 1) {
-                    m.put(pair.substring(0, idx).trim(), pair.substring(idx + 1).trim());
-                }
-            }
-            parsed = java.util.Collections.unmodifiableMap(m);
+            parsed = com.travel.common.geo.CityAliases.parse(cityAliases); // CV-H6⑤：解析单点
             cityAliasMapView = parsed;
         }
         return parsed;
@@ -97,6 +97,9 @@ public class QueryUnderstandingProperties {
     /** 类型 → 触发关键词（启发式兜底）——E-148（CH-A2）：yml 单源（type-keywords），码内初始化块已删 */
     private Map<String, List<String>> typeKeywords = new LinkedHashMap<>();
 
+    /** CV-G4b：型→展示标签单源（yml type-labels；原前端 constants ATTRACTION_TYPE_LABELS retired） */
+    private Map<String, String> typeLabels = new LinkedHashMap<>();
+
     /**
      * M8-2：type 同义词表（M7-8 幻觉校验用，与 typeKeywords 单源合并）。
      *
@@ -106,14 +109,31 @@ public class QueryUnderstandingProperties {
     private Map<String, List<String>> typeSynonyms = new LinkedHashMap<>();
 
     /** E-148（CH-A2）fail-fast：六型词表必配且非空（yml 缺失/删词即启动失败，禁静默空词表面） */
+    /** CV-G2b：catalog enabled → cities = CityCatalog.cities() ∪ cities-extra（校验前合并） */
     @PostConstruct
-    void validateSixTypesNonEmpty() {
+    void mergeCatalogCities() {
+        if (cityCatalog != null && cityCatalog.isEnabled()) {
+            java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(cityCatalog.cities());
+            if (citiesExtra != null) {
+                merged.addAll(citiesExtra);
+            }
+            cities = new java.util.ArrayList<>(merged);
+        }
+    }
+
+    /** CV-G2b：城市目录（optional 注入面） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.common.geo.CityCatalog cityCatalog;
+
+    /** CV-G4a：必填类型集=type-keywords 键集（配置驱动；REQUIRED_TYPES 码内常量 retired） */
+    @PostConstruct
+    void validateTypeKeywordsNonEmpty() {
         // CJ-D4：locate-words fail-fast 非空（显式 yml 清空=启动失败；字段默认=迁移前 5 词同值）
         if (locateWords == null || locateWords.isEmpty()) {
             throw new IllegalStateException(
                     "travel.rag.query-understanding.locate-words 未配置或为空——名称型查询定位词已收敛为配置单源");
         }
-        List<String> missing = REQUIRED_TYPES.stream()
+        List<String> missing = typeKeywords.keySet().stream()
                 .filter(t -> typeKeywords.get(t) == null || typeKeywords.get(t).isEmpty()
                         || typeSynonyms.get(t) == null || typeSynonyms.get(t).isEmpty())
                 .toList();

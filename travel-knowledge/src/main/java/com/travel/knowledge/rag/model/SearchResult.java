@@ -47,6 +47,15 @@ public class SearchResult extends RagResult {
     @EqualsAndHashCode.Exclude
     private Boolean exactMatch;
 
+    /**
+     * CV-E1：rerank 相关分（DashScope relevance_score 回填；仅进程内排序用瞬态字段）。
+     * {@code @JsonIgnore}：不进对外 JSON（SearchResultDTO 18 键分表契约冻结）；
+     * {@code exclude} 于 equals/hashCode：排序信号不参与相等判定（exactMatch 同律）。
+     */
+    @JsonIgnore
+    @EqualsAndHashCode.Exclude
+    private Double rerankScore;
+
     // ===== M8-1：结构化事实字段（由 AttractionEnricher 从 MySQL t_attraction 补全）=====
     // null 语义约定（全链统一，M8-2/3/4 依赖）：字段为 null 表示知识库无此数据
     //（触发 M8-4 联网兜底判定）；禁止使用空字符串（enricher 统一转换为 null）。

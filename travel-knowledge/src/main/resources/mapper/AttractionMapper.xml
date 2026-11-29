@@ -42,23 +42,6 @@
         UPDATE t_attraction_metric SET indexed = 1 WHERE attraction_id = #{id}
     </update>
 
-    <!-- BU-3b-iv-a：按城市查询迁 JOIN（排序面 rating 已分表，同视图形态） -->
-    <select id="findByCity" resultType="com.travel.knowledge.view.AttractionView">
-        SELECT
-            a.id, a.name, a.city, a.district, a.type, a.description,
-            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
-            a.created_at, a.updated_at,
-            m.rating, m.rating_count AS ratingCount, m.ticket_price AS ticketPrice,
-            m.free_entry AS freeEntry, m.open_hours AS openHours,
-            m.open_hours_norm AS openHoursNorm, m.recommended_duration AS recommendedDuration,
-            m.recommended_duration_min AS recommendedDurationMin,
-            m.enrich_source AS enrichSource, m.enrich_updated_at AS enrichUpdatedAt, m.indexed
-        FROM t_attraction a
-        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
-        WHERE a.city = #{city}
-        ORDER BY m.rating DESC
-    </select>
-
     <!-- 统计景点总数 -->
     <select id="countAll" resultType="long">
         SELECT COUNT(*) FROM t_attraction
@@ -115,6 +98,50 @@
             </if>
             <if test="type != null and type != ''">
                 AND a.type = #{type}
+            </if>
+        </where>
+        ORDER BY m.rating DESC, a.id ASC
+    </select>
+
+    <!-- CV-D5：管理列表筛选面（keyword=name 前缀 LIKE 参数绑定；indexed=指标面；同 selectViewPage 主体） -->
+    <select id="selectViewPageFiltered" resultType="com.travel.knowledge.view.AttractionView">
+        SELECT
+            a.id, a.name, a.city, a.district, a.type, a.description,
+            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
+            a.created_at, a.updated_at,
+            m.rating,
+            m.rating_count AS ratingCount,
+            m.ticket_price AS ticketPrice,
+            m.free_entry AS freeEntry,
+            m.open_hours AS openHours,
+            m.open_hours_norm AS openHoursNorm,
+            m.recommended_duration AS recommendedDuration,
+            m.recommended_duration_min AS recommendedDurationMin,
+            m.enrich_source AS enrichSource,
+            m.enrich_updated_at AS enrichUpdatedAt,
+            m.indexed
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        <where>
+            <if test="cityList != null and cityList.size() > 0">
+                <choose>
+                    <when test="cityList.size() == 1">
+                        AND a.city = #{cityList[0]}
+                    </when>
+                    <otherwise>
+                        AND a.city IN
+                        <foreach collection="cityList" item="c" open="(" separator="," close=")">#{c}</foreach>
+                    </otherwise>
+                </choose>
+            </if>
+            <if test="type != null and type != ''">
+                AND a.type = #{type}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND a.name LIKE CONCAT(#{keyword}, '%')
+            </if>
+            <if test="indexed != null">
+                AND m.indexed = #{indexed}
             </if>
         </where>
         ORDER BY m.rating DESC, a.id ASC

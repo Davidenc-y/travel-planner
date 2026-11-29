@@ -29,4 +29,36 @@ public class EtlProperties {
 
     /** 单条 ETL 限流等待/执行兜底（毫秒，默认 60s） */
     private long timeoutMs = 60_000L;
+
+    /** CV-B5（op2）：手动扫描开关（内部端点 POST /etl/scan；默认 true） */
+    private boolean scanManualEnabled = true;
+
+    public boolean isScanManualEnabled() {
+        return scanManualEnabled;
+    }
+
+    public void setScanManualEnabled(boolean scanManualEnabled) {
+        this.scanManualEnabled = scanManualEnabled;
+    }
+
+    /** CV-B1：outbox 嵌套段（键 travel.etl.outbox.*） */
+    private final Outbox outbox = new Outbox();
+
+    public Outbox getOutbox() {
+        return outbox;
+    }
+
+    /** CV-B1（op2）：outbox 守卫配置载体（同文件嵌套类先例=AgenticStreamProperties.DeleteCancel）。 */
+    public static class Outbox {
+        /** 重索引 FAILED 累计次数上限（≥上限置 DEAD 停止空转重投，留人工回放）。 */
+        private int maxRetry = 5;
+
+        public int getMaxRetry() {
+            return maxRetry;
+        }
+
+        public void setMaxRetry(int maxRetry) {
+            this.maxRetry = maxRetry;
+        }
+    }
 }

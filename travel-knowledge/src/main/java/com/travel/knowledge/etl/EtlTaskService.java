@@ -1,0 +1,25 @@
+package com.travel.knowledge.etl;
+
+import com.travel.knowledge.entity.EtlTask;
+
+/**
+ * CV-B3：ETL/重索引任务进度面（状态机 PENDING→RUNNING→SUCCESS/PARTIAL/FAILED；
+ * 到位判定 done+failed>=total；failed>0 → PARTIAL，done==0 → FAILED）。
+ */
+public interface EtlTaskService {
+
+    /** 创建任务行（status=PENDING；taskType=SINGLE/BATCH/SCAN）。 */
+    EtlTask create(String taskType, int total, Long operatorId);
+
+    /** 置 RUNNING。 */
+    void start(String taskId);
+
+    /** done+1；全部到位 → SUCCESS（failed==0 前提下）。 */
+    void recordSuccess(String taskId);
+
+    /** failed+1；到位后 failed>0 → PARTIAL，done==0 → FAILED。error 截 500 字符。 */
+    void recordFailure(String taskId, String error);
+
+    /** 读取任务行（不存在返回 null）。 */
+    EtlTask get(String taskId);
+}

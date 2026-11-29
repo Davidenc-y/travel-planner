@@ -41,27 +41,44 @@ public class ExternalApiGuard {
      * （降级面由宿主 action 的返回语义决定）。
      */
     public <T> Optional<T> execute(String apiTag, Supplier<Optional<T>> action) {
+        return executeWithReason(apiTag, action).value();
+    }
+
+    /** CV-B6b：拒绝原因枚举（四类供宿主区分全局止轮与单次跳过）。 */
+    public enum Reject {
+        NONE, QUOTA, BREAKER_OPEN, PROBE_BUSY, ACTION_FAILED
+    }
+
+    /** CV-B6b：带原因的结果 record。 */
+    public record Outcome<T>(Optional<T> value, Reject reject) {
+    }
+
+    /**
+     * CV-B6b：reason-aware 版本——管线与 execute 逐行同构；四类拒绝原因供宿主
+     * 区分全局止轮（QUOTA）与单次跳过（BREAKER_OPEN/PROBE_BUSY/ACTION_FAILED）。
+     */
+    public <T> Outcome<T> executeWithReason(String apiTag, Supplier<Optional<T>> action) {
         String prefix = apiTag == null ? "" : apiTag + " ";
         if (!quota.tryAcquire(apiTag)) {
-            return Optional.empty();
+            return new Outcome<>(Optional.empty(), Reject.QUOTA);
         }
         throttle.waitIfNeeded();
         if (breaker.isOpen()) {
             log.warn("[{}] {}熔断中，跳过真实调用", logTag, prefix);
-            return Optional.empty();
+            return new Outcome<>(Optional.empty(), Reject.BREAKER_OPEN);
         }
         boolean probe = breaker.state() == CircuitBreaker.State.HALF_OPEN;
         if (probe && !breaker.tryAcquireProbe()) {
-            return Optional.empty();
+            return new Outcome<>(Optional.empty(), Reject.PROBE_BUSY);
         }
         try {
             Optional<T> result = action.get();
             breaker.recordSuccess();
-            return result;
+            return new Outcome<>(result, Reject.NONE);
         } catch (Exception e) {
             breaker.recordFailure();
             log.warn("[{}] {}调用异常: {}", logTag, prefix, e.getMessage());
-            return Optional.empty();
+            return new Outcome<>(Optional.empty(), Reject.ACTION_FAILED);
         } finally {
             if (probe) {
                 breaker.releaseProbe();

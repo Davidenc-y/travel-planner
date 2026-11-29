@@ -1,7 +1,6 @@
 package com.travel.domain.pipeline;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
@@ -21,31 +20,24 @@ import java.util.Map;
  * 常量（乙侧独立声明+契约注释，禁从 knowledge/common 引用——审计窗合线做两侧一致
  * 静态断言）。</p>
  */
-@Slf4j
 @Component
-@RequiredArgsConstructor
+// CV 审计修复（P0 启动阻断）：@RequiredArgsConstructor 为 final delegate 再生成一个构造器，与下方手写构造器并存
+// 且均无 @Autowired 标记=Spring 无法择一（No default constructor found），planning 启动即败；只保留手写构造器。
 public class CityCorpusInvalidationSubscriber implements MessageListener {
 
-    private final CityCorpusCache cache;
-    private final ObjectMapper objectMapper;
+    // CV-H6①：失效订阅逻辑上收框架通用件（频道/处理器由业务 bean 提供=参数化委托面）
+    private final com.agentic.framework.cache.pubsub.CacheInvalidationSubscriber delegate;
+
+    public CityCorpusInvalidationSubscriber(CityCorpusCache cache, ObjectMapper objectMapper) {
+        this.delegate = new com.agentic.framework.cache.pubsub.CacheInvalidationSubscriber(
+                objectMapper,
+                CityCorpusInvalidationPubSubConfig.TYPE_CITY_COUNTS,
+                cache::invalidate,
+                "CacheInvalidationSub");
+    }
 
     @Override
-    @SuppressWarnings("unchecked")
     public void onMessage(Message message, byte[] pattern) {
-        if (message == null || message.getBody() == null) {
-            return;
-        }
-        try {
-            Map<String, Object> payload = objectMapper.readValue(message.getBody(), Map.class);
-            Object type = payload == null ? null : payload.get("type");
-            if (CityCorpusInvalidationPubSubConfig.TYPE_CITY_COUNTS.equals(type)) {
-                cache.invalidate();
-                log.info("[CacheInvalidationSub] city-counts 失效广播已消费（快照置空）");
-            } else {
-                log.debug("[CacheInvalidationSub] 无关 type={} 忽略", type);
-            }
-        } catch (Exception e) {
-            log.warn("[CacheInvalidationSub] 忽略非法失效广播: {}", e.getMessage());
-        }
+        delegate.onMessage(message, pattern);
     }
 }

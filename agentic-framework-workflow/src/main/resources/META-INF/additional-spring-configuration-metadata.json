@@ -1,40 +1,34 @@
 {
-  "properties": [
-    {
-      "name": "agentic.workflow.enabled",
-      "type": "java.lang.Boolean",
-      "defaultValue": "true",
-      "description": "框架工作流装配总开关"
-    },
-    {
-      "name": "agentic.chat.cancellation.enabled",
-      "type": "java.lang.Boolean",
-      "description": "会话取消广播开关（BL-2a 条件键迁移；运行时观察键同步面）",
-      "defaultValue": "true"
-    },
-    {
-      "name": "agentic.workflow.task.max-depth",
-      "type": "java.lang.Integer",
-      "defaultValue": 2,
-      "description": "CK-B5：组合深度帽（E-155 现行为=2；帽经构造参数注入宿主）"
-    },
-    {
-      "name": "agentic.workflow.task.cancel-on-interrupt",
-      "type": "java.lang.Boolean",
-      "defaultValue": "false",
-      "description": "B2/CI：中断即取消组合面任务（CL-B2 已翻 true 双载体）"
-    },
-    {
-      "name": "agentic.workflow.task.unit-deadline-ms",
-      "type": "java.lang.Long",
-      "defaultValue": "0",
-      "description": "单元墙钟截止（0=不限；B2 相位预算墙）"
-    },
-    {
-      "name": "agentic.workflow.subagent-order",
-      "type": "java.util.List<java.lang.String>",
-      "description": "子代理声明顺序（框架收敛面；业务 order 注入宿主）"
-    }
-  ],
-  "hints": []
+    "properties": [
+        {
+            "name": "agentic.workflow.enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": "true",
+            "description": "框架工作流装配总开关"
+        },
+        {
+            "name": "agentic.workflow.task.max-depth",
+            "type": "java.lang.Integer",
+            "defaultValue": 2,
+            "description": "CK-B5：组合深度帽（E-155 现行为=2；帽经构造参数注入宿主）"
+        },
+        {
+            "name": "agentic.workflow.task.cancel-on-interrupt",
+            "type": "java.lang.Boolean",
+            "defaultValue": "false",
+            "description": "B2/CI：中断即取消组合面任务（CL-B2 已翻 true 双载体）"
+        },
+        {
+            "name": "agentic.workflow.task.unit-deadline-ms",
+            "type": "java.lang.Long",
+            "defaultValue": "0",
+            "description": "单元墙钟截止（0=不限；B2 相位预算墙）"
+        },
+        {
+            "name": "agentic.workflow.subagent-order",
+            "type": "java.util.List<java.lang.String>",
+            "description": "子代理声明顺序（框架收敛面；业务 order 注入宿主）"
+        }
+    ],
+    "hints": []
 }

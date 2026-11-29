@@ -313,7 +313,7 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
             log.info("[MemoryConsolidation] session={} dedup={}", sessionId, deleted);
             // RK-12/D-3：去重删除计数（终态快照供 lambda 捕获）
             final long deletedCount = deleted;
-            registryIfPresent().ifPresent(r -> r.counter("memory.consolidation.dedup.deleted").increment(deletedCount));
+            registryIfPresent().ifPresent(r -> r.counter("travel.memory.consolidation.dedup.deleted").increment(deletedCount));
         }
         return deleted;
     }
@@ -461,7 +461,7 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
         }
         log.info("[MemoryConsolidation] session={} distill=1 entities={}", sessionId, entities.size());
         // RK-12/D-3：蒸馏写入计数
-        registryIfPresent().ifPresent(r -> r.counter("memory.consolidation.distill.written").increment());
+        registryIfPresent().ifPresent(r -> r.counter("travel.memory.consolidation.distill.written").increment());
         return 1;
     }
 
@@ -486,18 +486,9 @@ public class MemoryConsolidationServiceImpl implements MemoryConsolidationServic
         return body;
     }
 
+    /** CV-H6⑥：sha256 收敛 MemoryTextSupport 单点（原双副本同体 util 退役）。 */
     private static String sha256(String text) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(text.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : bytes) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            return Integer.toHexString(text.hashCode());
-        }
+        return com.travel.domain.service.support.MemoryTextSupport.sha256(text);
     }
 
     /**

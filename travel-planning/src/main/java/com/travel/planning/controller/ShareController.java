@@ -1,5 +1,6 @@
 package com.travel.planning.controller;
 
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.result.R;
 import com.travel.planning.service.itinerary.ItineraryService;
@@ -29,7 +30,7 @@ public class ShareController {
     @GetMapping("/{token}")
     public R<ItineraryResponseDTO> getShared(@PathVariable String token) {
         Long itineraryId = shareTokenService.parse(token)
-                .orElseThrow(() -> new com.travel.common.exception.BusinessException(40401, "分享链接无效或已过期"));
+                .orElseThrow(() -> new com.travel.common.exception.BusinessException(ErrorCode.NOT_FOUND, "分享链接无效或已过期"));
         return R.ok(itineraryService.getByIdForShare(itineraryId));
     }
 }

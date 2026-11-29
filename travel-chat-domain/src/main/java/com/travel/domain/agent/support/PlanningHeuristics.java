@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
 import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.common.util.UserFence;
+import com.agentic.framework.core.content.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -42,7 +42,7 @@ public class PlanningHeuristics implements IntentHeuristics {
     }
 
     @Override
-    public boolean looksLikePlanningRequest(String userInput) {
+    public boolean looksLikePrimaryIntent(String userInput) {
         if (userInput == null || userInput.isBlank()) {
             return false;
         }

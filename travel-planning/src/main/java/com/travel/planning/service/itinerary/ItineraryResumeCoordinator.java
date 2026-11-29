@@ -16,6 +16,7 @@ import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.entity.profile.TravelProfile;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ItineraryGenerationException;
 import com.travel.common.util.JsonUtils;
 import com.travel.memory.facade.MemoryFacade;
@@ -68,11 +69,11 @@ public class ItineraryResumeCoordinator {
     /** M4-9/P1-5：显式断点续跑入口（守卫 + 归属校验）。 */
     public ItineraryResponseDTO resume(Long id, Long userId) {
         if (userId == null || userId <= 0) {
-            throw new BusinessException(40101, "用户未登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户未登录");
         }
         Itinerary task = itineraryMapper.selectById(id);
         if (task == null) {
-            throw new BusinessException(40401, "行程不存在: " + id);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + id);
         }
         if (!userId.equals(task.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
@@ -82,9 +83,9 @@ public class ItineraryResumeCoordinator {
                 || ("GENERATING".equals(status) && isZombie(task));
         if (!resumable) {
             if ("GENERATING".equals(status)) {
-                throw new BusinessException(40905, "行程正在生成中，请稍后重试");
+                throw new BusinessException(ErrorCode.ITINERARY_PROCESSING, "行程正在生成中，请稍后重试");
             }
-            throw new BusinessException(40903, "行程当前状态不支持继续生成: " + status);
+            throw new BusinessException(ErrorCode.ITINERARY_NOT_RESUMABLE, "行程当前状态不支持继续生成: " + status);
         }
         return resumeExisting(task);
     }

@@ -23,6 +23,10 @@ import java.util.List;
  */
 @Component
 public class AttractionLinkAnnotator {
+    /** CV-F8（op1）：Markdown 元字符集合（名称含任一=链接面禁用）。 */
+    private static final java.util.regex.Pattern META_CHARS = java.util.regex.Pattern.compile(
+            "[]\\[(\n`]");
+
 
     private final boolean enabled;
     private final int maxLinks;
@@ -41,8 +45,11 @@ public class AttractionLinkAnnotator {
             return content;
         }
         // 1) 过滤：长度>=2、去重、按长度降序（长名优先防子串吞并）
+        // CV-F8（op1，#92）：名称含 Markdown 元字符（] [ ( ) 换行 反引号）→ 不加链接
+        // （防名称文本被折断成外链逃逸面；链接构造在名称纯文本前提下方安全）
         List<String> names = candidateNames.stream()
                 .filter(n -> n != null && n.length() >= 2)
+                .filter(n -> !META_CHARS.matcher(n).find())
                 .distinct()
                 .sorted((a, b) -> Integer.compare(b.length(), a.length()))
                 .toList();

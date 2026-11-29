@@ -9,6 +9,13 @@ import { PLANNING_BASE, planningApi, getAccessTokenMemory } from './http';
  */
 export const STREAM_BASE = process.env.NEXT_PUBLIC_STREAM_BASE || PLANNING_BASE;
 
+/**
+ * CV-H8a slice four: client degradation report (fire-and-forget; backend counts in memory only).
+ */
+export function reportClientEvent(body: { type: string; detail?: string }) {
+  return planningApi.post<R<void>>('/api/v1/client-events', body);
+}
+
 // ==================== Chat ====================
 export const chatApi = {
   createSession: (title?: string) =>
@@ -29,9 +36,9 @@ export const chatApi = {
       ...(preferences && Object.keys(preferences).length > 0 ? { preferences } : {}),
     }),
   /** M4-9：显式关闭会话（归档+收口摘要；禁止 beforeunload 触发） */
-  /** M28-15：系统提示消息落库（锚定切换等事件，会话内中央小字持久显示） */
-  appendSystemNote: (sessionId: string, content: string) =>
-    planningApi.post<R<void>>(`/api/v1/chat/sessions/${sessionId}/system-note`, { content }),
+  /** M28-15/CV-F4：系统提示消息落库（类型化模板：type+params；服务端渲染消毒） */
+  appendSystemNote: (sessionId: string, type: string, params?: Record<string, string>) =>
+    planningApi.post<R<void>>(`/api/v1/chat/sessions/${sessionId}/system-note`, { type, params }),
   closeSession: (sessionId: string) =>
     planningApi.post<R<{ archived: boolean; finalized: boolean }>>(`/api/v1/chat/sessions/${sessionId}/close`),
   /** M5-1：更新会话标题（双击编辑保存） */

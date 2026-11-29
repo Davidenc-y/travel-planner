@@ -15,6 +15,9 @@ import java.util.function.Supplier;
  */
 public class TurnCancellation {
 
+    /** CV-A1（E-188）：尝试身份未知（含旧调用点未携带身份的过渡形态），作通配处理 */
+    public static final long ATTEMPT_UNKNOWN = 0L;
+
     /** 永不取消的空实现（无取消语义调用点/测试用） */
     public static final TurnCancellation NOOP = new TurnCancellation(null) {
         @Override
@@ -45,6 +48,8 @@ public class TurnCancellation {
 
     /** M6-42：所属轮次的 clientMessageId（可空；用于 TokenUsageInterceptor 取消短路） */
     private final String clientMessageId;
+    /** CV-A1（E-188）：尝试身份（同 cmid 的新尝试=新令牌；取消须校验身份） */
+    private final long attemptEpoch;
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private final AtomicReference<Disposable> disposable = new AtomicReference<>();
     /**
@@ -54,15 +59,35 @@ public class TurnCancellation {
     private volatile Supplier<Boolean> externalCancelCheck;
 
     public TurnCancellation() {
-        this(null);
+        this(null, ATTEMPT_UNKNOWN);
     }
 
     public TurnCancellation(String clientMessageId) {
+        this(clientMessageId, ATTEMPT_UNKNOWN);
+    }
+
+    /** CV-A1：完整尝试身份构造 */
+    public TurnCancellation(String clientMessageId, long attemptEpoch) {
         this.clientMessageId = clientMessageId;
+        this.attemptEpoch = attemptEpoch;
     }
 
     public String clientMessageId() {
         return clientMessageId;
+    }
+
+    /** CV-A1（E-188）：本令牌携带的尝试身份 */
+    public long attemptEpoch() {
+        return attemptEpoch;
+    }
+
+    /**
+     * CV-A1（E-188）：尝试身份匹配——cm 相等，且任一方身份未知（&lt;=0）视为通配，
+     * 双方已知则须全等（防异尝试令牌被误停）。
+     */
+    public boolean matches(String cm, long epoch) {
+        return cm != null && cm.equals(this.clientMessageId)
+                && (epoch <= 0 || attemptEpoch <= 0 || epoch == attemptEpoch);
     }
 
     /** 首次调用返回 true；同时 dispose 已注册订阅（响应式取消沿 Flux 上传） */

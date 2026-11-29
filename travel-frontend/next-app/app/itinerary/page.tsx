@@ -172,7 +172,7 @@ function ItineraryListContent() {
         title="我的行程"
         actions={
           <Link
-            href="/plan"
+            href="/chat"
             className="inline-flex"
           >
             <Button>

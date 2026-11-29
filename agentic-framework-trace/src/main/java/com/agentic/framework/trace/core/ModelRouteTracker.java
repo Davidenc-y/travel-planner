@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentMap;
  * M7 Batch 2：实际路由模型追踪（requestId → model）。
  *
  * <p>图流路径由 {@code ModelRouteInterceptor} 在模型调用线程记录，direct 路径由
- * ChatService 包裹捕获；AgentTraceCollector.end 消费（take）后写入 t_agent_trace.model_name。
+ * ChatService 包裹捕获；AgentTraceCollector.end 消费（take）后写入宿主 trace 表的模型名列。
  * 与 TokenUsageInterceptor 同为 requestId 侧信道，不依赖线程局部性。</p>
  */
 public class ModelRouteTracker {

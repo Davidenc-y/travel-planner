@@ -3,6 +3,8 @@ import type { NextRequest } from 'next/server';
 // RK-18/E-10：JWT exp 解析单源化（原本地 tokenExpired 与 lib/token.isTokenExpired 逐字等价；
 // 调用点 token && 守卫下 lib 版 !token→true 分支不可达，语义等价）
 import { isTokenExpired } from '@/lib/token';
+// CV-D6a：受保护面前缀匹配单源（新管理页自动受保护，不再逐页登记）
+import { isProtectedPath } from '@/lib/nav-config';
 // CN-A1b：CSP 单源化（lib/csp-policy.js buildCsp；指令集/序与原数组逐指令一致）
 import { buildCsp } from '@/lib/csp-policy';
 
@@ -10,12 +12,11 @@ import { buildCsp } from '@/lib/csp-policy';
  * 路由守卫（F91）：未登录访问受保护页 → /login。
  * 前端登录时由 auth-context 写入 accessToken cookie（F91 双写）。
  */
-const PROTECTED = ['/itinerary', '/chat', '/profile', '/admin/reliability']; // M23（E1/P-C）：/plan 已收敛为 /chat 重定向
 
 export function middleware(req: NextRequest) {
   const token = req.cookies.get('accessToken')?.value;
   const { pathname } = req.nextUrl;
-  const isProtected = PROTECTED.some((p) => pathname === p || pathname.startsWith(p + '/'));
+  const isProtected = isProtectedPath(pathname);
   if (isProtected && !token) {
     const url = req.nextUrl.clone();
     url.pathname = '/login';

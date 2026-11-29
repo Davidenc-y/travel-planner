@@ -1,8 +1,7 @@
 package com.travel.knowledge.structquery;
 
 import com.agentic.framework.structquery.exec.QueryAuditPort;
-import com.agentic.framework.structquery.model.StructQueryResult;
-import com.agentic.framework.structquery.model.StructQuerySpec;
+import com.agentic.framework.structquery.exec.QueryAuditRecord;
 import com.travel.common.entity.trace.AgentTrace;
 import com.travel.common.repository.AgentTraceMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -16,10 +15,12 @@ import java.time.LocalDateTime;
  * 单一 Mapper；KnowledgeTraceRecorder 同款 insert+best-effort try-catch WARN 形态）；
  * 零 DDL（init_mysql.sql:296 既有表）。
  *
- * <p>定位键 threadId=structquery:{schema}:{specHash}（sessionId/requestId 双填）；
- * content=spec 结构摘要（predicates 计数+sort 字段——E-170 精神：禁 query 原文词面入库）；
- * tokens=0（检索面无 LLM 消耗）；rows→outputLength。Mapper 缺位（MapperScan 未覆盖面）
- * =静默跳过=audit 面零行为回退。</p>
+ * <p>CV-C5（op5）：record 面全路径落库——status 直达 status 列；attrs（inputSummary）含
+ * entity/specSummary/counts/bindings 计数/costMs/rejectReason/userId；**不含问句原文与
+ * 谓词值原文**（specSummary=`字段:OP:值类型` 结构摘要面，bindings 仅计数=防 PII 落 trace）。
+ * 定位键 threadId=structquery:{entity}:{status+specHash}；tokens=0（检索面无 LLM 消耗）；
+ * rows→outputLength。Mapper 缺位（MapperScan 未覆盖面）=静默跳过=audit 面零行为回退。
+ * 旧签名 audit(spec,result,cost) 由接口 default 委托面承接（本类不再实现）。</p>
  */
 @Slf4j
 @Component
@@ -29,28 +30,31 @@ public class TAgentTraceQueryAuditAdapter implements QueryAuditPort {
     private AgentTraceMapper agentTraceMapper;
 
     @Override
-    public void audit(StructQuerySpec spec, StructQueryResult result, long costMs) {
-        if (agentTraceMapper == null) {
+    public void audit(QueryAuditRecord record) {
+        if (agentTraceMapper == null || record == null) {
             return; // optional 注入缺位=审计面静默（不阻断检索主流程）
         }
         try {
+            String entity = record.entity() == null ? "attraction" : record.entity();
+            String threadId = "structquery:" + entity + ":"
+                    + Integer.toHexString(java.util.Objects.hash(record.specSummary(), record.status()));
             AgentTrace t = new AgentTrace();
-            String schema = "attraction"; // 单 active schema 语义（YmlSchemaCatalog 单例面）
-            String specHash = Integer.toHexString(java.util.Objects.hash(
-                    spec == null ? null : spec.predicates(),
-                    spec == null ? null : spec.sortBy(),
-                    spec == null ? null : spec.topN()));
-            String threadId = "structquery:" + schema + ":" + specHash;
             t.setSessionId(threadId);
             t.setRequestId(threadId);
             t.setTraceType("structquery");
             t.setEndpoint("structquery");
             t.setCallPath("structquery");
-            t.setInputSummary("predicates="
-                    + (spec == null || spec.predicates() == null ? 0 : spec.predicates().size())
-                    + ",sortBy=" + (spec == null || spec.sortBy() == null ? "none" : spec.sortBy())
-                    + ",costMs=" + costMs);
-            t.setOutputLength(result == null || result.rows() == null ? 0 : result.rows().size());
+            t.setStatus(record.status()); // CV-C5：审计状态直达 status 列
+            // E-170/CV-C5 op5：结构摘要面入库（禁问句原文与谓词值原文）
+            t.setInputSummary("entity=" + entity
+                    + ",spec=" + record.specSummary()
+                    + ",counts=" + record.beforeCount() + "/" + record.afterCount()
+                    + "/" + record.unknownCount()
+                    + ",bindings=" + (record.bindings() == null ? 0 : record.bindings().size())
+                    + ",costMs=" + record.costMs()
+                    + (record.rejectReason() == null ? "" : ",reject=" + record.rejectReason())
+                    + (record.userId() == null ? "" : ",userId=" + record.userId()));
+            t.setOutputLength(record.afterCount());
             t.setStartTime(LocalDateTime.now());
             t.setEndTime(LocalDateTime.now());
             t.setCreatedAt(LocalDateTime.now());

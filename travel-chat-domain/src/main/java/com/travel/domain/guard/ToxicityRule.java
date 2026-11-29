@@ -2,6 +2,7 @@ package com.travel.domain.guard;
 
 import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.text.Normalizer;
@@ -20,7 +21,8 @@ import java.util.List;
  * 初表 10 词，方案定表禁自拟）；开启态空表 fail-fast 拒绝静默放行；
  * {@code travel.guard.enabled=false}（整体回滚开关）或独立子开关 false 时不校验。</p>
  *
- * <p>装配形态=@Component 组件扫描（PromptInjectionRule:28 同型实锚），由
+ * <p>装配形态=@Order(30)
+@Component 组件扫描（PromptInjectionRule:28 同型实锚），由
  * GuardDomainConfig 的 List&lt;GuardRule&gt; 注入自动收集，零额外装配行。
  * deny 理由为固定常量 {@link #DENY_REASON}——出码面（ChatGuardStep 40305）以
  * 理由判别（GuardResult 中立 record 不携带码）。</p>
@@ -81,7 +83,8 @@ public class ToxicityRule implements GuardRule, GuardVocabRefreshListener.Staged
             if (e.getValue() == null || e.getValue().isEmpty()) {
                 continue;
             }
-            aggregated.addAll(e.getValue());
+            // CV-G8 ③：最短词长门（装载期过滤；默认 1=零行为差）
+            aggregated.addAll(props.filterTerms(e.getValue()));
         }
         final int famCount = (int) families.entrySet().stream()
                 .filter(e -> e.getValue() != null && !e.getValue().isEmpty()).count();
@@ -119,7 +122,7 @@ public class ToxicityRule implements GuardRule, GuardVocabRefreshListener.Staged
             if (normalized.contains(kw)) {
                 // 命中词只进服务端日志不回显（防词表探测面，PromptInjectionRule 同规）
                 log.warn("[ToxicityGuard] 命中毒性关键词并拦截: userId={}, keyword={}", userId, kw);
-                return GuardResult.deny(DENY_REASON);
+                return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.TOXICITY, DENY_REASON);
             }
         }
         return GuardResult.allow();

@@ -36,6 +36,7 @@
         <module>agentic-framework-workflow</module>
         <module>agentic-framework-memory</module>
         <module>agentic-framework-structquery</module>
+        <module>agentic-framework-structquery-spring</module>
         <module>travel-chat-domain</module>
         <module>agentic-framework-gateway</module>
         <module>agentic-bom</module>

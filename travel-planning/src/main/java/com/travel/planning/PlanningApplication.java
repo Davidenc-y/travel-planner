@@ -35,7 +35,7 @@ import org.mybatis.spring.annotation.MapperScan;
         CommonMarker.class,         // travel-common（TokenAuthService/MybatisPlusConfig/FileStorageProperties）
         MemoryModuleMarker.class,   // travel-memory（com.travel.memory，E-1c 新增：V1 契约/治理件 LlmGovernor 等）
         // CG-D2：event bus 家族 @Component 三件（RedisStreamEventBus/EventConsumerRegistry/
-        // WritebackDlqStore）迁 com.agentic.framework.etl.event 后窄包扫描锚（boot 冒烟拦截注册面缺口）
+        // EventDlqStore）迁 com.agentic.framework.etl.event 后窄包扫描锚（boot 冒烟拦截注册面缺口）
 })
 // BR-5（R4）：残留三字符串扫描面（async/cache/lock "belt-and-braces"）删除——R4 四核实锚
 // 三包 0 实体 @Component（AutoConfig imports 主通道唯一注册面，BF 时代双注册卫生清零）。
@@ -43,7 +43,10 @@ import org.mybatis.spring.annotation.MapperScan;
 // 自动扫描根（com.travel.planning），8081 启动即 ReliabilityStatsService 缺 AgentTraceMapper bean——
 // 显式双包扫描对齐 webflux（TravelStreamWebfluxApplication 同款），单测不起全上下文故漏检，双进程冒烟拦截。
 @MapperScan({"com.travel.planning.repository", "com.travel.domain.repository", "com.travel.memory.repository", "com.travel.common.repository"})
-@EnableFeignClients(basePackages = "com.travel.domain.client")
+// CV 审计修复（P0 启动阻断）：Feign 扫描面补 com.travel.planning.client——CV-F6/D5 新增的
+// KnowledgeAdminClient 落在本模块包内，原单包扫描下从不注册，planning 启动即败
+// （"required a bean of type KnowledgeAdminClient"）；无任何测试启动完整上下文故闸门全绿掩盖。
+@EnableFeignClients(basePackages = {"com.travel.domain.client", "com.travel.planning.client"})
 @EnableScheduling
 // M7：模型网关装配 BJ-8b 起经 AiGatewayAutoConfiguration（imports 主通道）+travel.ai.model-registry 门控原样
 public class PlanningApplication {

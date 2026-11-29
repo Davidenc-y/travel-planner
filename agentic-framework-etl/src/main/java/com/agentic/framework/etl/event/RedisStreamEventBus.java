@@ -12,7 +12,7 @@ import java.util.Map;
  * Y-3a：EventBusPort 的 Redis Stream 等价实现（writeback 试点）。
  *
  * <p>现有 writeback Stream 语义<b>逐字包裹</b>：XADD 到 writeback Stream，字段面=
- * {@code type} + 信封载荷扁平字段（sessionId/itineraryId/content），与改造前
+ * {@code type} + 信封载荷扁平字段（sessionId/宿主业务键/content），与改造前
  * WritebackEventPublisher 的 XADD 逐字段等价（消费端 WritebackEventConsumer 按字段名
  * 读取，零改动兼容）；stream key/group/gray 键不变。</p>
  *
@@ -30,8 +30,14 @@ public class RedisStreamEventBus implements EventBusPort {
      *  {@code agentic.eventbus.redis.stream-key} 优先（回滚=显式配旧值，双侧同配）。
      *  运维：旧流数据迁移=XTRIM SOP，审计段执行（C1 旧流 XTRIM=待审计清单#10）。 */
     public static String streamKeyOf(org.springframework.core.env.Environment env) {
-        return env.getProperty("agentic.eventbus.redis.stream-key",
-                com.agentic.framework.core.AgenticNamespace.resolve(env) + ":eventbus:writeback");
+        // CV-H1⑦：缺省流键 :eventbus:writeback 退役（业务字面出框架）——流键必填 fail-fast；
+        // 回退=业务 yml 显式配旧值（占位符 ${agentic.namespace:app} 前缀面）双侧同配
+        String key = env.getProperty("agentic.eventbus.redis.stream-key");
+        if (key == null || key.isBlank()) {
+            throw new IllegalStateException(
+                    "agentic.eventbus.redis.stream-key 未配置（CV-H1⑦ 缺省流键退役——业务 yml 须显式流键）");
+        }
+        return key;
     }
 
     // CI-D3：裸 mapper 收敛 JsonOps 单源（加配置=JavaTimeModule/WRITE_DATES 禁用/FAIL_ON 关，

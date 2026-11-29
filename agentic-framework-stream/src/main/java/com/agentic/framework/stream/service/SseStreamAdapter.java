@@ -5,7 +5,6 @@ import com.agentic.framework.stream.core.StreamMeta;
 import com.agentic.framework.stream.service.StreamPayloadMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
@@ -47,6 +46,9 @@ public class SseStreamAdapter {
         // M7-8：响应一旦不可用（客户端断开），后续任何 complete/completeWithError
         // 都会被 Spring 转成 DeferredResult error 并触发全局异常处理器，必须跳过
         AtomicBoolean responseUnusable = new AtomicBoolean(false);
+        // CV-A1：传输层是否实际失联（send 失败置位）——onCompletion 仅在失联时才触发
+        // onCancel；正常完成不再触发（防取消已正常收束的轮次）
+        AtomicBoolean transportLost = new AtomicBoolean(false);
         Runnable finish = () -> {
             if (completed.compareAndSet(false, true)) {
                 if (!responseUnusable.get()) {
@@ -73,6 +75,7 @@ public class SseStreamAdapter {
                                 // IOException 转成 DeferredResult error 并主动触发
                                 // 全局异常处理器；只标记不可用并停止推送即可
                                 responseUnusable.set(true);
+                                transportLost.set(true);   // CV-A1：onCompletion 据此区分失联与正常完成
                                 finish.run();
                                 Disposable d = disposableRef.get();
                                 if (d != null) {
@@ -93,7 +96,8 @@ public class SseStreamAdapter {
         disposableRef.set(disposable);
         emitter.onCompletion(() -> {
             disposable.dispose();
-            if (onCancel != null) {
+            // CV-A1：正常完成不再触发 onCancel；仅传输层实际失联（send 失败）时取消在途轮次
+            if (transportLost.get() && onCancel != null) {
                 onCancel.run();
             }
         });

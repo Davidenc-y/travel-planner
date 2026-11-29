@@ -9,7 +9,7 @@ public interface IntentHeuristics {
     /**
      * F77/B4-2：疑似规划类请求（避免对画像查询/闲聊等非规划问题多花一次整图调用）。
      */
-    boolean looksLikePlanningRequest(String userInput);
+    boolean looksLikePrimaryIntent(String userInput);
 
     /**
      * F85：回顾类问题判定（变更型必须 false）。

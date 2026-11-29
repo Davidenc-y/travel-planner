@@ -50,7 +50,7 @@ public class TraceAspect {
             + " || execution(* com.travel.domain.service.chat.ChatService+.runStream(..))"
             + " || execution(* com.travel.domain.service..*Service+.generate(..))")
     public Object around(ProceedingJoinPoint pjp) throws Throwable {
-        memoryFacade.beginRequest();
+        // CV-I1③：beginRequest 空链退役（快照面已随 E-132/CA-audit7 退役,全链 no-op）
         TraceContext.Holder holder = null;
         try {
             if (!properties.isEnabled()) {
@@ -82,16 +82,19 @@ public class TraceAspect {
             }
             return result;
         } catch (Throwable e) {
-            // M7-8：轮次中断（TurnInterruptedException）不记 FAILED trace——
-            // 与“中断不落库”语义一致；成功/其他异常照常记录
-            if (!(e instanceof com.agentic.framework.stream.cancellation.TurnInterruptedException)) {
+            // M7-8：轮次中断（TurnInterruptedException）——CV-A6（#53）：不再静默跳过，
+            // 记 INTERRUPTED trace（status 列 VARCHAR(16) 容 11 字符；错误面=TURN_INTERRUPTED），
+            // 中断可观测进 trace 看板；成功/其他异常照常记录
+            if (e instanceof com.agentic.framework.stream.cancellation.TurnInterruptedException) {
+                traceGateway.end(holder, "INTERRUPTED", "TURN_INTERRUPTED");
+            } else {
                 traceGateway.end(holder, statusOf(e), e.getMessage() == null
                         ? e.getClass().getSimpleName() : e.getMessage().substring(0,
                         Math.min(500, e.getMessage().length())));
             }
             throw e;
         } finally {
-            memoryFacade.endRequest();
+            // CV-I1③：endRequest 空链退役（同上）
             TraceContext.clear();
         }
     }

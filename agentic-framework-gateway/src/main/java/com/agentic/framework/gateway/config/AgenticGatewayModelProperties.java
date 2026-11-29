@@ -18,6 +18,17 @@ public class AgenticGatewayModelProperties {
 
     private final ModelCircuit modelCircuit = new ModelCircuit();
     private final Budget budget = new Budget();
+    /** CV-H1②：角色集配置驱动（agentic.ai.roles；缺省 main/light/mid=现行为等价；
+     *  首位=primary 角色【ModelRoutingContext 挂接面】；RoleRoutingChatModel 三 bean 结构面不变） */
+    private java.util.List<String> roles = java.util.List.of("main", "light", "mid");
+
+    public java.util.List<String> getRoles() {
+        return roles;
+    }
+
+    public void setRoles(java.util.List<String> roles) {
+        this.roles = roles;
+    }
     /** BW-9b：注册表承重嵌套（字段名 modelRegistry
      *  经松散绑定=键路径 agentic.ai.model-registry.* 与 record 前缀绑定逐字等值，yml 零变更）。
      *  clamp 语义以 getter 侧保留（原 record compact 构造：models null→空、timeout<=0→120）。 */
@@ -38,6 +49,8 @@ public class AgenticGatewayModelProperties {
     public static class Registry {
         private boolean enabled;
         private int defaultTimeoutSeconds;
+        // CV-H8b②：空注册表放行键（false=enabled 且解析后空表 rebuild fail-fast）
+        private boolean allowEmpty = false;
         private List<ModelDescriptor> models = new ArrayList<>();
 
         public boolean isEnabled() {
@@ -46,6 +59,15 @@ public class AgenticGatewayModelProperties {
 
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
+        }
+
+        /** CV-H8b②：空注册表放行键。 */
+        public boolean isAllowEmpty() {
+            return allowEmpty;
+        }
+
+        public void setAllowEmpty(boolean allowEmpty) {
+            this.allowEmpty = allowEmpty;
         }
 
         /** clamp 等价：<=0 → 120（原 record compact 构造语义）。 */
@@ -112,8 +134,10 @@ public class AgenticGatewayModelProperties {
 
     public static class Budget {
         private boolean enabled = true;
-        private long dailyTokens = 3_000_000L;
-        private long hourlyTokens = 600_000L;
+        /** CV-H1③：业务默认值退役——0=未配置（冷克隆面），LLMBudgetGuard 在 0 时 fail-fast
+         *  （业务 yml 须显式值：committed planning yml travel.ai.budget 已有显式 200k/500k） */
+        private long dailyTokens = 0L;
+        private long hourlyTokens = 0L;
         private boolean redisEnabled;
 
         public boolean isEnabled() {

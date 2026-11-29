@@ -45,14 +45,39 @@ public interface GroundingChecker {
     Pattern LINE_ITEM = Pattern.compile(
             "^\\s*(?:\\d+[.、)]|[-*•])\\s*(.*)$");
 
-    /** 行首 timeSlot 前缀（"09:00-12:00 示例实体" → "示例实体"） */
-    Pattern TIME_PREFIX = Pattern.compile(
-            "^\\s*\\d{1,2}:\\d{2}(?:\\s*[-—~至到]\\s*\\d{1,2}:\\d{2})?\\s*");
-
     /** BU-13②（R27）：非业务行前缀词表——default 方法（缺省空表=框架中性）；
      *  停用词=业务判断语义，业务实现覆盖注入（原常量词表迁业务实现）。 */
     default List<String> skipPrefixes() {
         return List.of();
+    }
+
+    /** CV-H4①：缺省中性行解析器（编号/项目符号+半角括注剥离；时间段前缀/全角括注=业务侧
+     *  ResponseLineParser 实现承载——宿主业务校验器注册业务解析器）。 */
+    ResponseLineParser NEUTRAL_LINE_PARSER = new ResponseLineParser() {
+        @Override
+        public boolean supports(String line) {
+            return line != null && LINE_ITEM.matcher(line.trim()).matches();
+        }
+
+        @Override
+        public List<String> extractNames(String line) {
+            String trimmed = line == null ? "" : line.trim();
+            java.util.regex.Matcher m = LINE_ITEM.matcher(trimmed);
+            if (!m.matches()) {
+                return List.of();
+            }
+            String item = m.group(1).trim();
+            int paren = item.indexOf("(");
+            if (paren > 0) {
+                item = item.substring(0, paren).trim();
+            }
+            return item.isEmpty() ? List.of() : List.of(item);
+        }
+    };
+
+    /** CV-H4①：行解析器可插拔缺省面（业务实现覆盖返回宿主渲染格式解析器）。 */
+    default ResponseLineParser lineParser() {
+        return NEUTRAL_LINE_PARSER;
     }
 
     /**
@@ -73,7 +98,7 @@ public interface GroundingChecker {
 
     /**
      * M8-7：对<b>任意输出文本</b>做引用校验——兼容三种形态：
-     * ① JSON 数组（原 check）；② 嵌套 JSON（计划结构 {@code days[].attractions[].name} 载体键形态）；
+     * ① JSON 数组（原 check）；② 嵌套 JSON（计划结构 {@code groups[].items[].name} 载体键形态）；
      * ③ 格式化文本（宿主渲染器输出的编号/圆点列表）。
      *
      * <p>真实链路实证：聊天回答被渲染成「1. 条目（分类·…）」形态、候选条目 routePlan 是
@@ -90,7 +115,7 @@ public interface GroundingChecker {
 
     /**
      * S-D1：未命中标注——逐行扫描（复用行提取与 matches 归一化），行内条目名存在
-     * 未命中候选集者行尾追加"（非知识库来源，请核实）"。跳过行（备注/交通等非目标行）
+     * 未命中候选集者行尾追加"（非知识库来源，请核实）"。跳过行（备注/说明等非目标行）
      * 与已标注行不重复处理。契约 default=开关关闭语义（原样返回）；真实现由业务侧
      * strict 模式开关装配（宿主侧绑定键）。
      */
@@ -163,7 +188,7 @@ public interface GroundingChecker {
      * M8-6：从任意 JSON 文本（对象/数组/散文混排）中递归提取条目名（name 字段）。
      * 用于宿主切片 → 原条目集（保留性校验）。
      */
-    static List<String> extractNames(String text, java.util.List<String> skipPrefixes) {
+    default List<String> extractNames(String text, java.util.List<String> skipPrefixes) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
@@ -209,37 +234,25 @@ public interface GroundingChecker {
     /**
      * M8-7：从格式化文本中按行提取条目名。
      * 支持 "1. 条目名（分类·…）" / "- 09:00-12:00 条目名（分类）" 等编号/列表行形态；
-     * 备注/说明/交通等行跳过。
+     * 备注/说明等非目标行跳过。
      */
-    static List<String> extractNamesFromFormattedLines(String text, java.util.List<String> skipPrefixes) {
+    default List<String> extractNamesFromFormattedLines(String text, java.util.List<String> skipPrefixes) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
         Set<String> names = new LinkedHashSet<>();
+        ResponseLineParser parser = lineParser();
         for (String line : text.split("\\R")) {
             String trimmed = line.trim();
-            if (trimmed.isEmpty()) {
+            if (trimmed.isEmpty() || !parser.supports(trimmed)) {
                 continue;
             }
-            Matcher m = LINE_ITEM.matcher(trimmed);
-            if (!m.matches()) {
-                continue;
-            }
-            String item = m.group(1).trim();
-            if (item.isEmpty()) {
-                continue;
-            }
-            String lower = item;
-            if (skipPrefixes.stream().anyMatch(lower::startsWith)) {
-                continue;
-            }
-            item = TIME_PREFIX.matcher(item).replaceFirst("").trim();
-            int paren = item.indexOf("（");
-            if (paren > 0) {
-                item = item.substring(0, paren).trim();
-            }
-            if (!item.isEmpty()) {
-                names.add(item);
+            for (String item : parser.extractNames(trimmed)) {
+                String candidate = item == null ? "" : item.trim();
+                if (candidate.isEmpty() || skipPrefixes.stream().anyMatch(candidate::startsWith)) {
+                    continue;
+                }
+                names.add(candidate);
             }
         }
         return List.copyOf(names);

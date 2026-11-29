@@ -77,11 +77,28 @@ public class KnowledgeClientFallbackFactory implements FallbackFactory<Knowledge
         }
 
         @Override
+        public R<Map<String, Object>> manualScan(Integer limit) {
+            return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
+        }
+
+        @Override
+        public R<Map<String, Object>> consistency() {
+            return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
+        }
+
+        @Override
         public R<Map<String, Integer>> cityCounts() {
             // AL-2b（方案 §2.2 面四）：P0⑦ 唯一注记例外——city-counts 是止损预检面而非业务
             // 数据，knowledge 不可达时返回空 Map=fail-open 放行原图流（R.fail 会把 knowledge
             // 故障放大为规划主链路阻断）；空 Map 上游语义=无计数可用→闸门不拦截。
             return R.ok(Map.of());
+        }
+
+        @Override
+        public R<Map<String, Object>> structQueryQuery(Map<String, Object> body) {
+            // CV-C9a：显式失败（P0⑦ 红线——禁 R.ok 伪装）；方案字面 null 退役=口径更新，
+            // 调用面 StructQueryIntentService 对 R.fail 与异常同面计数 fallback
+            return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
         }
     }
 }

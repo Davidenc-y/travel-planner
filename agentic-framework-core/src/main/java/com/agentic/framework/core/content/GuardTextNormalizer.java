@@ -92,7 +92,7 @@ public final class GuardTextNormalizer {
         for (CharFolder f : FOLDERS) {
             n = f.fold(n);
         }
-        // CK-D4：非空白填充字符剥离（legacy 旧键；match-copy 专用；
+        // CK-D4：非空白填充字符剥离（迁移期旧键；match-copy 专用；
         // E-159 对称律由 GTN 单源自动保证）
         for (String fc : FILLER_CHARS) {
             n = n.replace(fc, "");
@@ -121,9 +121,9 @@ public final class GuardTextNormalizer {
     /** CK-D4：匹配视图折叠静态链（volatile 整体替换=线程安全；显式注册的库风格表面）。 */
     private static volatile java.util.List<CharFolder> FOLDERS = java.util.List.of();
 
-    /** CK-D4：非空白填充字符（业务键 filler-chars；缺省 ·*_-~.、。；置空=零剥离）。 */
-    private static volatile java.util.List<String> FILLER_CHARS =
-            java.util.List.of("·", "*", "_", "-", "~", ".", "、", "。");
+    /** CK-D4/CV-G5 B2：非空白填充字符（业务键 filler-chars 单源；码内缺省 retired——
+     *  GuardTextFoldingConfig 注册链 fail-fast（CT-E1⑤）恒先装填；未注册=零剥离）。 */
+    private static volatile java.util.List<String> FILLER_CHARS = java.util.List.of();
 
     /** CK-D4：显式注册折叠链（业务 @Component 调用）；注册期以样本串校验 1:1 契约，违者拒注册。 */
     public static void registerFolders(java.util.List<CharFolder> fs) {

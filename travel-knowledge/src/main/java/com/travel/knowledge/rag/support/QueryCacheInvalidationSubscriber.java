@@ -3,7 +3,6 @@ package com.travel.knowledge.rag.support;
 import com.agentic.framework.rag.core.RetrievedDoc;
 import com.agentic.framework.rag.support.cache.QueryTtlCache;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
@@ -22,31 +21,20 @@ import java.util.Map;
  *
  * <p>消息丢失退化为 TTL 过期（与 cache 本体 60s 口径一致）。</p>
  */
-@Slf4j
 @Component
-@RequiredArgsConstructor
 public class QueryCacheInvalidationSubscriber implements MessageListener {
 
-    private final QueryTtlCache<? extends RetrievedDoc> cache;
-    private final ObjectMapper objectMapper;
+    // CV-H6①：失效订阅逻辑上收框架通用件（类型/处理器参数化委托面）
+    private final com.agentic.framework.cache.pubsub.CacheInvalidationSubscriber delegate;
+
+    public QueryCacheInvalidationSubscriber(QueryTtlCache<? extends RetrievedDoc> cache,
+                                            ObjectMapper objectMapper) {
+        this.delegate = new com.agentic.framework.cache.pubsub.CacheInvalidationSubscriber(
+                objectMapper, "cityCounts", cache::invalidateAll, "QueryCacheInvalidationSub");
+    }
 
     @Override
-    @SuppressWarnings("unchecked")
     public void onMessage(Message message, byte[] pattern) {
-        if (message == null || message.getBody() == null) {
-            return;
-        }
-        try {
-            Map<String, Object> payload = objectMapper.readValue(message.getBody(), Map.class);
-            Object type = payload == null ? null : payload.get("type");
-            if ("cityCounts".equals(type)) {
-                cache.invalidateAll();
-                log.info("[QueryCacheInvalidationSub] city-counts 失效广播已消费（查询缓存全量失效）");
-            } else {
-                log.debug("[QueryCacheInvalidationSub] 无关 type={} 忽略", type);
-            }
-        } catch (Exception e) {
-            log.warn("[QueryCacheInvalidationSub] 忽略非法失效广播: {}", e.getMessage());
-        }
+        delegate.onMessage(message, pattern);
     }
 }

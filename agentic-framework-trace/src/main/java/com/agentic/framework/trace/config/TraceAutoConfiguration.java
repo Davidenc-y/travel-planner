@@ -17,8 +17,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * 链路追踪装配化总开关（BI-5 壳，E-73 形态对齐 AiGatewayAutoConfiguration）。
  *
  * <p>既有装配原样保留：追踪执行体（TraceGateway/AgentTraceCollector/Mysql/LogTraceStore/
- * ModelRouteTracker/TtftChannel，@Component）经宿主扫描锚注册（PlanningApplication
- * BE-9b）；BL-2b 起
+ * ModelRouteTracker/TtftChannel）经 AutoConfiguration.imports 自动装配承载（宿主扫描锚
+ * 历史=BE-9b 已退役）；BL-2b 起
  * 框架内读取单源=AgenticTraceProperties（{@code agentic.trace.*}，镜像字段）；
  * BO-2a（E-103①②）：末位业务消费方 TraceAspect 已迁 AgenticTraceProperties，
  * legacy TraceProperties 注册撤除（BL-audit1 判例反转面——当时注册在位是因业务注入
@@ -30,7 +30,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  */
 @AutoConfiguration
 @Slf4j
-@ConditionalOnClass(name = "com.agentic.framework.trace.core.TraceGateway")
+// CV-H2⑤：自指 @ConditionalOnClass(TraceGateway) 删除（同类恒真面退役）
 @ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(AgenticTraceProperties.class) // BO-2a: legacy TraceProperties 注册撤除（业务消费方零注入双核验后，E-103② 注册点单化）
 public class TraceAutoConfiguration {
@@ -74,6 +74,7 @@ public class TraceAutoConfiguration {
         @org.springframework.context.annotation.Bean
         @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
                 name = "org.springframework.boot.actuate.health.HealthIndicator")
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean // CV-H2⑤：健康 bean 宿主覆写面
         public com.agentic.framework.trace.health.AgenticTraceHealthIndicator agenticTraceHealthIndicator(
                 org.springframework.beans.factory.ObjectProvider<AgenticTraceProperties> propsProvider) {
             return new com.agentic.framework.trace.health.AgenticTraceHealthIndicator(propsProvider);

@@ -64,6 +64,9 @@ public class EtlChangeEventConsumer {
     private final EtlOutboxMapper outboxMapper;
     /** BW-3（E-114）：stream 键唯一源=生产端 streamKey()（键值 ns=travel 时逐字节同值，派生逻辑单源） */
     private final EtlOutboxService outboxService;
+
+    /** CV-B3（op3 尾）：任务进度面（recordSuccess/recordFailure；测试直构传 mock）。 */
+    private final EtlTaskService etlTaskService;
     /** BG-7（E-72 两步法）：Spring 原生 Map 注入全部 EtlChannel（key=beanName）——通道收集点位 */
     private final Map<String, EtlChannel> channelsByBeanName;
     /** BG-7（E-72 两步法）：按 EtlChannel.name()（es-milvus-reindex/cache-invalidate）re-key 的业务索引——beanName 不再做业务键 */
@@ -85,11 +88,13 @@ public class EtlChangeEventConsumer {
                                   EtlOutboxMapper outboxMapper,
                                   Map<String, EtlChannel> channelsByBeanName,
                                   EtlOutboxService outboxService,
+                                  EtlTaskService etlTaskService,
                                   com.agentic.framework.etl.core.StreamConsumerSkeleton skeleton) {
         this.redisTemplate = redisTemplate;
         this.etlService = etlService;
         this.outboxMapper = outboxMapper;
         this.outboxService = outboxService;
+        this.etlTaskService = etlTaskService;
         this.channelsByBeanName = channelsByBeanName == null ? Map.of() : channelsByBeanName;
         this.skeleton = skeleton;
         Map<String, EtlChannel> byName = new LinkedHashMap<>();
@@ -129,6 +134,13 @@ public class EtlChangeEventConsumer {
     private boolean process(MapRecord<String, Object, Object> record) {
         String attractionId = String.valueOf(record.getValue().get("attractionId"));
         Object changeType = record.getValue().get("changeType");
+        // CV 审计修复（实弹抓出）：任务 id 必须在通道执行**之前**读取——生产链路的 ReindexEtlChannel
+        // 成功即经 EtlOutboxService.recordSuccess 把该 outbox 行置 CONSUMED；原实现在通道之后才按
+        // status='PENDING' 查行=恒空 → 任务进度永不落账（管理端进度卡恒 PENDING/0%）。
+        // 二次修复（实弹：同一景点 1.5s 内连发 8 次编辑只记了 1 个任务）：recordSuccess 是按 attractionId
+        // 的**批量**收口（该景点全部未终态行一次置 CONSUMED），而一次重索引覆盖这些行的全部修改——
+        // 故须快照该景点**全部**待处理任务 id 并逐一记账，否则其余任务永久 PENDING（进度卡无限轮询）。
+        List<String> taskIdsForOutcome = pendingTaskIds(attractionId);
         try {
             // E-33 等价载体：version 现网流无此字段（-1 占位）；payload=changeType
             ChangeBatch batch = new ChangeBatch(attractionId, -1L,
@@ -136,13 +148,20 @@ public class EtlChangeEventConsumer {
             List<EtlChannel> ordered = channelsByName.values().stream()
                     .sorted(Comparator.comparingInt(EtlChannel::order))
                     .toList();
+            String failureMsg = null;
             for (EtlChannel channel : ordered) {
                 ChannelResult result = channel.apply(batch);
                 if (!result.success()) {
+                    failureMsg = channel.name() + ": " + result.message();
                     log.warn("[EtlChangeEventConsumer] 通道 {} 应用失败不 ACK（留待重投）: record={}, attractionId={}, msg={}",
                             channel.name(), record.getId(), attractionId, result.message());
-                    return false;
+                    break;
                 }
+            }
+            // CV-B3（op3 尾）：任务进度挂钩（失败/成功均计；无任务行=零动作；task id=通道前快照）
+            recordTaskOutcomes(taskIdsForOutcome, attractionId, failureMsg == null, failureMsg);
+            if (failureMsg != null) {
+                return false;
             }
             // DG-3c-fix：ACK 前标记 outbox consumed=1（PD-1 断言①；markConsumed 异常同走不 ACK 重投）
             outboxMapper.markConsumed(Long.parseLong(attractionId));
@@ -152,7 +171,53 @@ public class EtlChangeEventConsumer {
         } catch (Exception e) {
             log.warn("[EtlChangeEventConsumer] 消费失败不 ACK（留待重投）: record={}, attractionId={}, err={}",
                     record.getId(), attractionId, e.getMessage());
+            recordTaskOutcomes(taskIdsForOutcome, attractionId, false, String.valueOf(e.getMessage()));
             return false;
+        }
+    }
+
+    /** CV-B3（op3 尾）：按 bizId+PENDING 取该景点**全部** outbox 行的 task_id（去重、按行序；ChangeBatch
+     *  不携带 taskId=预检登记；行缺 task_id 的剔除；无行=空表=零动作）。须在通道执行前调用；
+     *  查询异常吞并 WARN 返回空表（不阻断消费主链）。 */
+    private List<String> pendingTaskIds(String attractionId) {
+        try {
+            return outboxMapper.selectList(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.travel.knowledge.etl.EtlOutbox>()
+                            .eq(com.travel.knowledge.etl.EtlOutbox::getAttractionId, Long.parseLong(attractionId))
+                            .eq(com.travel.knowledge.etl.EtlOutbox::getStatus, "PENDING")
+                            .orderByAsc(com.travel.knowledge.etl.EtlOutbox::getId))
+                    .stream()
+                    .map(com.travel.knowledge.etl.EtlOutbox::getTaskId)
+                    .filter(java.util.Objects::nonNull)
+                    .distinct()
+                    .toList();
+        } catch (Exception e) {
+            log.warn("[EtlChangeEventConsumer] 任务行读取失败（不阻断）: attractionId={}, err={}", attractionId, e.getMessage());
+            return List.of();
+        }
+    }
+
+    /** CV-B3（op3 尾）：任务进度记账（task id=通道前快照，逐个）；异常吞并 WARN（不阻断消费主链）。 */
+    private void recordTaskOutcomes(List<String> taskIds, String attractionId, boolean success, String message) {
+        for (String taskId : taskIds) {
+            recordTaskOutcome(taskId, attractionId, success, message);
+        }
+    }
+
+    /** CV-B3（op3 尾）：单任务进度记账；异常吞并 WARN（不阻断消费主链）。 */
+    private void recordTaskOutcome(String taskId, String attractionId, boolean success, String message) {
+        if (taskId == null) {
+            return;
+        }
+        try {
+            if (success) {
+                etlTaskService.recordSuccess(taskId);
+            } else {
+                etlTaskService.recordFailure(taskId, message);
+            }
+        } catch (Exception e) {
+            log.warn("[EtlChangeEventConsumer] 任务进度记账失败（不阻断）: attractionId={}, err={}",
+                    attractionId, e.getMessage());
         }
     }
 

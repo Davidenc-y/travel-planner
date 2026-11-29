@@ -39,7 +39,7 @@ public class RoleRoutingStrategy implements RoutingStrategy {
     /** 门面内部面：返回完整描述符供 factory.obtain（同模块实现面，不经 SPI）。 */
     public ModelDescriptor resolveDescriptor(String role, Prompt prompt) {
         String fromOptions = prompt.getOptions() != null ? prompt.getOptions().getModel() : null;
-        String fromContext = "main".equals(role) ? ModelRoutingContext.current() : null;
+        String fromContext = registry.isPrimaryRole(role) ? ModelRoutingContext.current() : null;
         String target = fromOptions != null
                 ? fromOptions
                 : (fromContext != null ? fromContext : registry.defaultOf(role).key());

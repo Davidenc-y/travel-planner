@@ -106,8 +106,8 @@ public class ItineraryController {
      * 替代 ResponseEntity<R> JSON body（Accept:text/event-stream 单值下内容协商 406 掩盖业务码的根因修复）。
      * 前端 sse.ts 消费 error 事件后挂 err.response.data 模拟既有 httpErrorCode 契约。 */
     private static ResponseEntity<String> sseError(int code, String message) {
-        String body = "event: error\ndata: {\"code\":" + code + ",\"message\":\""
-                + message.replace("\"", "'") + "\"}\n\n";
+        String body = "event: error\ndata: " + com.travel.common.util.JsonUtils.toJson(
+                new java.util.LinkedHashMap<String, Object>() { { put("code", code); put("message", message == null ? "" : message); } }) + "\n\n";
         return ResponseEntity.ok()
                 .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
                 .body(body);

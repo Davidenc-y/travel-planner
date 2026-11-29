@@ -36,4 +36,16 @@ public class EtlOutbox {
 
     /** 消费标记（0 未消费 / 1 已消费） */
     private Integer consumed;
+
+    /** CV-B1（op3）：PENDING/CONSUMED/DEAD（消费终态机；DEAD=超限留人工回放） */
+    private String status;
+
+    /** CV-B1（op3）：FAILED 累计次数（≥max-retry 置 DEAD） */
+    private Integer retryCount;
+
+    /** CV-B1（op3）：最近一次失败摘要（VARCHAR(500)） */
+    private String error;
+
+    /** CV-B1（op3）：来源任务标识（NULL=流式消费路径） */
+    private String taskId;
 }

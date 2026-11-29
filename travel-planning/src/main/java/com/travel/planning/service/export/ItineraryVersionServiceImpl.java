@@ -9,6 +9,7 @@ import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.entity.itinerary.ItineraryVersion;
 import com.travel.common.dto.ItineraryResponseDTO;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.util.JsonUtils;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.repository.ItineraryVersionMapper;
@@ -138,7 +139,7 @@ public class ItineraryVersionServiceImpl implements ItineraryVersionService {
                 .eq("version", version)
                 .last("LIMIT 1"));
         if (snap == null) {
-            throw new BusinessException(40402, "行程版本不存在: " + version);
+            throw new BusinessException(ErrorCode.NOT_FOUND_ITEM, "行程版本不存在: " + version);
         }
         Map<String, Object> m = summary(snap);
         m.put("content", snap.getContent());
@@ -158,14 +159,14 @@ public class ItineraryVersionServiceImpl implements ItineraryVersionService {
     public Integer switchTo(Long userId, Long itineraryId, Integer targetVersion) {
         requireOwner(itineraryId, userId);
         if (targetVersion == null || targetVersion <= 0) {
-            throw new BusinessException(40402, "行程版本不存在: " + targetVersion);
+            throw new BusinessException(ErrorCode.NOT_FOUND_ITEM, "行程版本不存在: " + targetVersion);
         }
         ItineraryVersion target = versionMapper.selectOne(new QueryWrapper<ItineraryVersion>()
                 .eq("itinerary_id", itineraryId)
                 .eq("version", targetVersion)
                 .last("LIMIT 1"));
         if (target == null) {
-            throw new BusinessException(40402, "行程版本不存在: " + targetVersion);
+            throw new BusinessException(ErrorCode.NOT_FOUND_ITEM, "行程版本不存在: " + targetVersion);
         }
         Itinerary current = itineraryMapper.selectById(itineraryId);
         String mindmap = ensureMindmap(current, target);
@@ -178,7 +179,7 @@ public class ItineraryVersionServiceImpl implements ItineraryVersionService {
         patch.setVersionDiff(target.getVersionDiff());
         int rows = itineraryMapper.updateById(patch);
         if (rows <= 0) {
-            throw new BusinessException(50001, "行程内容更新失败: " + itineraryId);
+            throw new BusinessException(ErrorCode.ITINERARY_ERROR, "行程内容更新失败: " + itineraryId);
         }
         // M28-7：切换后恢复约束列——优先版本快照（budget 唯一可恢复来源）；
         // 存量快照 NULL 时 fallback：days 用 content 推断，budget/startDate 保持现值
@@ -287,7 +288,7 @@ public class ItineraryVersionServiceImpl implements ItineraryVersionService {
     private void requireOwner(Long itineraryId, Long userId) {
         Itinerary current = itineraryMapper.selectById(itineraryId);
         if (current == null) {
-            throw new BusinessException(40401, "行程不存在: " + itineraryId);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(current.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");

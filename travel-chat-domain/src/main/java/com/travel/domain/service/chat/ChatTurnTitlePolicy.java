@@ -1,6 +1,7 @@
 package com.travel.domain.service.chat;
 
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.memory.pipeline.ChatTitleProperties;
 import com.travel.memory.sessionstore.SessionStorePort;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +49,7 @@ public class ChatTurnTitlePolicy {
         }
         int updated = sessionStorePort.updateTitle(sessionId, normalized);
         if (updated == 0) {
-            throw new BusinessException(40404, "会话不存在: " + sessionId);
+            throw new BusinessException(ErrorCode.SESSION_NOT_FOUND, "会话不存在: " + sessionId);
         }
     }
 

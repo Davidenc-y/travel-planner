@@ -103,6 +103,20 @@ export function Dialog({ open, onClose, children, className, hideClose, ariaLabe
     return undefined;
   }, [open]);
 
+  // 受控关闭同步（CV 审计修复，实弹抓出）：父组件把 open 置 false（如 ConfirmProvider 的 settle）
+  // 时走同一条退出动画并卸载——此前 render 只在 requestClose（Esc/×/遮罩）路径回落，受控关闭后
+  // 遮罩+空面板永久挂载并挡住页面（管理页每次确认操作后均复现）。只以 open 为键：面板已卸载
+  //（requestClose 路径或从未打开）=零动作；退出窗口内重新打开=cleanup 取消卸载。
+  useEffect(() => {
+    if (open || !panelRef.current) return undefined;
+    setClosing(true);
+    const t = window.setTimeout(() => {
+      setRender(false);
+      setClosing(false);
+    }, EXIT_MS);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
   // Esc 关闭 + Tab 圈禁
   useEffect(() => {
     if (!render || !open) return undefined;

@@ -17,8 +17,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 public final class ChatTransportAttrs {
 
-    public static final String KEY_PREFERENCES = "preferences";
-    public static final String KEY_ANCHOR_IDS = "anchorIds";
+    /** CV-H1⑨：传输键中性化（业务命名退役）——payload.preferences/payload.refs；
+     *  预检 grep=仅本类进程内读写（前端/网关零参与），外部零消费面同 commit 等价迁移 */
+    public static final String KEY_PREFERENCES = "payload.preferences";
+    public static final String KEY_ANCHOR_IDS = "payload.refs";
 
     /** E-86③（BJ-1 2026-10-10）：类级 static final 单例披露——框架静态工具形态，
      * 方法内散装 new 收敛至此；裸配置保持不变（convertValue Map→DTO 与原行为等价）。 */

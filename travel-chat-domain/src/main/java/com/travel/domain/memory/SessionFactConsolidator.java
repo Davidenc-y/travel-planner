@@ -144,15 +144,16 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
     private List<Topic> detectTopics(String content) {
         List<Topic> topics = new ArrayList<>();
         // 预算优先，但含"天/日"的天数类表达（如"天数改成4天"）不被预算正则误判
-        boolean hasDayMarker = content.contains("天") || content.contains("日");
-        if (content.contains("预算") || content.contains("元")
+        // CV-G4a：主题触发词配置单源（travel.chat.word-lists.fact.topic-words；码内字面 retired）
+        boolean hasDayMarker = containsAny(content, wordLists.factTopicWords("DAY-MARKER").toArray(new String[0]));
+        if (containsAny(content, wordLists.factTopicWords("BUDGET").toArray(new String[0]))
                 || (BUDGET_ANY.matcher(content).find() && !hasDayMarker)) {
             topics.add(Topic.BUDGET);
         }
         if (DAYS_PATTERN.matcher(content).find()) {
             topics.add(Topic.DAYS);
         }
-        if (content.contains("想去")
+        if (containsAny(content, wordLists.factTopicWords("DESTINATION").toArray(new String[0]))
                 || containsAny(content, wordLists.getFact().getCities().stream()
                         .map(c -> "去" + c).toArray(String[]::new))
                 // CN-G2b：别名派生触发词（"去瓷都"——别名键值不含规范城字面时 cities 链探不到，
@@ -168,7 +169,7 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
         if (containsAny(content, wordLists.getFact().getStylePatterns().toArray(new String[0]))) {
             topics.add(Topic.STYLE);
         }
-        if (content.contains("喜欢") || content.contains("爱好")) {
+        if (containsAny(content, wordLists.factTopicWords("INTEREST").toArray(new String[0]))) {
             topics.add(Topic.INTEREST);
         }
         return topics;

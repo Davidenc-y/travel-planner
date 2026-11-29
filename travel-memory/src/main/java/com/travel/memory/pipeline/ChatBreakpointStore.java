@@ -46,11 +46,41 @@ public class ChatBreakpointStore {
         redisTemplate.opsForValue().set(interruptPrefix() + clientMessageId, "1", INTERRUPT_TTL);
     }
 
+    /**
+     * CV-A2（E-188）：中断标志携带尝试身份——键不变，值由 "1" 改为 epoch 十进制串；
+     * {@code attemptEpoch<=0} 写旧值 {@code "1"}=兼容旧读者。无 epoch 重载由 A4 迁移
+     * 调用点后删除。
+     */
+    public void markInterrupted(String clientMessageId, long attemptEpoch) {
+        if (clientMessageId == null || clientMessageId.isBlank()) {
+            return;
+        }
+        String value = attemptEpoch <= 0 ? "1" : String.valueOf(attemptEpoch);
+        redisTemplate.opsForValue().set(interruptPrefix() + clientMessageId, value, INTERRUPT_TTL);
+    }
+
     public boolean isInterrupted(String clientMessageId) {
         if (clientMessageId == null || clientMessageId.isBlank()) {
             return false;
         }
         return Boolean.TRUE.equals(redisTemplate.hasKey(interruptPrefix() + clientMessageId));
+    }
+
+    /**
+     * CV-A2（E-188）：带尝试身份的中断判定——{@code attemptEpoch<=0} 沿旧语义
+     * （键存在即真）；{@code attemptEpoch>0} 仅当值等于该尝试身份才真。旧读者写下的
+     * {@code "1"} 只会对 {@code attemptEpoch==1} 的尝试判真（会话首个尝试；兼容窗口，
+     * 可接受）。
+     */
+    public boolean isInterrupted(String clientMessageId, long attemptEpoch) {
+        if (clientMessageId == null || clientMessageId.isBlank()) {
+            return false;
+        }
+        if (attemptEpoch <= 0) {
+            return Boolean.TRUE.equals(redisTemplate.hasKey(interruptPrefix() + clientMessageId));
+        }
+        String value = redisTemplate.opsForValue().get(interruptPrefix() + clientMessageId);
+        return value != null && value.equals(String.valueOf(attemptEpoch));
     }
 
     public void clearInterrupt(String clientMessageId) {

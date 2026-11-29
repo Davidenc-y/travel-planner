@@ -14,7 +14,6 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -205,22 +204,31 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         long[] usage = peek(requestId);
         long total = usage == null ? 0L : usage[2];
         if (total > number.longValue()) {
-            Object turnKey = request.getContext().get(turnCancellationKey());
-            String scope = (turnKey instanceof String s && !s.isBlank()) ? s : requestId;
+            // CV-A4（A4b）：trip 作用域改从令牌实例取 clientMessageId（语义不变：
+            // 轮次 scope 优先，缺失回退 requestId）
+            Object turnInst = request.getContext().get(cancellationInstanceKey());
+            String scope = (turnInst instanceof TurnCancellation tc
+                    && tc.clientMessageId() != null && !tc.clientMessageId().isBlank())
+                    ? tc.clientMessageId() : requestId;
             tripwire.trip(scope);
         }
     }
 
-    /** 从 ModelRequest.context（= RunnableConfig metadata 拷贝）解析取消令牌。 */
+    /** CV-A4（op3）：令牌实例元数据键（与 turnCancellationKey 同点写入；A4b 起成唯一通道）。 */
+    public static String cancellationInstanceKey() {
+        return "agentic.turn.cancellation";
+    }
+
+    /**
+     * 从 ModelRequest.context（= RunnableConfig metadata 拷贝）解析取消令牌。
+     * CV-A4（A4b）：仅直取令牌实例（E-188 身份随行；key 查表回退分支已删）。
+     */
     private TurnCancellation cancellationOf(ModelRequest request) {
-        if (cancellationRegistry == null || request.getContext() == null) {
+        if (request.getContext() == null) {
             return null;
         }
-        Object key = request.getContext().get(turnCancellationKey());
-        if (!(key instanceof String s) || s.isBlank()) {
-            return null;
-        }
-        return cancellationRegistry.get(s);
+        Object instance = request.getContext().get(cancellationInstanceKey());
+        return instance instanceof TurnCancellation cancellation ? cancellation : null;
     }
 
     /** 流式 chunk 侧写：只保留最后一个非空 Usage（DashScope 流式 usage 为累计值）。 */

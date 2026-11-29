@@ -69,17 +69,12 @@ export const FALLBACK_REASON_TEXT: Record<string, string> = {
   INTERNAL: '服务内部错误，请稍后重试',
 };
 
-/** 景点类型标签（attractions 页与后端枚举对齐） */
-export const ATTRACTION_TYPE_LABELS: Record<string, string> = {
-  CULTURE: '文化',
-  NATURE: '自然',
-  FOOD: '美食',
-  SHOPPING: '购物',
-  FAMILY: '亲子',
-  LEISURE: '休闲',
-  HOTEL: '住宿', // CO-F4：双端语义对齐（后端 type-keywords 已有两型，前端现显示“其他”）
-  TRANSPORT: '交通', // CO-F4：同上
-};
+/** CV-A7（#65）：JSON 回退可见性开关——true=回退成功后追加系统提示（UI 可见 +
+ *  data-stream-path="json" DOM 标记供电池断言）；置 false=回退静默（旧形态） */
+export const STREAM_FALLBACK_NOTICE_ENABLED = true;
+
+// CV-G4b：ATTRACTION_TYPE_LABELS 码内标签表 retired——后端下发单源
+// （GET /api/v1/meta/attraction-types；快照面 lib/meta-options.ts）
 
 /** 聊天流式 Markdown 渲染开关的 localStorage key（09 C-02 守卫三） */
 export const STREAM_MARKDOWN_PREF_KEY = 'travel.chat.stream-markdown';

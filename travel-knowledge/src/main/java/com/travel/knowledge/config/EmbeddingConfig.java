@@ -47,20 +47,34 @@ public class EmbeddingConfig {
     private final ModelRegistry modelRegistry;
     private final Environment environment;
     private final com.agentic.framework.gateway.core.EmbeddingModelFactory embeddingModelFactory;
+    /** CV-H8b②：缺键放行键（false=注册表缺键 fail-fast boot 失败；true=WARN+Noop 旧面）。 */
+    private final boolean lenient;
 
     public EmbeddingConfig(ModelRegistry modelRegistry, Environment environment,
-                           com.agentic.framework.gateway.core.EmbeddingModelFactory embeddingModelFactory) {
+                           com.agentic.framework.gateway.core.EmbeddingModelFactory embeddingModelFactory,
+                           @Value("${travel.embedding.lenient:false}") boolean lenient) {
         this.modelRegistry = modelRegistry;
         this.environment = environment;
         this.embeddingModelFactory = embeddingModelFactory;
+        this.lenient = lenient;
     }
 
     @Bean
     public EmbeddingModel embeddingModel() {
         // CL-C7：冷克隆守卫（v1.2 第二断点）——none 哨兵键或注册表缺键=WARN+Noop 降级装配
         //（boot 可起；embed 调用面报降级语义=检索面显式失败而非启动失败）。
-        if ("none".equals(embeddingModelKey) || modelRegistry.get(embeddingModelKey).isEmpty()) {
+        if ("none".equals(embeddingModelKey)) {
             log.warn("[EmbeddingConfig] embedding 模型键={} 未注册（none 哨兵/冷克隆态）——降级 Noop 装配"
+                    + "（检索 embedding 调用将显式失败，ES-only 检索不受累）", embeddingModelKey);
+            return new NoopEmbeddingModel();
+        }
+        if (modelRegistry.get(embeddingModelKey).isEmpty()) {
+            if (!lenient) {
+                // CV-H8b②：非 none 缺键 fail-fast（回退键 travel.embedding.lenient=true）
+                throw new GatewayException("Embedding 模型键未注册（缺键 fail-fast；回退键 travel.embedding.lenient=true）: "
+                        + embeddingModelKey);
+            }
+            log.warn("[EmbeddingConfig] embedding 模型键={} 未注册（lenient 放行）——降级 Noop 装配"
                     + "（检索 embedding 调用将显式失败，ES-only 检索不受累）", embeddingModelKey);
             return new NoopEmbeddingModel();
         }

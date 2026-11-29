@@ -4,6 +4,64 @@
             "name": "agentic.namespace",
             "type": "java.lang.String",
             "description": "框架键域命名空间（E-96 三态：显式>宿主主类包名第二段>spring.application.name 去尾段>app；无默认=触发推导（本仓四宿主按三态自动推导，键域具体值属部署面）；BL 新键白名单唯一条目）"
+        },
+        {
+            "name": "agentic.guard.enabled",
+            "type": "java.lang.Boolean",
+            "description": "守卫链总开关（false=零拦截放行声明化）",
+            "defaultValue": "true"
+        },
+        {
+            "name": "agentic.guard.prompt-injection.enabled",
+            "type": "java.lang.Boolean",
+            "description": "注入防护开关",
+            "defaultValue": "true"
+        },
+        {
+            "name": "agentic.guard.toxicity.enabled",
+            "type": "java.lang.Boolean",
+            "description": "毒性防护开关",
+            "defaultValue": "true"
+        },
+        {
+            "name": "agentic.guard.pii-categories",
+            "type": "java.util.List<java.lang.String>",
+            "description": "CV-G5 B4：PII 类别名集合（categoryOf 配置驱动单源）"
+        },
+        {
+            "name": "agentic.guard.min-term-length",
+            "type": "java.lang.Integer",
+            "description": "CV-G8 ③：最短词长门（默认 1=旧行为；审计段据消毒收缩率裁决置 2）",
+            "defaultValue": 1
+        },
+        {
+            "name": "agentic.common.prod-required-keys",
+            "type": "java.lang.String",
+            "description": "prod 必填键清单（CR-C1 单源逗号串）"
+        },
+        {
+            "name": "agentic.common.prod-required.base",
+            "type": "java.lang.String",
+            "description": "CV-H1⑤：必填基集（缺省 NACOS_ADDR=现值逐字）",
+            "defaultValue": "NACOS_ADDR"
+        },
+        {
+            "name": "agentic.common.prod-required.dev-defaults",
+            "type": "java.lang.String",
+            "description": "CV-H1⑤：开发默认值集（缺省 localhost,127.0.0.1）",
+            "defaultValue": "localhost,127.0.0.1"
+        },
+        {
+            "name": "agentic.common.prod-required.forbidden-prefixes",
+            "type": "java.lang.String",
+            "description": "CV-H1⑤：禁用网段前缀（缺省 192.168.）",
+            "defaultValue": "192.168."
+        },
+        {
+            "name": "agentic.common.prod-required-guard.enabled",
+            "type": "java.lang.Boolean",
+            "description": "prod 必填守卫开关（缺省 true）",
+            "defaultValue": "true"
         }
     ]
 }

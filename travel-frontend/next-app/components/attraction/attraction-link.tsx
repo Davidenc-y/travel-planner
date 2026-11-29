@@ -60,7 +60,7 @@ export default function AttractionLink({ name: nameProp, href }: { name: string;
         // find 抛 TypeError→catch 负缓存→"暂无详情"。vitest mock 形态 {data:[...]} 掩盖了信封双层结构。
         const list = resp.data?.data ?? [];
         // name 全等或 startsWith 最优项（首项=后端 CR-A4b 全等优先排序保证）
-        const best = list.find((item) => item.name === name) ?? list[0] ?? null;
+        const best = list.find((item) => item.name === name) ?? null; // CV-F8（op2）：无同名项回落 list[0] 退役（防错链）
         const popover: PopoverData | null = best
           ? {
               name: best.name,

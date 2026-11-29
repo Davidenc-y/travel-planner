@@ -24,6 +24,16 @@ public class BusinessException extends RuntimeException implements AgenticCodedE
 
     private final int code;
 
+    /** CV-H7a③：枚举常量构造（单源收敛面——字面量构造退役通道）。 */
+    public BusinessException(ErrorCode errorCode) {
+        this(errorCode.getCode(), errorCode.getMessage());
+    }
+
+    /** CV-H7a③：枚举常量构造+自定义消息覆盖面（message 逐字保持原字面量语义）。 */
+    public BusinessException(ErrorCode errorCode, String message) {
+        this(errorCode.getCode(), message);
+    }
+
     public BusinessException(int code, String message) {
         super(message);
         this.code = code;

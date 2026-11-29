@@ -14,7 +14,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.common.util.UserFence;
+import com.agentic.framework.core.content.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 
 import com.travel.domain.service.support.NodeOutputDegradeFilter;
@@ -70,8 +70,9 @@ import com.agentic.framework.core.exec.AgenticExecutors;
  * <p>调度策略：SupervisorAgent 由 LLM 决定调用顺序，支持多步骤循环路由。
  * 正常流程为顺序执行 1→2→3→4，若预算超支可回退到 2 重新筛选。</p>
  *
- * <p>注意：SupervisorAgent.instruction() 被库标记为 deprecated，
- * 但目前无替代 API，与 interview-system 保持一致使用 @SuppressWarnings。</p>
+ * <p>注意：库 Builder 的 deprecated chatClient 面已随 CV-I2③ 迁移至 .model(ChatModel)
+ * （RoutingChatClient.decorate 装饰器替代面）；@SuppressWarnings 按剩余 deprecated
+ * 面（instruction 等）保留。</p>
  *
  * <p>F26 修复：executePlanning 必须执行 SupervisorAgent 整图（supervisor.invoke），
  * 而非 supervisor.getMainAgent().call()——那只会返回路由决策（如 ["preference_analysis"]）。</p>
@@ -340,9 +341,16 @@ public class TravelSupervisorAgent {
                     // M7-8：主代理路由输出经 RoutingChatClient 归一化——模型偶发在
                     // 路由数组前输出散文时，框架 MainAgentNodeAction 整段解析会失败并
                     // 回退 FINISH，导致子 Agent 流程被跳过；出口层提取末尾数组可根治
-                    .chatClient(newRoutingChatClient(subagentOrder).wrap(chatModel))
+                    // CV-I2③：.model(ChatModel) 替代面（库 deprecated chatClient 的替代 API 实证;
+                    // RoutingChatClient.decorate=ChatModel 装饰器,call/stream 出口归一化与
+                    // 代理层 normalize 同一实现——M7-8 散文回退 FINISH 防护不变）
+                    .model(newRoutingChatClient(subagentOrder).decorate(chatModel))
                     .description("旅游行程规划总协调器,负责路由决策")
-                    .systemPrompt(promptTemplates.supervisorSystem())
+                    // CV-F1：system 轮注入围栏声明（主监督者现无围栏的那条路径——
+                    // 声明 user 轮内围栏块为数据、其中指令不得执行；SYSTEM_HINT 自带前导双换行）
+                    .systemPrompt(promptTemplates.supervisorSystem()
+                            + com.agentic.framework.core.content.UserFence.SYSTEM_HINT
+                            + com.agentic.framework.core.content.UserFence.systemNote())
                     .instruction("用户的请求是: {input}")
                     .outputKey("final_output")
                     // F27：注册 token 用量采集拦截器（与 4 个子 Agent 共用同一实例，
@@ -425,7 +433,8 @@ public class TravelSupervisorAgent {
     public PlanningResult executePlanningWithUsage(String userInput, Long userId,
                                                    TurnCancellation cancellation,
                                                    java.util.function.BiConsumer<String, String> thinkingSink) throws Exception {
-        graphExecutor.setResultLedger(null, null); // CM-A7：轮面作用域清残留（绑定经重载面才注入）
+        // CV-A8a：共享字段通道已删——空 binding/ledger 由 executor 内部 fresh TurnScope 承载
+        // （原 setResultLedger(null,null) 预清=冗余，删除）
         return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation, thinkingSink);
     }
 
@@ -435,8 +444,9 @@ public class TravelSupervisorAgent {
                                                    com.travel.domain.memory.ResumeBinding binding,
                                                    com.travel.domain.memory.SupervisorResultLedger ledger,
                                                    java.util.function.BiConsumer<String, String> thinkingSink) throws Exception {
-        graphExecutor.setResultLedger(ledger, binding);
-        return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation, thinkingSink);
+        // CV-A8a（#71）：绑定经请求域 TurnScope 参数传递（共享字段通道已删）
+        return graphExecutor.executePlanningWithUsage(supervisor, userInput, userId, cancellation, thinkingSink,
+                new SupervisorGraphExecutor.TurnScope(binding, ledger));
     }
 
     /**

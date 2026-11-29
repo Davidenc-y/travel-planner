@@ -71,6 +71,38 @@ public final class RoutingChatClient {
     }
 
     /**
+     * CV-I2③：ChatModel 装饰器（.model(ChatModel) 替代面）——call/stream 出口归一化
+     * 与代理层 {@link #normalize} 同一实现；serializeDispatch/白名单为实例状态,
+     * 内部类直读。行为等价基=代理层逐字语义（散文+末尾数组→仅数组;纯数组/无数组透传）。
+     */
+    public ChatModel decorate(ChatModel chatModel) {
+        return new DecoratingChatModel(chatModel);
+    }
+
+    private final class DecoratingChatModel implements ChatModel {
+        private final ChatModel delegate;
+
+        DecoratingChatModel(ChatModel delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public ChatResponse call(org.springframework.ai.chat.prompt.Prompt prompt) {
+            return normalize(delegate.call(prompt));
+        }
+
+        @Override
+        public reactor.core.publisher.Flux<ChatResponse> stream(org.springframework.ai.chat.prompt.Prompt prompt) {
+            return delegate.stream(prompt).map(RoutingChatClient.this::normalize);
+        }
+
+        @Override
+        public org.springframework.ai.chat.prompt.ChatOptions getDefaultOptions() {
+            return delegate.getDefaultOptions();
+        }
+    }
+
+    /**
      * 用规范化客户端包装主模型 ChatClient（仅用于 Supervisor 主代理路由决策）。
      */
     public ChatClient wrap(ChatModel chatModel) {

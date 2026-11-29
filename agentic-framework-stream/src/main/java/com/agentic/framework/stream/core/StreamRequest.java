@@ -13,6 +13,8 @@ import java.util.Map;
  *   <li>{@code req}——宿主流式管线的请求体（宿主流式域业务类型）；宿主流式管线消费</li>
  *   <li>{@code ragType}——检索类型（String 形态，缺省 hybrid）；knowledge 域消费</li>
  *   <li>{@code topK}——检索条数（Number 形态字符串，缺省 10）；knowledge 域消费</li>
+ *   <li>{@code turnAttemptRef}——轮次尝试引用（String 形态，控制器铸造 UUID）；chat 域消费
+ *       （CV-A5：doStream 经 reserveRef 绑定，断连回调 cancelByRef 定向）</li>
  * </ul>
  */
 public record StreamRequest(

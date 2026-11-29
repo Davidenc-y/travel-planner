@@ -29,6 +29,8 @@ public class GuardProperties {
         private boolean enabled = true;
         private List<String> blockKeywords = new ArrayList<>();
         private List<String> warnKeywords = new ArrayList<>();
+        /** CV-G4a/CV-H2②：角色伪装行首（chat 域 committed 载体单源绑定；逗号串→List 松散绑定）。 */
+        private List<String> roleLinePrefixes = new ArrayList<>();
     }
 
     /** CK-D6：词表四新族（C5 多语言 warn / C6 分隔符模板标记 warn / C7 间接触发语 block /
@@ -38,6 +40,21 @@ public class GuardProperties {
 
     public VocabFamilies getVocabFamilies() {
         return vocabFamilies;
+    }
+
+    /**
+     * CV-H8b①：守卫开关热更——只复制四个布尔（总开关/prompt-injection/toxicity/vocab-families）。
+     * 词表/正则/预算不动：词面由两阶段 StagedReload 管辖，预算走监听器显式 Binder 分支。
+     */
+    public void applySwitchesFrom(GuardProperties fresh) {
+        this.enabled = fresh.enabled;
+        if (this.promptInjection != null && fresh.promptInjection != null) {
+            this.promptInjection.setEnabled(fresh.promptInjection.isEnabled());
+        }
+        if (this.toxicity != null && fresh.toxicity != null) {
+            this.toxicity.setEnabled(fresh.toxicity.isEnabled());
+        }
+        this.vocabFamilies.setEnabled(fresh.vocabFamilies.isEnabled());
     }
 
     @Data
@@ -65,6 +82,39 @@ public class GuardProperties {
      *  PatternGuardRule 编译消费；装载失败=业务侧 fail-fast。框架持结构零值）。 */
     private final List<PatternRuleSpec> patternRules = new ArrayList<>();
 
+    /** CV-G5 B4：PII 类别名集合（yml travel.guard.pii-categories 单源；原 categoryOf switch 三字面 retired） */
+    private final List<String> piiCategories = new ArrayList<>();
+
+    public List<String> getPiiCategories() {
+        return piiCategories;
+    }
+
+    /** CV-G8 ③：最短词长门（默认 1=旧行为字节等价；审计段据消毒收缩率统计决定置 2——
+     *  装载面经 {@link #filterTerms(List)} 剔除短于门限的词面；Binder 标量绑定=getter/setter 对） */
+    private int minTermLength = 1;
+
+    public int getMinTermLength() {
+        return minTermLength;
+    }
+
+    public void setMinTermLength(int minTermLength) {
+        this.minTermLength = minTermLength;
+    }
+
+    /** 词面长度门过滤（装载面调用；minTermLength<=1=原样返回零行为差；null 透传）。 */
+    public List<String> filterTerms(List<String> terms) {
+        if (terms == null || minTermLength <= 1) {
+            return terms;
+        }
+        List<String> out = new ArrayList<>();
+        for (String t : terms) {
+            if (t != null && t.length() >= minTermLength) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
     public List<PatternRuleSpec> getPatternRules() {
         return patternRules;
     }
@@ -80,12 +130,12 @@ public class GuardProperties {
 
     /** CA-4a/E-131：毒性防线嵌套段——框架持结构零词值（词表由 yml 投影注入）；
      * 独立子开关=规则级回退粒度；开启态空表由业务规则 fail-fast（与 PromptInjection 同构）。
-     * CT-E2①：单平表拆族——families 键=分类族名→词面列表（聚合消费；禁双读=blockKeywords
-     * 消费面退役，字段骨架保留零值=兼容形态）。 */
+     * CT-E2①：单平表拆族——families 键=分类族名→词面列表（聚合消费）。
+     * CV-I2①：blockKeywords 骨架字段退役（消费面已随 CT-E2① 收敛族读,字段零读者经
+     * 全仓 grep 确证后删除——yml 无该键,绑定面零影响）。 */
     @Data
     public static class Toxicity {
         private boolean enabled = true;
-        private List<String> blockKeywords = new ArrayList<>();
         /** CT-E2①：族键 Map（political/violence/porn/contraband/fraud/self-harm/trafficking/cyber/privacy-intent） */
         private java.util.Map<String, List<String>> families = new java.util.LinkedHashMap<>();
     }

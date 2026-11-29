@@ -65,7 +65,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
 
     /** CC-2b：per-id in-flight 单飞表——同 id 并发 reindexOne 阻塞等待首个完成（幂等重入；
      * 完成即移除，仅去重并发窗口不跨调用去重=串行语义不变） */
-    private final ConcurrentHashMap<Long, CompletableFuture<Boolean>> inFlightReindex =
+    private final ConcurrentHashMap<Long, CompletableFuture<ReindexOutcome>> inFlightReindex =
             new ConcurrentHashMap<>();
 
     public AttractionEtlServiceImpl(AttractionMapper attractionMapper, EmbeddingModel embeddingModel,
@@ -92,16 +92,16 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * 异步增量路径对同一 attractionId）——同 id 并发调用阻塞等待首个完成并复用其结果
      * （幂等重入）；首个完成后移除表项，后续调用重新执行（仅去重并发窗口，串行语义不变）。</p>
      *
-     * @return true=已重索引；false=目标不存在或 ETL 失败
+     * @return REINDEXED=已重索引；TARGET_MISSING=目标不存在；FAILED=ETL 失败（CV-B1 三态）
      */
-    public boolean reindexOne(Long attractionId) {
+    public ReindexOutcome reindexOne(Long attractionId) {
         com.travel.knowledge.view.AttractionView a = attractionMapper.selectViewById(attractionId);
         if (a == null) {
             log.warn("[EtlOutbox] 重索引发现景点不存在（事件视为已处理）: id={}", attractionId);
-            return false;
+            return ReindexOutcome.TARGET_MISSING;
         }
-        CompletableFuture<Boolean> myFlight = new CompletableFuture<>();
-        CompletableFuture<Boolean> leader =
+        CompletableFuture<ReindexOutcome> myFlight = new CompletableFuture<>();
+        CompletableFuture<ReindexOutcome> leader =
                 inFlightReindex.computeIfAbsent(attractionId, k -> myFlight);
         if (leader != myFlight) {
             try {
@@ -111,9 +111,9 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
             }
         }
         try {
-            boolean ok = etlOne(a);
-            myFlight.complete(ok);
-            return ok;
+            ReindexOutcome outcome = etlOne(a);
+            myFlight.complete(outcome);
+            return outcome;
         } finally {
             // 先 complete 后移除：等待方永远看到已完成 future；移除仅豁免本窗口
             inFlightReindex.remove(attractionId, myFlight);
@@ -132,16 +132,16 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
         }
         long t0 = System.currentTimeMillis();
         ExecutorService exec = AgenticExecutors.createVirtual("knowledge-etl-batch");
-        List<Future<Boolean>> futures = new ArrayList<>(rows.size());
+        List<Future<ReindexOutcome>> futures = new ArrayList<>(rows.size());
         for (com.travel.knowledge.view.AttractionView a : rows) {
             futures.add(exec.submit(() -> etlOneGuarded(a)));
         }
         int success = 0;
         int fail = 0;
         try {
-            for (Future<Boolean> f : futures) {
+            for (Future<ReindexOutcome> f : futures) {
                 try {
-                    if (Boolean.TRUE.equals(f.get())) {
+                    if (f.get() == ReindexOutcome.REINDEXED) {
                         success++;
                     } else {
                         fail++;
@@ -192,7 +192,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
      * @param attraction 景点实体
      * @return 是否成功
      */
-    public boolean etlOne(com.travel.knowledge.view.AttractionView attraction) {
+    public ReindexOutcome etlOne(com.travel.knowledge.view.AttractionView attraction) {
         try {
             String content = buildContent(attraction);
             String docId = String.valueOf(attraction.getId());
@@ -211,12 +211,12 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
             attractionMapper.markIndexed(attraction.getId());
 
             log.debug("ETL 成功: id={}, name={}", attraction.getId(), attraction.getName());
-            return true;
+            return ReindexOutcome.REINDEXED;
 
         } catch (Exception e) {
             log.error("ETL 失败: id={}, name={}, error={}",
                     attraction.getId(), attraction.getName(), e.getMessage());
-            return false;
+            return ReindexOutcome.FAILED;
         }
     }
 
@@ -248,7 +248,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     }
 
     /** 信号量 + Embedding 节流 + 单条 ETL（F119） */
-    private boolean etlOneGuarded(com.travel.knowledge.view.AttractionView a) {
+    private ReindexOutcome etlOneGuarded(com.travel.knowledge.view.AttractionView a) {
         try {
             etlGate.acquire();
             try {
@@ -260,7 +260,7 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("[ETL] 中断: id={}", a.getId());
-            return false;
+            return ReindexOutcome.FAILED;
         }
     }
 
@@ -355,6 +355,9 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
         doc.put("source", mapSource(a.getSource()));
         // RK-4：内容指纹入 ES（Milvus 不加字段——collection 无法加列，重灌时由 etlOne 一并刷新）
         doc.put("contentHash", contentHashOf(content));
+        // CV-B5（op1）：DB 更新时刻入 ES（任意列变更自动刷新——contentHash 覆盖不到的
+        // 纯更新/直改列面盲区修复；ES mapping dynamic 默认开=动态字段与 contentHash 同面）
+        doc.put("dbUpdatedAt", a.getUpdatedAt() != null ? a.getUpdatedAt().toString() : "");
 
         // M3-3：统一经 EsDocumentStore 写入
         esStore.index(ES_INDEX, docId, doc);

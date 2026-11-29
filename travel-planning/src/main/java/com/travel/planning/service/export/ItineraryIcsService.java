@@ -2,6 +2,7 @@ package com.travel.planning.service.export;
 
 import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.planning.repository.ItineraryMapper;
 import com.travel.planning.service.itinerary.ItineraryDtoAssembler;
 import com.travel.common.dto.ItineraryResponseDTO;
@@ -44,7 +45,7 @@ public class ItineraryIcsService {
     public byte[] exportIcs(Long userId, Long itineraryId) {
         Itinerary entity = itineraryMapper.selectById(itineraryId);
         if (entity == null) {
-            throw new BusinessException(40401, "行程不存在: " + itineraryId);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(entity.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");

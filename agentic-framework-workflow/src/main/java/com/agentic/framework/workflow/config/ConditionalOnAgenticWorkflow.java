@@ -14,8 +14,8 @@ import java.lang.annotation.Target;
  * 框架工作流复合条件（BG-4a，装配风格参照 spring-cloud-commons:ConditionalOnDiscoveryEnabled——E-70）。
  *
  * <p>语义：类路径存在 StringRedisTemplate（cancellation 广播通道真实依赖）且
- * {@code agentic.workflow.enabled} 缺省或为 true 时装配。既有 {@code legacy 旧键*} 与
- * {@code legacy 旧键*} 业务 yml 旧键（BT-1 起框架绑定单读 {@code agentic.chat.cancellation.*}，旧键经桥接承接；TraceProperties 已删）
+ * {@code agentic.workflow.enabled} 缺省或为 true 时装配。既有 {@code 迁移期旧键族} 与
+ * {@code 迁移期旧键族} 业务 yml 旧键（BT-1 起框架绑定单读 {@code agentic.chat.cancellation.*}，旧键经桥接承接；TraceProperties 已删）
  * 原样保留零触碰（E-71/红线⑧）。</p>
  *
  * @author david_ency

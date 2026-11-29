@@ -56,6 +56,11 @@ public class ChatRoutingStep implements ChatPipelineStep {
     private com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort;
 
     /** BX-1b（F-4）：检索本轮城市优先开关（默认 true；false=恒锚定=旧行为一键回退）。 */
+    /** CV-E6：空检索直答开关（默认 false=旧路径；开=knowledge_empty 本轮改判直答——
+     *  回答基于 composed 内 rag_abstain_note 一句干净说明，不再出四段空壳卡） */
+    @Value("${travel.chat.knowledge-empty-direct:false}")
+    private boolean knowledgeEmptyDirect;
+
     @Value("${travel.chat.attraction-search.turn-city-priority-enabled:true}")
     private boolean turnCityPriorityEnabled = true;
 
@@ -123,6 +128,33 @@ public class ChatRoutingStep implements ChatPipelineStep {
                 java.util.LinkedHashMap::new));
     }
 
+
+    /** CV-C9b：routeHint=DIRECT（聚合事实面）→ PRECISE_CONSTRAINT 改判直答
+     *  （DirectRouteHandler/DirectAnswerExecutor 面；其余意图不改判——supervisor 面
+     *  不受 shadow/enforce 观测影响）。 */
+    /** CV-E6：空检索直答改判——knowledge_empty（候选空=composed 注入 rag_abstain_note）
+     *  且开关开 → PLANNING/REFINE 改判 CHAT（DirectAnswerExecutor 基于拒答指引一句干净说明，
+     *  不再出〔推荐景点〕四段空壳卡）；其余意图/开关关/trace 非活动=不改判。 */
+    public ChatIntent effectiveIntentForEmptyDirect(ChatIntent intent) {
+        if (knowledgeEmptyDirect
+                && (intent == ChatIntent.PLANNING || intent == ChatIntent.REFINE)
+                && com.agentic.framework.trace.core.TraceContext.active()
+                && "knowledge_empty".equals(
+                        com.agentic.framework.trace.core.TraceContext.current().degradedReason)) {
+            return ChatIntent.CHAT;
+        }
+        return intent;
+    }
+
+    public static ChatIntent effectiveIntentForHint(ChatIntent intent) {
+        if (intent == ChatIntent.PRECISE_CONSTRAINT
+                && com.agentic.framework.trace.core.TraceContext.active()
+                && "DIRECT".equals(com.agentic.framework.trace.core.TraceContext.current().trace.getStructQueryRouteHint())) {
+            return ChatIntent.CHAT;
+        }
+        return intent;
+    }
+
     private IntentRouteHandler handlerOf(ChatIntent intent) {
         return routeHandlers.values().stream()
                 .filter(h -> h.supports(intent))
@@ -145,12 +177,14 @@ public class ChatRoutingStep implements ChatPipelineStep {
         return com.travel.domain.agent.support.DestinationContext.runWith(currentDestination(userId, sessionId, intent, composed), () -> {
         TurnCancellation cancel = cancellation == null ? TurnCancellation.NOOP : cancellation;
         long routeStart = System.currentTimeMillis();
+        // CV-C9b：routeHint=DIRECT 改判（聚合事实面——直答提示词声明数字只能来自事实段）
+        final ChatIntent routedIntent = effectiveIntentForEmptyDirect(effectiveIntentForHint(intent));
         RouteResult out;
-        IntentRouteHandler handler = handlerOf(intent);
+        IntentRouteHandler handler = handlerOf(routedIntent);
         try {
             // M6-42：路由入口检查（取消后不发起任何 LLM 调用）
             cancel.throwIfCancelled();
-            out = handler.answer(new RouteContext(intent, composed, userId, sessionId,
+            out = handler.answer(new RouteContext(routedIntent, composed, userId, sessionId,
                     sessionHits, cancellation, null, null, null, null));
         } catch (TurnInterruptedException e) {
             // M6-42：中断终止必须向上传递（failTurn + 不落库），不得转为兜底文案
@@ -159,7 +193,7 @@ public class ChatRoutingStep implements ChatPipelineStep {
             out = fallbackOf(e, "route");
         }
         log.info("[ChatRouting] intent={}, router={}, elapsedMs={}, fallback={}",
-                intent, handler.name(), System.currentTimeMillis() - routeStart, out.fallback());
+                routedIntent, handler.name(), System.currentTimeMillis() - routeStart, out.fallback());
         return out;
         });
     }
@@ -222,10 +256,12 @@ public class ChatRoutingStep implements ChatPipelineStep {
         Consumer<String> sink = tokenSink == null ? t -> { } : tokenSink;
         BiConsumer<String, String> think = thinkingSink == null ? (s, m) -> { } : thinkingSink;
         long routeStart = System.currentTimeMillis();
+        // CV-C9b：routeHint=DIRECT 改判（SSE 面同 route()）
+        final ChatIntent routedIntent = effectiveIntentForEmptyDirect(effectiveIntentForHint(intent));
         StreamRouteResult out;
-        IntentRouteHandler handler = handlerOf(intent);
+        IntentRouteHandler handler = handlerOf(routedIntent);
         try {
-            out = handler.answerStream(new RouteContext(intent, composed, userId, sessionId,
+            out = handler.answerStream(new RouteContext(routedIntent, composed, userId, sessionId,
                     sessionHits, cancellation, sink, think, resumeSeed, clientMessageId));
         } catch (java.util.concurrent.CancellationException e) {
             Thread.currentThread().interrupt();

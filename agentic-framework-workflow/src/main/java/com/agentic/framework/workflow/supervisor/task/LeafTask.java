@@ -18,6 +18,6 @@ public final class LeafTask implements TaskComponent {
     @Override
     public ParallelPreExecutor.Outcome execute(TaskCtx ctx) {
         return ParallelPreExecutor.run(List.of(unit), ctx.input(), ctx.parentConfig(),
-                ctx.remainingMs(), ctx.registry());
+                ctx.remainingMs(), ctx.registry(), ctx.unitThreadViews());
     }
 }

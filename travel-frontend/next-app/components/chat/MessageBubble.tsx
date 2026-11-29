@@ -114,6 +114,7 @@ function MessageBubbleInner({ message, onRegenerate, onEditResend }: MessageBubb
   return (
     <div className={cn('group relative flex', isUser ? 'justify-end' : 'justify-start')}>
       <div
+        data-stream-path={message.fallbackReason === 'stream-to-json' ? 'json' : undefined}
         className={cn(
           'flex flex-col',
           isUser ? 'items-end max-w-[85%]' : 'items-start w-full'

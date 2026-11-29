@@ -56,6 +56,23 @@ public class EtlChangeScanService {
         scan(properties.getScanBatchSize());
     }
 
+    /** CV-B5（op2）：最近一轮扫描四计数（手动端点回显面；volatile=并发读安全）。 */
+    private volatile int lastScanned;
+    private volatile int lastMissing;
+    private volatile int lastStale;
+
+    public int lastScanned() {
+        return lastScanned;
+    }
+
+    public int lastMissing() {
+        return lastMissing;
+    }
+
+    public int lastStale() {
+        return lastStale;
+    }
+
     /** 返回成功重灌条数（供测试直调）。 */
     public int scan(int limit) {
         // 1. MySQL 全量先行（决定对照基数）；ES 取数覆盖整个对照基数（size=max(预算, 语料数)，
@@ -63,12 +80,21 @@ public class EtlChangeScanService {
         //    超出 limit 的语料永远对不上且两侧排序不保证对齐）
         List<com.travel.knowledge.view.AttractionView> attractions = attractionMapper.selectAllViews();
         Map<String, String> esHashes = new HashMap<>();
+        // CV-B5（op1）：ES 文档 dbUpdatedAt 对照表（""=旧文档无该字段）
+        Map<String, String> esDbUpdatedAt = new HashMap<>();
         try {
             int fetchSize = Math.max(limit, attractions.size());
             for (SearchHit hit : esDocumentStore.search(ES_INDEX, QueryBuilders.matchAllQuery(), fetchSize)) {
                 Object hash = hit.getSourceAsMap().get("contentHash");
                 if (hash != null) {
                     esHashes.put(hit.getId(), hash.toString());
+                }
+                // CV-B5（op1）：dbUpdatedAt 对照面（文档缺失该字段=旧文档→视为极旧=判 stale）
+                Object dbUpd = hit.getSourceAsMap().get("dbUpdatedAt");
+                if (dbUpd != null) {
+                    esDbUpdatedAt.put(hit.getId(), dbUpd.toString());
+                } else {
+                    esDbUpdatedAt.put(hit.getId(), "");
                 }
             }
         } catch (Exception e) {
@@ -88,9 +114,12 @@ public class EtlChangeScanService {
             String docId = String.valueOf(attraction.getId());
             String expected = AttractionEtlService.contentHashOf(etlService.buildContent(attraction));
             String esHash = esHashes.get(docId);
+            boolean dbNewer = attraction.getUpdatedAt() != null && attraction.getUpdatedAt().toString()
+                    .compareTo(esDbUpdatedAt.getOrDefault(docId, "")) > 0;
             if (esHash == null) {
                 missing++;
-            } else if (!esHash.equals(expected)) {
+            } else if (!esHash.equals(expected) || dbNewer) {
+                // CV-B5（op1）：contentHash 不等 ∨ db.updated_at>es.dbUpdatedAt → stale（盲区取或）
                 stale++;
             } else {
                 continue;
@@ -100,13 +129,16 @@ public class EtlChangeScanService {
             }
             // 3. 重灌走既有 etlOne（节流已内建）；异常逐条吞并计数（失败不计入 reindexed）
             try {
-                if (etlService.etlOne(attraction)) {
+                if (etlService.etlOne(attraction) == ReindexOutcome.REINDEXED) {
                     reindexed++;
                 }
             } catch (Exception e) {
                 log.warn("[EtlChangeScan] 重灌失败吞并: id={} err={}", docId, e.getMessage());
             }
         }
+        this.lastScanned = scanned;
+        this.lastMissing = missing;
+        this.lastStale = stale;
         log.info("[EtlChangeScan] scanned={} missing={} stale={} reindexed={}", scanned, missing, stale, reindexed);
         return reindexed;
     }
@@ -193,7 +225,7 @@ public class EtlChangeScanService {
                 continue;
             }
             try {
-                if (etlService.etlOne(a)) {
+                if (etlService.etlOne(a) == ReindexOutcome.REINDEXED) {
                     rehydrated++;
                 }
             } catch (Exception e) {

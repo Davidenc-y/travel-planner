@@ -140,7 +140,7 @@ public class RagDispatcher {
                 () -> {
                     try {
                         return (List<SearchResult>) hybrid.retrieve(new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
-                        java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
+                        java.util.Map.of()).withIntentPayload(intent), topK); // CV-I1⑤：attrs 旧键退役
                     } catch (Exception e) {
                         // 预启失败静默：收割方（B-2a join 失败）自带内联重取兜底
                         return null;

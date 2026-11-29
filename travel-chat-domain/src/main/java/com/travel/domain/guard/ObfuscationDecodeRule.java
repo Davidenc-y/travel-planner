@@ -19,7 +19,7 @@ public class ObfuscationDecodeRule implements GuardRule {
     private static final int MAX_LEN = 8192;
 
     private final GuardProperties properties;
-    private final boolean enabled;
+    private volatile boolean enabled; // CV-H8b①：热更面（构造初值=obfuscation-decode 键；热更键见监听器）
 
     /** CM-A3：编译词面惰性缓存（词表引用变更时经 compileMatchKeywords 重编译=与监听器共享同一编译入口；
      *  丢弃空串/纯标点词条防 contains("") 全量误拦；live 读法保留=词表热更即时生效不回退）。 */
@@ -41,6 +41,11 @@ public class ObfuscationDecodeRule implements GuardRule {
         this.enabled = enabled;
     }
 
+    /** CV-H8b①：守卫开关热更 setter（volatile 交换）。 */
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
     @Override
     public String name() {
         return "obfuscation-decode";
@@ -48,8 +53,12 @@ public class ObfuscationDecodeRule implements GuardRule {
 
     @Override
     public GuardResult check(String userId, String input) {
-        if (!enabled || input == null || input.isBlank() || input.length() > MAX_LEN) {
+        if (!enabled || input == null || input.isBlank()) {
             return GuardResult.allow();
+        }
+        // CV-F2（op2）：长输入不再放行（input_too_long；同 PatternGuardRule 面）
+        if (input.length() > MAX_LEN) {
+            return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.INPUT_TOO_LONG, "input_too_long");
         }
         for (String decoded : decodeCandidates(input)) {
             String view = GuardTextNormalizer.normalizeForMatch(decoded).toLowerCase();
@@ -57,7 +66,7 @@ public class ObfuscationDecodeRule implements GuardRule {
             for (String kw : compiledBlockForCurrentVocab()) {
                 if (view.contains(kw)) {
                     log.warn("[ObfuscationGuard] 编码载荷命中注入词并拦截: userId={}", userId);
-                    return GuardResult.deny("输入包含不安全指令");
+                    return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.OBFUSCATION, "输入包含不安全指令");
                 }
             }
         }

@@ -21,17 +21,19 @@
     <name>agentic-framework-structquery</name>
 
     <dependencies>
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-core</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-autoconfigure</artifactId>
-        </dependency>
+        <!-- CV-C10（op1）：core/spring-boot-autoconfigure 依赖退役——本模块纯 JDK+jackson
+             （E-190 纯净门禁 StructQueryCorePurityTest）；Spring 装配面迁
+             agentic-framework-structquery-spring（core 依赖经其传递）。 -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- CV-C10：测试面绑定断言（Binder/YmlSchemaCatalog 测试族）——main 零 spring，test 面
+             spring-boot core jar（E-190 门禁=src/main import 扫描，test 面豁免） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

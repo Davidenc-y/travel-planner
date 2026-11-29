@@ -1,15 +1,23 @@
 /**
- * FE-S1a（20260912 前端专项）：markdown 链接协议白名单纯函数。
- * 仅放行 http(s)://、mailto:、# 三类开头（大小写不敏感，前后空白容忍）；
- * 其余（javascript:/data:/vbscript:/相对路径等）一律返回 null——调用方将
- * 链接降级为纯文本渲染。方案白名单口径：非 http(s)/mailto/# 开头即纯文本
- * （相对路径亦不放行，属设计语义）。
+ * FE-S1a/CV-F8（op2，#92）：链接策略收紧——站内相对路径（以单个 `/` 开头）+ `mailto:` +
+ * `#` 三类放行；外部 http(s) 与 `//host` 协议相对地址一律返回 null（调用方降级纯文本）。
+ * javascript:/data:/vbscript: 天然被拒（不以 `/` 单开头）。
  */
-const SAFE_HREF_PATTERN = /^(?:https?:\/\/|mailto:|#)/i;
+const SAFE_HREF_PATTERN = /^(?:\/(?!\/)|mailto:|#)/;
 
 export function safeHref(href: string | undefined | null): string | null {
   if (!href) return null;
   const trimmed = href.trim();
   if (!trimmed) return null;
   return SAFE_HREF_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+/** CV-F8（op2）：图片源策略——站内相对路径或 http(s)（拒绝 `//host` 协议相对面）。 */
+export function safeImgSrc(src: string | undefined | null): string | null {
+  if (!src) return null;
+  const trimmed = src.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('//')) return null; // 协议相对=外链逃逸面
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) return trimmed;
+  return null;
 }

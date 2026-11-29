@@ -1,5 +1,6 @@
 package com.travel.domain.service.turn;
 
+import com.travel.domain.service.support.SessionOwnership;
 import com.travel.domain.memory.SupervisorResultLedger;
 
 import com.travel.domain.service.chat.ChatService;
@@ -69,20 +70,26 @@ public class TurnLifecycleServiceImpl implements TurnLifecycleService {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REQUIRED.code(),
                     ErrorCode.IDEMPOTENCY_KEY_REQUIRED.message());
         }
-        boolean flipped = chatPersistenceStep.markTurnInterrupted(sessionId, clientMessageId);
-        if (flipped) {
+        ChatPersistenceStep.InterruptOutcome outcome =
+                chatPersistenceStep.markTurnInterrupted(sessionId, clientMessageId);
+        Long turnEpoch = outcome.attemptEpoch();
+        if (turnEpoch != null) {
+            // CV-A4（E-188）：行内带尝试身份——三副作用全部按 epoch 定向（flipped 与否均定向下发，
+            // 对已结束尝试无害、对新尝试不可达）
+            breakpointStore.markInterrupted(clientMessageId, turnEpoch);
+            cancellationRegistry.cancel(clientMessageId, turnEpoch);
+            cancellationBroadcaster.publishCancel(sessionId, clientMessageId, turnEpoch);
+        } else {
+            // 旧数据/未绑定行：保留原三副作用（当前轮显式取消=cancelCurrent）
             breakpointStore.markInterrupted(clientMessageId);
-            cancellationRegistry.cancel(clientMessageId);
+            cancellationRegistry.cancelCurrent(clientMessageId);
             cancellationBroadcaster.publishCancel(sessionId, clientMessageId);
+        }
+        if (outcome.flipped()) {
             log.info("[ChatInterrupt] 轮次已中断: sessionId={}, key={}", sessionId, clientMessageId);
         } else {
             // CP-A2（F-1 Fix2 interrupt 副作用解耦）：CAS flipped=false（行已终态——完成/失败
-            // 与停止信号竞态）三副作用仍幂等下发：markInterrupted=Redis SET TTL 覆写、
-            // registry.cancel 重复置位、publishCancel 广播重发均可重入（幂等无害），确保取消
-            // 信号追及仍在途执行侧（多实例空洞）；WARN 一行不刷屏（重复 interrupt 至多一行）
-            breakpointStore.markInterrupted(clientMessageId);
-            cancellationRegistry.cancel(clientMessageId);
-            cancellationBroadcaster.publishCancel(sessionId, clientMessageId);
+            // 与停止信号竞态）副作用仍幂等下发；WARN 一行不刷屏（重复 interrupt 至多一行）
             log.warn("[ChatInterrupt] CAS flipped=false（行已终态），中断副作用仍幂等下发: sessionId={}, key={}",
                     sessionId, clientMessageId);
         }
@@ -93,13 +100,21 @@ public class TurnLifecycleServiceImpl implements TurnLifecycleService {
      */
     public void clearBreakpoint(Long userId, String sessionId, String clientMessageId) {
         ChatSession session = requireOwnedSession(userId, sessionId);
+        // CV-A4：捕获当前轮令牌（清除前），按其 attemptEpoch 定向取消副作用
+        com.agentic.framework.stream.cancellation.TurnCancellation cur =
+                cancellationRegistry.current(clientMessageId);
         breakpointStore.clearBreakpoint(sessionId, clientMessageId);
         // T-5e：单清同步——断点与台账同生共死（开关开时）
         if (resumeLedgerEnabled && supervisorResultLedger != null) {
             supervisorResultLedger.clear(sessionId, clientMessageId);
         }
-        cancellationRegistry.cancel(clientMessageId);
-        cancellationBroadcaster.publishCancel(sessionId, clientMessageId);
+        if (cur != null && cur.attemptEpoch() > 0) {
+            cancellationRegistry.cancel(clientMessageId, cur.attemptEpoch());
+            cancellationBroadcaster.publishCancel(sessionId, clientMessageId, cur.attemptEpoch());
+        } else {
+            cancellationRegistry.cancelCurrent(clientMessageId);
+            cancellationBroadcaster.publishCancel(sessionId, clientMessageId);
+        }
         log.info("[ChatInterrupt] 断点已清除: sessionId={}, key={}", sessionId, clientMessageId);
     }
 
@@ -160,14 +175,7 @@ public class TurnLifecycleServiceImpl implements TurnLifecycleService {
     }
 
     private ChatSession requireOwnedSession(Long userId, String sessionId) {
-        if (userId == null || userId <= 0) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED.code(), ErrorCode.UNAUTHORIZED.message());
-        }
-        ChatSession session = chatPersistenceStep.requireSession(sessionId);
-        if (!userId.equals(session.getUserId())) {
-            throw new BusinessException(ErrorCode.SESSION_ACCESS_DENIED.code(),
-                    ErrorCode.SESSION_ACCESS_DENIED.message());
-        }
-        return session;
+        // CV-H6④：守卫单点收敛（原四副本逐字同体 private 面委托 SessionOwnership）
+        return SessionOwnership.requireOwnedSession(chatPersistenceStep, userId, sessionId);
     }
 }

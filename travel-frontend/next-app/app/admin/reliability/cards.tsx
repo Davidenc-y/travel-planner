@@ -4,6 +4,7 @@
 
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { formatTokenCount } from '@/lib/usage-format';
+import { consistencyText, type ConsistencyCheckInfo } from '@/lib/admin-consistency';
 
 export interface EtlOutboxInfo {
   unconsumed?: number;
@@ -22,7 +23,8 @@ export interface WritebackStreamInfo {
 export interface DataQualityPayload {
   etlOutbox?: EtlOutboxInfo;
   writebackStream?: WritebackStreamInfo;
-  consistencyCheck?: string;
+  /** CV-B5 起为对账对象（早期为字符串；两形态兼容，经 consistencyText 渲染） */
+  consistencyCheck?: string | ConsistencyCheckInfo;
   /** AZ-3：rabbit writeback 队列深度（type!=rabbit 或异常时 null/缺失=fail-open） */
   rabbitWriteback?: { mainDepth?: number; dlqDepth?: number; consumers?: number } | null;
 }
@@ -78,7 +80,7 @@ export function DataQualityCard({ payload, error, onRetry }: {
         </div>
       </div>
       <p className="mt-2 text-xs text-ink-faint">
-        死信口径：{stream?.deadLetterPolicy ?? '—'}；三端对账：{payload?.consistencyCheck ?? '—'}
+        死信口径：{stream?.deadLetterPolicy ?? '—'}；三端对账：{consistencyText(payload?.consistencyCheck)}
       </p>
       {payload?.rabbitWriteback ? (
         <p className="mt-2 text-xs text-ink-faint">

@@ -51,11 +51,6 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
     int markIndexed(Long id);
 
     /**
-     * 按城市查询景点
-     */
-    List<com.travel.knowledge.view.AttractionView> findByCity(String city);
-
-    /**
      * BU-3b-ii：浏览分页 JOIN 视图（t_attraction LEFT JOIN t_attraction_metric，
      * ORDER BY m.rating 库侧；cityList null/空=不过滤，单元素=eq，多元素=in——
      * 与原 LambdaQueryWrapper F101 语义逐条对齐）。依赖指标表在位（R26 部署序列）。
@@ -63,6 +58,13 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
     List<AttractionView> selectViewPage(Page<AttractionView> page,
                                         @Param("cityList") List<String> cityList,
                                         @Param("type") String type);
+
+    /** CV-D5：管理列表筛选面（keyword=name 前缀 LIKE 参数绑定；indexed=0/1 指标面）。 */
+    List<AttractionView> selectViewPageFiltered(Page<AttractionView> page,
+                                                @Param("cityList") List<String> cityList,
+                                                @Param("type") String type,
+                                                @Param("keyword") String keyword,
+                                                @Param("indexed") Integer indexed);
 
     /**
      * BU-3b-ii：详情 JOIN 视图（缺指标行=全 NULL 视图；未命中=null）。

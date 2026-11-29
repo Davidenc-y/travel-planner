@@ -20,7 +20,7 @@ import java.util.List;
 public class VocabFamilyOutputSanitizer implements OutputSanitizerPort {
 
     private final GuardProperties guardProperties;
-    private final boolean enabled;
+    private volatile boolean enabled; // CV-H8b①：热更面（构造初值=output-scan 键；热更键同）
 
     /** CM-A3：编译词面惰性缓存（词表引用变更时经 compileMatchKeywords 重编译=与监听器共享同一编译入口；
      *  丢弃空串/纯标点词条防 contains("") 全量观察标记；live 读法保留=词面逐调用读（CL-A2 热更律）不回退）。 */
@@ -49,6 +49,11 @@ public class VocabFamilyOutputSanitizer implements OutputSanitizerPort {
         this.guardProperties = guardProperties;
         this.enabled = enabled;
         this.action = action == null ? "observe" : action;
+    }
+
+    /** CV-H8b①：守卫开关热更 setter（volatile 交换）。 */
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
     }
 
     @Override

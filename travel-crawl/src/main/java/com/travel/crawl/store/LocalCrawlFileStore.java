@@ -135,6 +135,55 @@ public class LocalCrawlFileStore implements CrawlFileStore {
         }
     }
 
+    /** CV-B6（op3）：死信回放面统计——2_dead_* 文件数+POI 计数（dryRun 回显面）。 */
+    public Map<String, Integer> deadReplayStats() {
+        int files = 0;
+        int pois = 0;
+        try (Stream<Path> stream = Files.list(dir)) {
+            for (Path p : stream.filter(this::isDead).sorted().toList()) {
+                files++;
+                try {
+                    String body = Files.readString(p);
+                    // 行内 POI 计数=JSON 数组元素数（逗号+1 粗计；解析失败按 1 计）
+                    int commas = body.length() - body.replace(",", "").length();
+                    pois += Math.max(1, commas + 1);
+                } catch (Exception e) {
+                    log.warn("[CrawlFile] 死信文件读取失败: {} err={}", p.getFileName(), e.getMessage());
+                    pois += 1;
+                }
+            }
+        } catch (IOException e) {
+            log.warn("[CrawlFile] 死信目录枚举失败: {}", e.getMessage());
+        }
+        return Map.of("files", files, "pois", pois);
+    }
+
+    /** CV-B6（op3）：死信回放——2_dead_* 移回 0_*（重置回 pending 语义）并删 .cnt 旁车；
+     *  移动失败逐条 WARN 跳过（幂等可重放）。@return 回放文件数。 */
+    public int replayDead() {
+        int replayed = 0;
+        try (Stream<Path> stream = Files.list(dir)) {
+            for (Path p : stream.filter(this::isDead).sorted().toList()) {
+                try {
+                    Path back = p.resolveSibling("0_" + p.getFileName().toString()
+                            .substring("2_dead_".length()));
+                    Files.move(p, back, StandardCopyOption.REPLACE_EXISTING);
+                    Files.deleteIfExists(p.resolveSibling(p.getFileName() + ".cnt"));
+                    replayed++;
+                } catch (IOException e) {
+                    log.warn("[CrawlFile] 死信回放失败（跳过）: {} err={}", p.getFileName(), e.getMessage());
+                }
+            }
+        } catch (IOException e) {
+            log.warn("[CrawlFile] 死信目录枚举失败: {}", e.getMessage());
+        }
+        return replayed;
+    }
+
+    private boolean isDead(Path p) {
+        return p.getFileName().toString().startsWith("2_dead_");
+    }
+
     /** CF-B5：毒丸死信迁移 0_ → 2_dead_（sidecar 一并清理），不再重试 */
     private void moveToDead(Path p) {
         try {

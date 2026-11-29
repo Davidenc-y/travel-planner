@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.common.util.UserFence;
+import com.agentic.framework.core.content.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -123,8 +123,8 @@ public final class DirectAnswerExecutor {
         if (TraceContext.active()) {
             TraceContext.current().addPath("direct");
         }
-        String system = promptTemplates.directAnswerSystem();
-        ChatResponse direct = callDirect(system, com.travel.common.util.UserFence.wrap(userFenceEnabled, userInput), true);
+        String system = withStructQueryFactsDeclaration(promptTemplates.directAnswerSystem());
+        ChatResponse direct = callDirect(system, com.agentic.framework.core.content.UserFence.wrap(userFenceEnabled, userInput), true);
         String text = direct.getResult() != null && direct.getResult().getOutput() != null
                 ? direct.getResult().getOutput().getText() : "";
         long tokens = direct.getMetadata() != null && direct.getMetadata().getUsage() != null
@@ -151,7 +151,7 @@ public final class DirectAnswerExecutor {
         if (TraceContext.active()) {
             TraceContext.current().addPath("direct");
         }
-        String system = promptTemplates.directAnswerSystem();
+        String system = withStructQueryFactsDeclaration(promptTemplates.directAnswerSystem());
         return streamToResult(system, userInput, true, tokenSink, "入口直答",
                 com.travel.domain.agent.support.DegradeMarkers.DIRECT_ANSWER_FALLBACK, cancellation);
     }
@@ -174,7 +174,7 @@ public final class DirectAnswerExecutor {
         }
         String system = promptTemplates.recallSystem();
         ChatResponse direct = callDirect(system, fenceRecallSkeleton(skeleton) + "\n\n用户问题："
-                + com.travel.common.util.UserFence.wrap(userFenceEnabled, question), true);
+                + com.agentic.framework.core.content.UserFence.wrap(userFenceEnabled, question), true);
         String text = direct.getResult() != null && direct.getResult().getOutput() != null
                 ? direct.getResult().getOutput().getText() : "";
         long tokens = direct.getMetadata() != null && direct.getMetadata().getUsage() != null
@@ -209,7 +209,7 @@ public final class DirectAnswerExecutor {
         }
         String system = promptTemplates.recallSystem();
         return streamToResult(system, fenceRecallSkeleton(skeleton) + "\n\n用户问题："
-                + com.travel.common.util.UserFence.wrap(userFenceEnabled, question), true,
+                + com.agentic.framework.core.content.UserFence.wrap(userFenceEnabled, question), true,
                 tokenSink, "回顾管线", skeleton, cancellation);
     }
 
@@ -349,7 +349,7 @@ public final class DirectAnswerExecutor {
     }
 
     /** CN-K3：RECALL 骨架整体定界（PIJ-2）——逐行消毒后整包 history fence（方案句直书），
-     *  与既有 question fence（com.travel.common.util.UserFence.wrap）并列成双定界；userFenceEnabled 同闸（单闸纪律），
+     *  与既有 question fence（com.agentic.framework.core.content.UserFence.wrap）并列成双定界；userFenceEnabled 同闸（单闸纪律），
      *  false=字节等值；fence=提示组装面 ADD（E-127 边界——非消毒面）。 */
     public String fenceRecallSkeleton(String skeleton) { // 包级=单测直连（CL-B7 buildRecallSkeleton 先例）
         if (!userFenceEnabled || skeleton == null || skeleton.isBlank()) {
@@ -368,5 +368,16 @@ public final class DirectAnswerExecutor {
             return userInput.substring(idx + Markers.CURRENT_QUESTION.length()).trim();
         }
         return userInput.trim();
+    }
+
+    /** CV-C9b：routeHint=DIRECT（聚合事实面）→ 直答 system 追加事实段声明
+     *  （数字只能来自 struct_query_facts 段——防直答编造数字）。 */
+    private static String withStructQueryFactsDeclaration(String system) {
+        if (com.agentic.framework.trace.core.TraceContext.active()
+                && "DIRECT".equals(com.agentic.framework.trace.core.TraceContext.current().trace.getStructQueryRouteHint())) {
+            return system + "\n\n[struct_query_facts] 本轮存在结构化查询事实段：所有数字（计数/汇总/极值）只能来自"
+                    + " struct_query_facts 段，禁止编造或使用记忆中的数字。";
+        }
+        return system;
     }
 }

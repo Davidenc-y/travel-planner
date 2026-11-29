@@ -6,7 +6,6 @@ import com.agentic.framework.structquery.compile.SqlTemplateCompiler;
 import com.agentic.framework.structquery.exec.QueryAuditPort;
 import com.agentic.framework.structquery.exec.QueryExecutor;
 import com.agentic.framework.structquery.exec.ReadOnlyDataSourceProvider;
-import com.agentic.framework.structquery.schema.YmlSchemaCatalog;
 import com.agentic.framework.structquery.validate.DefaultSpecValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -46,46 +45,64 @@ public class StructQueryWiring {
 
     @Bean
     public QueryExecutor structQueryExecutor(
-            YmlSchemaCatalog catalog,
-            com.agentic.framework.structquery.StructQueryProperties properties,
+            com.agentic.framework.structquery.schema.SchemaRegistry registry,
+            com.agentic.framework.structquery.spring.StructQueryProperties properties,
             SqlTemplateCompiler sqlTemplateCompiler,
+            @org.springframework.beans.factory.annotation.Qualifier("structQueryExecutorPool")
+            java.util.concurrent.ExecutorService structQueryExecutorPool,
+            ObjectProvider<RateLimiter> rateLimiter,
             ObjectProvider<ReadOnlyDataSourceProvider> readOnlyProvider,
-            ObjectProvider<QueryAuditPort> auditPort,
-            ObjectProvider<RateLimiter> rateLimiter) {
+            ObjectProvider<QueryAuditPort> auditPort) {
         if (!properties.isEnabled()) {
             log.info("[StructQuery] enabled=false：接线 Bean 已注册但引擎休眠（总闸面）");
         }
+        // CV-C10（op1）：RateLimiter→Predicate 适配面（per-key tryAcquire 语义随迁；
+        // core 依赖经 structquery-spring 传递）
+        var rateLimiterRef = rateLimiter.getIfAvailable();
+        java.util.function.Predicate<String> ratePermit =
+                rateLimiterRef == null ? null : rateLimiterRef::tryAcquire;
         // D8/D9a：SQL 面=只读源 JdbcTemplate 有序绑定执行（缺源时 SqlTemplateCompiler
         // supports=false → 择优空集 → RejectException("no_compiler")=fail-closed 链）
-        var jdbcTemplate = readOnlyProvider.stream()
-                .findFirst()
-                .map(p -> {
-                    var ds = p.readonlyDataSource();
-                    return ds == null ? null : new org.springframework.jdbc.core.JdbcTemplate(ds);
-                })
-                .orElse(null);
         return new QueryExecutor(
-                new DefaultSpecValidator(catalog, true), // SQL face 在场=allowSqlOnly true
+                new DefaultSpecValidator(registry.require("attraction"), true), // SQL face 在场=allowSqlOnly true（CV-C3：实体面 registry.require）
                 // CO-C3c：单编译器注册（Sql）——E-176 全链闭合=supports=true 的产物必有执行通道
                 List.of(sqlTemplateCompiler),
                 auditPort.getIfAvailable(),
-                rateLimiter.getIfAvailable(),
+                structQueryExecutorPool,
+                ratePermit,
                 (spec, cat) -> {
                     // CN-D7/D9c：内存面行源=受控载体（生产候选行源=ES/Milvus/SQL 面；内存
                     // 编译器自含过滤逻辑 serves 等价锁与无外部源面——行源披露 javadoc 面）
                     return java.util.List.of();
                 },
                 (sql, bindings) -> {
-                    if (jdbcTemplate == null) {
+                    // CV-C5（op4）：每查询解析只读源+新建 JdbcTemplate（bean 期预建模板退役）
+                    var ds = readOnlyProvider.stream()
+                            .findFirst()
+                            .map(p -> p.readonlyDataSource())
+                            .orElse(null);
+                    if (ds == null) {
                         throw new IllegalStateException(
                                 "SQL face unreachable (readonly source missing = fail-closed)");
                     }
-                    List<java.util.Map<String, Object>> mapRows = jdbcTemplate.queryForList(sql,
+                    var jt = newJdbcTemplate(ds, registry.require("attraction"));
+                    List<java.util.Map<String, Object>> mapRows = jt.queryForList(sql,
                             bindings.toArray());
                     return mapRows.stream()
                             .map(m -> new com.agentic.framework.structquery.model.StructQueryResult.Row(
                                     String.valueOf(m.get("id")), m))
                             .toList();
                 });
+    }
+
+    /** CV-C5（op4）：JDBC 护栏面——queryTimeout=ceil(queryTimeoutMs/1000)s（执行器 ms 级
+     *  超时外的 statement 级兜底）、maxRows+1（溢出哨兵行=截断语义可证）；包私有=
+     *  StructQueryWiringJdbcGuardTest 设定值断言缝。 */
+    org.springframework.jdbc.core.JdbcTemplate newJdbcTemplate(javax.sql.DataSource ds,
+            com.agentic.framework.structquery.schema.SchemaCatalog cat) {
+        var jt = new org.springframework.jdbc.core.JdbcTemplate(ds);
+        jt.setQueryTimeout((int) Math.ceil(cat.queryTimeoutMs() / 1000.0));
+        jt.setMaxRows(cat.maxRows() + 1);
+        return jt;
     }
 }

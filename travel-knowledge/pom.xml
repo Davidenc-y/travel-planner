@@ -38,9 +38,10 @@
         </dependency>
         <!-- CN-D7/D9b：structquery SPI 业务实现（EsSpecCompiler/MilvusSpecCompiler implements
              SpecCompiler——编译期契约；白名单外 1 pom 改动容忍带披露，D9 必然前置） -->
+        <!-- CV-C10（op3）：依赖切换 structquery-spring（core 经其传递；装配/池 bean 面） -->
         <dependency>
             <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-structquery</artifactId>
+            <artifactId>agentic-framework-structquery-spring</artifactId>
         </dependency>
         <dependency>
             <groupId>com.agentic</groupId>

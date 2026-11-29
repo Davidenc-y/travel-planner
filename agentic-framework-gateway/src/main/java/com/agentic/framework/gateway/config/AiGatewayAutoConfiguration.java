@@ -46,8 +46,31 @@ import java.util.stream.Collectors;
 @Import(LegacyModelFallbackConfig.class)  // CM-E12a：未登记 @Configuration 收口（此前 gateway 包零扫描=全宿主零装配面）
 @ConditionalOnClass(name = "org.springframework.ai.chat.model.ChatModel")
 @ConditionalOnProperty(prefix = "agentic.gateway", name = "enabled", havingValue = "true", matchIfMissing = true)
-@EnableConfigurationProperties(AgenticGatewayProperties.class)
+@EnableConfigurationProperties({AgenticGatewayProperties.class, AgenticGatewayModelProperties.class}) // CV-H2⑥：护栏 properties 随行（双链共享读取面）
 public class AiGatewayAutoConfiguration {
+    // CV-H2⑥：护栏 bean=Legacy 链与注册表链都装配（移出 ModelGatewayAssembly 注册表门控面）
+    /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）；CL-A2=enabled 逐调用读（rebind 热更），熔断参数保持构造期。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public ModelCircuitGuard modelCircuitGuard(AgenticGatewayModelProperties properties) {
+        var circuit = properties.getModelCircuit();
+        return new ModelCircuitGuard(() -> properties.getModelCircuit().isEnabled(),
+                circuit.getFailureThreshold(), circuit.getWindowMs(), circuit.getOpenMs());
+    }
+
+    /** E-55：LLM token 预算硬闸（默认 true=用户授权的保护性行为变更）；AI-3a 可选 Redis 共享层；CL-A2=开关/限值逐调用读（rebind 热更）。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public LLMBudgetGuard llmBudgetGuard(
+            AgenticGatewayModelProperties properties,
+            Environment environment,
+            ObjectProvider<StringRedisTemplate> redisProvider) {
+        var budget = properties.getBudget();
+        return new LLMBudgetGuard(properties::getBudget, budget.isRedisEnabled(), redisProvider,
+                AgenticNamespace.resolve(environment));
+    }
+
+
     // BF-5：包名中立化完成（E-66）；CE-E2① 键归位=总开关改 agentic.gateway.enabled（与
     // AgenticGatewayProperties 单源同键；R3-2 旧键全域零存在=直改安全，matchIfMissing 形态逐字同现）。
     // BJ-8b：GatewayAutoConfig 八 @Bean 实体熔入（M7 装配语义逐字迁移）——原 config/GatewayAutoConfig
@@ -58,13 +81,15 @@ public class AiGatewayAutoConfiguration {
     /** M7：模型网关实质装配（agentic.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled", havingValue = "true")
-    @EnableConfigurationProperties({AgenticGatewayModelProperties.class})
+    @EnableConfigurationProperties(AgenticGatewayModelProperties.class) // 单装配面上下文（runner/业务 @Import 窄面）读取承载；外层=双链共享读取面
     static class ModelGatewayAssembly {
 
         @Bean
         @ConditionalOnMissingBean
         public ModelRegistry modelRegistry(AgenticGatewayModelProperties properties, Environment environment) {
-            return new ModelRegistry(properties.getModelRegistry(), environment);
+            ModelRegistry registry = new ModelRegistry(properties.getModelRegistry(), environment);
+            registry.setRoles(properties.getRoles()); // CV-H1②：角色集配置注入
+            return registry;
         }
 
         @Bean
@@ -79,27 +104,6 @@ public class AiGatewayAutoConfiguration {
         public com.agentic.framework.gateway.core.EmbeddingModelFactory embeddingModelFactory(
                 AgenticGatewayModelProperties properties, Environment environment) {
             return new com.agentic.framework.gateway.core.EmbeddingModelFactory();
-        }
-
-        /** M10-2c：模型维度熔断 Guard（所有角色路由共享同一个 Registry）；CL-A2=enabled 逐调用读（rebind 热更），熔断参数保持构造期。 */
-        @Bean
-        @ConditionalOnMissingBean
-        public ModelCircuitGuard modelCircuitGuard(AgenticGatewayModelProperties properties) {
-            var circuit = properties.getModelCircuit();
-            return new ModelCircuitGuard(() -> properties.getModelCircuit().isEnabled(),
-                    circuit.getFailureThreshold(), circuit.getWindowMs(), circuit.getOpenMs());
-        }
-
-        /** E-55：LLM token 预算硬闸（默认 true=用户授权的保护性行为变更）；AI-3a 可选 Redis 共享层；CL-A2=开关/限值逐调用读（rebind 热更）。 */
-        @Bean
-        @ConditionalOnMissingBean
-        public LLMBudgetGuard llmBudgetGuard(
-                AgenticGatewayModelProperties properties,
-                Environment environment,
-                ObjectProvider<StringRedisTemplate> redisProvider) {
-            var budget = properties.getBudget();
-            return new LLMBudgetGuard(properties::getBudget, budget.isRedisEnabled(), redisProvider,
-                    AgenticNamespace.resolve(environment));
         }
 
         @Bean

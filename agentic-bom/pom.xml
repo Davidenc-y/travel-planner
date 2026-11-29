@@ -149,7 +149,12 @@
                 <artifactId>agentic-framework-structquery</artifactId>
                 <version>${project.version}</version>
             </dependency>
-        
+            <dependency>
+                <groupId>com.agentic</groupId>
+                <artifactId>agentic-framework-structquery-spring</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
 
             <!-- CP-D1：显式版本条目（自根 DM 迁入，逐字对齐=零漂移前提） -->
 <dependency>

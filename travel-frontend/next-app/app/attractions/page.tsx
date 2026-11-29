@@ -1,6 +1,5 @@
 'use client';
 
-import { FALLBACK_CITY_OPTIONS } from '@/lib/city-fallback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Search, MapPin, Star, Ticket, ArrowRight } from 'lucide-react';
@@ -166,14 +165,13 @@ export default function AttractionsPage() {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [cities, setCities] = useState<string[]>([]);
   // M5-1：城市下拉动态化——AW-8 useApiQuery 化（cacheKey 'attractions:cities' 与预取键
-  // 同名合流秒开）；失败静默降级内置列表（与 SWR 静默口径一致，原 toast 提示移除已披露）
+  // 同名合流秒开）；CV-G4b：失败空态（伪造内置列表 retired；重试=重进页面 refetch）
   const { data: fetchedCities } = useApiQuery<string[]>(
-    useCallback(() => attractionApi.listCities().then((res) => res.data.data || []), []),
+    useCallback(() => attractionApi.listCities().then((res) => res.data.data?.cities || []), []),
     [],
     { cacheKey: 'attractions:cities', staleMs: 600_000 }
   );
-  const cityOptions =
-    fetchedCities && fetchedCities.length > 0 ? fetchedCities : FALLBACK_CITY_OPTIONS;
+  const cityOptions = fetchedCities && fetchedCities.length > 0 ? fetchedCities : [];
   const [allSelected, setAllSelected] = useState(false);
   const [typeFilter, setTypeFilter] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(1);

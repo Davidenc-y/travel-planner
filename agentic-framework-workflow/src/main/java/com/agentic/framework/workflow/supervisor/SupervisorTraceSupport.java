@@ -4,7 +4,6 @@ import com.alibaba.cloud.ai.graph.OverAllState;
 import com.agentic.framework.trace.core.TraceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 /**
  * M6-58/T9 Step4：Supervisor 追溯上下文写入工具（自宿主业务侧迁入，历史迁移注记）。

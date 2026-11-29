@@ -1,0 +1,29 @@
+package com.travel.common.geo;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * CV 审计修复（G2 开关决策评估时抓出）：{@link CityCatalog} 的装配面。
+ *
+ * <p>G2b 的四个载体（ChatWordLists / QueryUnderstandingProperties / RagRouteProperties / CrawlProperties）
+ * 都是 optional 注入，但全仓从未注册这个 bean——{@code travel.geo.city-catalog.enabled} 置 true 时
+ * 四载体拿到的仍是 null，开关在生产里是死接线（既有测试全部 {@code new CityCatalog(true)} 直构，
+ * 没有任何测试启动上下文）。</p>
+ *
+ * <p>注册面：开关=true 才装配（缺资源文件 fail-fast）；默认 false=不装配=完全旧行为。
+ * planning / knowledge 经 {@code scanBasePackageClasses(CommonMarker)} 扫描 {@code com.travel.common}；
+ * crawl 只扫自身包，经 {@code @Import} 显式引入。</p>
+ */
+@Configuration
+@ConditionalOnProperty(name = "travel.geo.city-catalog.enabled", havingValue = "true")
+public class CityCatalogConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean(CityCatalog.class)
+    public CityCatalog cityCatalog() {
+        return new CityCatalog(true);
+    }
+}

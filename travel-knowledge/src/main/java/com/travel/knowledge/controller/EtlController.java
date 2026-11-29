@@ -1,6 +1,8 @@
 package com.travel.knowledge.controller;
 
 import com.agentic.framework.cache.core.RedisResultCache;
+import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.result.R;
 import com.travel.knowledge.etl.AttractionEtlService;
 import com.agentic.framework.cache.core.RedisKeyRegistry;
@@ -42,6 +44,19 @@ public class EtlController {
     private final io.milvus.client.MilvusServiceClient milvusClient;
     private final com.travel.knowledge.config.MilvusConfig milvusConfig;
 
+    /** CV-B3（op4）：任务进度面（内部端点查询）。 */
+    private final com.travel.knowledge.etl.EtlTaskService etlTaskService;
+
+    /** CV-B4（op3）：管理编辑服务（内部写端点）。 */
+    private final com.travel.knowledge.service.AttractionAdminService attractionAdminService;
+
+    /** CV-B5（op2/op3）：变更扫描服务 + 手动开关配置（Milvus 客户端已注入）。 */
+    private final com.travel.knowledge.etl.EtlChangeScanService etlChangeScanService;
+    private final com.travel.knowledge.config.EtlProperties etlProperties;
+
+    /** CV-B5（op3）：三库对账服务。 */
+    private final com.travel.knowledge.service.StorageConsistencyService storageConsistencyService;
+
     /** CK-B7b：压实开关（travel.etl.post-reindex-compaction.enabled，committed true；
      *  回退 false=零压实；失败 fail-soft 仅 WARN）。 */
     @org.springframework.beans.factory.annotation.Value(
@@ -55,7 +70,12 @@ public class EtlController {
                          StringRedisTemplate redisTemplate,
                          org.springframework.core.env.Environment environment,
                          io.milvus.client.MilvusServiceClient milvusClient,
-                         com.travel.knowledge.config.MilvusConfig milvusConfig) {
+                         com.travel.knowledge.config.MilvusConfig milvusConfig,
+                         com.travel.knowledge.etl.EtlTaskService etlTaskService,
+                         com.travel.knowledge.service.AttractionAdminService attractionAdminService,
+                         com.travel.knowledge.etl.EtlChangeScanService etlChangeScanService,
+                         com.travel.knowledge.config.EtlProperties etlProperties,
+                         com.travel.knowledge.service.StorageConsistencyService storageConsistencyService) {
         this.etlService = etlService;
         this.importService = importService;
         this.attractionMapper = attractionMapper;
@@ -65,6 +85,11 @@ public class EtlController {
         this.attractionCache = new RedisResultCache(redisTemplate, com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:");
         this.milvusClient = milvusClient;
         this.milvusConfig = milvusConfig;
+        this.etlTaskService = etlTaskService;
+        this.attractionAdminService = attractionAdminService;
+        this.etlChangeScanService = etlChangeScanService;
+        this.etlProperties = etlProperties;
+        this.storageConsistencyService = storageConsistencyService;
     }
 
     /**
@@ -120,6 +145,92 @@ public class EtlController {
      *
      * <p>使用场景：新增景点后同步到 Milvus + ES。</p>
      */
+    /**
+     * CV-B3（op4）：任务进度查询（internal-token 保护前缀 /api/v1/etl/** 内）；
+     * 不存在返回 R.fail(40404)（查无此任务）。
+     */
+    @org.springframework.web.bind.annotation.GetMapping("/tasks/{taskId}")
+    public R<EtlTaskView> getTask(@org.springframework.web.bind.annotation.PathVariable String taskId) {
+        com.travel.knowledge.entity.EtlTask task = etlTaskService.get(taskId);
+        if (task == null) {
+            return R.fail(40404, "任务不存在: " + taskId);
+        }
+        return R.ok(new EtlTaskView(task.getTaskId(), task.getTaskType(), task.getStatus(),
+                task.getTotal(), task.getDone(), task.getFailed(), task.getError(),
+                task.getCreatedAt(), task.getUpdatedAt()));
+    }
+
+    /**
+     * CV-B5（op2）：手动触发变更扫描（#37；internal-token 前缀内）。
+     * limit 钳 [1,2000]（null/超出按边界取值）；开关关=40307。
+     */
+    @org.springframework.web.bind.annotation.PostMapping("/scan")
+    public R<Map<String, Object>> manualScan(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "500") Integer limit) {
+        if (!etlProperties.isScanManualEnabled()) {
+            return R.fail(40307, "手动扫描未启用");
+        }
+        int clamped = Math.max(1, Math.min(limit == null ? 500 : limit, 2000));
+        int reindexed = etlChangeScanService.scan(clamped);
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("scanned", etlChangeScanService.lastScanned());
+        body.put("missing", etlChangeScanService.lastMissing());
+        body.put("stale", etlChangeScanService.lastStale());
+        body.put("reindexed", reindexed);
+        return R.ok(body);
+    }
+
+    /** CV-B5（op3）：三库对账（差集各封顶 200；存储异常 fail-soft 键内登记）。 */
+    @org.springframework.web.bind.annotation.GetMapping("/consistency")
+    public R<Map<String, Object>> consistency() {
+        return R.ok(storageConsistencyService.consistency());
+    }
+
+    /**
+     * CV-B4（op3）：管理编辑（内部写端点；internal-token 保护前缀内）。body=AttractionPatch
+     * JSON；X-Operator-Id 头=操作者。BusinessException→R.fail(code,msg)；其余→50000。
+     */
+    @org.springframework.web.bind.annotation.PutMapping("/attractions/{id}")
+    public R<Map<String, String>> updateAttraction(
+            @org.springframework.web.bind.annotation.PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestBody
+            com.travel.knowledge.service.AttractionAdminService.AttractionPatch patch,
+            @org.springframework.web.bind.annotation.RequestHeader(
+                    value = "X-Operator-Id", required = false) Long operatorId) {
+        try {
+            String taskId = attractionAdminService.update(id, patch, operatorId);
+            return R.ok(Map.of("taskId", taskId));
+        } catch (BusinessException e) {
+            return R.fail(e.getCode(), e.getMessage());
+        } catch (Exception e) {
+            log.warn("[EtlController] 管理编辑异常: id={}, err={}", id, String.valueOf(e));
+            return R.fail(50000, "内部错误");
+        }
+    }
+
+    /** CV-B4（op3）：重索引触发（不改数据；同上错误面）。 */
+    @org.springframework.web.bind.annotation.PostMapping("/attractions/{id}/reindex")
+    public R<Map<String, String>> reindexAttraction(
+            @org.springframework.web.bind.annotation.PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestHeader(
+                    value = "X-Operator-Id", required = false) Long operatorId) {
+        try {
+            String taskId = attractionAdminService.reindex(id, operatorId);
+            return R.ok(Map.of("taskId", taskId));
+        } catch (BusinessException e) {
+            return R.fail(e.getCode(), e.getMessage());
+        } catch (Exception e) {
+            log.warn("[EtlController] 重索引触发异常: id={}, err={}", id, String.valueOf(e));
+            return R.fail(50000, "内部错误");
+        }
+    }
+
+    /** CV-B3：任务进度视图（端点出参形状；record 面最小）。 */
+    public record EtlTaskView(String taskId, String taskType, String status, Integer total,
+                              Integer done, Integer failed, String error,
+                              java.time.LocalDateTime createdAt, java.time.LocalDateTime updatedAt) {
+    }
+
     @PostMapping("/unindexed")
     public R<Integer> etlUnindexed() {
         log.info("触发增量 ETL");
@@ -267,7 +378,7 @@ public class EtlController {
                         40302, "数据文件必须位于配置的导入目录内");
             }
         } catch (java.io.IOException e) {
-            throw new com.travel.common.exception.BusinessException(40302, "导入目录不可用");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE, "导入目录不可用");
         }
     }
 }

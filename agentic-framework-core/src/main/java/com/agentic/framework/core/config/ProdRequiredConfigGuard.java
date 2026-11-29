@@ -27,7 +27,13 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
             return;
         }
         java.util.TreeSet<String> required = new java.util.TreeSet<>();
-        required.add("NACOS_ADDR");
+        // CV-H1⑤：必填基集外置（缺省 NACOS_ADDR=现值逐字等价；业务 yml agentic.common.prod-required.base 承载）
+        String base = env.getProperty("agentic.common.prod-required.base", "NACOS_ADDR");
+        for (String k : base.split(",")) {
+            if (!k.isBlank()) {
+                required.add(k.trim());
+            }
+        }
         // CR-C1：单源——仅 agentic.common.prod-required-keys（旧键不再生效=兼容层终删面；
         // 旧键残留声明被忽略→必填集缺员→prod 启动拦=安全回归面主动暴露非静默）。
         String newExtra = env.getProperty("agentic.common.prod-required-keys", "");
@@ -36,10 +42,32 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
                 required.add(k.trim());
             }
         }
+        // CV-H1⑤：禁用值外置（dev-defaults/forbidden-prefixes 缺省=现值逐字等价）
+        String devDefaultsCfg = env.getProperty("agentic.common.prod-required.dev-defaults", "localhost,127.0.0.1");
+        java.util.Set<String> devDefaults = new java.util.TreeSet<>();
+        for (String d : devDefaultsCfg.split(",")) {
+            if (!d.isBlank()) {
+                devDefaults.add(d.trim());
+            }
+        }
+        String forbiddenCfg = env.getProperty("agentic.common.prod-required.forbidden-prefixes", "192.168.");
+        java.util.List<String> forbidden = new java.util.ArrayList<>();
+        for (String pfx : forbiddenCfg.split(",")) {
+            if (!pfx.isBlank()) {
+                forbidden.add(pfx.trim());
+            }
+        }
         java.util.List<String> bad = new java.util.ArrayList<>();
         for (String key : required) {
             String v = env.getProperty(key);
-            if (v == null || v.isBlank() || DEV_DEFAULTS.contains(v.trim()) || v.trim().startsWith("192.168.")) {
+            boolean hitForbidden = false;
+            for (String pfx : forbidden) {
+                if (v != null && v.trim().startsWith(pfx)) {
+                    hitForbidden = true;
+                    break;
+                }
+            }
+            if (v == null || v.isBlank() || devDefaults.contains(v == null ? "" : v.trim()) || hitForbidden) {
                 bad.add(key);
             }
         }

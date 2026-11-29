@@ -25,10 +25,23 @@ import java.util.Set;
 public class ModelRegistry {
 
     /** CO-H1a：volatile=热重建原子换引用面（rebuild 后读方立见新表）。 */
-    private volatile Map<String, ModelDescriptor> byKey;
-    private volatile Map<String, List<ModelDescriptor>> byRole;
+    // CV-H8c③：byKey/byRole 合并单一 volatile 快照（同帧换引用——重建中途读方不再见两表错帧）。
+    private record Snapshot(Map<String, ModelDescriptor> byKey, Map<String, List<ModelDescriptor>> byRole) {
+    }
 
-        public ModelRegistry(AgenticGatewayModelProperties.Registry properties, Environment environment) {
+    private volatile Snapshot snapshot;
+
+    private Map<String, ModelDescriptor> byKey() {
+        Snapshot s = snapshot;
+        return s != null ? s.byKey() : Map.of();
+    }
+
+    private Map<String, List<ModelDescriptor>> byRole() {
+        Snapshot s = snapshot;
+        return s != null ? s.byRole() : Map.of();
+    }
+
+    public ModelRegistry(AgenticGatewayModelProperties.Registry properties, Environment environment) {
         rebuild(properties, environment);
     }
 
@@ -61,7 +74,6 @@ public class ModelRegistry {
             resolved.put(current.key(), current);
         }
         // 保持 yml 声明顺序（selectable 列表与角色默认的确定性来源）
-        this.byKey = Collections.unmodifiableMap(new LinkedHashMap<>(resolved));
 
         Map<String, List<ModelDescriptor>> roles = new LinkedHashMap<>();
         for (ModelDescriptor d : resolved.values()) {
@@ -71,8 +83,25 @@ public class ModelRegistry {
         }
         Map<String, List<ModelDescriptor>> frozen = new LinkedHashMap<>();
         roles.forEach((role, list) -> frozen.put(role, List.copyOf(list)));
-        this.byRole = Collections.unmodifiableMap(frozen);
 
+        // CV-H8b②（审计修订）：enabled 且解析后空表=fail-fast——必须在换快照之前判定：
+        // 热重建路径上"抛异常保持现行表"的承诺不能被已换上的空表打破。合法空表两种：
+        // 显式 allow-empty=true；或配置条目全为 none 哨兵（冷克隆占位=显式弃用，无需再置键）。
+        if (properties.isEnabled() && resolved.isEmpty() && !properties.isAllowEmpty()
+                && !allSentinelEntries(properties)) {
+            throw new IllegalStateException("模型注册表为空（enabled=true, models="
+                    + properties.getModels().size() + "）——补 agentic.ai.model-registry.models，"
+                    + "或显式置 agentic.ai.model-registry.allow-empty=true 放行空表");
+        }
+        // CV-H8c③：单快照一次赋值（byKey/byRole 同帧可见）
+        this.snapshot = new Snapshot(
+                Collections.unmodifiableMap(new LinkedHashMap<>(resolved)),
+                Collections.unmodifiableMap(frozen));
+        if (properties.isEnabled() && resolved.isEmpty()) {
+            log.warn("[ModelRegistry] 注册表为空（{}）——LLM 网关路由面不可用（health DOWN 承载）",
+                    properties.isAllowEmpty() ? "allow-empty=true 显式放行"
+                            : "全部条目为 none 哨兵（冷克隆占位）");
+        }
         long enabledCount = resolved.values().stream().filter(ModelDescriptor::enabled).count();
         if (enabledCount == 0) {
             // CK-E3：enabled 模型数=0（apiKeyEnv 全缺→全 disabled）——启动面 WARN 升 ERROR；
@@ -96,9 +125,16 @@ public class ModelRegistry {
         }
         log.info("[ModelRegistry] 模型注册表加载: enabled={}, models={}, selectable={}, "
                         + "main默认={}, light默认={}",
-                properties.isEnabled(), byKey.size(),
+                properties.isEnabled(), byKey().size(),
                 listEnabledSelectable().stream().map(ModelDescriptor::key).toList(),
                 safeDefault("main"), safeDefault("light"));
+    }
+
+    /** 配置条目全为 none 哨兵（且至少一条）=冷克隆显式弃用；空列表不算。 */
+    private static boolean allSentinelEntries(AgenticGatewayModelProperties.Registry properties) {
+        List<ModelDescriptor> models = properties.getModels();
+        return models != null && !models.isEmpty()
+                && models.stream().allMatch(d -> d != null && "none".equals(d.key()));
     }
 
     private static boolean missingApiKeyEnv(Environment environment, ModelDescriptor d) {
@@ -119,12 +155,12 @@ public class ModelRegistry {
     }
 
     public Optional<ModelDescriptor> get(String key) {
-        return Optional.ofNullable(byKey.get(key));
+        return Optional.ofNullable(byKey().get(key));
     }
 
     /** D6：请求级 model 必须已注册、enabled 且 selectable，否则抛 GatewayException。 */
     public ModelDescriptor requireSelectable(String key) {
-        ModelDescriptor d = byKey.get(key);
+        ModelDescriptor d = byKey().get(key);
         if (d == null) {
             throw new GatewayException("模型未注册: " + key);
         }
@@ -139,7 +175,7 @@ public class ModelRegistry {
 
     /** 角色默认模型（跳过 disabled；无可用默认抛 GatewayException）。 */
     public ModelDescriptor defaultOf(String role) {
-        List<ModelDescriptor> candidates = byRole.getOrDefault(role, List.of());
+        List<ModelDescriptor> candidates = byRole().getOrDefault(role, List.of());
         return candidates.stream()
                 .filter(ModelDescriptor::enabled)
                 .findFirst()
@@ -150,7 +186,7 @@ public class ModelRegistry {
     public List<ModelDescriptor> listEnabledSelectable() {
         Set<String> keys = new LinkedHashSet<>();
         List<ModelDescriptor> out = new ArrayList<>();
-        for (ModelDescriptor d : byKey.values()) {
+        for (ModelDescriptor d : byKey().values()) {
             if (d.enabled() && d.selectable() && keys.add(d.key())) {
                 out.add(d);
             }
@@ -165,18 +201,31 @@ public class ModelRegistry {
      */
     public List<ModelSummary> snapshot() {
         List<ModelSummary> out = new ArrayList<>();
-        for (ModelDescriptor d : byKey.values()) {
+        for (ModelDescriptor d : byKey().values()) {
             out.add(new ModelSummary(d.key(), d.roles(), d.selectable(), d.enabled(), d.endpointMode()));
         }
         return List.copyOf(out);
     }
 
-    /** MM-6：角色绑定实际解析结果（main/mid/light 默认模型 key；无可用默认为 null）。BW-8③：mid 纳入。 */
+    /** CV-H1②：角色集配置驱动（agentic.ai.roles；缺省 main/light/mid=等价；装配面 setRoles 注入） */
+    private java.util.List<String> roles = java.util.List.of("main", "light", "mid");
+
+    public void setRoles(java.util.List<String> roles) {
+        this.roles = roles == null || roles.isEmpty()
+                ? java.util.List.of("main", "light", "mid") : List.copyOf(roles);
+    }
+
+    /** CV-H1②：primary 角色=首位（ModelRoutingContext 挂接语义面）。 */
+    public boolean isPrimaryRole(String role) {
+        return roles != null && !roles.isEmpty() && roles.get(0).equals(role);
+    }
+
+    /** MM-6：角色绑定实际解析结果（角色集=agentic.ai.roles 驱动；无可用默认为 null）。BW-8③：mid 纳入。 */
     public Map<String, String> roleBindings() {
         Map<String, String> m = new LinkedHashMap<>();
-        m.put("main", safeDefault("main"));
-        m.put("mid", safeDefault("mid"));
-        m.put("light", safeDefault("light"));
+        for (String r : roles) {
+            m.put(r, safeDefault(r));
+        }
         return Collections.unmodifiableMap(m);
     }
 
@@ -188,8 +237,8 @@ public class ModelRegistry {
         return envValue.equals(propValue) ? "同值" : "异值";
     }
 
-    /** CO-H1a：diff 比对面（byKey 快照 volatile 读——listener 重建前比对描述符集）。 */
+    /** CO-H1a：diff 比对面（快照 volatile 读——listener 重建前比对描述符集）。 */
     public Map<String, ModelDescriptor> snapshotByKey() {
-        return byKey;
+        return byKey();
     }
 }

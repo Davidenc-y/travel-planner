@@ -19,6 +19,7 @@ import com.travel.common.entity.itinerary.Itinerary;
 import com.travel.common.entity.profile.TravelProfile;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ItineraryGenerationException;
 import com.travel.common.util.JsonUtils;
 import com.agentic.framework.core.content.GuardService; // BZ-1b: migrated, bean via GuardDomainConfig
@@ -105,7 +106,7 @@ public class ItineraryGenerationOrchestrator {
     /** 生成主流程（model 校验与 ModelRoutingContext 由入口 Service 负责）。 */
     public ItineraryResponseDTO generate(ItineraryGenerateRequestDTO req, Long userId) {
         if (userId == null || userId <= 0) {
-            throw new BusinessException(40101, "用户未登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户未登录");
         }
         String guardInput = String.join(" ", req.getDestination(),
                 req.getInterests() == null ? "" : String.join(",", req.getInterests()),
@@ -135,7 +136,7 @@ public class ItineraryGenerationOrchestrator {
                         if (resumeCoordinator.isZombie(existing)) {
                             return resumeCoordinator.resumeExisting(existing);
                         }
-                        throw new BusinessException(40905, "行程正在生成中，请稍后重试或使用继续生成");
+                        throw new BusinessException(ErrorCode.ITINERARY_PROCESSING, "行程正在生成中，请稍后重试或使用继续生成");
                     }
                     case "FAILED" -> {
                         return resumeCoordinator.resumeExisting(existing);
@@ -184,7 +185,7 @@ public class ItineraryGenerationOrchestrator {
                 if (winner != null && "GENERATED".equals(winner.getStatus())) {
                     return toDto(winner);
                 }
-                throw new BusinessException(40905, "行程正在生成中，请稍后重试或使用继续生成");
+                throw new BusinessException(ErrorCode.ITINERARY_PROCESSING, "行程正在生成中，请稍后重试或使用继续生成");
             }
             initialState.put(com.travel.planning.workflow.SnapshotNodeWrapper.TASK_ID_KEY, taskId);
         }

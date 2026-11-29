@@ -25,7 +25,7 @@ const prefetchFetchers: Record<string, () => Promise<unknown>> = {
   'chat:sessions': () => chatApi.listSessions().then((r) => r.data.data),
   'attractions:browse:1:12': () => attractionApi.list(undefined, undefined, 1, 12).then((r) => r.data.data),
   'chat:models': () => modelApi.list().then((r) => r.data.data),
-  'attractions:cities': () => attractionApi.listCities().then((r) => r.data.data),
+  'attractions:cities': () => attractionApi.listCities().then((r) => r.data.data?.cities ?? []),
 };
 
 /** AW-8：预取结果同时种入 swrCache 的键集（与页面 cacheKey 同名合流；chat:sessions

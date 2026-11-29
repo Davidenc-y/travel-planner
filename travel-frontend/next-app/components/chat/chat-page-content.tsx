@@ -12,12 +12,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ArrowDown } from 'lucide-react';
-import { chatApi, getErrorMessage, httpErrorCode, isAbortError, itineraryApi, modelApi, reconcileStopLocalState } from '@/lib/api';
+import { chatApi, getErrorMessage, httpErrorCode, isAbortError, itineraryApi, modelApi, reconcileStopLocalState, reportClientEvent } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { ChatMessage, ChatResponse, ModelOption } from '@/types';
 import { generateUUID } from '@/lib/utils';
 import { guardInput } from '@/lib/input-guard';
-import { ERROR_CODE, FALLBACK_REASON_TEXT } from '@/lib/constants';
+import { ERROR_CODE, FALLBACK_REASON_TEXT, STREAM_FALLBACK_NOTICE_ENABLED } from '@/lib/constants';
 import { QuotaBadge } from '@/components/chat/QuotaBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TurnScrollbar } from '@/components/chat/TurnScrollbar';
@@ -221,14 +221,24 @@ function ChatContent() {
       ?? (anchorState.briefs as Record<number, { title?: string }>)?.[id]?.title
       ?? `行程 #${id}`;
     let text: string;
+    let noteType: string;
+    let noteParams: Record<string, string>;
     if (added.length === 1 && removed.length === 1) {
-      text = `已从行程「${titleOf(removed[0])}」切换到行程「${titleOf(added[0])}」`;
+      noteType = 'anchor-switch';
+      noteParams = { removedTitle: titleOf(removed[0]), addedTitle: titleOf(added[0]) };
+      text = `已从行程「${noteParams.removedTitle}」切换到行程「${noteParams.addedTitle}」`;
     } else if (added.length === 1) {
-      text = `已锚定行程「${titleOf(added[0])}」`;
+      noteType = 'anchor-set';
+      noteParams = { title: titleOf(added[0]) };
+      text = `已锚定行程「${noteParams.title}」`;
     } else if (removed.length === 1) {
-      text = `已取消锚定行程「${titleOf(removed[0])}」`;
+      noteType = 'anchor-cancel';
+      noteParams = { title: titleOf(removed[0]) };
+      text = `已取消锚定行程「${noteParams.title}」`;
     } else {
-      text = `锚定基准已更新（新增 ${added.length}、取消 ${removed.length}）`;
+      noteType = 'anchor-update';
+      noteParams = { added: String(added.length), removed: String(removed.length) };
+      text = `锚定基准已更新（新增 ${noteParams.added}、取消 ${noteParams.removed}）`;
     }
     const sysMsg = {
       sessionId: sid,
@@ -242,7 +252,9 @@ function ChatContent() {
       rest.splice(Math.max(0, rest.length - 2), 0, sysMsg); // 本地前插至本轮 user 消息前
       return rest;
     });
-    chatApi.appendSystemNote(sid, text).catch(() => { /* 落库失败不阻断（本地仍可见） */ });
+    // CV-F4：类型化模板（type+params；服务端渲染消毒；本地文案逐字保留=双面一致）
+    chatApi.appendSystemNote(sid, noteType, noteParams)
+      .catch(() => { /* 落库失败不阻断（本地仍可见） */ });
     writeLastSentAnchor(sid, curr);
   };
   const modelDisplayName = useCallback((key: string) => {
@@ -771,6 +783,7 @@ function ChatContent() {
       if (streamed.sessionTitle) {
         sessionList.updateSessionTitle(sid!, streamed.sessionTitle);
       }
+      clearInterruptedTurn(sid!); // CV-A7（操作4）：SSE 正常完成=重试成功点，清中断卡
     } catch (err: unknown) {
       if (isAbortError(err)) return; // 主动取消（切换会话/卸载）
       // CR-A7/E-183：停止轮禁 JSON 重试+禁泛化兜底文案（五分支矩阵终局锁；中断卡由
@@ -779,8 +792,8 @@ function ChatContent() {
         return;
       }
       const errCode = httpErrorCode(err);
-      if (errCode === ERROR_CODE.SESSION_BUSY_CONCURRENT) { // 单会话并发（CQ 判例）：分流提示，禁重试禁兜底
-        toast.info('该会话已有进行中的请求，请稍候');
+      if (errCode === ERROR_CODE.SESSION_BUSY_CONCURRENT) { // 40906：后端唯一语义="轮次中断"（会话并发无生产者）——CV-A7 文案纠正
+        toast.info('轮次已中断，可重试');
         return;
       }
       const code = httpErrorCode(err);
@@ -820,6 +833,7 @@ function ChatContent() {
             content: data.response,
             tokens: data.tokens,
             itineraryId: data.itineraryId,
+            fallbackReason: 'stream-to-json', // CV-A7（#65）：传输路径本地标记（气泡 data-stream-path="json"）
             localKey: `a-${clientMessageId}`,
           };
           // AW-2：JSON 回退路径补齐 SSE done 副作用——锚定回读（服务端自动锚定已落库，
@@ -829,12 +843,28 @@ function ChatContent() {
           }
           void anchor.load(sid!);
           invalidateSwr('itinerary:'); // AW-9：JSON 回退轮同样失效跨页行程缓存
+          // CV-H8a slice four: stream-to-json fallback visibility report (fire-and-forget)
+          reportClientEvent({ type: 'stream-to-json' }).catch(() => undefined);
           appendAssistantOrNotify(sid!, aiMsg);
+          // CV-A7（#65）：回退可见性——系统提示（本地可见，不入历史；开关回退面）
+          if (STREAM_FALLBACK_NOTICE_ENABLED) {
+            setMessages((prev) => {
+              if (prev.some((m) => m.localKey === `sys-fallback-${clientMessageId}`)) return prev;
+              return [...prev, {
+                sessionId: sid!,
+                role: 'system',
+                content: '流式连接不可用，已切换为一次性返回',
+                createdAt: new Date().toISOString(),
+                localKey: `sys-fallback-${clientMessageId}`,
+              } as ChatMessage];
+            });
+          }
           writeLastSentModel(sid!, modelPref.model); // CT-B1：JSON 回退成功收尾写回
           emitAnchorChangeNoteIfDiffed(sid!); // CT-B2：JSON 回退路径同构发条
           if (data.sessionTitle) {
             sessionList.updateSessionTitle(sid!, data.sessionTitle);
           }
+          clearInterruptedTurn(sid!); // CV-A7（操作4）：重试成功后才清中断卡
         } catch (jsonErr: unknown) {
           toast.error('发送失败: ' + getErrorMessage(jsonErr));
           const fallbackMsg: ChatMessage = {
@@ -890,20 +920,32 @@ function ChatContent() {
     if (confirmed) {
       // CP-A3：确认后本地态对齐——FAILED=终态不可重试→清“已中断”卡；INTERRUPTED=保留重试入口
       setInterruptedMap((prev) => reconcileStopLocalState(prev, sid, status, true));
+      // CV-A7（#55 收尾）：停止晚于后端完成（COMPLETED=终态）→ 重拉会话历史，
+      // 使已落库回答立即显示（不再停留在流式 abort 后的残缺态）
+      if (status === 'COMPLETED') {
+        void loadHistory(sid);
+      }
     } else {
       toast.error('停止未确认，行程可能继续生成');
     }
+  };
+
+  /** CV-A7（操作4）：中断卡改"重试成功后才清"——SSE done 与 JSON 回退成功点调用
+   *  （重试失败时卡保留=仍可再试；ref 与 map 双清防陈旧重试入口） */
+  const clearInterruptedTurn = (sid: string) => {
+    delete interruptedRef.current[sid];
+    setInterruptedMap((prev) => {
+      const next = { ...prev };
+      delete next[sid];
+      return next;
+    });
   };
 
   /** M6-36：重试——同一幂等键续跑（后端有断点快照则跳过步骤 3~7） */
   const handleRetry = (sid: string) => {
     const turn = interruptedRef.current[sid];
     if (!turn) return;
-    setInterruptedMap((prev) => {
-      const next = { ...prev };
-      delete next[sid];
-      return next;
-    });
+    // CV-A7（操作4）：重试前不再清中断卡（失败仍可再试）；成功后 clearInterruptedTurn 清
     handleSend(sid, turn.text, turn.clientMessageId);
   };
 

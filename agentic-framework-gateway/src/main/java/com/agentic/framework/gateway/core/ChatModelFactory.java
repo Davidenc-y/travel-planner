@@ -41,6 +41,26 @@ public class ChatModelFactory {
         this.environment = environment;
     }
 
+    /**
+     * CV-H8c③：注册表重建后清理陈旧实例（cache 只增不减的退役通道——
+     * 不在 current 值集合的描述符项移除；AutoCloseable 实例 close（失败 WARN 不阻断）。
+     */
+    public void evictStale(java.util.Map<String, ModelDescriptor> current) {
+        java.util.Set<ModelDescriptor> live = new java.util.HashSet<>(current.values());
+        for (java.util.Map.Entry<ModelDescriptor, ChatModel> e : cache.entrySet()) {
+            if (!live.contains(e.getKey())) {
+                cache.remove(e.getKey());
+                if (e.getValue() instanceof AutoCloseable c) {
+                    try {
+                        c.close();
+                    } catch (Exception ex) {
+                        log.warn("[ChatModelFactory] 陈旧模型实例 close 失败: {}", ex.getMessage());
+                    }
+                }
+            }
+        }
+    }
+
     public ChatModel obtain(ModelDescriptor descriptor) {
         return cache.computeIfAbsent(descriptor, d -> {
             log.info("[ChatModelFactory] 首次构建模型: key={}, provider={}, baseUrl={}",

@@ -68,9 +68,6 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
     protected ExactMatchBoostRule exactMatchBoostRule;
     private RerankGate rerankGate;
 
-    /** BV-1 audit：意图随 RagQuery.attrs 每请求下传，单例策略禁止保存当前请求状态。 */
-    private static final String ATTR_INTENT = "intent";
-
     @Autowired
     public NaiveRagStrategy(EsDocumentStore esStore, RagFilterBuilder ragFilterBuilder) {
         this.esStore = esStore;
@@ -120,8 +117,9 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
         String raw = queryExpander == null ? intent.rawQuery() : queryExpander.expand(intent);
         // CJ-E5 轮一：intent 经 port 面 withIntentPayload 挂载（解包在业务侧）
         List<? extends RagResult> out = super.retrieve(
+                // CV-I1⑤：attrs 旧键退役（intentPayload 单源挂载）
                 new com.agentic.framework.rag.model.RagQuery(
-                        raw, Map.of(ATTR_INTENT, intent)).withIntentPayload(intent), topK);
+                        raw, Map.of()).withIntentPayload(intent), topK);
         @SuppressWarnings("unchecked")
         List<SearchResult> typed = (List<SearchResult>) out;
         return typed;
@@ -166,7 +164,8 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
                 && qualityProperties.isExactMatchBoost()
                 ? exactMatchBoostRule.apply(selected, rawQuery,
                         qualityProperties.isExactMatchContainBoost(),
-                        qualityProperties.getExactMatchContainMinNameLen())
+                        qualityProperties.getExactMatchContainMinNameLen(),
+                        qualityProperties.isExactMatchNormalize())
                 : selected;
     }
 
@@ -178,7 +177,8 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
                 && qualityProperties.isExactMatchContainBoost()
                 ? exactMatchBoostRule.apply(pool, rawQuery,
                         qualityProperties.isExactMatchContainBoost(),
-                        qualityProperties.getExactMatchContainMinNameLen())
+                        qualityProperties.getExactMatchContainMinNameLen(),
+                        qualityProperties.isExactMatchNormalize())
                 : pool;
     }
 
@@ -195,8 +195,8 @@ public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
     }
 
     private static QueryIntent intentFrom(com.agentic.framework.rag.model.RagQuery query) {
-        // CJ-E5 轮一：port 面 intentPayload 优先（业务侧 cast），attrs 旧键兼容（Hybrid 对称）
-        Object value = query.intentPayload() != null ? query.intentPayload() : query.attrs().get(ATTR_INTENT);
+        // CV-I1⑤：attrs 旧键回退分支退役（intentPayload 单源；Hybrid 对称）
+        Object value = query.intentPayload();
         return value instanceof QueryIntent intent ? intent : null;
     }
 

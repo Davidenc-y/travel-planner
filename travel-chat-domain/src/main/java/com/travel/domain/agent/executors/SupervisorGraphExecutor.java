@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.common.util.UserFence;
+import com.agentic.framework.core.content.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -52,6 +52,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * M6-58/T9 Step4：Supervisor 阻塞整图执行器（executePlanningWithUsage 从
@@ -84,23 +85,48 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** CI-E3：workflow 组合面三新语义键（optional 注入=null 直通=两键关=字节等价，MR-D2 先例）。 */
     private volatile com.agentic.framework.workflow.config.AgenticWorkflowProperties workflowProperties;
 
-    /** CI-E3：本轮组合面上下文（cancel-on-interrupt=true 时由 invokeParallel 填充，检查点消费；
-     *  CJ-B1：字段自裸注册表 List 收敛为 TaskCtx——宿主取消改调 ctx.cancelAll() 唯一入口）。 */
-    private volatile com.agentic.framework.workflow.supervisor.task.TaskCtx activeCompositeCtx;
+    /** CV-A8a（#71）：请求域载体——本轮台账绑定/组合面 ctx 随参数逐帧传递，替代三共享
+     *  字段（并发请求不再互踩：先种子后无种子、交错取消均按本请求 scope 作用）。 */
+    public static final class TurnScope {
+        private volatile com.travel.domain.memory.ResumeBinding resumeBinding;
+        private volatile com.travel.domain.memory.SupervisorResultLedger ledger;
+        private volatile com.agentic.framework.workflow.supervisor.task.TaskCtx compositeCtx;
+
+        /** CV-A8a：调用方铸造（binding/ledger 为输入面；compositeCtx 由 invokeParallel 填充） */
+        public TurnScope(com.travel.domain.memory.ResumeBinding resumeBinding,
+                         com.travel.domain.memory.SupervisorResultLedger ledger) {
+            this.resumeBinding = resumeBinding;
+            this.ledger = ledger;
+        }
+
+        /** 旧签名委托面（空输入面=fresh cleared state） */
+        public TurnScope() {
+        }
+
+        public com.travel.domain.memory.ResumeBinding resumeBinding() {
+            return resumeBinding;
+        }
+
+        public com.travel.domain.memory.SupervisorResultLedger ledger() {
+            return ledger;
+        }
+
+        public com.agentic.framework.workflow.supervisor.task.TaskCtx compositeCtx() {
+            return compositeCtx;
+        }
+
+        public void setCompositeCtx(com.agentic.framework.workflow.supervisor.task.TaskCtx ctx) {
+            this.compositeCtx = ctx;
+        }
+
+        /** 轮终清组合面 ctx（绑定/ledger 为输入面，随 scope 对象弃置自然消亡） */
+        public void clearComposite() {
+            compositeCtx = null;
+        }
+    }
 
     /** BZ-1：并行预执行单元（闸门开时由 TravelSupervisorAgent 注入；空=纯图内并行回退）。 */
     private volatile List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> parallelPreExecutionUnits = List.of();
-
-    /** CM-A7：本轮台账绑定（Agent 门面重载经 setter 传入；null=不记录=旧路径安全缺省）。 */
-    private volatile com.travel.domain.memory.SupervisorResultLedger resumeResultLedger;
-    private volatile com.travel.domain.memory.ResumeBinding resumeBinding;
-
-    /** CM-A7：台账绑定注入（轮面作用域——旧签名入口先置 (null,null) 清残留）。 */
-    public void setResultLedger(com.travel.domain.memory.SupervisorResultLedger ledger,
-                         com.travel.domain.memory.ResumeBinding binding) {
-        this.resumeResultLedger = ledger;
-        this.resumeBinding = binding;
-    }
 
     /** BZ-1：确定性尾链单元（route→budget 顺序直调；闸门开且预执行产出一键以上时接管图内路由）。 */
     private volatile List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> sequentialTailUnits = List.of();
@@ -133,10 +159,10 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** CI-E3：cancel-on-interrupt=true 时于 TurnCancellation 检查点调——检出中断即对组合面
      * 注册的单元 future 全量 cancel(true)（TaskCtx.cancelAll 同义面；修"取消断链=单元烧到墙钟"）。
      *  CJ-B1：内联取消循环收敛为 ctx.cancelAll() 唯一入口（取消语义单源）。 */
-    private void cancelActiveComposites(TurnCancellation cancel) {
+    private void cancelActiveComposites(TurnCancellation cancel, TurnScope scope) {
         if (workflowProperties != null && workflowProperties.getTask().isCancelOnInterrupt()
                 && cancel != null && cancel.isCancelled()) {
-            com.agentic.framework.workflow.supervisor.task.TaskCtx ctx = activeCompositeCtx;
+            com.agentic.framework.workflow.supervisor.task.TaskCtx ctx = scope.compositeCtx();
             if (ctx != null) {
                 ctx.cancelAll();
             }
@@ -158,7 +184,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     public TravelSupervisorAgent.PlanningResult executePlanningWithUsage(
             SupervisorAgent supervisor, String userInput, Long userId,
             TurnCancellation cancellation) throws Exception {
-        return executePlanningWithUsage(supervisor, userInput, userId, cancellation, NOOP_SINK);
+        return executePlanningWithUsage(supervisor, userInput, userId, cancellation, NOOP_SINK,
+                new TurnScope());
     }
 
     /**
@@ -169,13 +196,23 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             SupervisorAgent supervisor, String userInput, Long userId,
             TurnCancellation cancellation,
             java.util.function.BiConsumer<String, String> thinkingSink) throws Exception {
+        return executePlanningWithUsage(supervisor, userInput, userId, cancellation, thinkingSink,
+                new TurnScope());
+    }
+
+    /** CV-A8a（#71）：请求域 scope 全参形态——台账绑定/组合面 ctx 经参数走（替代共享字段）。 */
+    public TravelSupervisorAgent.PlanningResult executePlanningWithUsage(
+            SupervisorAgent supervisor, String userInput, Long userId,
+            TurnCancellation cancellation,
+            java.util.function.BiConsumer<String, String> thinkingSink,
+            TurnScope scope) throws Exception {
         java.util.function.BiConsumer<String, String> sink = thinkingSink == null ? NOOP_SINK : thinkingSink;
         log.info("开始执行行程规划: input={}, userId={}", userInput, userId);
         long start = System.currentTimeMillis();
         CompletableFuture<Optional<OverAllState>> future = null;
         // M6-42：阻塞路径取消令牌（null 兼容；入口先检查，取消后不再发起新调用）
         TurnCancellation cancel = cancellation == null ? TurnCancellation.NOOP : cancellation;
-        cancelActiveComposites(cancel);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
+        cancelActiveComposites(cancel, scope);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
         cancel.throwIfCancelled();
         // F89：追溯启用时复用切面生成的 requestId，与 TokenUsageInterceptor 关联
         String requestId = TraceContext.active() ? TraceContext.current().requestId
@@ -221,7 +258,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             }
             RunnableConfig config = configBuilder.build();
             // M6-42：等待前检查（取消后不再等待结果）——检查与 wallSeconds 计算前移至提交前，取消轮不建任务
-            cancelActiveComposites(cancel);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
+            cancelActiveComposites(cancel, scope);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
             cancel.throwIfCancelled();
             String budgetIntent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
             // CJ-D5：静态助手退役→实例注入面（com.travel.domain.agent.executors.AbstractSupervisorExecutor.budgetPresets，yml 覆盖生效）
@@ -233,12 +270,12 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     TravelSupervisorAgent.SUPERVISOR_EXECUTOR, wallSeconds, TimeUnit.SECONDS,
                     () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                     () -> ModelRoutingContext.runWith(model,
-                            () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs, cancel, sink)),
+                            () -> invokeSupervisorSafely(supervisor, userInput, config, deadlineMs, cancel, sink, scope)),
                             e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e)));
             OverAllState finalState = future.get()
                     .orElseThrow(() -> new IllegalStateException("Supervisor 未返回最终状态"));
             // M6-42：等待期间发生取消 → 立即终止，不进入重试/直答/落库
-            cancelActiveComposites(cancel);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
+            cancelActiveComposites(cancel, scope);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
             cancel.throwIfCancelled();
             // V-1：JSON 阻塞路径 TTFT——阻塞 invoke 只返回一次，整图耗时≈首 token 等价
             // （保守上界非真实首 token，口径见 recordBlockingTtft javadoc）；置于取消
@@ -255,7 +292,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // F85：回顾类请求（"上次/之前安排了哪些景点"）是合法 FINISH，跳过整图重试直接直答，
             // 避免白耗一次完整图执行（F82 两档之外的第三类，见 F85 3.5 边界说明）。
             if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)
-                    && planningHeuristics.looksLikePlanningRequest(userInput)
+                    && planningHeuristics.looksLikePrimaryIntent(userInput)
                     && !planningHeuristics.isRecallQuery(userInput)) {
                 // M6-42：整图重试前检查取消
                 cancel.throwIfCancelled();
@@ -282,7 +319,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             () -> circuitBreakerRegistry.of("supervisor").call("supervisor",
                                     () -> ModelRoutingContext.runWith(model,
                                             () -> invokeSupervisorSafely(
-                                                    supervisor, userInput, retryBuilder.build(), deadlineMs, cancel, sink)),
+                                                    supervisor, userInput, retryBuilder.build(), deadlineMs, cancel, sink, scope)),
                                     e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e)));
                     cancel.throwIfCancelled();
                     Optional<OverAllState> retried = retryFuture.get();
@@ -341,6 +378,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                         }
                         log.info("非规划类问题直答兜底: inputLength={}, answerLength={}",
                                 userInput.length(), result.length());
+                        DegradationRecorder.shared().record("direct_answer_fallback");
                     }
                 } catch (TurnInterruptedException e) {
                     // M6-42：中断终止必须上抛，不得被直答兜底吞掉
@@ -398,7 +436,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             // CM-A4：中断重抛（cancel-on-interrupt 键控；键 false=旧路径逐字节等价）——
             // 先断链（组合面单元 future 全量 cancel(true)）再上抛 TIE，禁落普通 ISE 兜底
             if (workflowProperties != null && workflowProperties.getTask().isCancelOnInterrupt()) {
-                cancelActiveComposites(cancel);
+                cancelActiveComposites(cancel, scope);
                 throw new TurnInterruptedException("行程规划轮次已中断");
             }
             throw new IllegalStateException("行程规划被中断", e);
@@ -433,8 +471,9 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      */
     private Optional<OverAllState> invokeSupervisorSafely(
             SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs,
-            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink) {
-        return dispatchGraph(supervisor, userInput, config, deadlineMs, cancel, sink);
+            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink,
+            TurnScope scope) {
+        return dispatchGraph(supervisor, userInput, config, deadlineMs, cancel, sink, scope);
     }
 
     /**
@@ -447,15 +486,16 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      */
     Optional<OverAllState> dispatchGraph(
             SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs,
-            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink) {
+            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink,
+            TurnScope scope) {
         try {
             // BY-2a3（E-124）：并行闸门分支——gate false=原路径逐字节；BZ-2b（R2-1）：
             // 非规划/回顾类请求不入并行管线——三条件完整复刻 F77 判定面，不满足即自然
             // 落 vendor 串行图（supervisor.invoke），守卫与兜底二合一
             if (parallelDispatchEnabled
-                    && planningHeuristics.looksLikePlanningRequest(userInput)
+                    && planningHeuristics.looksLikePrimaryIntent(userInput)
                     && !planningHeuristics.isRecallQuery(userInput)) {
-                return invokeParallel(supervisor, userInput, config, deadlineMs, cancel, sink);
+                return invokeParallel(supervisor, userInput, config, deadlineMs, cancel, sink, scope);
             }
             return supervisor.invoke(userInput, config);
         } catch (Exception e) {
@@ -473,7 +513,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      */
     private Optional<OverAllState> invokeParallel(
             SupervisorAgent supervisor, String userInput, RunnableConfig config, long deadlineMs,
-            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink) throws Exception {
+            TurnCancellation cancel, java.util.function.BiConsumer<String, String> sink,
+            TurnScope scope) throws Exception {
         // BZ-1 终版：vendor supervisor 图的消息路由对预填充产物不可靠（M20-2 三形态实弹：
         // 图内并行=状态损坏；消息注入后主代理 LLM 或盲重派或早 FINISH——LLM 判断非确定）。
         // 确定性接管：预执行对（并行）→ 缺员串行补跑 → 尾链 route→budget 顺序直调 →
@@ -510,11 +551,11 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                         userInput, config, compositeDeadlineAt, 1, compositeRegistry);
         // CJ-B1：宿主取消面字段自裸注册表 List 收敛为 TaskCtx（cancelAll 唯一入口）
         try {
-                activeCompositeCtx = compositeCtx;
+                scope.setCompositeCtx(compositeCtx);
             // CM-A8：resume 短路——seed 含 outputKey 的并行单元直接注入种子产物（零 LLM 调用）；
             // 余员照常组合面执行；seed 空（非重试轮）=pendingPair==pair=零行为
             java.util.Map<String, String> resumeSeedMap =
-                    resumeBinding != null ? resumeBinding.seed() : null;
+                    scope.resumeBinding() != null ? scope.resumeBinding().seed() : null;
             java.util.List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> pendingPair =
                     resumeSeedMap == null ? pair
                             : pair.stream().filter(u -> !resumeSeedMap.containsKey(u.outputKey())).toList();
@@ -587,7 +628,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 return invokeVendorGraph(supervisor, userInput, config);
             }
             sections.append(buildContextSections(outputs, pair));
-            recordQualifiedOutputs(outputs); // CM-A7：并行对产出后（只记合格产物）
+            recordQualifiedOutputs(outputs, scope); // CM-A7：并行对产出后（只记合格产物）
             // 尾链顺序直调（每步以上游产物增强上下文；单步失败=该键缺席，下游继续）。
             // CI-E2 披露：尾链=逐子"增强输入"演进面（sections 随上一步产物增长），SequentialTask
             // （CJ-B1 已删死面）的共享定输入形状不适配；预算重试环=条件分支层——两者按方案预设
@@ -601,7 +642,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     outputs.put(unit.outputKey(), seededText);
                     sections.append(buildContextSections(
                             java.util.Map.of(unit.outputKey(), seededText), List.of(unit)));
-                    recordQualifiedOutputs(outputs);
+                    recordQualifiedOutputs(outputs, scope);
                     log.info("[ResumeLedger] resume short-circuit (tail): seeded={}", unit.name());
                     continue;
                 }
@@ -615,7 +656,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 if (!step.values().isEmpty()) {
                     outputs.putAll(step.values());
                     sections.append(buildContextSections(step.values(), List.of(unit)));
-                    recordQualifiedOutputs(outputs); // CM-A7：每个尾链 step 产出后（只记合格产物）
+                    recordQualifiedOutputs(outputs, scope); // CM-A7：每个尾链 step 产出后（只记合格产物）
                 }
             }
             // BZ-2c（R1-1/R11-2）：预算 1.2x 重试环（≤1 次）——超支时追加反馈段仅重跑两尾步
@@ -668,17 +709,17 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             return Optional.of(state);
         } finally {
             // CK-B1（G-19 轮终残留）：本轮组合面上下文用毕即清（成功/异常双路径）——
-            // 取消窗口只覆盖本轮在飞，防跨轮误取消
-            activeCompositeCtx = null;
+            // CV-A8a：清在请求域 scope 上（共享字段已删，跨轮误取消面根除）
+            scope.clearComposite();
         }
     }
 
     /** CM-A7：合格产物台账记录（并行对产出后/每尾链 step 产出后）。不合格不记（防把降级结果锁死进重试）：
      *  文本非空+不含 {@link DegradeMarkers} 任一 marker；routePlan 过 isWellFormedRoutePlan；
      *  attractions 非空 JSON 数组；budgetEstimate JSON 不含 error 键；会话/幂等键空白=不记。 */
-    private void recordQualifiedOutputs(java.util.Map<String, Object> outputs) {
-        var ledger = resumeResultLedger;
-        var binding = resumeBinding;
+    private void recordQualifiedOutputs(java.util.Map<String, Object> outputs, TurnScope scope) {
+        var ledger = scope.ledger();
+        var binding = scope.resumeBinding();
         if (ledger == null || binding == null) {
             return;
         }

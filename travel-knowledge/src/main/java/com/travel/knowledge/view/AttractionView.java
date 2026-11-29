@@ -16,8 +16,8 @@ import java.time.LocalDateTime;
  * ORDER BY m.rating 随 JOIN 落 SQL（分页语义正确性要求排序在库侧）。</p>
  *
  * <p>形态注记：继承 Attraction 保证 PageResult&lt;Attraction&gt;/控制器签名与既有
- * 测试零跟改；11 指标字段为视图自有副本——BU-3b-iv 实体删字段后本视图为唯一
- * 承载面（过渡期与父类字段暂存并存=字段隐藏，iv 落地后父类副本消除）。
+ * 测试零跟改；11 指标字段为视图自有副本——BU-3b-iv（R10 定版）实体侧副本已消除
+ * （父类 11 指标/富化列已分表 t_attraction_metric），本视图为唯一承载面。
  * JOIN SQL 列别名=本类属性名（camelCase），MyBatis 自动映射。</p>
  *
  * @author david_ency

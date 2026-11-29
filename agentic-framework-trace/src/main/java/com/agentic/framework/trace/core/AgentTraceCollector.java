@@ -67,7 +67,7 @@ public class AgentTraceCollector {
     @PostConstruct
     public void init() {
         if (!properties.isEnabled()) {
-            // BO-4：日志串 ns 化——键面=agentic.trace.enabled（legacy 旧键* 旧键经桥接投影同义）
+            // BO-4：日志串 ns 化——键面=agentic.trace.enabled（迁移期旧键族 旧键经桥接投影同义）
             log.info("[AgentTrace] 追溯已禁用（agentic.trace.enabled=false）");
             return;
         }

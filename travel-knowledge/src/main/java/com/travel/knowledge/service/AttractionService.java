@@ -60,8 +60,18 @@ public class AttractionService {
      * 依赖指标表在位（R26 序列：审计段建表+回填后本包才部署）。）
      */
     public PageResult<Attraction> list(String city, String type, int page, int size) {
-        // F101：多城市筛选——前端以逗号分隔（"北京,上海"）传入，按 in 查询
+        return list(city, type, page, size, null, null); // 旧签名委托=零行为面
+    }
+
+    /** CV-D5：管理列表筛选面（keyword=name 前缀〔LIKE 转义 BY-3a⑨ 同款〕；indexed=0/1）。 */
+    public PageResult<Attraction> list(String city, String type, int page, int size,
+                                       String keyword, Integer indexed) {
+        String kw = null;
+        if (keyword != null && !keyword.isBlank()) {
+            kw = keyword.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        }
         List<String> cityList = null;
+        // F101：多城市筛选——前端以逗号分隔（"北京,上海"）传入，按 in 查询
         if (city != null && !city.isBlank()) {
             cityList = Arrays.stream(city.split(","))
                     .map(String::trim)
@@ -72,7 +82,7 @@ public class AttractionService {
             }
         }
         Page<AttractionView> p = new Page<>(page, size);
-        List<AttractionView> views = attractionMapper.selectViewPage(p, cityList, type);
+        List<AttractionView> views = attractionMapper.selectViewPageFiltered(p, cityList, type, kw, indexed);
         List<Attraction> out = new java.util.ArrayList<>(views);
         return PageResult.of(out, p.getTotal(), page, size);
     }

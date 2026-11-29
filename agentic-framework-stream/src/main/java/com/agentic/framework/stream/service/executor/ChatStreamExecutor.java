@@ -44,23 +44,14 @@ public interface ChatStreamExecutor {
                     java.util.List.of(), null);
         }
 
-        /** M23 的八参兼容构造（无偏好）。 */
-        public ChatStreamPrepared(String sessionId, String message, Long userId,
-                                  String clientMessageId, TurnGate gate,
-                                  String sessionTitle, String model,
-                                  java.util.List<Long> anchorIds) {
-            this(sessionId, message, userId, clientMessageId, gate, sessionTitle, model,
-                    anchorIds, null);
-        }
-
         public boolean replay() {
             return !gate.proceed();
         }
     }
 
     /** 流式执行结果（BW-13：业务载荷外移——doneExtras 由业务侧组装，框架 verbatim 渲染）。
-     *  CK-C5：itineraryId 框架字段退役→doneExtras("itineraryId") 承载（BW-13 通道完索单源）；
-     *  JSON 路径消费键名保持 "itineraryId"（T-2 契约键不变）；不入 done 帧（SSE 金样字节不含）。 */
+     *  CK-C5：宿主业务键 框架字段退役→doneExtras(宿主业务键) 承载（BW-13 通道完索单源）；
+     *  JSON 路径消费键名保持宿主业务键不变（T-2 契约键不变）；不入 done 帧（SSE 金样字节不含）。 */
     record ChatStreamResult(String response, long aiTokens, boolean fallback,
                             Long assistantMessageId, String sessionTitle,
                             java.util.Map<String, Object> doneExtras) {

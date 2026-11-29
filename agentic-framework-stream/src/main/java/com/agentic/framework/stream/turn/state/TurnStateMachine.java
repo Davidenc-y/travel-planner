@@ -30,6 +30,7 @@ public final class TurnStateMachine {
             case "PENDING" -> TurnState.PENDING;
             case "COMPLETED" -> TurnState.COMPLETED;
             case "FAILED" -> TurnState.FAILED;
+            case "INTERRUPTED" -> TurnState.INTERRUPTED;   // CV-A3：显式中断态（行为等价：原 default 映射 FAILED，准入同为 RESUMED_FULL）
             default -> TurnState.FAILED;
         };
     }
@@ -42,7 +43,7 @@ public final class TurnStateMachine {
             case PENDING -> userMessageAttached
                     ? TurnAdmission.DUPLICATE_IN_FLIGHT
                     : TurnAdmission.FRESH;
-            case FAILED -> TurnAdmission.RESUMED_FULL;
+            case FAILED, INTERRUPTED -> TurnAdmission.RESUMED_FULL;   // CV-A3：中断可恢复，准入同 FAILED
             case COMPLETED -> TurnAdmission.RESUMED_WITH_BREAKPOINT;
         };
     }
@@ -53,7 +54,7 @@ public final class TurnStateMachine {
             case ABSENT -> to == TurnState.PENDING;
             case PENDING -> to == TurnState.COMPLETED || to == TurnState.FAILED
                     || to == TurnState.PENDING;
-            case FAILED -> to == TurnState.PENDING;
+            case FAILED, INTERRUPTED -> to == TurnState.PENDING;   // CV-A3：INTERRUPTED→PENDING 合法（原经 default=FAILED 同判合法，行为等价）
             case COMPLETED -> false;
         };
         if (!legal) {

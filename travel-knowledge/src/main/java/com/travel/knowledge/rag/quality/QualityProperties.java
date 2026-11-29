@@ -65,4 +65,7 @@ public class QualityProperties {
 
     /** 包含式置顶的最短景点名长度（低于此值不触发包含式，防泛名误命中）。 */
     private int exactMatchContainMinNameLen = 3;
+
+    /** CV-E4：精确匹配深度归一开关（括注剥离/标点剥离/主名分隔；默认 false=浅归一旧行为）。 */
+    private boolean exactMatchNormalize = false;
 }

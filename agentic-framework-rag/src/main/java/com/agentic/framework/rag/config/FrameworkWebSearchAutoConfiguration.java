@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Primary;
  * Facade @Primary 出口门面保持。bean 名由 WebSearchComponentSnapshotTest 快照锁定。
  */
 @ConditionalOnClass(name = "org.springframework.data.redis.core.StringRedisTemplate")  // CM-E12b：redis 面守卫（tavilyQuotaManager 构造面）
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.rag", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2④：rag 总闸可配置关闭（缺省恒开语义保持）
 @AutoConfiguration
 public class FrameworkWebSearchAutoConfiguration {
 

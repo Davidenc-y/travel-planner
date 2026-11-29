@@ -78,7 +78,7 @@ public class WritebackEventConsumer {
     /** AK-1b：消费者注册中心（统一观测面，行为等价挂接） */
     private final EventConsumerRegistry consumerRegistry;
     /** CA-4c③：死信队列读写（达限死信从日志升格入队） */
-    private final com.agentic.framework.etl.event.WritebackDlqStore dlqStore;
+    private final com.agentic.framework.etl.event.EventDlqStore dlqStore;
     /** CC-3a：消费循环骨架（框架编排面：read/ACK/两步建组/XCLAIM 回收收敛；键/组/消费者名/
      * 回收参数经 Spec 传入，单条业务语义——eventId 去重/死信/切片写回——经 handler 留本类） */
     private final com.agentic.framework.etl.core.StreamConsumerSkeleton skeleton;

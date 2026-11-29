@@ -41,28 +41,8 @@ public class AttractionImportServiceImpl implements AttractionImportService {
     /**
      * 从 JSON 文件导入景点
      *
-     * @param filePath JSON 文件路径
-     * @return 成功导入数量
-     */
-    @Transactional
-    public int importFromJsonFile(String filePath) throws Exception {
-        return importFromJsonFile(filePath, "insert");
-    }
-
-    /**
-     * 从 JSON 文件导入景点（F104 2.9：支持 insert/upsert 去重与更新）
-     *
-     * @param filePath JSON 文件路径
-     * @param mode     insert（默认，已存在跳过）/ upsert（已存在更新，爬虫刷新用）
-     * @return 成功新增数量（保持与 TC-13 口径兼容；updated/skip 记日志）
-     */
-    @Transactional
-    public int importFromJsonFile(String filePath, String mode) throws Exception {
-        return importWithStats(filePath, mode).stats().inserted();
-    }
-
-    /**
-     * 从 JSON 文件导入景点并返回统计（F104 2.9：insert/upsert）
+     * 从 JSON 文件导入景点并返回统计（F104 2.9：insert/upsert）。
+     * CV-I1⑧：importFromJsonFile ×2 薄包装零调用面退役（importWithStats 为唯一活面）。
      *
      * @return {inserted, updated, skipped}
      */
@@ -304,40 +284,4 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         }
     }
 
-    /**
-     * 导入单个景点
-     */
-    @Transactional
-    public boolean importOne(Attraction attraction) {
-        // CE-D2：单点消毒第二入口（manual/队列消费防御闭合面，main 侧暂无调用方）——高危拒入
-        // 返回 false；清洗面与 importWithStats 同源（checkExternalText）。
-        String cleanDescription = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(attraction.getDescription());
-        String cleanAddress = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(attraction.getAddress());
-        boolean rejected = (attraction.getDescription() != null && cleanDescription == null)
-                || (attraction.getAddress() != null && cleanAddress == null);
-        if (rejected) {
-            log.warn("[AttractionImport] importOne 高危外部文本拒入（fail-closed）: name={}",
-                    attraction.getName());
-            return false;
-        }
-        attraction.setDescription(cleanDescription);
-        attraction.setAddress(cleanAddress);
-        try {
-            attractionMapper.insert(attraction);
-            // BU-3b-iv：同事务指标初值入指标表
-            upsertMetricRow(attraction.getId(), null, null); // 单入口无 Raw Map=零指标种子（行为等价）
-            // DG-3c 修订版：importOne 补接线（防御性闭合"三处更新点"字面；main 侧暂无调用方）
-            etlOutboxService.writeEvent(attraction.getId(), "INSERT");
-            com.travel.knowledge.view.AttractionView view =
-                    attractionMapper.selectViewById(attraction.getId());
-            if (view != null) {
-                etlService.etlOne(view);
-            }
-            log.info("景点导入成功: name={}", attraction.getName());
-            return true;
-        } catch (Exception e) {
-            log.error("景点导入失败: name={}, error={}", attraction.getName(), e.getMessage());
-            return false;
-        }
-    }
 }

@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * BV-5：single point for agent model-role resolution and resilience decoration.
@@ -79,6 +80,7 @@ public class AgentModelResolver {
                 if (midModel == null) {
                     log.warn("[AgentModelResolver] mid model unavailable for {}, fallback to main",
                             agentName);
+                    DegradationRecorder.shared().record("model_fallback");
                     yield mainModel;
                 }
                 yield midModel;

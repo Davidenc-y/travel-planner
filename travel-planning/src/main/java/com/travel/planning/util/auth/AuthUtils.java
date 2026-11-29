@@ -1,6 +1,7 @@
 package com.travel.planning.util.auth;
 
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 
 /**
  * 认证身份解析工具（F68/B3-2；M16-1 收敛 JWT 单源）。
@@ -22,6 +23,6 @@ public final class AuthUtils {
         if (ctx != null && ctx > 0) {
             return ctx;
         }
-        throw new BusinessException(40101, "用户未登录");
+        throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户未登录");
     }
 }

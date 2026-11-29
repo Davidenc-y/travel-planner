@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Configuration;
  * <p>类级条件由复合注解 {@link ConditionalOnAgenticMemory} 统一承载（E-73）：类路径
  * StringRedisTemplate + {@code agentic.memory.enabled}（原 agentic.framework.memory 键自
  * BF-9 引入以来全仓零引用，键面随 E-71 前缀方案统一为 agentic.memory，matchIfMissing
- * 语义不变）。既有 {@code legacy 旧键*}/{@code legacy 旧键*} 键零触碰
+ * 语义不变）。既有 {@code 迁移期旧键族}/{@code 迁移期旧键族} 键零触碰
  * （@Value 直读点留 BG-5 兼容层统一）。</p>
  */
 @AutoConfiguration
@@ -36,7 +36,7 @@ public class FrameworkMemoryAutoConfiguration {
     /**
      * LLM 后台调用并发治理：信号量许可限制同时进行的后台 LLM 调用数（F22 教训）。
      *
-     * <p>何时生效：始终装配（上下文无自定义 LlmGovernor bean 时）；{@code legacy 旧键*}
+     * <p>何时生效：始终装配（上下文无自定义 LlmGovernor bean 时）；{@code 迁移期旧键族}
      * 既有键读缺省值（键零触碰）。如何覆盖：业务侧声明自己的 LlmGovernor bean 即可让位。</p>
      */
     @Bean

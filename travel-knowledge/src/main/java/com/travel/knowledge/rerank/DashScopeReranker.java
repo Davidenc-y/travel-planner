@@ -24,6 +24,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import com.agentic.framework.core.exec.AgenticExecutors;
 import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * M4-6：DashScope 精排 Reranker（type=dashscope 时生效，默认不生效）。
@@ -104,7 +105,13 @@ public class DashScopeReranker implements Reranker {
         for (JsonNode r : results) {
             int idx = r.path("index").asInt(-1);
             if (idx >= 0 && idx < candidates.size()) {
-                out.add(candidates.get(idx));
+                SearchResult picked = candidates.get(idx);
+                // CV-E1：回填 relevance_score（瞬态排序字段；缺省/负值=不覆盖 null）
+                double rel = r.path("relevance_score").asDouble(-1);
+                if (rel >= 0) {
+                    picked.setRerankScore(rel);
+                }
+                out.add(picked);
             }
         }
         // M8-9d：只重排不截断（API 已按 top_n=池大小返回全部排序结果）
@@ -139,6 +146,7 @@ public class DashScopeReranker implements Reranker {
     /** fail-open：原顺序返回完整候选池 + WARN + fallback 计数 */
     private List<SearchResult> failOpen(List<SearchResult> candidates, String reason) {
         metrics.recordRerankFallback();
+        DegradationRecorder.shared().record("rerank_fail_open");
         log.warn("[DashScopeReranker] rerank 失败，fail-open 原顺序返回候选池({} 条): {}",
                 candidates.size(), reason);
         return candidates;

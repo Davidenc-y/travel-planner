@@ -48,7 +48,7 @@ public class ChatGateSupport {
         // M4-4：ARCHIVED 会话拒绝新消息（40902；replay 已在上面豁免）
         if (sessionGuardProps.isRejectArchived()
                 && SessionStatus.ARCHIVED.name().equals(session.getStatus())) {
-            throw new BusinessException(40902, "会话已关闭");
+            throw new BusinessException(ErrorCode.SESSION_CLOSED, "会话已关闭");
         }
         if (!gate.userMessageAppended() && !gate.reuseUserMessage()) {
             // 无幂等键/开关关：原路径由服务端追加用户消息
@@ -76,8 +76,9 @@ public class ChatGateSupport {
                     sessionId, clientMessageId);
             if (inFlight != null && !inFlight.isEmpty()) {
                 inFlight.forEach(key -> {
-                    breakpointStore.markInterrupted(key);
-                    cancellationRegistry.cancel(key);
+                    // CV-A4：0=通配身份（行已 INTERRUPTED，标志覆写兼容旧读者）；显式当前轮取消
+                    breakpointStore.markInterrupted(key, 0L);
+                    cancellationRegistry.cancelCurrent(key);
                     cancellationBroadcaster.publishCancel(sessionId, key);
                 });
                 log.info("[ChatInterrupt] 新消息终止在途轮次: sessionId={}, keys={}",

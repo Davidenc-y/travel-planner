@@ -55,6 +55,4 @@ public final class Markers {
     /** 出行天气参考段。 */
     public static final String WEATHER_REFERENCE = "【出行天气参考】";
 
-    /** 历史遗留：问题尾部可能残留的 userId 后缀（防御性截取，当前无生产方）。 */
-    public static final String LEGACY_USER_ID_SUFFIX = ", userId=";
 }

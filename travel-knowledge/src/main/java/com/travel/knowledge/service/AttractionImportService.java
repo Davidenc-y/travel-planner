@@ -12,17 +12,8 @@ import java.util.List;
  */
 public interface AttractionImportService {
 
-    /** JSON 文件导入（默认模式）。 */
-    int importFromJsonFile(String filePath) throws Exception;
-
-    /** JSON 文件导入（insert/upsert 模式）。 */
-    int importFromJsonFile(String filePath, String mode) throws Exception;
-
-    /** 带统计导入（stats+受影响行）。 */
+    /** 带统计导入（stats+受影响行）。CV-I1⑧：importFromJsonFile ×2 与 importOne 零调用面退役。 */
     ImportResult importWithStats(String filePath, String mode) throws Exception;
-
-    /** 单条导入（upsert 语义）。 */
-    boolean importOne(Attraction attraction);
 
     /** F104 2.9：导入统计（新增/更新/跳过+条目失败，BW-4c②），供流水线与测试接口观测 */
     record ImportStats(int inserted, int updated, int skipped, int failed) {

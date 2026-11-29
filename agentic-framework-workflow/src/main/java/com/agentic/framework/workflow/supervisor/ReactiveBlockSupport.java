@@ -85,12 +85,13 @@ public final class ReactiveBlockSupport {
         }
     }
 
-    /** M6-42：把轮次取消 key 写入 RunnableConfig metadata（图内拦截器短路用）。 */
+    /** M6-42：把轮次取消令牌写入 RunnableConfig metadata（图内拦截器短路用）。
+     *  CV-A4（A4b）：仅写令牌实例（E-188 身份随行；turnCancellationKey 写入已删）。 */
     public static void addCancellationMetadata(
             RunnableConfig.Builder builder, TurnCancellation cancel) {
         String key = cancel == null ? null : cancel.clientMessageId();
         if (key != null && !key.isBlank()) {
-            builder.addMetadata(TokenUsageInterceptor.turnCancellationKey(), key);
+            builder.addMetadata(TokenUsageInterceptor.cancellationInstanceKey(), cancel);
         }
     }
 

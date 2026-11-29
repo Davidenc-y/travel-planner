@@ -77,8 +77,19 @@ public class ReliabilityStatsService {
         }
 
         Map<String, Map<String, Long>> modelStatus = new LinkedHashMap<>();
+        // CV-H8a 切片 3：非模型调用桶（modelName 空/空白行不进模型表，单独聚合计数）
+        Map<String, Long> nonModelStatus = new LinkedHashMap<>();
+        long nonModelTotal = 0L;
         for (Map<String, Object> row : agentTraceMapper.selectModelStatusSince(since)) {
-            String model = normalizeModel((String) row.get("modelName"));
+            String rawModel = (String) row.get("modelName");
+            if (rawModel == null || rawModel.isBlank()) {
+                String status = row.get("status") == null ? "unknown" : String.valueOf(row.get("status"));
+                long cnt = ((Number) row.get("cnt")).longValue();
+                nonModelStatus.merge(status, cnt, Long::sum);
+                nonModelTotal += cnt;
+                continue;
+            }
+            String model = normalizeModel(rawModel);
             String status = row.get("status") == null ? "unknown" : String.valueOf(row.get("status"));
             modelStatus.computeIfAbsent(model, k -> new LinkedHashMap<>())
                     .merge(status, ((Number) row.get("cnt")).longValue(), Long::sum);
@@ -104,7 +115,12 @@ public class ReliabilityStatsService {
         // percentile 静态法（854ms 实测；秩公式两式对拍已锁定，AW-5 行为同源）
         Map<String, List<Double>> durationsByModel = new LinkedHashMap<>();
         for (Map<String, Object> row : agentTraceMapper.selectModelDurationsByCreatedAtSince(since)) {
-            durationsByModel.computeIfAbsent(normalizeModel((String) row.get("modelName")),
+            // CV-H8a 切片 3：空/空白模型行同样不进模型耗时表（与状态桶同口径跳过）
+            String rawModel = (String) row.get("modelName");
+            if (rawModel == null || rawModel.isBlank()) {
+                continue;
+            }
+            durationsByModel.computeIfAbsent(normalizeModel(rawModel),
                             k -> new ArrayList<>())
                     .add(((Number) row.get("durationMs")).doubleValue());
         }
@@ -144,12 +160,19 @@ public class ReliabilityStatsService {
         out.put("groundingRate", doubleOf(agg.get("groundingAvg")));
         out.put("groundingP25", groundingP25);
         out.put("groundingP75", groundingP75);
-        out.put("retentionRate", doubleOf(agg.get("retentionAvg")));
+        // CV-H8a 切片 3：无样本=null（FE 显示为 —）；groundingRate 维持现状
+        out.put("retentionRate", agg.get("retentionAvg") == null ? null : doubleOf(agg.get("retentionAvg")));
         out.put("degraded", longOf(agg.get("degraded")));
         out.put("tokensTotal", longOf(agg.get("tokensTotal")));
         out.put("tokenDailyTrend", buildTokenTrend(dailyTokens, since.toLocalDate()));
         out.put("modelDuration", buildModelDuration(durationsByModel));
         out.put("modelDistribution", toModelRows(modelStatus));
+        // CV-H8a 切片 3：非模型调用桶出参（FE 表尾分隔行展示；total=0 时 FE 不渲染）
+        Map<String, Object> nonModelCalls = new LinkedHashMap<>();
+        nonModelCalls.put("model", "(非模型调用)");
+        nonModelCalls.put("statuses", nonModelStatus);
+        nonModelCalls.put("total", nonModelTotal);
+        out.put("nonModelCalls", nonModelCalls);
         out.put("topNodes", topNodes(nodeCount, 5));
         out.put("mapQuota", mapQuotaGuardService.usageSnapshot());
         // M27（S5/E3 观测支撑）：看板焦点观测卡数据（DETOUR 样本/主线分布/隔离生效数）

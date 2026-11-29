@@ -16,4 +16,14 @@ public interface TurnCancellationBroadcaster {
      * @param clientMessageId  目标轮次幂等键
      */
     void publishCancel(String sessionId, String clientMessageId);
+
+    /**
+     * CV-A1（E-188）：携带尝试身份的取消广播——实现方须把 attemptEpoch 写入载荷，
+     * 接收端读到数值才取消（缺身份不取消，防异尝试误停）。
+     *
+     * @param sessionId        归属会话
+     * @param clientMessageId  目标轮次幂等键
+     * @param attemptEpoch     尝试身份（未知传 {@link TurnCancellation#ATTEMPT_UNKNOWN}）
+     */
+    void publishCancel(String sessionId, String clientMessageId, long attemptEpoch);
 }

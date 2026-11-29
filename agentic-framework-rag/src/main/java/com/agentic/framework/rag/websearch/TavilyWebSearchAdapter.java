@@ -8,7 +8,6 @@ import com.agentic.framework.rag.config.AgenticRagProperties;
 import com.agentic.framework.rag.support.metrics.RagRoutingMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -29,7 +28,7 @@ import java.util.Optional;
 @Slf4j
 public class TavilyWebSearchAdapter implements WebSearchPort {
 
-    private static final String DEFAULT_BASE_URL = "https://api.tavily.com/search";
+    // CV-H1④：tavily 端点缺省退役——provider baseUrl 必填（启用面空值 fail-fast；业务 yml providers[] 承载）
 
     /** BO-2a（E-103①）：注入迁 AgenticRagProperties.WebSearch 嵌套镜像（R4）。 */
     private final AgenticRagProperties.WebSearch properties;
@@ -95,7 +94,7 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
         try {
             return circuitBreaker.call("web_search_tavily", () -> {
                 String endpoint = p.getBaseUrl() == null || p.getBaseUrl().isBlank()
-                        ? DEFAULT_BASE_URL : p.getBaseUrl();
+                        ? requireTavilyBaseUrl(p) : requireTavilyBaseUrl(p);
                 String body = JsonOps.toJson(Map.of(
                         "api_key", apiKey,
                         "query", query,
@@ -185,5 +184,15 @@ public class TavilyWebSearchAdapter implements WebSearchPort {
             log.debug("[WebSearch] Tavily 响应非预期 JSON: {}", e.getMessage());
         }
         return Optional.empty();
+    }
+
+    /** CV-H1④：tavily 端点必填（业务缺省常量退役；providers[].base-url 承载）。 */
+    private static String requireTavilyBaseUrl(AgenticRagProperties.WebSearch.ProviderProperties p) {
+        String url = p == null ? "" : p.getBaseUrl();
+        if (url == null || url.isBlank()) {
+            throw new IllegalStateException(
+                    "agentic.rag.web-search.providers[tavily].base-url 未配置（CV-H1④ tavily 端点缺省退役）");
+        }
+        return url;
     }
 }

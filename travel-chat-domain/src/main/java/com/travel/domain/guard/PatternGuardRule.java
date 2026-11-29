@@ -6,6 +6,7 @@ import com.agentic.framework.core.content.GuardRule;
 import com.agentic.framework.core.content.GuardTextNormalizer;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.regex.PatternSyntaxException;
  * 空列表=零新拦截（回滚面=清空列表或删键）。GuardService List 自动收集。</p>
  */
 @Slf4j
+@Order(50)
 @Component
 public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.StagedReload {
 
@@ -48,10 +50,23 @@ public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.St
 
     @PostConstruct
     public void refreshPatterns() {
+        // CV-G5 B4：PII 类别名集合缺配置=启动失败（码内类别映射 retired）
+        if (properties.getPiiCategories() == null || properties.getPiiCategories().isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.guard.pii-categories 未配置或为空（CV-G5 B4：码内类别映射 retired）");
+        }
         reload(this.properties);
     }
 
     /** 类别固定 deny 理由表（禁内容回显；未知类别=通用面）。 */
+    /** CV-F3（op1）/CV-G5 B4：Pattern 条目 category → GuardCategory——PII 类别名集合
+     *  改 yml travel.guard.pii-categories 单源（码内三字面 retired；其余=TOXICITY 兜底）。 */
+    private com.agentic.framework.core.content.GuardCategory categoryOf(String category) {
+        return properties.getPiiCategories() != null && properties.getPiiCategories().contains(category)
+                ? com.agentic.framework.core.content.GuardCategory.PII
+                : com.agentic.framework.core.content.GuardCategory.TOXICITY;
+    }
+
     private static String denyReasonFor(String category) {
         return switch (category == null ? "" : category) {
             case "id-card" -> "输入包含证件号等敏感个人信息，请移除后重试";
@@ -68,8 +83,13 @@ public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.St
 
     @Override
     public GuardResult check(String userId, String input) {
-        if (input == null || input.isBlank() || input.length() > MAX_LEN) {
+        if (input == null || input.isBlank()) {
             return GuardResult.allow();
+        }
+        // CV-F2（op2）：长输入不再放行——>MAX_SCAN_CHARS 拒绝（input_too_long；
+        // 构造性占位样本面=超长输入内嵌标记不进扫描）
+        if (input.length() > MAX_LEN) {
+            return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.INPUT_TOO_LONG, "input_too_long");
         }
         List<CompiledPatternRule> snapshot = compiled;
         if (snapshot.isEmpty()) {
@@ -85,7 +105,7 @@ public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.St
             }
             if ("BLOCK".equalsIgnoreCase(rule.action())) {
                 log.warn("[PatternGuard] 正则模式命中并拦截: userId={}, category={}", userId, rule.category());
-                return GuardResult.deny(denyReasonFor(rule.category()));
+                return GuardResult.deny(categoryOf(rule.category()), denyReasonFor(rule.category()));
             }
             // WARN=计数日志后放行（观测窗形态；日志只记类别计数禁内容回显）
             hitCategories = (hitCategories == null ? rule.category() : hitCategories + "," + rule.category());

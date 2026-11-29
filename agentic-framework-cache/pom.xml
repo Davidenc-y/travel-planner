@@ -55,6 +55,12 @@
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
         </dependency>
+
+    <!-- CV-H6①：缓存失效广播订阅通用件（MessageListener 接口面；版本=Boot BOM） -->
+    <dependency>
+        <groupId>org.springframework.data</groupId>
+        <artifactId>spring-data-redis</artifactId>
+    </dependency>
         <!-- BG-1 HealthIndicator 编译面（既有依赖树 artifact：knowledge/planning 经 starter 携带，版本随 parent BOM） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

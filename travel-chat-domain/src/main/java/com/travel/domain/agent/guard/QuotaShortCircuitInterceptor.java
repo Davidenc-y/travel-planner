@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.common.util.UserFence;
+import com.agentic.framework.core.content.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -92,15 +92,16 @@ public final class QuotaShortCircuitInterceptor extends ModelInterceptor {
 
     /**
      * 短路作用域：优先轮次 clientMessageId（图流重试/跨 requestId 复用同一轮次
-     * 仍可命中），缺失时回退请求 requestId（非聊天链路/测试）。
+     * 仍可命中；CV-A4（A4b）改从令牌实例取），缺失时回退请求 requestId（非聊天链路/测试）。
      */
     private static String scopeOf(ModelRequest request) {
         if (request == null || request.getContext() == null) {
             return null;
         }
-        Object key = request.getContext().get(TokenUsageInterceptor.turnCancellationKey());
-        if (key instanceof String s && !s.isBlank()) {
-            return s;
+        Object inst = request.getContext().get(TokenUsageInterceptor.cancellationInstanceKey());
+        if (inst instanceof com.agentic.framework.stream.cancellation.TurnCancellation tc
+                && tc.clientMessageId() != null && !tc.clientMessageId().isBlank()) {
+            return tc.clientMessageId();
         }
         Object rid = request.getContext().get(TokenUsageInterceptor.requestIdKey());
         return rid instanceof String s && !s.isBlank() ? s : null;

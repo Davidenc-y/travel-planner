@@ -9,10 +9,10 @@ import org.springframework.validation.annotation.Validated;
  * 链路追踪配置属性（BI-5，前缀 {@code agentic.trace.*}——E-71 全覆盖铁律：新模块入
  * agentic-framework-* 守卫域，声明面必须在此）。
  *
- * <p>过渡期披露：现行运行时配置键仍为 {@code legacy 旧键*}（TraceProperties，键零触碰
- * 红线；MysqlTraceStore/LogTraceStore @ConditionalOnProperty 消费）；本类 {@code enabled}
- * 为新部署声明面，消费接线随 BI-6 TraceStore SPI 收集点统一（BG 批 ttlJitterPercent /
- * BI-1 AgenticGatewayProperties 同形态判例）。</p>
+ * <p>CV-I1⑩：过渡期披露句退役——legacy TraceProperties 类已随 BS-7 删除（BO-2b 定版，
+ * TraceAutoConfiguration 注释实锚），本类即唯一声明面（{@code agentic.trace.*} 前缀）；
+ * MysqlTraceStore/LogTraceStore 按 @ConditionalOnProperty 消费本类键（BI-6 TraceStore
+ * SPI 收集点；BG 批 ttlJitterPercent / BI-1 AgenticGatewayProperties 同形态判例）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT

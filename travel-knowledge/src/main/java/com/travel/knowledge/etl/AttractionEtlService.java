@@ -14,8 +14,8 @@ import java.util.Map;
  */
 public interface AttractionEtlService {
 
-    /** 单点重建索引（embedding+向量库）。 */
-    boolean reindexOne(Long attractionId);
+    /** 单点重建索引（embedding+向量库）。CV-B1：三态（TARGET_MISSING=幂等已处理；FAILED=失败）。 */
+    ReindexOutcome reindexOne(Long attractionId);
 
     /** 批量 ETL（返回处理数）。 */
     int etlBatch(List<com.travel.knowledge.view.AttractionView> rows);
@@ -26,8 +26,8 @@ public interface AttractionEtlService {
     /** 未索引增量 ETL。 */
     int etlUnindexed();
 
-    /** 单点 ETL（返回成功与否）。 */
-    boolean etlOne(com.travel.knowledge.view.AttractionView attraction);
+    /** 单点 ETL。CV-B1：三态（FAILED=失败）。 */
+    ReindexOutcome etlOne(com.travel.knowledge.view.AttractionView attraction);
 
     /** 定时 ETL 入口（调度触发）。 */
     void scheduledEtl();

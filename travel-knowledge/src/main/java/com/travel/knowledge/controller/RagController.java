@@ -71,6 +71,13 @@ public class RagController {
                 };
             }
 
+            /** CV-C1（op4）：匿名 catalog 增 geo()（与 knowledge yml geo 同值 a.lat/a.lng；
+             *  shadow 恒零 DistanceClause=不触距离面，仅声明完备性）。 */
+            @Override
+            public com.agentic.framework.structquery.schema.SchemaCatalog.GeoSpec geo() {
+                return new com.agentic.framework.structquery.schema.SchemaCatalog.GeoSpec("a.lat", "a.lng");
+            }
+
             @Override
             public java.util.Set<String> sortKeys() {
                 return java.util.Set.of("rating", "ticket_price");

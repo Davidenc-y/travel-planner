@@ -12,11 +12,11 @@ import org.springframework.core.env.Environment;
 /**
  * M6-44：轮次取消广播配置。
  *
- * <p>对应键：{@code agentic.chat.cancellation.*}（BT-1 前缀就地迁移；业务 yml 旧键 legacy 旧键*
+ * <p>对应键：{@code agentic.chat.cancellation.*}（BT-1 前缀就地迁移；业务 yml 旧键 迁移期旧键族
  * 经 NamespaceBridge 通用投影等价承接，既有键零触碰）。默认开启；单实例部署或
  * Redis 不可用时置 {@code enabled=false} 走纯本地取消（正确性不受影响，
- * 仅跨实例推送加速失效）。BF-9（E-68）：注册迁至 FrameworkWorkflowAutoConfiguration
- * #EnableConfigurationProperties 通道（原 @Component 退役防双注册——E-63）。</p>
+ * 仅跨实例推送加速失效）。BF-9（E-68）：注册迁至 FrameworkCancellationAutoConfiguration
+ * @Import 通道（原 @Component 退役防双注册——E-63；CM-E12a 收口）。</p>
  *
  * <p>BM-1a（E-100 收口）：频道缺省不再持业务字面量，改经 {@link com.agentic.framework.core.AgenticNamespace}
  * 拼接（ns 派生拼接；缺省 ns 字节等价性凭证由 Nacos 快照与 NamespaceBridge 退役规程承载）；yml 显式配置优先。

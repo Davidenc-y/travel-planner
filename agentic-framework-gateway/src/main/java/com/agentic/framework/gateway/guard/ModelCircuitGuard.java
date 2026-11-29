@@ -17,7 +17,8 @@ import java.util.function.Supplier;
 public final class ModelCircuitGuard {
 
     private final boolean enabled;
-    private final CircuitBreaker.Registry registry;
+    // CV-H8c④：volatile=整表换新热更面（reconfigure 后读方立见新阈值；状态清零属预期）
+    private volatile CircuitBreaker.Registry registry;
     /** CL-A2：逐调用读源（非 null=热更面 enabled 每次现读；null=旧构造拷贝语义）。 */
     private final java.util.function.Supplier<Boolean> enabledSource;
 
@@ -34,6 +35,14 @@ public final class ModelCircuitGuard {
         this.enabled = false;
         this.registry = new CircuitBreaker.Registry(failureThreshold, windowMs, openMs);
         this.enabledSource = enabledSource;
+    }
+
+    /**
+     * CV-H8c④：熔断阈值热更——整表换新 CircuitBreaker.Registry（状态清零属预期；
+     * enabledSource 保留不动，开关面与阈值面解耦）。
+     */
+    public void reconfigure(int failureThreshold, long windowMs, long openMs) {
+        this.registry = new CircuitBreaker.Registry(failureThreshold, windowMs, openMs);
     }
 
     /** CL-A2：开关逐调用读（enabledSource 非 null=现读；null=旧拷贝）。 */

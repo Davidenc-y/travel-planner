@@ -11,7 +11,8 @@ import org.springframework.context.annotation.Configuration;
 
 /** MinIO 文件存储装配（F104 P1，travel-common 复用） */
 @Configuration
-@EnableConfigurationProperties(FileStorageProperties.class)
+@EnableConfigurationProperties({FileStorageProperties.class,
+        com.travel.knowledge.config.AdminProperties.class}) // CV-B4：管理编辑面配置
 public class KnowledgeFileConfig {
 
     @Bean

@@ -50,13 +50,28 @@ public class WebConfig implements WebMvcConfigurer {
                 "GET,POST,PUT,DELETE,PATCH,OPTIONS", "/api/**");
     }
 
+    /** CV-F7a（op1）：JSON 请求体上限过滤器注册（读取前 Content-Length 判定；
+     *  csp-report 64KB 先判后读前移）。 */
+    @org.springframework.context.annotation.Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<JsonBodyCapFilter> jsonBodyCapFilter(
+            @org.springframework.beans.factory.annotation.Value("${travel.http.max-json-body-bytes:1048576}") int cap) {
+        org.springframework.boot.web.servlet.FilterRegistrationBean<JsonBodyCapFilter> reg =
+                new org.springframework.boot.web.servlet.FilterRegistrationBean<>(
+                        new JsonBodyCapFilter(cap));
+        reg.addUrlPatterns("/api/*");
+        reg.setOrder(1);
+        return reg;
+    }
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         if (rateLimitEnabled) {
-            registry.addInterceptor(rateLimitInterceptor)
+            // CV-F5（op5）：order(2)=JWT 后置（先解析 userId 再按用户桶限流）
+            registry.addInterceptor(rateLimitInterceptor).order(2)
                     .addPathPatterns("/api/**");
         }
-        registry.addInterceptor(jwtAuthInterceptor)
+        // CV-F5（op5）：order(1)=JWT 先行（解析 userId 落 request attribute）
+        registry.addInterceptor(jwtAuthInterceptor).order(1)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
                         "/api/v1/auth/register",
@@ -78,9 +93,12 @@ public class WebConfig implements WebMvcConfigurer {
                         // 02 白名单⑤授权候选；body accessToken 由 ChatController.requireBeaconIdentity
                         // 自校验，同 TokenAuthService+黑名单链）
                         "/api/v1/chat/turns/interrupt-beacon");
-        // BY-4e：admin 面纵深第二层——注册序=执行序（JwtAuth 先注入身份，本拦截器后置
-        // 校验 AdminAccessService.isAdmin，40307 拒绝；控制器逐方法校验保留=双校验幂等）
-        registry.addInterceptor(adminAccessInterceptor)
+        // BY-4e：admin 面纵深第二层——校验 AdminAccessService.isAdmin（40307 拒绝；控制器逐方法
+        // 校验保留=双校验幂等）。
+        // CV 审计修复（P0：管理控制台全员 40307）：拦截器执行序按 order 值而非注册序——CV-F5 给 JWT
+        // 显式 order(1)、限流 order(2) 之后，本拦截器（缺省 order=0）反而排到 JWT 之前运行，
+        // 用户上下文尚未注入=恒"匿名"→ 一切管理员被拒。显式 order(3)=JWT(1)、限流(2) 之后。
+        registry.addInterceptor(adminAccessInterceptor).order(3)
                 .addPathPatterns("/api/v1/admin/**");
     }
 }

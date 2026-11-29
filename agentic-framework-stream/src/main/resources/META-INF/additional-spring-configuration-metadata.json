@@ -1,29 +1,71 @@
 {
-  "properties": [
-    {
-      "name": "agentic.stream.enabled",
-      "type": "java.lang.Boolean",
-      "defaultValue": "true",
-      "description": "框架流式装配总开关"
-    },
-    {
-      "name": "agentic.stream.timeout-ms",
-      "type": "java.lang.Long",
-      "defaultValue": "330000",
-      "description": "SSE 响应超时（镜像 宿主侧镜像键 缺省）"
-    },
-    {
-      "name": "agentic.stream.keepalive-ms",
-      "type": "java.lang.Long",
-      "defaultValue": "15000",
-      "description": "keepalive 间隔（镜像旧键缺省）"
-    },
-    {
-      "name": "agentic.stream.chunk-max-chars",
-      "type": "java.lang.Integer",
-      "defaultValue": "16",
-      "description": "分块最大字符（镜像旧键缺省）"
-    }
-  ],
-  "hints": []
+    "properties": [
+        {
+            "name": "agentic.stream.enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": "true",
+            "description": "框架流式装配总开关"
+        },
+        {
+            "name": "agentic.stream.timeout-ms",
+            "type": "java.lang.Long",
+            "defaultValue": "330000",
+            "description": "SSE 响应超时（镜像 宿主侧镜像键 缺省）"
+        },
+        {
+            "name": "agentic.stream.keepalive-ms",
+            "type": "java.lang.Long",
+            "defaultValue": "15000",
+            "description": "keepalive 间隔（镜像旧键缺省）"
+        },
+        {
+            "name": "agentic.stream.chunk-max-chars",
+            "type": "java.lang.Integer",
+            "defaultValue": "16",
+            "description": "分块最大字符（镜像旧键缺省）"
+        },
+        {
+            "name": "agentic.chat.cancellation.enabled",
+            "type": "java.lang.Boolean",
+            "description": "会话取消广播开关（CV-H3④ 自 workflow 元数据迁入=消费类所在模块承载；BL-2a 条件键迁移；matchIfMissing=true）",
+            "defaultValue": "true"
+        },
+        {
+            "name": "agentic.stream.ping-domain",
+            "type": "java.lang.String",
+            "description": "CK-C5：ping 域名后缀（框架缺省空化后业务显式）",
+            "defaultValue": ""
+        },
+        {
+            "name": "agentic.stream.reconnect-time-ms",
+            "type": "java.lang.Long",
+            "description": "SSE 重连间隔毫秒",
+            "defaultValue": 3000
+        },
+        {
+            "name": "agentic.stream.get-channel-enabled",
+            "type": "java.lang.Boolean",
+            "description": "GET 通道开关",
+            "defaultValue": "true"
+        },
+        {
+            "name": "agentic.stream.delete-cancel.requires-attempt",
+            "type": "java.lang.Boolean",
+            "description": "CV-A5：DELETE 断连取消守卫（在途尝试要求）",
+            "defaultValue": "true"
+        },
+        {
+            "name": "agentic.stream.cancellation.ttl",
+            "type": "java.lang.Long",
+            "description": "取消条目最大存活秒",
+            "defaultValue": 600
+        },
+        {
+            "name": "agentic.stream.cancellation.sweep-interval",
+            "type": "java.lang.Long",
+            "description": "清扫周期秒",
+            "defaultValue": 60
+        }
+    ],
+    "hints": []
 }

@@ -1,5 +1,6 @@
 package com.travel.domain.service.chat;
 
+import com.travel.domain.service.support.SessionOwnership;
 import com.travel.domain.memory.SupervisorResultLedger;
 
 import com.travel.domain.service.profile.ProfileCollector;
@@ -62,7 +63,6 @@ import java.util.Map;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ChatServiceImpl implements ChatService {
 
     /** BW-13：业务载荷三 record（自框架 ChatStreamResult 迁入，形状逐字——业务语义归业务侧） */
@@ -80,44 +80,9 @@ public class ChatServiceImpl implements ChatService {
     public record AnchorSuggestion(String type, Long itineraryId, String title) {
     }
 
-    // F67/B3-1：会话/消息持久化收口到 SessionStorePort，业务不再直连 Mapper
-    private final SessionStorePort sessionStorePort;
-    // F85 第二步：入口意图分类（PLANNING/REFINE/RECALL/PROFILE/CHAT/FUNCTIONAL）
-    // M3-10：步骤 1 安全防护收敛到 ChatGuardStep（MessagePipeline 切片）
-    private final ChatGuardStep chatGuardStep;
-    // M3-11：步骤 2 持久化（会话校验 + 用户消息落库）收敛到 ChatPersistenceStep
-    private final ChatPersistenceStep chatPersistenceStep;
-    // M3-12：步骤 3 偏好（确定性偏好保存）收敛到 ChatPreferenceStep
-    private final ChatPreferenceStep chatPreferenceStep;
-    // M3-13：步骤 4 知识（切片+异步写入）收敛到 ChatKnowledgeStep
-    private final ChatKnowledgeStep chatKnowledgeStep;
-    // M3-14：步骤 5 意图（分类+追溯填充）收敛到 ChatIntentStep
-    private final ChatIntentStep chatIntentStep;
-    // M3-15：步骤 6 记忆（画像+历史/摘要组装）收敛到 ChatMemoryStep
-    private final ChatMemoryStep chatMemoryStep;
-    // M3-16：步骤 7 预算（检索注入+组装+四档预算兜底）收敛到 ChatBudgetStep
-    private final ChatBudgetStep chatBudgetStep;
-    // M3-17：步骤 8 路由（意图分派 recall/direct/supervisor）收敛到 ChatRoutingStep
-    private final ChatRoutingStep chatRoutingStep;
-    // M4-4：会话状态守卫（ARCHIVED 拒写开关）
-    private final ChatSessionGuardProperties sessionGuardProps;
-    // M5-1：会话标题生成配置（首条消息标题长度上限）
-    private final ChatTitleProperties titleProps;
-    // M4-4：会话收口器（close 后全量重算摘要，隐式待办+启动补偿）
-    private final SessionFinalizer sessionFinalizer;
-    // M6-36：轮次中断标记与断点快照（Redis 临时态）
-    private final ChatBreakpointStore breakpointStore;
-    // M6-40：在途轮次取消登记表（内存，key=clientMessageId）
-    private final TurnCancellationRegistry cancellationRegistry;
-    // M6-44：跨实例取消广播（Redis Pub/Sub 推送加速；权威仍为 DB + Redis 标记）
-    private final TurnCancellationBroadcaster cancellationBroadcaster;
-    // M7：模型注册表（D6：请求级 model 入口快速失败校验）
-    private final ModelRegistry modelRegistry;
-    // M7：实际路由模型追溯记录（direct 路径由 runStream 包裹捕获；HC-5 起为 TraceGateway 缺省时的降级直连）
-    private final ModelRouteTracker modelRouteTracker;
-    /** M23（E1）：锚定存储（brief 渲染 + 会话锚定集合）——MM-1a.4 收编改走记忆门面。 */
-    private final com.travel.memory.facade.MemoryFacade memoryFacade;
-    private final com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort;
+    // CV 审计（R-4 余面②）：构造注入的 final 协作件按域归组为三个嵌套协作对象（pipeline/session/insight）；
+    // 字段声明与原注释整体迁入各类；显式构造器与 Lombok @RequiredArgsConstructor 生成的逐位相同（25 参、声明序）
+    // =13 处测试直构零扰动；引用点改为经协作对象委托，行为等价。
 
     /** T-5c：恢复注入开关（CO-B1：默认 true 与 committed yml 等值——E-33 缺省关保护对象已消失
      *  （T-5 八项验收达标+灰度期已过）；Nacos 压 false 仍可关=回退通道保留；负证据日志见协调器） */
@@ -133,18 +98,6 @@ public class ChatServiceImpl implements ChatService {
             com.travel.domain.memory.SupervisorResultLedger supervisorResultLedger) {
         this.supervisorResultLedger = supervisorResultLedger;
     }
-    /** M23b（E4）：偏好段渲染器（确定性；含目的地冲突提示行）。 */
-    private final com.travel.domain.memory.preference.PreferenceSectionRenderer preferenceSectionRenderer;
-    /** M23b（E3）：注意力焦点判定器（观测模式：仅日志，不隔离）。 */
-    private final com.travel.domain.memory.focus.AttentionFocusResolver attentionFocusResolver;
-    /** M24（E3）：DETOUR 词表匹配器（意图无关预判，供写通道闸门）。 */
-    private final com.travel.domain.memory.focus.DetourWordMatcher detourWordMatcher;
-    /** M24（E3）：三闸门隔离配置（默认关；D-V8-4 观测期达标后开启）。 */
-    private final com.travel.domain.config.DetourIsolationProperties detourIsolationProperties;
-    /** R4.1：偏好观测日志摘要（preferenceSummary 方法体原样迁出至 ChatPreferenceLogSupport，文案零变更；行内初始化保持既有直构签名不变）。 */
-    private final ChatPreferenceLogSupport chatPreferenceLogSupport = new ChatPreferenceLogSupport();
-    /** R4.2：锚定策略（自动锚定判定+锚定持久化薄封装迁出至 ChatAnchorPolicy；行内初始化保持既有直构签名不变）。 */
-    private final ChatAnchorPolicy chatAnchorPolicy = new ChatAnchorPolicy();
     /** T-5c：三路决策结果（decision=seeded|full-rerun|stale-skipped；seed 仅 seeded 非空）。 */
     record ResumeDecision(String decision, java.util.Map<String, String> seed) {
     }
@@ -174,14 +127,14 @@ public class ChatServiceImpl implements ChatService {
      *  字段注入=构造面零扰动（13 处测试直构保护；本类 setter 注入先例 setInferredStylePort）。 */
     @org.springframework.beans.factory.annotation.Autowired
     private StreamOrchestrationCoordinator streamOrchestrationCoordinator;
-    /** Z-4a：轮次生命周期（中断/清除断点/状态/最近可恢复轮次迁出至 TurnLifecycleService；末位字段=委托构造参数追加在尾部，既有构造调用点位置零移）。 */
-    private final TurnLifecycleService turnLifecycleService;
-    /** Z-4b：会话查询/生命周期（建会话/历史/关会话迁出至 ChatSessionQueryService；继续尾部追加）。 */
-    private final ChatSessionQueryService chatSessionQueryService;
-    /** MI-1：标题策略（首条消息标题联动+标题生成/更新迁出至 ChatTurnTitlePolicy；行内初始化保持既有直构签名不变）。 */
-    private final ChatTurnTitlePolicy chatTurnTitlePolicy = new ChatTurnTitlePolicy();
-    /** MI-1：门禁装配（ARCHIVED 拒写/追加决策/断点清理+在途终止/模型校验迁出至 ChatGateSupport；行内初始化保持既有直构签名不变）。 */
-    private final ChatGateSupport chatGateSupport = new ChatGateSupport();
+
+    /** CV-F7b（op3 影子 Bean，#80）：容器注入优先（@Autowired setter）；直构回落手 new=
+     *  ensureCoordinator 既有惰性面。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStreamOrchestrationCoordinatorShadow(
+            StreamOrchestrationCoordinator coordinator) {
+        this.streamOrchestrationCoordinator = coordinator;
+    }
     /** MI-4：trace 门面（可选注入；缺省时 recordRoutedModel 降级为 modelRouteTracker 直连——观测通道不阻断业务）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.agentic.framework.trace.core.TraceGateway traceGateway;
@@ -212,7 +165,7 @@ public class ChatServiceImpl implements ChatService {
      * <p>Z-4b：方法体迁出至 {@link ChatSessionQueryService}（公共 API 签名零变）。</p>
      */
     public String createSession(Long userId, String title) {
-        return chatSessionQueryService.createSession(userId, title);
+        return session.chatSessionQueryService.createSession(userId, title);
     }
 
     /**
@@ -221,7 +174,7 @@ public class ChatServiceImpl implements ChatService {
  M21-2 SEC-02-03 止血：历史读取前先校验会话归属（40404 不存在 / 40306 非本人）。
      * <p>Z-4b：方法体迁出至 {@link ChatSessionQueryService}（公共 API 签名零变）。</p> */
     public List<ChatMessage> getHistory(Long userId, String sessionId) {
-        return chatSessionQueryService.getHistory(userId, sessionId);
+        return session.chatSessionQueryService.getHistory(userId, sessionId);
     }
 
     /** Z-4c：sendMessage 主方法（参数对象收敛；真实体自六参版逐字搬运，参数访问机械替换）。 */
@@ -301,7 +254,12 @@ public class ChatServiceImpl implements ChatService {
  BJ-13a：流准备协作类（门面字段懒建；依赖=门面既有注入通道，可选件 per-call 传入）。 */
     private StreamPreparer streamPreparer;
 
-    /** CK-B2b：编排器注入（可选字段注入=CB-R5 判例遵从，@RequiredArgsConstructor 构造面零变化）。 */
+    /** CV-F7b（op3 影子 Bean）：容器注入优先；直构回落 streamPreparer() 手 new。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStreamPreparerShadow(StreamPreparer preparer) {
+        this.streamPreparer = preparer;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
 
@@ -311,9 +269,9 @@ public class ChatServiceImpl implements ChatService {
 
     private StreamPreparer streamPreparer() {
         if (streamPreparer == null) {
-            streamPreparer = new StreamPreparer(chatGuardStep, chatPersistenceStep, sessionGuardProps,
-                    titleProps, sessionStorePort, breakpointStore, cancellationRegistry,
-                    cancellationBroadcaster, modelRegistry, pipelineOrchestrator, userQuotaService);
+            streamPreparer = new StreamPreparer(pipeline.chatGuardStep, pipeline.chatPersistenceStep, session.sessionGuardProps,
+                    session.titleProps, session.sessionStorePort, session.breakpointStore, session.cancellationRegistry,
+                    session.cancellationBroadcaster, insight.modelRegistry, pipelineOrchestrator, userQuotaService);
         }
         return streamPreparer;
     }
@@ -334,7 +292,7 @@ public class ChatServiceImpl implements ChatService {
      * <p>Z-4a：方法体迁出至 {@link TurnLifecycleService}（公共 API 签名零变）。</p>
      */
     public void interruptTurn(Long userId, String sessionId, String clientMessageId) {
-        turnLifecycleService.interruptTurn(userId, sessionId, clientMessageId);
+        session.turnLifecycleService.interruptTurn(userId, sessionId, clientMessageId);
     }
 
     /**
@@ -342,7 +300,7 @@ public class ChatServiceImpl implements ChatService {
      * <p>Z-4a：方法体迁出至 {@link TurnLifecycleService}（公共 API 签名零变）。</p>
      */
     public void clearBreakpoint(Long userId, String sessionId, String clientMessageId) {
-        turnLifecycleService.clearBreakpoint(userId, sessionId, clientMessageId);
+        session.turnLifecycleService.clearBreakpoint(userId, sessionId, clientMessageId);
     }
 
     /**
@@ -353,7 +311,7 @@ public class ChatServiceImpl implements ChatService {
      * <p>Z-4a：方法体迁出至 {@link TurnLifecycleService}（结果 record 留守=公共 FQN 零变）。</p>
      */
     public TurnStatusResult getTurnStatus(Long userId, String sessionId, String clientMessageId) {
-        return turnLifecycleService.getTurnStatus(userId, sessionId, clientMessageId);
+        return session.turnLifecycleService.getTurnStatus(userId, sessionId, clientMessageId);
     }
 
     /**
@@ -365,7 +323,7 @@ public class ChatServiceImpl implements ChatService {
      * <p>Z-4a：方法体迁出至 {@link TurnLifecycleService}（结果 record 留守=公共 FQN 零变）。</p>
      */
     public LatestInterruptedTurn getLatestInterruptedTurn(Long userId, String sessionId) {
-        return turnLifecycleService.getLatestInterruptedTurn(userId, sessionId);
+        return session.turnLifecycleService.getLatestInterruptedTurn(userId, sessionId);
     }
 
     /**
@@ -411,11 +369,11 @@ public class ChatServiceImpl implements ChatService {
     private void ensureCoordinator() {
         if (streamOrchestrationCoordinator == null) {
             streamOrchestrationCoordinator = new StreamOrchestrationCoordinator(
-                    chatPersistenceStep, breakpointStore, memoryFacade, chatRoutingStep,
-                    chatAnchorPolicy, itineraryBriefPort, cancellationRegistry, stateMachine,
-                    chatKnowledgeStep, chatIntentStep, chatMemoryStep, detourIsolationProperties,
-                    detourWordMatcher, preferenceSectionRenderer, chatPreferenceStep,
-                    chatBudgetStep, attentionFocusResolver,
+                    pipeline.chatPersistenceStep, session.breakpointStore, insight.memoryFacade, pipeline.chatRoutingStep,
+                    pipeline.chatAnchorPolicy, insight.itineraryBriefPort, session.cancellationRegistry, stateMachine,
+                    pipeline.chatKnowledgeStep, pipeline.chatIntentStep, pipeline.chatMemoryStep, pipeline.detourIsolationProperties,
+                    pipeline.detourWordMatcher, pipeline.preferenceSectionRenderer, pipeline.chatPreferenceStep,
+                    pipeline.chatBudgetStep, pipeline.attentionFocusResolver,
                     supervisorResultLedger, pipelineOrchestrator);
             streamOrchestrationCoordinator.setResumeLedgerEnabled(resumeLedgerEnabled);
         }
@@ -439,7 +397,7 @@ public class ChatServiceImpl implements ChatService {
         if (routed == null || !TraceContext.active()) {
             return;
         }
-        modelRouteTracker.record(TraceContext.current().requestId, routed);
+        insight.modelRouteTracker.record(TraceContext.current().requestId, routed);
     }
 
 
@@ -503,7 +461,7 @@ public class ChatServiceImpl implements ChatService {
      * 获取用户活跃会话列表
      */
     public List<ChatSession> listSessions(Long userId) {
-        return sessionStorePort.listActiveByUserId(userId);
+        return session.sessionStorePort.listActiveByUserId(userId);
     }
 
     /**
@@ -511,7 +469,7 @@ public class ChatServiceImpl implements ChatService {
      */
     public void updateTitle(Long userId, String sessionId, String title) {
         requireOwnedSession(userId, sessionId);
-        chatTurnTitlePolicy.updateTitle(sessionStorePort, sessionId, title);
+        session.chatTurnTitlePolicy.updateTitle(session.sessionStorePort, sessionId, title);
     }
 
     /** M5-1：基于首条用户消息生成会话标题（不引 LLM：短全量、长截断） */
@@ -528,27 +486,164 @@ public class ChatServiceImpl implements ChatService {
      * <p>Z-4b：方法体迁出至 {@link ChatSessionQueryService}（结果 record 留守=公共 FQN 零变）。</p>
      */
     public CloseSessionResult closeSession(Long userId, String sessionId) {
-        return chatSessionQueryService.closeSession(userId, sessionId);
+        return session.chatSessionQueryService.closeSession(userId, sessionId);
     }
 
     /**
      * M6-56/T4：会话存在 + 归属校验收敛（40101 / 40404 / 40306）。
      */
     private ChatSession requireOwnedSession(Long userId, String sessionId) {
-        if (userId == null || userId <= 0) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED.code(), ErrorCode.UNAUTHORIZED.message());
-        }
-        ChatSession session = chatPersistenceStep.requireSession(sessionId);
-        if (!userId.equals(session.getUserId())) {
-            throw new BusinessException(ErrorCode.SESSION_ACCESS_DENIED.code(),
-                    ErrorCode.SESSION_ACCESS_DENIED.message());
-        }
-        return session;
+        // CV-H6④：守卫单点收敛（原四副本逐字同体 private 面委托 SessionOwnership）
+        return SessionOwnership.requireOwnedSession(pipeline.chatPersistenceStep, userId, sessionId);
     }
 
     /** CN-F1：doneExtras("itineraryId") 抽取（DoneKeys 常量单源；null/缺键=null 兼容）。 */
     private static Long extractItineraryId(java.util.Map<String, Object> doneExtras) {
         Object v = doneExtras == null ? null : doneExtras.get(com.travel.domain.agent.support.DoneKeys.ITINERARY_ID);
         return v instanceof Number n ? n.longValue() : null;
+    }
+
+    /** 域协作对象：编排管线各步与偏好/焦点/DETOUR 门面。 */
+    private final PipelineDeps pipeline;
+    /** 域协作对象：会话/轮次生命周期件。 */
+    private final SessionDeps session;
+    /** 域协作对象：模型路由观测与记忆门面端口。 */
+    private final InsightDeps insight;
+
+    /** CV 审计（R-4 余面②）：显式构造器——参数列表与 Lombok @RequiredArgsConstructor 生成的逐位相同
+     *  （final 无初值字段按声明序，25 参）；方法体内组装三个协作对象。 */
+    public ChatServiceImpl(
+            SessionStorePort sessionStorePort,
+            ChatGuardStep chatGuardStep,
+            ChatPersistenceStep chatPersistenceStep,
+            ChatPreferenceStep chatPreferenceStep,
+            ChatKnowledgeStep chatKnowledgeStep,
+            ChatIntentStep chatIntentStep,
+            ChatMemoryStep chatMemoryStep,
+            ChatBudgetStep chatBudgetStep,
+            ChatRoutingStep chatRoutingStep,
+            ChatSessionGuardProperties sessionGuardProps,
+            ChatTitleProperties titleProps,
+            SessionFinalizer sessionFinalizer,
+            ChatBreakpointStore breakpointStore,
+            TurnCancellationRegistry cancellationRegistry,
+            TurnCancellationBroadcaster cancellationBroadcaster,
+            ModelRegistry modelRegistry,
+            ModelRouteTracker modelRouteTracker,
+            com.travel.memory.facade.MemoryFacade memoryFacade,
+            com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort,
+            com.travel.domain.memory.preference.PreferenceSectionRenderer preferenceSectionRenderer,
+            com.travel.domain.memory.focus.AttentionFocusResolver attentionFocusResolver,
+            com.travel.domain.memory.focus.DetourWordMatcher detourWordMatcher,
+            com.travel.domain.config.DetourIsolationProperties detourIsolationProperties,
+            TurnLifecycleService turnLifecycleService,
+            ChatSessionQueryService chatSessionQueryService) {
+        this.pipeline = new PipelineDeps(chatGuardStep, chatPersistenceStep, chatPreferenceStep, chatKnowledgeStep, chatIntentStep, chatMemoryStep, chatBudgetStep, chatRoutingStep, preferenceSectionRenderer, attentionFocusResolver, detourWordMatcher, detourIsolationProperties);
+        this.session = new SessionDeps(sessionStorePort, sessionGuardProps, titleProps, sessionFinalizer, breakpointStore, cancellationRegistry, cancellationBroadcaster, turnLifecycleService, chatSessionQueryService);
+        this.insight = new InsightDeps(modelRegistry, modelRouteTracker, memoryFacade, itineraryBriefPort);
+    }
+
+    /** CV 审计（R-4 余面②）：编排管线域：各步 + 偏好段渲染/焦点判定/DETOUR 门面/偏好日志/锚定策略（声明与注释自原字段整体迁入，行内初始化件随迁）。 */
+    private static final class PipelineDeps {
+        // F85 第二步：入口意图分类（PLANNING/REFINE/RECALL/PROFILE/CHAT/FUNCTIONAL）
+        // M3-10：步骤 1 安全防护收敛到 ChatGuardStep（MessagePipeline 切片）
+        private final ChatGuardStep chatGuardStep;
+        // M3-11：步骤 2 持久化（会话校验 + 用户消息落库）收敛到 ChatPersistenceStep
+        private final ChatPersistenceStep chatPersistenceStep;
+        // M3-12：步骤 3 偏好（确定性偏好保存）收敛到 ChatPreferenceStep
+        private final ChatPreferenceStep chatPreferenceStep;
+        // M3-13：步骤 4 知识（切片+异步写入）收敛到 ChatKnowledgeStep
+        private final ChatKnowledgeStep chatKnowledgeStep;
+        // M3-14：步骤 5 意图（分类+追溯填充）收敛到 ChatIntentStep
+        private final ChatIntentStep chatIntentStep;
+        // M3-15：步骤 6 记忆（画像+历史/摘要组装）收敛到 ChatMemoryStep
+        private final ChatMemoryStep chatMemoryStep;
+        // M3-16：步骤 7 预算（检索注入+组装+四档预算兜底）收敛到 ChatBudgetStep
+        private final ChatBudgetStep chatBudgetStep;
+        // M3-17：步骤 8 路由（意图分派 recall/direct/supervisor）收敛到 ChatRoutingStep
+        private final ChatRoutingStep chatRoutingStep;
+        /** M23b（E4）：偏好段渲染器（确定性；含目的地冲突提示行）。 */
+        private final com.travel.domain.memory.preference.PreferenceSectionRenderer preferenceSectionRenderer;
+        /** M23b（E3）：注意力焦点判定器（观测模式：仅日志，不隔离）。 */
+        private final com.travel.domain.memory.focus.AttentionFocusResolver attentionFocusResolver;
+        /** M24（E3）：DETOUR 词表匹配器（意图无关预判，供写通道闸门）。 */
+        private final com.travel.domain.memory.focus.DetourWordMatcher detourWordMatcher;
+        /** M24（E3）：三闸门隔离配置（默认关；D-V8-4 观测期达标后开启）。 */
+        private final com.travel.domain.config.DetourIsolationProperties detourIsolationProperties;
+        /** R4.1：偏好观测日志摘要（preferenceSummary 方法体原样迁出至 ChatPreferenceLogSupport，文案零变更；行内初始化保持既有直构签名不变）。 */
+        private final ChatPreferenceLogSupport chatPreferenceLogSupport = new ChatPreferenceLogSupport();
+        /** R4.2：锚定策略（自动锚定判定+锚定持久化薄封装迁出至 ChatAnchorPolicy；行内初始化保持既有直构签名不变）。 */
+        private final ChatAnchorPolicy chatAnchorPolicy = new ChatAnchorPolicy();
+
+        PipelineDeps(ChatGuardStep chatGuardStep, ChatPersistenceStep chatPersistenceStep, ChatPreferenceStep chatPreferenceStep, ChatKnowledgeStep chatKnowledgeStep, ChatIntentStep chatIntentStep, ChatMemoryStep chatMemoryStep, ChatBudgetStep chatBudgetStep, ChatRoutingStep chatRoutingStep, com.travel.domain.memory.preference.PreferenceSectionRenderer preferenceSectionRenderer, com.travel.domain.memory.focus.AttentionFocusResolver attentionFocusResolver, com.travel.domain.memory.focus.DetourWordMatcher detourWordMatcher, com.travel.domain.config.DetourIsolationProperties detourIsolationProperties) {
+            this.chatGuardStep = chatGuardStep;
+            this.chatPersistenceStep = chatPersistenceStep;
+            this.chatPreferenceStep = chatPreferenceStep;
+            this.chatKnowledgeStep = chatKnowledgeStep;
+            this.chatIntentStep = chatIntentStep;
+            this.chatMemoryStep = chatMemoryStep;
+            this.chatBudgetStep = chatBudgetStep;
+            this.chatRoutingStep = chatRoutingStep;
+            this.preferenceSectionRenderer = preferenceSectionRenderer;
+            this.attentionFocusResolver = attentionFocusResolver;
+            this.detourWordMatcher = detourWordMatcher;
+            this.detourIsolationProperties = detourIsolationProperties;
+        }
+    }
+
+    /** CV 审计（R-4 余面②）：会话与轮次域：持久化端口、断点、取消登记/广播、守卫与标题配置、收口器、生命周期与查询委托、标题策略/门禁装配（整体迁入）。 */
+    private static final class SessionDeps {
+        // F67/B3-1：会话/消息持久化收口到 SessionStorePort，业务不再直连 Mapper
+        private final SessionStorePort sessionStorePort;
+        // M4-4：会话状态守卫（ARCHIVED 拒写开关）
+        private final ChatSessionGuardProperties sessionGuardProps;
+        // M5-1：会话标题生成配置（首条消息标题长度上限）
+        private final ChatTitleProperties titleProps;
+        // M4-4：会话收口器（close 后全量重算摘要，隐式待办+启动补偿）
+        private final SessionFinalizer sessionFinalizer;
+        // M6-36：轮次中断标记与断点快照（Redis 临时态）
+        private final ChatBreakpointStore breakpointStore;
+        // M6-40：在途轮次取消登记表（内存，key=clientMessageId）
+        private final TurnCancellationRegistry cancellationRegistry;
+        // M6-44：跨实例取消广播（Redis Pub/Sub 推送加速；权威仍为 DB + Redis 标记）
+        private final TurnCancellationBroadcaster cancellationBroadcaster;
+        /** Z-4a：轮次生命周期（中断/清除断点/状态/最近可恢复轮次迁出至 TurnLifecycleService；末位字段=委托构造参数追加在尾部，既有构造调用点位置零移）。 */
+        private final TurnLifecycleService turnLifecycleService;
+        /** Z-4b：会话查询/生命周期（建会话/历史/关会话迁出至 ChatSessionQueryService；继续尾部追加）。 */
+        private final ChatSessionQueryService chatSessionQueryService;
+        /** MI-1：标题策略（首条消息标题联动+标题生成/更新迁出至 ChatTurnTitlePolicy；行内初始化保持既有直构签名不变）。 */
+        private final ChatTurnTitlePolicy chatTurnTitlePolicy = new ChatTurnTitlePolicy();
+        /** MI-1：门禁装配（ARCHIVED 拒写/追加决策/断点清理+在途终止/模型校验迁出至 ChatGateSupport；行内初始化保持既有直构签名不变）。 */
+        private final ChatGateSupport chatGateSupport = new ChatGateSupport();
+
+        SessionDeps(SessionStorePort sessionStorePort, ChatSessionGuardProperties sessionGuardProps, ChatTitleProperties titleProps, SessionFinalizer sessionFinalizer, ChatBreakpointStore breakpointStore, TurnCancellationRegistry cancellationRegistry, TurnCancellationBroadcaster cancellationBroadcaster, TurnLifecycleService turnLifecycleService, ChatSessionQueryService chatSessionQueryService) {
+            this.sessionStorePort = sessionStorePort;
+            this.sessionGuardProps = sessionGuardProps;
+            this.titleProps = titleProps;
+            this.sessionFinalizer = sessionFinalizer;
+            this.breakpointStore = breakpointStore;
+            this.cancellationRegistry = cancellationRegistry;
+            this.cancellationBroadcaster = cancellationBroadcaster;
+            this.turnLifecycleService = turnLifecycleService;
+            this.chatSessionQueryService = chatSessionQueryService;
+        }
+    }
+
+    /** CV 审计（R-4 余面②）：观测域：模型注册表与路由追溯、记忆门面、行程简报端口（整体迁入）。 */
+    private static final class InsightDeps {
+        // M7：模型注册表（D6：请求级 model 入口快速失败校验）
+        private final ModelRegistry modelRegistry;
+        // M7：实际路由模型追溯记录（direct 路径由 runStream 包裹捕获；HC-5 起为 TraceGateway 缺省时的降级直连）
+        private final ModelRouteTracker modelRouteTracker;
+        /** M23（E1）：锚定存储（brief 渲染 + 会话锚定集合）——MM-1a.4 收编改走记忆门面。 */
+        private final com.travel.memory.facade.MemoryFacade memoryFacade;
+        private final com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort;
+
+        InsightDeps(ModelRegistry modelRegistry, ModelRouteTracker modelRouteTracker, com.travel.memory.facade.MemoryFacade memoryFacade, com.travel.memory.anchor.ItineraryBriefPort itineraryBriefPort) {
+            this.modelRegistry = modelRegistry;
+            this.modelRouteTracker = modelRouteTracker;
+            this.memoryFacade = memoryFacade;
+            this.itineraryBriefPort = itineraryBriefPort;
+        }
     }
 }

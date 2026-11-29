@@ -7,10 +7,23 @@ import java.util.Set;
  *  CO-C3a（2026-11-14）：SQL 面声明扩展——catalog 级 tableFromJoin/selectColumns 缺省空
  *  （SQL 面不可用=fail-closed 语义保持；C3b TEMPLATE_HEAD 外置消费面）；FieldSpec 扩
  *  sortDirection/selectAlias 两组件（六参兼容构造委托缺省 desc/null——既有直构零随迁，
- *  与 FieldDef 字段初始化同值）。接口新增一律 default=单实现兼容。 */
+ *  与 FieldDef 字段初始化同值）。接口新增一律 default=单实现兼容。
+ *  CV-C4a（op4）：FieldSpec 扩 aggOps 组件（yml agg-ops 可选声明；null=compact 构造按
+ *  type 派生缺省——数值型 {SUM,AVG,MIN,MAX}，其余空集；COUNT(field) 须显式声明；
+ *  八参兼容构造=既有直构零随迁）。 */
 public interface SchemaCatalog {
 
     FieldSpec field(String name);
+
+    /** CV-C6a：字段名枚举面（NL schema 渲染用；缺省空=无枚举能力=渲染面跳过该实体字段清单）。 */
+    default java.util.Set<String> fieldNames() {
+        return java.util.Set.of();
+    }
+
+    /** CV-C6a：字段描述面（C3 yml description 声明的消费面=NL 渲染；缺省 null=无描述）。 */
+    default String fieldDescription(String name) {
+        return null;
+    }
 
     Set<String> sortKeys();
 
@@ -26,14 +39,53 @@ public interface SchemaCatalog {
     /** CO-C3a：SQL 模板 SELECT 列清单声明（逐字列名；缺省空=SQL 面不可用）。 */
     default List<String> selectColumns() { return List.of(); }
 
+    /** CV-C1（op1）：坐标列声明（缺省 null=距离面不可编译 fail-closed；C1 框架中立化——
+     *  坐标列来自业务 yml 声明而非框架硬编码）。 */
+    default GeoSpec geo() { return null; }
+
+    /** CV-C1（op1）：坐标列对（lat/lng 列全名；校验放 C3 registry 装配期——别名前缀）。 */
+    record GeoSpec(String latColumn, String lngColumn) {
+    }
+
     record FieldSpec(String column, String type, Set<com.agentic.framework.structquery.model.StructQuerySpec.Op> ops,
                      String range, boolean postFilterOnly, boolean sqlOnly,
-                     String sortDirection, String selectAlias) {
+                     String sortDirection, String selectAlias,
+                     Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps) {
+
+        /** CV-C4a（op4）：compact——aggOps null 按 type 派生缺省（数值型 SUM/AVG/MIN/MAX；
+         *  单一派生点=validator 与直构两面同源）。 */
+        public FieldSpec {
+            if (aggOps == null) {
+                aggOps = isNumericType(type)
+                        ? Set.of(com.agentic.framework.structquery.model.StructQuerySpec.AggFunc.SUM,
+                                com.agentic.framework.structquery.model.StructQuerySpec.AggFunc.AVG,
+                                com.agentic.framework.structquery.model.StructQuerySpec.AggFunc.MIN,
+                                com.agentic.framework.structquery.model.StructQuerySpec.AggFunc.MAX)
+                        : Set.of();
+            }
+        }
 
         /** CO-C3a：六参兼容构造（既有直构零随迁；缺省 desc/null 与 FieldDef 初始化一致）。 */
         public FieldSpec(String column, String type, Set<com.agentic.framework.structquery.model.StructQuerySpec.Op> ops,
                          String range, boolean postFilterOnly, boolean sqlOnly) {
-            this(column, type, ops, range, postFilterOnly, sqlOnly, "desc", null);
+            this(column, type, ops, range, postFilterOnly, sqlOnly, "desc", null, null);
+        }
+
+        /** CO-C3a/CV-C4a：八参兼容构造（既有直构零随迁；aggOps 走 compact 派生）。 */
+        public FieldSpec(String column, String type, Set<com.agentic.framework.structquery.model.StructQuerySpec.Op> ops,
+                         String range, boolean postFilterOnly, boolean sqlOnly,
+                         String sortDirection, String selectAlias) {
+            this(column, type, ops, range, postFilterOnly, sqlOnly, sortDirection, selectAlias, null);
+        }
+
+        private static boolean isNumericType(String type) {
+            if (type == null) {
+                return false;
+            }
+            return switch (type.toLowerCase()) {
+                case "double", "decimal", "int", "long", "float", "number" -> true;
+                default -> false;
+            };
         }
     }
 }

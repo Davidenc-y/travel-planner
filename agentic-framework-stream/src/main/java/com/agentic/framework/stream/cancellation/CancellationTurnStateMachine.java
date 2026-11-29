@@ -11,7 +11,7 @@ import java.util.Set;
  * 语义异族各司其职）；消费面 ChatServiceImpl/StreamOrchestrationCoordinator 实接。
  *
  * <p>状态对应关系：{@link CancellationState#RUNNING}↔流执行中；{@link CancellationState#CANCEL_REQUESTED}↔stop
- * 广播已收；{@link CancellationState#RESUMED}↔ItineraryResumeCoordinator 续跑。合法迁移矩阵见
+ * 广播已收；{@link CancellationState#RESUMED}↔宿主侧续跑协调器 续跑。合法迁移矩阵见
  * {@link #ALLOWED}，不接线不改 TurnCancellationRegistry / Redis 广播 / ResumeCoordinator
  * 任何现有代码。</p>
  */

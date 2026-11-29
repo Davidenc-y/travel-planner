@@ -22,15 +22,22 @@ public class GuardVocabRefreshListener {
     private final java.util.List<com.agentic.framework.core.content.GuardRule> rules;
     private final com.travel.common.config.ChatWordLists wordLists;
     private final com.agentic.framework.gateway.config.AgenticGatewayModelProperties gatewayProperties;
+    // CV-H8b①：活 GuardProperties（GuardDomainConfig rules 与 GuardService 共用的同一 bean）+输出扫描 Port
+    private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.GuardProperties> liveProps;
+    private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.OutputSanitizerPort> sanitizerPort;
 
     public GuardVocabRefreshListener(org.springframework.core.env.Environment environment,
                                      java.util.List<com.agentic.framework.core.content.GuardRule> rules,
                                      org.springframework.beans.factory.ObjectProvider<com.travel.common.config.ChatWordLists> wordLists,
-                                     org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> gatewayProperties) {
+                                     org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> gatewayProperties,
+                                     org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.GuardProperties> liveProps,
+                                     org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.OutputSanitizerPort> sanitizerPort) {
         this.environment = environment;
         this.rules = rules;
         this.wordLists = wordLists.getIfAvailable();
         this.gatewayProperties = gatewayProperties.getIfAvailable();
+        this.liveProps = liveProps;
+        this.sanitizerPort = sanitizerPort;
     }
 
     @org.springframework.context.event.EventListener
@@ -65,6 +72,28 @@ public class GuardVocabRefreshListener {
                     return;
                 }
                 staged.forEach(Runnable::run); // 第二阶段：逐规则 volatile 交换（构建已全成功）
+                // CV-H8b①：守卫开关热更（四布尔直拷+输出扫描族开关；同一 try 内=词面已换后同步生效）
+                com.agentic.framework.core.content.GuardProperties live = liveProps.getIfAvailable();
+                if (live != null) {
+                    live.applySwitchesFrom(fresh);
+                }
+                // CV 审计修复（H8b① 规格缺陷）：两类各读自身的构造键——
+                // obfuscation-decode 规则 ← travel.guard.obfuscation-decode.enabled，
+                // 输出扫描 Sanitizer ← travel.guard.output-scan.enabled。
+                // （原实现把 output-scan 一个键同时喂两类：两键取值不同的环境里，一次词表热更
+                //   就会把另一类守卫翻转成另一键的取值=潜在静默降级/越权升级。）
+                boolean obfuscationDecode = environment.getProperty(
+                        "travel.guard.obfuscation-decode.enabled", Boolean.class, false);
+                for (com.agentic.framework.core.content.GuardRule r : rules) {
+                    if (r instanceof com.travel.domain.guard.ObfuscationDecodeRule odr) {
+                        odr.setEnabled(obfuscationDecode);
+                    }
+                }
+                boolean outputScan = environment.getProperty("travel.guard.output-scan.enabled", Boolean.class, false);
+                if (sanitizerPort.getIfAvailable()
+                        instanceof com.travel.domain.guard.VocabFamilyOutputSanitizer vfos) {
+                    vfos.setEnabled(outputScan);
+                }
                 log.info("[GuardVocabRefresh] guard 词表热重建完成 rules={}", rules.size());
             } catch (RuntimeException e) {
                 log.error("[GuardVocabRefresh] guard 词表重建失败，保留旧面", e);

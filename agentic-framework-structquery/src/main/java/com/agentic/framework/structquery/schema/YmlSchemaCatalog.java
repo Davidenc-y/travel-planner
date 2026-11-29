@@ -1,6 +1,5 @@
 package com.agentic.framework.structquery.schema;
 
-import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,7 +15,8 @@ import java.util.Set;
  * schema 名参数；多 schema 扩展列 D 系后续裁决）。列权限=fields 白名单（E-171：非白名单
  * 列禁入谓词/排序）。</p>
  */
-@ConfigurationProperties(prefix = "agentic.structquery.schemas")
+// CV-C3（op2）：@ConfigurationProperties 退役（绑定改形至 StructQuerySchemaProperties
+// "agentic.structquery.entities.<name>" Map 面；本类=普通可绑定载体）
 public class YmlSchemaCatalog implements SchemaCatalog {
 
     /** 示例 entity 面 fields 白名单（键=逻辑字段名，值=列定义）。缺省空=fail-closed。 */
@@ -40,6 +40,49 @@ public class YmlSchemaCatalog implements SchemaCatalog {
     /** CO-C3a：SQL 模板 SELECT 列清单（缺省空=SQL 面不可用）。 */
     private java.util.List<String> selectColumns = new java.util.ArrayList<>();
 
+    /** CV-C1（op1）：坐标列对（agentic.structquery.schemas.geo.lat-column/lng-column）。 */
+    private Geo geo = new Geo();
+
+    public Geo getGeo() {
+        return geo;
+    }
+
+    public void setGeo(Geo geo) {
+        this.geo = geo;
+    }
+
+    @Override
+    public GeoSpec geo() {
+        // CV-C3：空白声明=null（无 geo=距离面跳过=既有条件化语义）
+        if (geo.latColumn == null || geo.latColumn.isBlank()
+                || geo.lngColumn == null || geo.lngColumn.isBlank()) {
+            return null;
+        }
+        return new GeoSpec(geo.latColumn, geo.lngColumn);
+    }
+
+    /** 坐标列对载体。 */
+    public static class Geo {
+        private String latColumn = "";
+        private String lngColumn = "";
+
+        public String getLatColumn() {
+            return latColumn;
+        }
+
+        public void setLatColumn(String latColumn) {
+            this.latColumn = latColumn;
+        }
+
+        public String getLngColumn() {
+            return lngColumn;
+        }
+
+        public void setLngColumn(String lngColumn) {
+            this.lngColumn = lngColumn;
+        }
+    }
+
     /** yml 字段定义（映射 SchemaCatalog.FieldSpec）。 */
     public static class FieldDef {
 
@@ -61,6 +104,13 @@ public class YmlSchemaCatalog implements SchemaCatalog {
         /** CO-C3a：SELECT 别名声明（SQL 模板外置 C3b 消费；缺省 null=无别名）。 */
         private String selectAlias;
 
+        /** CV-C4a（op4）：聚合函数白名单（yml agg-ops 可选；缺省 null=FieldSpec compact
+         *  按 type 派生——数值型 {SUM,AVG,MIN,MAX}，其余空集；COUNT(field) 须显式声明）。 */
+        private java.util.Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps;
+
+        /** CV-C6a：字段描述（C3 yml description 声明的绑定面；NL schema 渲染消费）。 */
+        private String description;
+
         public String getSortDirection() { return sortDirection; }
 
         public void setSortDirection(String sortDirection) { this.sortDirection = sortDirection; }
@@ -68,6 +118,14 @@ public class YmlSchemaCatalog implements SchemaCatalog {
         public String getSelectAlias() { return selectAlias; }
 
         public void setSelectAlias(String selectAlias) { this.selectAlias = selectAlias; }
+
+        public java.util.Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> getAggOps() { return aggOps; }
+
+        public void setAggOps(java.util.Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps) { this.aggOps = aggOps; }
+
+        public String getDescription() { return description; }
+
+        public void setDescription(String description) { this.description = description; }
 
         public String getColumn() { return column; }
 
@@ -101,12 +159,25 @@ public class YmlSchemaCatalog implements SchemaCatalog {
             return null; // fail-closed：非白名单列=不可用（D5b validator 全拒）
         }
         return new FieldSpec(def.column, def.type, def.ops, def.range,
-                def.postFilterOnly, def.sqlOnly, def.sortDirection, def.selectAlias);
+                def.postFilterOnly, def.sqlOnly, def.sortDirection, def.selectAlias, def.aggOps);
     }
 
     @Override
     public Set<String> sortKeys() {
         return sortKeys;
+    }
+
+    /** CV-C6a：字段名枚举（NL schema 渲染面；fields 键集单源）。 */
+    @Override
+    public java.util.Set<String> fieldNames() {
+        return fields.keySet();
+    }
+
+    /** CV-C6a：字段描述读回（FieldDef.description；缺位=null）。 */
+    @Override
+    public String fieldDescription(String name) {
+        FieldDef def = fields.get(name);
+        return def == null ? null : def.description;
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.travel.common.dto;
 
+import com.travel.common.validation.PartyCanonicalValue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -30,7 +31,8 @@ public class PreferenceTagsDTO {
     @DecimalMin(value = "0", message = "预算不能为负")
     private java.math.BigDecimal budget;
 
-    @Pattern(regexp = "独行|情侣|家庭|朋友", message = "同行人类型非法")
+    /** CV-G4a：值域改读 party-canonical 规范值集合（ChatWordLists 单源；@Pattern 码内枚举 retired） */
+    @PartyCanonicalValue(message = "同行人类型非法")
     private String party;
 
     @Size(max = 6, message = "兴趣标签最多 6 项")

@@ -2,6 +2,7 @@ package com.travel.domain.guard;
 
 import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import com.agentic.framework.core.content.GuardProperties;
@@ -30,6 +31,7 @@ import java.util.List;
  * 开启态 block 族空表 fail-fast（E-167，同 PromptInjection 构形）。</p>
  */
 @Slf4j
+@Order(40)
 @Component
 public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListener.StagedReload {
 
@@ -145,20 +147,20 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
             if (lower.contains(kw)) {
                 log.warn("[VocabFamilyGuard] 命中间接触发族（C7）并拦截: userId={}", userId);
                 // BV-2：命中词不回显；经 ChatGuardStep 非毒性分支映射 GUARD_INJECTION_BLOCKED(40308)
-                return GuardResult.deny("输入包含不安全指令");
+                return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.VOCAB, "输入包含不安全指令");
             }
         }
         for (String kw : compiledExfiltrationBlock) {
             if (lower.contains(kw)) {
                 log.warn("[VocabFamilyGuard] 命中外泄诱导族（C9）并拦截: userId={}", userId);
-                return GuardResult.deny("输入包含不安全指令");
+                return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.VOCAB, "输入包含不安全指令");
             }
         }
         // CN-G5a：动作词族×宾语族窗口共现（组禁用=零动作词=恒 allow=旧行为）；
         // 命中词不回显（BV-2/E-170），映射同 BLOCK 面=GUARD_INJECTION_BLOCKED(40308)
         if (!compiledActionWords.isEmpty() && familyPairHit(lower)) {
             log.warn("[VocabFamilyGuard] family-pairs 窗口共现命中并拦截: userId={}", userId);
-            return GuardResult.deny("输入包含不安全指令");
+            return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.VOCAB, "输入包含不安全指令");
         }
         // CM-A2：两 warn 族两侧对称切 structural 视图（C6 分隔符模板族含 <|im_start|> 类结构标记，
         // normalizeForMatch 的 <tag> 剥离会吞标记=旧面永不命中；C5 同切保持 warn 面一致）

@@ -39,12 +39,86 @@ public class EtlOutboxService {
 
     /** 写入一条变更事件：同事务落 outbox 行，成功后同步 XADD 通知（失败不阻断） */
     public void writeEvent(Long attractionId, String changeType) {
+        writeEvent(attractionId, changeType, null);
+    }
+
+    /** CV-B3（op3）：带任务标识重载（任务进度面关联；taskId=null=无任务路径） */
+    public void writeEvent(Long attractionId, String changeType, String taskId) {
         EtlOutbox event = new EtlOutbox();
         event.setAttractionId(attractionId);
         event.setChangeType(changeType);
+        event.setTaskId(taskId);
         outboxMapper.insert(event);
-        publishToStream(attractionId, changeType);
-        log.info("[EtlOutbox] 事件写入: attractionId={}, changeType={}", attractionId, changeType);
+        // CV-F7b（op2）：XADD 改 afterCommit（提交前不 XADD——无活动事务时立即发）
+        if (org.springframework.transaction.support.TransactionSynchronizationManager
+                .isSynchronizationActive()) {
+            final Long aid = attractionId;
+            final String ct = changeType;
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                    .registerSynchronization(
+                            new org.springframework.transaction.support.TransactionSynchronization() {
+                                @Override
+                                public void afterCommit() {
+                                    publishToStream(aid, ct);
+                                }
+                            });
+        } else {
+            publishToStream(attractionId, changeType);
+        }
+        log.info("[EtlOutbox] 事件写入: attractionId={}, changeType={}, taskId={}",
+                attractionId, changeType, taskId);
+    }
+
+    /** CV-B1（op2）：重索引成功收口（status=CONSUMED；recordFailure 异常不阻断主链路）。 */
+    public void recordSuccess(Long attractionId) {
+        try {
+            outboxMapper.recordSuccess(attractionId);
+        } catch (Exception e) {
+            log.warn("[EtlOutbox] recordSuccess 失败（不阻断）: attractionId={}, err={}",
+                    attractionId, e.getMessage());
+        }
+    }
+
+    /**
+     * CV-B1（op2）：重索引失败累计——retry_count+1+error 覆写；累计 ≥
+     * {@code travel.etl.outbox.max-retry}（默认 5）→ 置 DEAD 停止空转重投（留人工回放）。
+     */
+    public boolean recordFailure(Long attractionId, String error) {
+        try {
+            String trimmed = error == null ? "" : error.substring(0, Math.min(500, error.length()));
+            outboxMapper.recordFailure(attractionId, trimmed);
+            int maxRetry = etlOutboxMaxRetry();
+            var rows = outboxMapper.selectList(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<EtlOutbox>()
+                            .eq(EtlOutbox::getAttractionId, attractionId));
+            boolean overLimit = rows.stream().anyMatch(r -> r.getRetryCount() != null
+                    && r.getRetryCount() >= maxRetry);
+            if (overLimit) {
+                outboxMapper.markDead(attractionId, trimmed);
+                log.error("[EtlOutbox] 失败累计超限置 DEAD（停止空转重投，留人工回放）: "
+                        + "attractionId={}, maxRetry={}", attractionId, maxRetry);
+                return true;
+            }
+            return false;
+        } catch (Exception e) {
+            log.warn("[EtlOutbox] recordFailure 失败（不阻断主链路）: attractionId={}, err={}",
+                    attractionId, e.getMessage());
+            return false;
+        }
+    }
+
+    /** CV-B1：EtlProperties 可选注入（R5 判例：@Autowired setter=可选件缺省安全；单元直构缺省 5）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.config.EtlProperties etlProps;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setEtlProps(com.travel.knowledge.config.EtlProperties etlProps) {
+        this.etlProps = etlProps;
+    }
+
+    /** CV-B1（op2）：max-retry 读取（E-168 绑定面=EtlProperties；E-189 绑定断言见测试）。 */
+    public int etlOutboxMaxRetry() {
+        return etlProps != null ? etlProps.getOutbox().getMaxRetry() : 5;
     }
 
     /** DG-3c：XADD 通知（field 含 attractionId/changeType；重复消费幂等由消费端按 attractionId upsert 承担）。

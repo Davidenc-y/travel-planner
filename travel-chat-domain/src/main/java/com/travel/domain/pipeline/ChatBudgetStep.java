@@ -238,9 +238,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
     // BW-1：词汇源/缓存/消毒本体迁 guard.InjectionPatternProvider+common.PromptSanitizers 单源，
     // 本类保留包私有薄委托（签名不变=既有测试锚零断裂），行为逐字节不变（金样对拍）。
 
-    /** 角色伪装 token（BT-7a 同表；CA-2a 起直引框架 PatternProvider.ROLE_TOKENS 单源） */
-    static final List<String> ROLE_TOKENS =
-            com.agentic.framework.core.content.PatternProvider.ROLE_TOKENS;
+    // CV-G4a：ROLE_TOKENS 硬编码退役（框架面只读 role-line-prefixes 既有键，缺失 fail-fast）
 
     /** 词表编译（包私有=单测执法；薄委托 PromptSanitizers 单源） */
     static List<Pattern> buildPatterns(List<String> keywords) {
@@ -399,7 +397,7 @@ public class ChatBudgetStep implements ChatPipelineStep {
         }
         // CK-A3（G-13 幻觉断链修复）：直答检索放行——FUNCTIONAL+定位词（A1 词表复用）经既有
         // 「候选」段通道进组合输入（DirectRouteHandler 直答消费 ctx.composed()=候选随组合文本
-        // 接地；与 PLANNING 同一通道=结构一致；候选处于 com.travel.common.util.UserFence.wrap 包裹内=间接注入安全面，
+        // 接地；与 PLANNING 同一通道=结构一致；候选处于 com.agentic.framework.core.content.UserFence.wrap 包裹内=间接注入安全面，
         // 设计披露并采纳）。top-k 独立键=规划面 attraction-candidates-top-k 不受影响。
         boolean directAnswerRetrieval = directAnswerRetrievalEligible(intent, message);
         if (directAnswerRetrieval) {

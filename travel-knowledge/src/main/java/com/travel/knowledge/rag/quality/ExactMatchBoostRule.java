@@ -44,10 +44,21 @@ public class ExactMatchBoostRule {
      */
     public List<SearchResult> apply(List<SearchResult> candidates, String query,
                                     boolean containBoost, int containMinNameLen) {
+        return apply(candidates, query, containBoost, containMinNameLen, false);
+    }
+
+    /**
+     * CV-E4（op1）：带归一开关的入口——normalize=true 时包含式判定两侧走深度归一
+     * （去空白/全半角标点剥离+括注剥离+主名分隔取主名）；false=既有浅归一（NFKC+去空白+小写）
+     * 逐字节等价。
+     */
+    public List<SearchResult> apply(List<SearchResult> candidates, String query,
+                                    boolean containBoost, int containMinNameLen,
+                                    boolean normalizeEnabled) {
         if (candidates == null || candidates.size() <= 1 || query == null || query.isBlank()) {
             return candidates;
         }
-        String q = normalize(query);
+        String q = normalizeEnabled ? deepNormalize(query) : normalize(query);
         if (q.isEmpty()) {
             return candidates;
         }
@@ -59,7 +70,9 @@ public class ExactMatchBoostRule {
                 rest.add(candidate);
                 continue;
             }
-            String name = normalize(candidate.getTitle());
+            String name = normalizeEnabled
+                    ? deepNormalize(candidate.getTitle())
+                    : normalize(candidate.getTitle());
             if (name.isEmpty()) {
                 rest.add(candidate);
                 continue;
@@ -71,6 +84,7 @@ public class ExactMatchBoostRule {
             // "X在Y哪个区"等长度差 >2 的精确事实问句；查询本身≈name 时不重复计入
             boolean containMatch = containBoost && !exact && !nearContain
                     && name.length() >= minNameLen && q.contains(name);
+
             if (exact || nearContain || containMatch) {
                 matched.add(candidate);
                 // CU-6（遗留 #25）：打命中标记——CandidateQualityFilter 按分数重排后才截断，
@@ -110,5 +124,28 @@ public class ExactMatchBoostRule {
         return Normalizer.normalize(text, Normalizer.Form.NFKC)
                 .replaceAll("\\s+", "")
                 .toLowerCase();
+    }
+
+    /** CV-E4（op1）：深度归一——括注剥离（（…）/(…) 全半角）+全半角标点/符号/空白剥离+
+     *  主名分隔（-/—/· 首段）+ 小写（入参已 NFKC 面由调用方 normalize 前置或独立 NFKC）。 */
+    static String deepNormalize(String text) {
+        if (text == null) {
+            return "";
+        }
+        String t = Normalizer.normalize(text, Normalizer.Form.NFKC)
+                .replaceAll("（[^）]*）", "") // 全角括注剥离
+                .replaceAll("\\([^)]*\\)", ""); // 半角括注剥离
+        // CV-E4 判例：主名分隔切分须先于标点剥离（-/—/· 本身∈\p{P}，后切=无分隔可切）
+        int cut = t.indexOf('-');
+        if (cut < 0) {
+            cut = t.indexOf('—');
+        }
+        if (cut < 0) {
+            cut = t.indexOf('·');
+        }
+        if (cut > 0) {
+            t = t.substring(0, cut); // 主名分隔取首段
+        }
+        return t.replaceAll("[\\p{P}\\p{S}\\s]+", "").toLowerCase();
     }
 }

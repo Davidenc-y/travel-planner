@@ -47,6 +47,9 @@ public class ChatMessageIdem implements Serializable {
     /** 关联的 assistant 消息 id（COMPLETED 时非空） */
     private Long assistantMessageId;
 
+    /** CV-A3：轮次尝试身份（会话内单调 epoch；NULL=未绑定/旧数据） */
+    private Long attemptEpoch;
+
     /** PENDING / COMPLETED / FAILED */
     private String status;
 

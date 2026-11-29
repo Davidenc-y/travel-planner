@@ -144,10 +144,33 @@ public class ChatIntentClassifier {
         }
     }
 
-    /** 规则优先级（M18-1 词表自配置，优先级保持既有语义不变） */
-    private static final ChatIntent[] RULE_PRIORITY = {
-            ChatIntent.FUNCTIONAL, ChatIntent.PROFILE, ChatIntent.CHAT,
-            ChatIntent.REFINE, ChatIntent.RECALL};
+    /** CV-G5 C3：规则优先级 yml 单源载体（travel.chat.intent-priority；码内序 retired） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.config.ChatIntentPriorityProperties intentPriorityProps;
+
+    /** CV-G5：包级供值缝（CL-C10 判例；直构测试供优先级面）。 */
+    public void setRulePriorityOverride(java.util.List<ChatIntent> priority) {
+        this.rulePriorityOverride = priority;
+    }
+
+    private transient volatile java.util.List<ChatIntent> rulePriorityOverride;
+
+    /** 优先级解析：供值缝→yml 绑定（未知名 fail-fast）；两路皆空=空表（ruleBased 走回退面）。 */
+    private java.util.List<ChatIntent> rulePriority() {
+        java.util.List<ChatIntent> p = rulePriorityOverride;
+        if (p == null && intentPriorityProps != null) {
+            p = new java.util.ArrayList<>();
+            for (String name : intentPriorityProps.getIntentPriority()) {
+                try {
+                    p.add(ChatIntent.valueOf(name));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalStateException(
+                            "travel.chat.intent-priority 含未知意图名: " + name + "（CV-G5 C3）", e);
+                }
+            }
+        }
+        return p == null ? java.util.List.of() : p;
+    }
 
     /**
      * 规则表（M18-1 起词表单源 travel.chat.word-lists.intents）；
@@ -158,22 +181,23 @@ public class ChatIntentClassifier {
      * （如"你好帮我规划北京"）不再被 CHAT 短路，继续后续优先级/启发词/回退。
      * 其余 CHAT 词（您好/谢谢/再见/在吗/嗨）语义零变。</p>
      */
-    /** CK-D2a：问候词 yml 单源（wordLists.chatGreetingWord；缺键=代码缺省保底）。 */
+    /** CK-D2a/CV-G5 B3：问候词 yml 单源（码内兜底 retired；空=调用侧守卫跳过）。 */
     private static String greetingWord(ChatWordLists lists) {
         String w = lists == null ? null : lists.getChatGreetingWord();
-        return w == null || w.isBlank() ? "你好" : w.trim();
+        return w == null ? "" : w.trim();
     }
 
     ChatIntent ruleBased(String q) {
-        for (ChatIntent intent : RULE_PRIORITY) {
+        for (ChatIntent intent : rulePriority()) {
             java.util.List<String> words = wordLists.getIntents().get(intent);
             if (words == null || words.isEmpty()) {
                 continue;
             }
-            if (intent == ChatIntent.CHAT && q.length() > 6
-                    && containsAny(q, new String[]{greetingWord(wordLists)})
+            String greeting = greetingWord(wordLists);
+            if (intent == ChatIntent.CHAT && q.length() > 6 && !greeting.isEmpty()
+                    && containsAny(q, new String[]{greeting})
                     && !containsAny(q, words.stream()
-                            .filter(w -> !greetingWord(wordLists).equals(w)).toArray(String[]::new))) {
+                            .filter(w -> !greeting.equals(w)).toArray(String[]::new))) {
                 // 长句且仅"你好"命中 → 不落 CHAT，继续后续优先级
                 continue;
             }
@@ -230,9 +254,9 @@ public class ChatIntentClassifier {
      */
     private ChatIntent extractByLlm(String query) {
         try {
-            // CN-K1a：用户段围栏统一（QU 面先例同款——com.travel.common.util.UserFence.wrap 单源；fenceOn=false=字节等值）
+            // CN-K1a：用户段围栏统一（QU 面先例同款——com.agentic.framework.core.content.UserFence.wrap 单源；fenceOn=false=字节等值）
             String prompt = promptTemplates.intentClassify()
-                    .formatted(com.travel.common.util.UserFence.wrap(userFenceEnabled, query));
+                    .formatted(com.agentic.framework.core.content.UserFence.wrap(userFenceEnabled, query));
             String response = chatModel.call(prompt);
             String json = extractJson(response);
             if (json == null) {

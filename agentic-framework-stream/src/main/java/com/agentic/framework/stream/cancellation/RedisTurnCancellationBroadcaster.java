@@ -24,6 +24,12 @@ public class RedisTurnCancellationBroadcaster implements TurnCancellationBroadca
 
     @Override
     public void publishCancel(String sessionId, String clientMessageId) {
+        // CV-A1：未迁移调用点走通配身份（=取消当前轮），载荷统一携带 attemptEpoch
+        publishCancel(sessionId, clientMessageId, TurnCancellation.ATTEMPT_UNKNOWN);
+    }
+
+    @Override
+    public void publishCancel(String sessionId, String clientMessageId, long attemptEpoch) {
         if (!props.isEnabled() || sessionId == null || sessionId.isBlank()
                 || clientMessageId == null || clientMessageId.isBlank()) {
             return;
@@ -31,7 +37,8 @@ public class RedisTurnCancellationBroadcaster implements TurnCancellationBroadca
         try {
             String payload = objectMapper.writeValueAsString(Map.of(
                     "sessionId", sessionId,
-                    "clientMessageId", clientMessageId));
+                    "clientMessageId", clientMessageId,
+                    "attemptEpoch", attemptEpoch));
             redisTemplate.convertAndSend(props.getChannel(), payload);
         } catch (Exception e) {
             // 广播失败不影响本地取消与 Redis 标记（权威路径已同步完成）

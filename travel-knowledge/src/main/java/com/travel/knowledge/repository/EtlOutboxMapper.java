@@ -18,4 +18,13 @@ public interface EtlOutboxMapper extends BaseMapper<EtlOutbox> {
 
     /** DG-3c-fix：事件消费成功后将该景点未消费事件标记 consumed=1（PD-1 断言①；幂等只标未消费行） */
     int markConsumed(@Param("attractionId") Long attractionId);
+
+    /** CV-B1（op2）：重索引成功收口（status=CONSUMED；只标未终态行，幂等） */
+    int recordSuccess(@Param("attractionId") Long attractionId);
+
+    /** CV-B1（op2）：重索引失败累计（retry_count+1+error 覆写；只标未终态行） */
+    int recordFailure(@Param("attractionId") Long attractionId, @Param("error") String error);
+
+    /** CV-B1（op2）：超限置 DEAD（按 attractionId，停止空转重投留人工回放） */
+    int markDead(@Param("attractionId") Long attractionId, @Param("error") String error);
 }

@@ -81,11 +81,22 @@ public class TokenAuthServiceImpl implements TokenAuthService {
         return validateToken(token) && (!enforceType || "refresh".equals(getTokenType(token)));
     }
 
-    public String getTokenType(String token) {
+    /** 令牌类型（access/refresh；解析失败=null）。CV-I1⑧/CV 审计：仅类内自用，自接口退役并收窄为私有。 */
+    private String getTokenType(String token) {
         try {
             return parseToken(token).get("type", String.class);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /** CV-F5（op3）：刷新令牌剩余有效期 ms（重放吊销 TTL 源；解析失败=0）。 */
+    public long getRefreshExpirationMs(String token) {
+        try {
+            java.util.Date exp = parseToken(token).getExpiration();
+            return exp == null ? 0L : Math.max(0L, exp.getTime() - System.currentTimeMillis());
+        } catch (Exception e) {
+            return 0L;
         }
     }
 
@@ -109,11 +120,34 @@ public class TokenAuthServiceImpl implements TokenAuthService {
     }
 
     public String generateAccessToken(Long userId, String username) {
-        return generateToken(userId, username, expiration, "access");
+        return generateAccessToken(userId, username, 0); // 旧签名委托 0=存量令牌兼容面
     }
 
     public String generateRefreshToken(Long userId, String username) {
-        return generateToken(userId, username, refreshExpiration, "refresh");
+        return generateRefreshToken(userId, username, 0);
+    }
+
+    /** CV-D2：带令牌版本签发（tv claim；重置密码/禁用递增后旧令牌失效面）。 */
+    @Override
+    public String generateAccessToken(Long userId, String username, int tokenVersion) {
+        return generateToken(userId, username, expiration, "access", tokenVersion);
+    }
+
+    /** CV-D2：带令牌版本签发（刷新链同写 tv）。 */
+    @Override
+    public String generateRefreshToken(Long userId, String username, int tokenVersion) {
+        return generateToken(userId, username, refreshExpiration, "refresh", tokenVersion);
+    }
+
+    /** CV-D2：读 tv claim（缺 claim 视为 0；解析失败=0）。 */
+    @Override
+    public int getTokenVersion(String token) {
+        try {
+            Object tv = parseToken(token).get("tv");
+            return tv instanceof Number n ? n.intValue() : 0;
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     public Long getUserIdFromToken(String token) {
@@ -133,11 +167,13 @@ public class TokenAuthServiceImpl implements TokenAuthService {
         }
     }
 
-    private String generateToken(Long userId, String username, long exp, String type) {
+    private String generateToken(Long userId, String username, long exp, String type, int tokenVersion) {
         SecretKey key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
         claims.put("type", type);
+        // CV-D2：tv=令牌版本（缺省 0=存量令牌兼容；重置密码/禁用递增后旧令牌 40310 面）
+        claims.put("tv", tokenVersion);
         return Jwts.builder()
                 .claims(claims)
                 .subject(username)
@@ -146,7 +182,8 @@ public class TokenAuthServiceImpl implements TokenAuthService {
                 .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + exp))
-                .signWith(key)
+                // CV-F5（op2）：算法钉死 HS256（防 alg 混淆面——签发与校验双面显式）
+                .signWith(key, io.jsonwebtoken.SignatureAlgorithm.HS256)
                 .compact();
     }
 
@@ -154,6 +191,8 @@ public class TokenAuthServiceImpl implements TokenAuthService {
         SecretKey key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         return Jwts.parser()
                 .verifyWith(key)
+                // CV-F5（op2）：时钟偏移窗显式 0（builder 面=校验面无宽松缺省）
+                .setAllowedClockSkewSeconds(0)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

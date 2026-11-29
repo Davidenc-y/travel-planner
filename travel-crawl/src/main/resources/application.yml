@@ -29,13 +29,17 @@ travel:
     # CK-E7（04 键目录 34 行预置）：DNS rebinding 固定解析——解析一次 IP 绑定连接+SSRF 判定
     # 同源闭 TOCTOU 主窗；pinned 失败回退域名直连+WARN（回退面=BY-4d 在册残余窗）；false=回现行为
     image:
-      pin-dns:
-        enabled: true
+      # CV-G1：键名对齐平铺字段 pinDnsEnabled/pinDnsFailClosed（原 pin-dns.* 嵌套死键退役）
+      pin-dns-enabled: true
         # CM-C4（E-164）：pinned 回退 fail-closed（true=三处回退改计数+放弃该图，零二次外连；
         # false=域名直连原路径；CN-K4：false→true（审计代行 2026-11-14 授权——SSRF 残余窗
         # 闭合提前于 CM-C4 台账"实测后开"裁决；审计段实弹复核图片成功率计数；
         # BY-4d 先例：彻底修=自定义 DnsResolver 列为不做项）
-        fail-closed: true
+      # CM-C4（E-164）：pinned 回退 fail-closed（true=三处回退改计数+放弃该图，零二次外连；
+      # false=域名直连原路径；CN-K4：false→true（审计代行 2026-11-14 授权——SSRF 残余窗
+      # 闭合提前于 CM-C4 台账“实测后开”裁决；审计段实弹复核图片成功率计数；
+      # BY-4d 先例：彻底修=自定义 DnsResolver 列为不做项）
+      pin-fallback-fail-closed: true # 读者字段=pinFallbackFailClosed（CV-G1 键名对齐）
     # M21-3（SEC-02-04）：knowledge 管理面共享密钥（空缺省=请求不带令牌，将被 knowledge 拒绝；
     # 生产用环境变量 TRAVEL_INTERNAL_TOKEN，本地在 application-local.yml 配置）
     internal-token: ${TRAVEL_INTERNAL_TOKEN:}
@@ -53,6 +57,9 @@ travel:
       types: "110000"
       # CK-D2c：分类词/兜底词族 yml 单源（deriveType+deriveTags 兜底；type→[关键词] 有序匹配；
       # 空=fail-fast ISE——影响入库 type 正确性禁静默，方案回滚面声明）；type-tag-map 同轮自 local 迁 committed 同值
+      # CV-B6（op1）：计分制并列优先序（缺省=rules 既有顺序；显式 committed 同序）+零命中兜底
+      type-derive-priority: [NATURE, FAMILY, FOOD, SHOPPING, CULTURE]
+      type-derive-fallback: CULTURE
       type-derive-rules:
         NATURE: [自然, 公园, 湖泊, 山]
         FAMILY: [主题, 游乐, 乐园]

@@ -7,14 +7,13 @@ import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelRequest;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * S-B6b：图流子代理 Span 拦截器（t_agent_trace.spans 的图流段数据源）。
+ * S-B6b：图流子代理 Span 拦截器（宿主 trace 表 spans 列的图流段数据源）。
  *
  * <p>跨线程关联：requestId 经 {@code ModelRequest.getContext()} 的
  * {@link TokenUsageInterceptor#requestIdKey()} **显式传递**（SupervisorGraphExecutor/
@@ -30,6 +29,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 @RequiredArgsConstructor
 public class SpanModelInterceptor extends ModelInterceptor {
+
+    /** CV-A8b（op4）：单元名 metadata 键（ParallelPreExecutor.executeUnit 写入，span 命名读取）。 */
+    public static String unitNameKey() {
+        return "agentic.span.unit-name";
+    }
 
     private final SpanSink spanSink;
 
@@ -47,7 +51,10 @@ public class SpanModelInterceptor extends ModelInterceptor {
         if (!(rid instanceof String requestId) || requestId.isBlank()) {
             return handler.call(request);
         }
-        SpanToken span = spanSink.startSpan(requestId, "llm", "llm");
+        // CV-A8b（op4）：并行单元 span 名携带单元名（无标记=主链路 "llm" 原形态）
+        Object unitName = request.getContext().get(unitNameKey());
+        String spanName = (unitName instanceof String s && !s.isBlank()) ? s : "llm";
+        SpanToken span = spanSink.startSpan(requestId, "llm", spanName);
         try {
             ModelResponse response = handler.call(request);
             if (response != null && response.getMessage() instanceof Flux<?> flux) {

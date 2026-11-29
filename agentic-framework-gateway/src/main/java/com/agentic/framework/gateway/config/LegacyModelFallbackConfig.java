@@ -1,9 +1,7 @@
 package com.agentic.framework.gateway.config;
 
-import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
+import com.agentic.framework.gateway.spi.LegacyModelProvider;
 import java.util.List;
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,7 +21,7 @@ import java.time.Duration;
  *
  * <p>{@code agentic.ai.model-registry.enabled=false}（或缺失）时，本配置提供与旧
  * AiModelConfig 同名的 {@code chatModel}(@Primary) / {@code lightModel} Bean
- * （DashScope 直连，模型名走旧键 {@code legacy 旧键/light}），
+ * （DashScope 直连，模型名走旧键 {@code 迁移期旧键/light}），
  * 保证 Batch 2 删除 AiModelConfig 后回滚开关仍然成立。
  * contentModel 因零消费者不再提供。api-key 读取顺序兼容 local 配置：
  * {@code spring.ai.dashscope.api-key} → {@code DASHSCOPE_API_KEY}。
@@ -36,10 +34,12 @@ import java.time.Duration;
 @Configuration
 @ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled",
         havingValue = "false", matchIfMissing = true)
+@org.springframework.boot.autoconfigure.condition.ConditionalOnBean(LegacyModelProvider.class)
 public class LegacyModelFallbackConfig {
 
-    @Value("${spring.ai.dashscope.api-key:${DASHSCOPE_API_KEY:}}")
-    private String apiKey;
+    /** CV-H1①：键链=LegacyModelProvider SPI 承载（实现方业务侧；本类只留接口与注册） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<LegacyModelProvider> legacyModelProvider;
 
     /** CE-E2②：去厂商默认——缺省空=启动 fail-fast（原 qwen3.8-max/qwen-flash 字面撤销） */
     @Value("${agentic.ai.models.main:}")
@@ -74,12 +74,14 @@ public class LegacyModelFallbackConfig {
     /** CE-E2②：fail-fast——回退激活时 api-key 空白或模型名未配即明确报错（替代"必然 401 的 bean"）。 */
     @jakarta.annotation.PostConstruct
     void failFastOnMissingConfiguration() {
-        if (apiKey == null || apiKey.isBlank()) {
+        LegacyModelProvider provider = legacyModelProvider == null ? null : legacyModelProvider.getIfAvailable();
+        if (provider == null) {
             throw new org.springframework.beans.factory.BeanCreationException(
                     "LegacyModelFallbackConfig",
-                    "回退链 api-key 缺失（spring.ai.dashscope.api-key / DASHSCOPE_API_KEY）——"
-                            + "显式回滚 model-registry 时必须提供 api-key（env 或 yml）");
+                    "LegacyModelProvider 未注册（CV-H1①：键链/模型构造=业务侧实现承载）——"
+                            + "显式回滚 model-registry 时宿主须提供厂商实现 bean");
         }
+        provider.validateOrThrow();
         if ((mainModel == null || mainModel.isBlank()) || (lightModel == null || lightModel.isBlank())) {
             throw new org.springframework.beans.factory.BeanCreationException(
                     "LegacyModelFallbackConfig",
@@ -90,28 +92,47 @@ public class LegacyModelFallbackConfig {
     @Bean
     @Primary
     public ChatModel chatModel() {
-        return buildModel(mainModel, mainTemperature, mainMaxTokens);
+        return provider().buildModel(mainModelName(), mainTemperature, mainMaxTokens, topP,
+                llmTimeoutSeconds, multimodalEndpoint(legacyMultimodalEndpoint, mainModelName()));
     }
 
     @Bean("lightModel")
     public ChatModel lightModel() {
-        return buildModel(lightModel, lightTemperature, lightMaxTokens);
+        return provider().buildModel(lightModelName(), lightTemperature, lightMaxTokens, topP,
+                llmTimeoutSeconds, multimodalEndpoint(legacyMultimodalEndpoint, lightModelName()));
+    }
+
+    private LegacyModelProvider provider() {
+        LegacyModelProvider p = legacyModelProvider == null ? null : legacyModelProvider.getIfAvailable();
+        if (p == null) {
+            throw new IllegalStateException("LegacyModelProvider 未注册（CV-H1①）");
+        }
+        return p;
+    }
+
+    private String lightModelName() {
+        return lightModel;
+    }
+
+    private String mainModelName() {
+        return mainModel;
     }
 
     /** CR-C3：multimodal 前缀配置化（键 agentic.ai.legacy.multimodal-model-prefixes，默认
      *  ["qwen3.8"]=原硬编码逐字等价；白名单④在案；yml 不落键）。 */
+    /** CV-H1①：前缀缺省退役（qwen3.8=业务 yml 承载；框架缺省空=无前缀白名单面） */
     @org.springframework.beans.factory.annotation.Value(
-            "${agentic.ai.legacy.multimodal-model-prefixes:qwen3.8}")
+            "${agentic.ai.legacy.multimodal-model-prefixes:}")
     private List<String> multimodalModelPrefixes;
 
     /** CR-C3：静态判定面数据源镜像（@Configuration bean @Value 注入→@PostConstruct 同步；
      *  默认=原硬编码=既有静态单测零涟漪）。 */
-    static volatile List<String> multimodalModelPrefixesHolder = List.of("qwen3.8");
+    static volatile List<String> multimodalModelPrefixesHolder = List.of();
 
     @jakarta.annotation.PostConstruct
     void syncMultimodalPrefixes() {
         multimodalModelPrefixesHolder = multimodalModelPrefixes == null || multimodalModelPrefixes.isEmpty()
-                ? List.of("qwen3.8") : List.copyOf(multimodalModelPrefixes);
+                ? List.of() : List.copyOf(multimodalModelPrefixes);
     }
 
     /** CJ-C6：multimodal 端点判定（包级可见=单测两态直测面）——legacyMultimodalEndpoint
@@ -121,39 +142,5 @@ public class LegacyModelFallbackConfig {
                 && multimodalModelPrefixesHolder.stream().anyMatch(modelName::startsWith);
     }
 
-    private ChatModel buildModel(String modelName, double temperature, int maxToken) {
-        DashScopeApi api = DashScopeApi.builder()
-                .apiKey(apiKey)
-                .restClientBuilder(buildRestClientBuilder())
-                .webClientBuilder(buildWebClientBuilder())
-                .build();
-        log.warn("[ModelFallback] 模型注册表未启用，使用旧配置直连 DashScope: main={}, light={}",
-                mainModel, lightModel);
-        return DashScopeChatModel.builder()
-                .dashScopeApi(api)
-                .defaultOptions(DashScopeChatOptions.builder()
-                        .model(modelName)
-                        .temperature(temperature)
-                        .maxToken(maxToken)
-                        .topP(topP)
-                        // BX-4b（R1-5）：兜底路径同样显式关思考（qwen3.8 系服务端默认开）
-                        .enableThinking(false)
-                        // audit(BX-2)：主档默认 qwen3.8-max 仅由 multimodal 端点服务——multiModel 缺省 false 走
-                        // text-generation 即 400；light 默认 qwen-flash 恰相反。按模型名前缀判定（兜底路径唯一可行面）
-                        // CJ-C6：前缀判定上收配置门（legacyMultimodalEndpoint，默认 true=行为字节等价）
-                        .multiModel(multimodalEndpoint(legacyMultimodalEndpoint, modelName))
-                        .build())
-                .build();
-    }
-
-    private RestClient.Builder buildRestClientBuilder() {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout((int) Duration.ofSeconds(llmTimeoutSeconds).toMillis());
-        factory.setReadTimeout((int) Duration.ofSeconds(llmTimeoutSeconds).toMillis());
-        return RestClient.builder().requestFactory(factory);
-    }
-
-    private WebClient.Builder buildWebClientBuilder() {
-        return com.agentic.framework.gateway.core.GatewayWebClients.webClientBuilder(llmTimeoutSeconds);
-    }
+    // CV-H1①：DashScope 模型构造与 WebClient/RestClient 装配=业务侧 provider 承载（本类构造体已退役）
 }

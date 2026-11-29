@@ -34,8 +34,10 @@ public class CspReportController {
             consumes = {"application/csp-report", "application/reports+json"})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void collect(@RequestBody String body) {
-        if (body == null || body.length() > MAX_BODY_LENGTH) {
-            log.warn("[CspReport] 超长报告丢弃: len={}", body == null ? 0 : body.length());
+        // CV-F7a（op1）：64KB 判定前移至 JsonBodyCapFilter（读取前拒绝）——controller 面
+        // 读取后丢弃形态退役（MAX_BODY_LENGTH 常量保留=面注释锚）
+        if (body == null) {
+            log.warn("[CspReport] 空报告丢弃");
             return;
         }
         log.info("[CspReport] len={} uri={} violated-directive={}", body.length(),

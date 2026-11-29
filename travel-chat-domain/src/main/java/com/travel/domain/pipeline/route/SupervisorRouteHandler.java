@@ -33,6 +33,7 @@ import com.travel.domain.memory.SessionKnowledgeWriter;
 import com.travel.domain.memory.SessionContextChunker;
 
 import lombok.extern.slf4j.Slf4j;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * BJ-12：supervisor 组路由（PLANNING/REFINE；方法体自 ChatRoutingStep default 分支逐字迁移，
@@ -425,6 +426,11 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 // AA-7：引用校验+标注+计数共用段收敛 StreamRouteSupport（逐字搬运）
                 String annotatedAnswer = com.travel.domain.agent.executors.StreamRouteSupport.annotateGroundingWithCount(
                         groundingChecker, composed, r.answer(), ragQualityCounters);
+                // M8-6 流式镜像：REFINE 保留性观测（原行程 vs 新输出静默丢失率写 trace）
+                if (intent == ChatIntent.REFINE) {
+                    com.travel.domain.agent.render.SupervisorResponseSupport.recordRetention(
+                            groundingChecker, sessionHits, annotatedAnswer);
+                }
                 // CI-B4：消费返回值——disclose=true 时最终全文尾部追加冲突软提示（false=原样）
                 annotatedAnswer = observeConflictIfEnabled(composed, annotatedAnswer, r.routePlanJson());
                 // CN-B4b：流式镜像（阻塞面同口径——notice 拒绝=追加+零写回零切片）
@@ -499,6 +505,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 }
                 log.warn("[ChatRouting][graph-stream] 图流失败，降级阻塞: {}",
                         e.getMessage());
+                DegradationRecorder.shared().record("graph_stream_to_blocking");
             }
         }
         // 规划/精调：阻塞式 Supervisor（B1 分块流）——本组同步路径（原 route() default 语义；

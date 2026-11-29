@@ -15,9 +15,6 @@ public class ModelErrorWordsProperties {
     /** 403 额度类词形（缺省=旧字面 quota,arrears 同值回退） */
     private List<String> quota = List.of("quota", "arrears");
 
-    /** 403 不可用类词形（空=业务侧 403 否定式语义承载——非词表式，预检披露面） */
-    private List<String> unavailable = List.of();
-
     public List<String> getQuota() {
         return quota;
     }
@@ -26,11 +23,4 @@ public class ModelErrorWordsProperties {
         this.quota = quota;
     }
 
-    public List<String> getUnavailable() {
-        return unavailable;
-    }
-
-    public void setUnavailable(List<String> unavailable) {
-        this.unavailable = unavailable;
-    }
 }

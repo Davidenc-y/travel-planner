@@ -3,7 +3,6 @@ package com.agentic.framework.stream.transport;
 import com.agentic.framework.stream.config.AgenticStreamProperties;
 import com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentMap;
 
@@ -66,9 +65,18 @@ public class StreamableHttpChannel {
 
     /**
      * DELETE 幂等终结：取消在途轮（无在途=cancel 返回 false，仍 200 幂等语义披露）。
+     * CV-A5：显式"当前轮"取消（op6 终检禁 registry.cancel 裸 cmid 形态）。
      */
     public boolean cancel(String clientMessageId) {
-        return registry.cancel(clientMessageId);
+        return registry.cancelCurrent(clientMessageId);
+    }
+
+    /**
+     * CV-A5（E-188）：按尝试引用取消——网关透传 X-Turn-Attempt 的定向取消通道
+     * （迟到/陈旧 ref=无害 false）。
+     */
+    public boolean cancelByRef(String attemptRef) {
+        return registry.cancelByRef(attemptRef);
     }
 
     /**

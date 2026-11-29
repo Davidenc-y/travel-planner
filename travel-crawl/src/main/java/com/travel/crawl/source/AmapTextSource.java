@@ -40,7 +40,6 @@ public class AmapTextSource implements CrawlSource {
             "amap.com", "autonavi.com", "restapi.amap.com", "store.is.autonavi.com");
 
     private final CrawlProperties props;
-    private final QuotaGuard quotaGuard;
     private final ExternalApiGuard apiGuard;
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
@@ -48,11 +47,10 @@ public class AmapTextSource implements CrawlSource {
      * 由 fetch 上抛止轮；线程局部=并发城市抓取下无共享态竞争） */
     private final ThreadLocal<String> fatalResponseInfo = new ThreadLocal<>();
 
-    public AmapTextSource(ObjectMapper mapper, CrawlProperties props, QuotaGuard quotaGuard,
+    public AmapTextSource(ObjectMapper mapper, CrawlProperties props,
             @org.springframework.beans.factory.annotation.Qualifier("amapExternalApiGuard") ExternalApiGuard apiGuard) {
         this.mapper = mapper;
         this.props = props;
-        this.quotaGuard = quotaGuard;
         this.apiGuard = apiGuard;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
@@ -73,12 +71,16 @@ public class AmapTextSource implements CrawlSource {
         // CF-B3：tryAcquire 预检 ISE 止轮语义保留（组合器 empty 判定不适用配额面——配额
         // 耗尽=全局止轮非单次跳过）；throttle→breaker→调用经共享组合器，顺序与旧直组逐字
         // 同构（附件 A §6），重试留 action 内=一次熔断计一面。
-        if (!quotaGuard.tryAcquire()) {
+        // CV-B6（op2 配额单点计量）——执行面披露：ExternalApiGuard.execute 内
+        // quota.tryAcquire 为唯一计量点；耗尽=guard 返回 empty（无致命 info）→
+        // B6b：配额耗尽=QUOTA 拒绝→CrawlQuotaExhaustedException 止轮（CF-B3 契约）；熔断/探针/异常=单次跳过
+        fatalResponseInfo.remove();
+        com.agentic.framework.core.guard.ExternalApiGuard.Outcome<java.util.List<com.travel.crawl.model.AttractionRaw>> o =
+                apiGuard.executeWithReason(name(), () -> Optional.of(doFetch(query, pageNum)));
+        if (o.reject() == com.agentic.framework.core.guard.ExternalApiGuard.Reject.QUOTA) {
             throw new com.travel.crawl.exception.CrawlQuotaExhaustedException("月度配额已用完，停止抓取");
         }
-        fatalResponseInfo.remove();
-        List<AttractionRaw> out = apiGuard.execute(name(), () -> Optional.of(doFetch(query, pageNum)))
-                .orElse(List.of());
+        List<AttractionRaw> out = o.value().orElse(List.of());
         // CF-B4：致命 info（配额/密钥类白名单）穿透组合器后上抛止轮——旧无差别退避重试烧配额 retired
         String fatal = fatalResponseInfo.get();
         fatalResponseInfo.remove();
@@ -322,6 +324,7 @@ public class AmapTextSource implements CrawlSource {
             }
         }
         if (tags.isEmpty()) {
+            // CV-B6（op1）：兜底标签中文化——typecode 未命中不再落英文键（label 键 committed）
             tags.add(fallbackLabel());
         }
         try {
@@ -352,22 +355,42 @@ public class AmapTextSource implements CrawlSource {
         return v;
     }
 
-    /** CK-D2c：分类词 yml 单源（travel.crawl.amap.type-derive-rules；type→[关键词] 有序匹配；
-     *  空=fail-fast ISE——影响入库 type 正确性禁静默，方案回滚面声明）。 */
+    /** CK-D2c：分类词 yml 单源（travel.crawl.amap.type-derive-rules；type→[关键词]）。
+     *  CV-B6（op1 计分制，#56）：各类型命中关键词数最多者胜；并列按
+     *  travel.crawl.amap.type-derive-priority（新键，缺省=rules 既有顺序）；零命中→
+     *  travel.crawl.amap.type-derive-fallback（新键，缺省=既有 fallback-type）。 */
     String deriveType(String poiType) {
         String t = poiType == null ? "" : poiType;
         Map<String, List<String>> rules = props.getAmap().getTypeDeriveRules();
         if (rules == null || rules.isEmpty()) {
             throw new IllegalStateException("travel.crawl.amap.type-derive-rules 未配置（CK-D2c fail-fast：影响入库 type 正确性禁静默）");
         }
+        String bestType = null;
+        int bestScore = 0;
         for (Map.Entry<String, List<String>> e : rules.entrySet()) {
+            int score = 0;
             for (String kw : e.getValue()) {
                 if (t.contains(kw)) {
-                    return e.getKey();
+                    score++;
+                }
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                bestType = e.getKey();
+            } else if (score == bestScore && score > 0 && bestType != null) {
+                // 并列：按 priority 键序（缺省=既有 rules 迭代序——后到者不覆盖先到者）
+                List<String> priority = props.getAmap().getTypeDerivePriority();
+                if (priority != null && priority.indexOf(e.getKey())
+                        < priority.indexOf(bestType)) {
+                    bestType = e.getKey();
                 }
             }
         }
-        return fallbackType();
+        if (bestType == null) {
+            String fb = props.getAmap().getTypeDeriveFallback();
+            return fb != null && !fb.isBlank() ? fb : fallbackType();
+        }
+        return bestType;
     }
 
     private String userAgent() {

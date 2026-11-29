@@ -1,6 +1,7 @@
 package com.travel.planning.controller;
 
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.result.R;
 import com.travel.memory.anchor.ItineraryBrief;
 import com.travel.memory.anchor.ItineraryBriefPort;
@@ -63,7 +64,7 @@ public class SessionAnchorController {
     private void requireOwnedSession(Long userId, String sessionId) {
         var session = sessionStorePort.findBySessionId(sessionId);
         if (session == null) {
-            throw new BusinessException(40404, "会话不存在");
+            throw new BusinessException(ErrorCode.SESSION_NOT_FOUND, "会话不存在");
         }
         if (!userId.equals(session.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该会话");

@@ -51,7 +51,16 @@ public class WebConfig implements WebMvcConfigurer {
                     .addPathPatterns("/api/v1/attractions/**");
         }
         // M21-3（SEC-02-04/05/07/08）：管理面端点服务间共享密钥（fail-closed）
+        // CV-F6（op3，#77 全面内部化 2026-11-26 用户定案-4）：rag/attractions/files 全部
+        // 纳入内部令牌拦截；回退键 travel.knowledge.public-read-enabled=true 时
+        // attractions GET 恢复匿名=旧行为（拦截器面读键分流；LLM 触发面任何情况下
+        // 都必须内部令牌——rag/search、attractions/search|stream 不在豁免面）
+        // CV 审计修复（P1 安全）：structquery 与 meta 两组端点此前不在拦截面内——
+        // /api/v1/structquery/query 可无内部令牌直接调用（CV-C8 端点注释声称"鉴权面=既有
+        // InternalTokenInterceptor 组"但从未挂入该组；实弹 200 无令牌）。现并入同一拦截组。
         registry.addInterceptor(internalTokenInterceptor)
-                .addPathPatterns("/api/v1/etl/**", "/api/v1/memory/**", "/api/v1/rag/**", "/api/v1/files/images");
+                .addPathPatterns("/api/v1/etl/**", "/api/v1/memory/**", "/api/v1/rag/**",
+                        "/api/v1/files/**", "/api/v1/attractions/**",
+                        "/api/v1/structquery/**", "/api/v1/meta/**");
     }
 }

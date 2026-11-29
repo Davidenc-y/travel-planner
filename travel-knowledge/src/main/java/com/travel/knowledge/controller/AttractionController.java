@@ -1,5 +1,6 @@
 package com.travel.knowledge.controller;
 
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.entity.attraction.Attraction;
 import com.travel.common.result.PageResult;
 import com.travel.common.result.R;
@@ -37,6 +38,10 @@ public class AttractionController {
     private final RagStreamingPipeline ragStreamingPipeline;
     private final SseStreamAdapter sseStreamAdapter;
     private final RagStreamProperties ragStreamProps;
+
+    /** CV-G4b：城市后缀单源注入（travel.rag.query-understanding.city-suffixes；field 注入=零 ctor 涟漪 D2 判例） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.rag.config.QueryUnderstandingProperties queryUnderstandingProperties;
     /** BX-2a：联想端点直注 mapper（EtlController:34 同款先例；白名单未含 Service 层） */
     private final com.travel.knowledge.repository.AttractionMapper attractionMapper;
 
@@ -47,17 +52,27 @@ public class AttractionController {
     public R<PageResult<Attraction>> list(
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer indexed,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return R.ok(attractionService.list(city, type, page, size));
+        // CV-D5：size 钳 1..100（现无上限面收敛）
+        int safeSize = Math.max(1, Math.min(size, 100));
+        int safePage = Math.max(1, page);
+        return R.ok(attractionService.list(city, type, safePage, safeSize, keyword, indexed));
     }
 
     /**
-     * M5-1：全部城市列表（“浏览全部”下拉动态数据源）
+     * M5-1：全部城市列表（“浏览全部”下拉动态数据源）。
+     * CV-G4b：响应附带城市后缀单源（travel.rag.query-understanding.city-suffixes；
+     * 前端 DestinationAutocomplete CITY_SUFFIXES 码内字面 retired；field 注入=零 ctor 涟漪）。
      */
     @GetMapping("/cities")
-    public R<List<String>> listCities() {
-        return R.ok(attractionService.listCities());
+    public R<com.travel.knowledge.dto.CityOptionsDTO> listCities() {
+        java.util.List<String> suffixes = queryUnderstandingProperties == null
+                ? java.util.List.of()
+                : queryUnderstandingProperties.getCitySuffixes();
+        return R.ok(new com.travel.knowledge.dto.CityOptionsDTO(attractionService.listCities(), suffixes));
     }
 
     /**
@@ -90,7 +105,7 @@ public class AttractionController {
         if (name == null || name.trim().isEmpty()) {
             // 显式守卫：@NotBlank 无 @Validated 类注解=装饰性（suggest 先例同款空洞），
             // blank 直通会把 LIKE 变 '%' 全表——40302 参数违规族通道（EtlController:270 先例）
-            throw new com.travel.common.exception.BusinessException(40302, "name 不能为空");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE, "name 不能为空");
         }
         int safeLimit = Math.max(1, Math.min(limit, 5));
         // BY-3a⑨（R6-1/A9）同款：LIKE 通配符转义（\ % _ 前置替换；MySQL LIKE 默认 ESCAPE '\'）
@@ -148,8 +163,9 @@ public class AttractionController {
 
     /** BC-1 对齐：SSE 错误帧（与 ChatController.sseError 格式冻结一致，P0-BC⑴）。 */
     private static ResponseEntity<String> sseError(int code, String message) {
-        String body = "event: error\ndata: {\"code\":" + code + ",\"message\":\""
-                + message.replace("\"", "'") + "\"}\n\n";
+        // CV-F9：统一 JsonUtils 序列化（引号/换行安全面，替代手拼+引号替换）
+        String body = "event: error\ndata: " + com.travel.common.util.JsonUtils.toJson(
+                new java.util.LinkedHashMap<String, Object>() { { put("code", code); put("message", message == null ? "" : message); } }) + "\n\n";
         return ResponseEntity.ok()
                 .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
                 .body(body);

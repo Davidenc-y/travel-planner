@@ -1,6 +1,5 @@
 'use client';
 
-import { FALLBACK_CITY_OPTIONS } from '@/lib/city-fallback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { attractionApi } from '@/lib/api';
@@ -18,7 +17,7 @@ interface DestinationAutocompleteProps {
 /**
  * M7-1：目的地输入框 + 城市模糊匹配自动补全。
  *
- * 数据源：`attractionApi.listCities()`（后端全部去重城市，失败静默降级内置 12 城）。
+ * 数据源：`attractionApi.listCities()`（后端全部去重城市+后缀单源；CV-G4b：失败空态，伪造内置列表 retired）。
  * 匹配规则：精确（含去“市”后缀）> 前缀 > 包含，取前 8 项；
  * 键盘：↑/↓ 移动、Enter 选中、Esc 关闭；点击外部关闭。
  * 选中后回填完整城市名；仍允许自由输入（后端以原文规划）。
@@ -29,23 +28,25 @@ export function DestinationAutocomplete({
   placeholder,
   disabled,
 }: DestinationAutocompleteProps) {
-  const [cities, setCities] = useState<string[]>(FALLBACK_CITY_OPTIONS);
+  const [cities, setCities] = useState<string[]>([]);
+  const [citySuffixes, setCitySuffixes] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
-  // M5-1 同款动态城市加载：后端可用则替换内置列表，失败保持降级常量
+  // M5-1 同款动态城市加载；CV-G4b：城市+后缀单源下发，失败保持空态（重试=重新挂载）
   useEffect(() => {
     let cancelled = false;
     attractionApi.listCities()
       .then((res) => {
         if (cancelled) return;
-        const data = res.data.data || [];
-        if (data.length > 0) setCities(data);
+        const payload = res.data.data;
+        if (payload && payload.cities.length > 0) setCities(payload.cities);
+        if (payload && payload.suffixes.length > 0) setCitySuffixes(payload.suffixes);
       })
       .catch(() => {
-        // 静默降级内置城市列表（不打断输入）
+        // 失败空态（CV-G4b：不再伪造内置列表；不打断输入）
       });
     return () => {
       cancelled = true;
@@ -73,7 +74,8 @@ export function DestinationAutocomplete({
     // CN-G2a straggler（G2b 联带同步）：+单字 州（大理州/伊犁州型剥后缀归一）。
     // CS-D1（八项对齐）：删"自治县"+州/市 次序对齐后端 yml city-suffixes :253 逐字序
     // （最长匹配降序；原 市/州 逆序=与后端漂移面收口；自治县=后端宇宙无此后缀）
-    const CITY_SUFFIXES = ['特别行政区', '自治区', '自治州', '林区', '地区', '盟', '州', '市'];
+    // CV-G4b：后缀单源=后端 /attractions/cities 响应附带（yml city-suffixes 单源；码内表 retired）
+    const CITY_SUFFIXES = citySuffixes;
     const withoutSuffix = (s: string) => {
       const n = norm(s);
       for (const suf of CITY_SUFFIXES) {

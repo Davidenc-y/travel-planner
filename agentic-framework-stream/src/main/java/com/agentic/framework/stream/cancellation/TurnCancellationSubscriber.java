@@ -44,8 +44,16 @@ public class TurnCancellationSubscriber implements MessageListener {
                     message.getBody(), Map.class);
             Object key = payload.get("clientMessageId");
             if (key instanceof String s && !s.isBlank()) {
-                cancellationRegistry.cancel(s);
-                recordConsumed();
+                Object epochObj = payload.get("attemptEpoch");
+                if (epochObj instanceof Number epochNum) {
+                    // CV-A1（E-188）：读到尝试身份才取消；身份未知（<=0）=通配为当前轮
+                    cancellationRegistry.cancel(s, epochNum.longValue());
+                    recordConsumed();
+                } else {
+                    // CV-A1（E-188）：缺尝试身份的广播不取消（防陈旧/异构源误停当前轮）
+                    log.warn("[CancellationSub] 广播缺 attemptEpoch，不取消");
+                    recordRejected();
+                }
             }
         } catch (Exception e) {
             log.warn("[CancellationSub] 忽略非法广播消息: {}", e.getMessage());

@@ -37,6 +37,14 @@ import com.agentic.framework.async.runner.LlmCallRunner;
 @RequiredArgsConstructor
 public class ChatMemoryStep implements ChatPipelineStep {
 
+    /** CV-G7a（#62/#63/#88/#41）：评测冻结开关（travel.memory.profile-inject-enabled；
+     *  默认 true=旧行为字节等价；false=跳过长期画像/行为段注入（空上下文；短期历史段
+     *  不受影响；时段槽=写侧 ProfileCollector 同批键 profile-write-enabled）。
+     *  评测进程以环境变量置 false——审计段起服注入，不动 Nacos。
+     *  字段包级=同包测试直置面（E-4 禁 ReflectionTestUtils 的 CL-C10 同族）； */
+    @org.springframework.beans.factory.annotation.Value("${travel.memory.profile-inject-enabled:true}")
+    boolean profileInjectEnabled = true;
+
     /** B3.2：步骤顺序——M3-15 步骤 6「记忆」（依据 R7-pipeline-mapping 现发送链步骤序 6，ChatService :484）。 */
     static final int STEP_ORDER = 6;
 
@@ -121,6 +129,10 @@ public class ChatMemoryStep implements ChatPipelineStep {
 
     /** 读段①：行为段（条件注入）+ 画像段。 */
     private ProfilePart profilePart(Long userId) {
+        // CV-G7a：评测冻结——开关 false=零画像/行为段注入（空上下文；短期历史段不受影响）
+        if (!profileInjectEnabled) {
+            return new ProfilePart("");
+        }
         String behaviorSection = behaviorSectionOrNull(userId);
         String profileContext;
         if (behaviorSection == null) {

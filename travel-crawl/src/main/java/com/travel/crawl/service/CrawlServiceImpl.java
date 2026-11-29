@@ -1,5 +1,6 @@
 package com.travel.crawl.service;
 
+import com.agentic.framework.core.guard.QuotaGuard;
 import com.travel.crawl.config.CrawlProperties;
 import com.travel.crawl.model.AttractionRaw;
 import com.travel.crawl.pipeline.CrawlImageUploader;
@@ -9,7 +10,6 @@ import com.travel.crawl.source.CrawlQuery;
 import com.travel.crawl.source.CrawlSource;
 import com.travel.crawl.store.CrawlFileStore;
 import com.travel.crawl.store.CrawlQueue;
-import com.agentic.framework.core.guard.QuotaGuard;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 

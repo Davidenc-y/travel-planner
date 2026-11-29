@@ -35,6 +35,13 @@ interface ModelRow {
   total: number;
 }
 
+// CV-H8a slice three: non-model calls bucket row (backend nonModelCalls)
+interface NonModelRow {
+  model: string;
+  statuses: Record<string, number>;
+  total: number;
+}
+
 interface NodeRow {
   node: string;
   count: number;
@@ -88,6 +95,8 @@ export default function ReliabilityPage() {
   }, [days, isAuthenticated, isAdmin, mounted]);
 
   const modelRows = (stats?.modelDistribution as ModelRow[] | undefined) ?? [];
+  // CV-H8a slice three: non-model bucket (rendered as a separator row; hidden when absent or total=0)
+  const nonModel = (stats?.nonModelCalls as NonModelRow | undefined) ?? undefined;
   const nodeRows = (stats?.topNodes as NodeRow[] | undefined) ?? [];
   const trendData = (stats?.tokenDailyTrend as TrendPoint[] | undefined) ?? [];
   const durationRows = (stats?.modelDuration as DurationRow[] | undefined) ?? [];
@@ -181,16 +190,7 @@ export default function ReliabilityPage() {
       .catch((err: unknown) => toast.error(getErrorMessage(err)));
   };
 
-  // M27（S6）：非管理员直访防御（后端 40307 ADMIN_FORBIDDEN 为权威，CK-B3/B4；此处避免无谓请求与闪烁）
-  if (mounted && (!isAuthenticated || !isAdmin)) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-16 text-center">
-        <p className="text-lg font-medium">无权访问</p>
-        <p className="mt-2 text-sm text-ink-faint">可靠性看板仅对白名单管理员开放。</p>
-      </div>
-    );
-  }
-
+  // CV-D6a：守卫退役（app/admin/layout.tsx RequireAdmin 壳承担；页面不再内联防御）
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 space-y-6">
       <div className="flex items-center justify-between">
@@ -269,6 +269,16 @@ export default function ReliabilityPage() {
                       <td className="py-1.5 text-right">{r.total}</td>
                     </tr>
                   ))}
+                  {/* CV-H8a slice three: non-model bucket separator row (hidden when absent or total=0) */}
+                  {nonModel && nonModel.total > 0 && (
+                    <tr className="border-t border-line text-ink-faint">
+                      <td className="py-1.5">{nonModel.model}</td>
+                      <td className="py-1.5">
+                        {Object.entries(nonModel.statuses).map(([s, n]) => `${s}:${n}`).join(' · ')}
+                      </td>
+                      <td className="py-1.5 text-right">{nonModel.total}</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </section>
@@ -399,7 +409,9 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 function fmt(v: unknown): string {
-  return typeof v === 'number' ? (v * 100).toFixed(1) + '%' : '0.0%';
+  // CV-H8a slice three: no-sample (null/undefined) renders a dash instead of a fake 0.0%
+  if (v === null || v === undefined) return '\u2014';
+  return typeof v === 'number' ? (v * 100).toFixed(1) + '%' : '\u2014';
 }
 
 function fmtMs(v: unknown): string {

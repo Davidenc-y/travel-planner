@@ -124,7 +124,7 @@ public class ItineraryServiceImpl implements ItineraryService {
         ItineraryDetailCache.CachedDetail cached = detailCache == null ? null : detailCache.get(id);
         if (cached != null && cached.dto() == null) {
             // BB-4：空值缓存命中（60s 窗口内确认不存在）——跳过 DB 直接 40401（穿透防护）
-            throw new BusinessException(40401, "行程不存在: " + id);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + id);
         }
         if (cached != null && userId.equals(cached.ownerId())) {
             return cached.dto();
@@ -137,7 +137,7 @@ public class ItineraryServiceImpl implements ItineraryService {
             }
             // M22-3：缺失统一 40401（原 ItineraryGenerationException 被兜底为 50001，
             // 与 delete 语义不一致；前端 getErrorMessage 走后端 message，天然兼容）
-            throw new BusinessException(40401, "行程不存在: " + id);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + id);
         }
         if (!userId.equals(entity.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
@@ -186,6 +186,8 @@ public class ItineraryServiceImpl implements ItineraryService {
 
     /** 分页查询用户行程 */
     public PageResult<ItineraryResponseDTO> listByUserId(Long userId, int page, int size) {
+        // CV-F7a（op2）：size 钳 ≤100（防大页拖库）
+        size = Math.min(size, 100);
         int offset = (page - 1) * size;
         List<Itinerary> list = itineraryMapper.findByUserId(userId, offset, size);
         long total = itineraryMapper.countByUserId(userId);
@@ -198,7 +200,7 @@ public class ItineraryServiceImpl implements ItineraryService {
     public void delete(Long id, Long userId) {
         Itinerary entity = itineraryMapper.selectById(id);
         if (entity == null) {
-            throw new BusinessException(40401, "行程不存在: " + id);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + id);
         }
         if (!userId.equals(entity.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
@@ -274,7 +276,7 @@ public class ItineraryServiceImpl implements ItineraryService {
     public ItineraryResponseDTO getByIdForShare(Long id) {
         Itinerary entity = itineraryMapper.selectById(id);
         if (entity == null) {
-            throw new com.travel.common.exception.BusinessException(40401, "行程不存在: " + id);
+            throw new com.travel.common.exception.BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + id);
         }
         return toResponseDTO(entity);
     }

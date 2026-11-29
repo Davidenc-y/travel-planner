@@ -22,4 +22,11 @@ public class TraceDraft {
     private Integer outputLength;
     /** begin 时标记（RUNNING）；终态 status 经 snapshot 参数传递，本字段为原行为保留 */
     private String status;
+
+    /** CV-C9a：structquery shadow 观测列（status=…;entity=…;mode=…;costMs=… 摘要串——
+     *  禁问句原文与谓词值原文，E-170/CV-C9 op3 同律）。 */
+    private String structQueryShadow;
+
+    /** CV-C9b：structquery 路由提示（聚合事实面=DIRECT——ChatRoutingStep 读到即改判直答）。 */
+    private String structQueryRouteHint;
 }

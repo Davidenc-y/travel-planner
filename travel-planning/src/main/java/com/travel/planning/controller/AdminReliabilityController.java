@@ -7,6 +7,7 @@ import com.agentic.framework.core.AgenticNamespace;
 import com.travel.common.config.GrayReleaseManager;
 import com.agentic.framework.etl.event.EventConsumerRegistry;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.common.result.R;
 import com.travel.memory.knowledge.RagQualityCounters;
 import com.travel.planning.service.AdminAccessService;
@@ -192,10 +193,10 @@ public class AdminReliabilityController {
         if (!grayReleaseManager.isDynamicWriteEnabled()) {
             // MM-8-fix（二次审批）：ResponseStatusException 不被 GlobalExceptionHandler 识别（吞成
             // 50000/HTTP 500），改走 BusinessException 通道——http-status-aligned 下 HTTP 405 可达客户端
-            throw new BusinessException(40501, "灰度动态写未启用（travel.gray.dynamic-write.enabled=false）");
+            throw new BusinessException(ErrorCode.METHOD_NOT_ALLOWED, "灰度动态写未启用（travel.gray.dynamic-write.enabled=false）");
         }
         if (!grayReleaseManager.override(key, on)) {
-            throw new BusinessException(40001, "未知灰度键: " + key);
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "未知灰度键: " + key);
         }
         return R.ok(grayReleaseManager.snapshot());
     }

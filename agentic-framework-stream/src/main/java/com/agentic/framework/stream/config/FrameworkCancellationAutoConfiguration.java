@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * <p>@AutoConfigureAfter(RedisAutoConfiguration)=RedisTemplate/ConnectionFactory 依赖面
  * （R33 依赖桩清单镜像：RedisTemplate/Jackson/StreamProperties/ConnectionFactory）。</p>
  */
+@AutoConfiguration  // CV-H2①：装配合规（Boot 3.5 无 proxyBeanMethods 元素=javap 实锚；类内零 @Bean 互调已验）
 @Import(com.agentic.framework.stream.cancellation.ChatCancellationPubSubConfig.class)  // CM-E12a：marker 扫描面收口（planning ChatStreamMarker 根包扫 cancellation 子包=既有 planning-only 面；knowledge/gateway 无扫描=新增承载，redis 面在库）
 @ConditionalOnAgenticStream
 @ConditionalOnClass(name = "org.springframework.data.redis.core.StringRedisTemplate")  // CM-E12b：redis 面守卫（宿主无 redis=autoconfig 静默跳过）

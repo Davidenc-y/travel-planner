@@ -99,9 +99,12 @@ public class McpWebSearchAdapter implements WebSearchPort {
 
     /** MCP 同步客户端构建：Windows 必须 cmd /c 包装 npx；超时按冷启动放宽 */
     private static McpSyncClient buildClient(AgenticRagProperties.WebSearch properties, String clientInfo) throws Exception {
-        List<String> cmd = properties.getMcpCommand() == null || properties.getMcpCommand().isEmpty()
-                ? List.of("cmd", "/c", "npx", "-y", "duckduckgo-mcp-server")
-                : properties.getMcpCommand();
+        List<String> cmd = properties.getMcpCommand();
+        // CV-H1④：业务缺省命令退役（cmd /c npx duckduckgo 形态值=业务 yml 承载）——启用面空命令 fail-fast
+        if (cmd == null || cmd.isEmpty()) {
+            throw new IllegalStateException(
+                    "agentic.rag.web-search.mcp-command 未配置（CV-H1④ 业务缺省命令退役——业务 yml 须显式命令列表）");
+        }
         ServerParameters params = ServerParameters.builder(cmd.get(0))
                 .args(cmd.size() > 1 ? cmd.subList(1, cmd.size()) : List.of())
                 .build();

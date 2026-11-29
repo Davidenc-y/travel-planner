@@ -63,20 +63,7 @@ public interface MemoryFacade {
     List<ConsensusEntry> consolidateFacts(List<Map<String, Object>> hits);
 
     // ===== R7 阶段二收编：shortterm 级（委托 SessionMemoryPort 同源入口）=====
-
-    /**
-     * M3-9：请求开始（清空请求内消息快照；R7 阶段二收编，透传）。
-     *
-     * <p>委托 shortterm 级实现类 SessionMemoryServiceImpl#beginRequest（经 SessionMemoryPort 同源入口）。</p>
-     */
-    void beginRequest();
-
-    /**
-     * M3-9：请求结束（清理 ThreadLocal；R7 阶段二收编，透传）。
-     *
-     * <p>委托同上实现类 #endRequest。</p>
-     */
-    void endRequest();
+    // CV-I1③：beginRequest/endRequest 声明退役（实现类 no-op+唯一调用面 TraceAspect 空链已删）。
 
     /**
      * 组装最近 maxTurns 轮历史上下文（含 token 截断；R7 阶段二收编，映射表门面名 composeHistory）。
@@ -136,14 +123,7 @@ public interface MemoryFacade {
 
     // ===== R7 阶段二收编：longterm 级 =====
 
-    /**
-     * 用户画像更新（R7 阶段二收编；映射表裁决：门面按 M11-4 六参全形收敛 5/6 参两重载）。
-     *
-     * <p>委托 longterm 级实现类 service.TravelProfileService#update（六参全形；
-     * consumeLevel=null 时不覆盖，与既有 5 参重载委托语义一致）。</p>
-     */
-    TravelProfile updateProfile(Long userId, String preferredDestinations, String preferredInterests,
-                                String budgetRange, String travelStyle, String consumeLevel);
+    // CV-I1⑧：updateProfile 六参委托零调用面退役（画像更新走 recordTrip/recompute 活面）。
 
     /**
      * 行程生成后自动更新画像（R7 阶段二收编，透传）。

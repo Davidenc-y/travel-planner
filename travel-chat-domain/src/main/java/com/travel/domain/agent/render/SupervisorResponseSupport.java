@@ -13,7 +13,7 @@ import com.travel.domain.agent.guard.CircuitExemptions;
 import com.travel.domain.agent.support.PlanningHeuristics;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.agent.support.DoneKeys;
-import com.travel.common.util.UserFence;
+import com.agentic.framework.core.content.UserFence;
 import com.travel.domain.agent.support.DegradeMarkers;
 import com.travel.domain.agent.TravelSupervisorAgent;
 import com.travel.domain.agent.AbstractReactSubAgent;
@@ -73,11 +73,12 @@ public final class SupervisorResponseSupport {
         // 段管线（strip→filter→键控 format）保留业务 supplier：键控格式化必须后于过滤
         // （SupervisorResponseFormatter 非恒等，换序=退化轮字节漂移，E-127）——故框架
         // filter 钩子由本消费者传 null（钩子面由 SPI 测试锚定），M3-2/P2-10 语义原样。
+        // CV-G5 C2：段标题改 SectionLabels 单源（travel.chat.response.section-labels；码内四字面 retired）
         List<com.agentic.framework.core.content.ResponseAssembler.Section> sections = List.of(
-                section("preference", "偏好分析", state, sectionFilter),
-                section("attractions", "推荐景点", state, sectionFilter),
-                section("routePlan", "每日行程", state, sectionFilter),
-                section("budgetEstimate", "预算估算", state, sectionFilter));
+                section("preference", SectionLabels.get("preference"), state, sectionFilter),
+                section("attractions", SectionLabels.get("attractions"), state, sectionFilter),
+                section("routePlan", SectionLabels.get("routePlan"), state, sectionFilter),
+                section("budgetEstimate", SectionLabels.get("budgetEstimate"), state, sectionFilter));
         String assembled = com.agentic.framework.core.content.ResponseAssembler.assemble(sections, null, null);
         if (assembled != null) {
             return assembled;
@@ -384,7 +385,7 @@ public final class SupervisorResponseSupport {
         if (attractionsText == null) {
             attractionsText = response;
         }
-        List<String> extracted = GroundingChecker.extractNames(attractionsText,
+        List<String> extracted = com.travel.domain.guard.AttractionGroundingChecker.extractNamesFromText(attractionsText,
                 checker.skipPrefixes()); // CK-C5：裸构造改注入实例面（G-28；checker 参数已在签名）
         Set<String> newNames = extracted == null ? Set.of() : new LinkedHashSet<>(extracted);
         GroundingChecker.RetentionReport report =
@@ -454,7 +455,12 @@ public final class SupervisorResponseSupport {
             return null;
         }
         int marker = composed.indexOf(Markers.ATTRACTION_CANDIDATES);
-        String segment = marker >= 0 ? composed.substring(marker) : composed;
+        if (marker < 0) {
+            // CV-F8（op1，#92）：无候选段标记 → 不从整段 composed（含用户文本）提取
+            // （防用户文本中偶合 JSON 数组形态被误认候选=链接注入面）
+            return null;
+        }
+        String segment = composed.substring(marker);
         return extractObjectArrayJson(segment);
     }
 
@@ -514,7 +520,7 @@ public final class SupervisorResponseSupport {
             }
             Object content = hit.get("content");
             if (content != null) {
-                names.addAll(GroundingChecker.extractNames(
+                names.addAll(com.travel.domain.guard.AttractionGroundingChecker.extractNamesFromText(
                         String.valueOf(content),
                         checker.skipPrefixes())); // CK-C5：裸构造改注入实例面（G-28）
             }

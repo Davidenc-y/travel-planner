@@ -6,6 +6,7 @@ import com.travel.domain.client.KnowledgeSearchPort;
 import com.travel.domain.client.dto.SearchResultDTO;
 import com.agentic.framework.core.content.ContentSanitizerPort;
 import com.agentic.framework.trace.core.TraceContext;
+import com.travel.domain.constraint.StructQueryIntentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * 知识库预检索服务（F63）。
@@ -60,6 +62,10 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
     @org.springframework.beans.factory.annotation.Value("${travel.rag.failure-note-enabled:false}")
     private boolean failureNoteEnabled;
 
+    /** CV-C9a：structquery shadow 探针挂接（optional 注入——服务缺位/mode=off=观测面零行为）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StructQueryIntentService structQueryIntentService;
+
     void setFailureNoteEnabled(boolean v) {
         this.failureNoteEnabled = v;
     }
@@ -77,6 +83,52 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
     public String retrieveCandidatesWithConstraints(String query, int topK,
                                                     com.travel.domain.constraint.ConstraintSpec spec) {
         try {
+            // CV-C9b：enforce 面头插（mode=off/shadow=零行为走原链；enforce+OK 列表=跳过
+            // rag/search 直用 SQL 回补结果；OK 聚合=事实段 JSON+routeHint=DIRECT〔trace 列〕；
+            // 非 OK/fail 体/超时=enforceProbe 返 null=回退既有链〔fallback 计数+日志在服务面〕）
+            if (structQueryIntentService != null) {
+                Map<String, Object> enforced = structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
+                if (enforced != null) {
+                    List<Map<String, Object>> facts = new ArrayList<>();
+                    Object rows = enforced.get("rows");
+                    if (rows instanceof List<?> list) {
+                        for (Object o : list) {
+                            if (o instanceof Map<?, ?> row) {
+                                Map<String, Object> card = new LinkedHashMap<>();
+                                putIfNotNull(card, "docId", row.get("id"));
+                                putIfNotNull(card, "name", row.get("name"));
+                                putIfNotNull(card, "city", row.get("city"));
+                                putIfNotNull(card, "type", row.get("type"));
+                                putIfNotNull(card, "rating", row.get("rating"));
+                                // freeEntry=true 显式计 0 元（M8 同族语义）
+                                if (Boolean.TRUE.equals(row.get("freeEntry"))) {
+                                    card.put("ticketPrice", 0);
+                                } else {
+                                    putIfNotNull(card, "ticketPrice", row.get("ticketPrice"));
+                                }
+                                putIfNotNull(card, "openHours", row.get("openHours"));
+                                card.put("dataSource", "structquery");
+                                facts.add(card);
+                            }
+                        }
+                    }
+                    Object aggregate = enforced.get("aggregate");
+                    if (aggregate instanceof List<?> agg && !agg.isEmpty()) {
+                        // 聚合事实段（struct_query_facts）：{key,value,count} 直出面
+                        for (Object o : agg) {
+                            if (o instanceof Map<?, ?> a) {
+                                Map<String, Object> fact = new LinkedHashMap<>();
+                                fact.put("key", a.get("key"));
+                                fact.put("value", a.get("value"));
+                                fact.put("count", a.get("count"));
+                                facts.add(fact);
+                            }
+                        }
+                    }
+                    log.info("[StructQueryEnforce] 候选/事实替换生效 entries={} (跳过 rag/search 约束调用)", facts.size());
+                    return SOURCE_NOTE + "\n" + JsonUtils.toJson(facts);
+                }
+            }
             // H-1：聊天/行程规划链路改走 auto 自主路由（原先硬编码 hybrid 旁路了三层路由系统）
             // CN-D1b：spec present → Port 第七方法六参（freeOnly 无参数位=悬空，QU 面承接；
             // null 参数 Feign 不发 query=服务端缺省零行为）
@@ -99,6 +151,7 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 // 知识库不存在的景点（"中科院物理研究所 评分4.7"）；与 all-low-confidence 路径
                 // （rag_abstain_note）对齐，空结果同样注入拒答指引防幻觉。回滚=本分支改回 "[]"。
                 ragQualityCounters.recordAbstain();
+                DegradationRecorder.shared().record("knowledge_empty");
                 return KnowledgeDegradationPolicy.EMPTY.abstainNote();
             }
             List<Map<String, Object>> compact = new ArrayList<>();
@@ -153,6 +206,23 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 c.put("description", snippet.length() > SNIPPET_MAX
                         ? snippet.substring(0, SNIPPET_MAX) + "…" : snippet);
                 compact.add(c);
+            }
+            // CV-C9a：structquery shadow 探针（mode=off 零行为；shadow=一行观测+计数不改答案；
+            // 锚点=低置信过滤后的 kept 候选集=既有约束链候选面；观测面异常不阻断主链）
+            if (structQueryIntentService != null) {
+                try {
+                    java.util.Set<String> keptIds = new java.util.HashSet<>();
+                    for (Map<String, Object> c : compact) {
+                        Object docId = c.get("docId");
+                        if (docId != null) {
+                            keptIds.add(String.valueOf(docId));
+                        }
+                    }
+                    structQueryIntentService.shadowProbe(query, Map.of(), keptIds);
+                } catch (Exception e) {
+                    log.warn("[KnowledgeRetrieval] structquery shadow 探针异常（观测面不阻断主链）: {}",
+                            e.getMessage());
+                }
             }
             // RK-1：低置信过滤统计与全滤拒答语义（模板 rag_abstain_note 由 RK-2/A-3 落盘，同批推送）
             // AF 审计 AR-1（2026-09-28）：全滤拒答块原先只认 filter 态——hard-filter 态全丢时不注入

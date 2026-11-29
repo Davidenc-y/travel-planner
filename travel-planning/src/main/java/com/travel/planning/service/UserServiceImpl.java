@@ -39,6 +39,16 @@ public class UserServiceImpl implements UserService {
     private final StringRedisTemplate redisTemplate;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
+    /** CV-F5（op3/op4）：重放吊销与锁定参数（缺省即回退值形态）。 */
+    @Value("${travel.auth.refresh-replay-revoke:true}")
+    private boolean refreshReplayRevoke;
+
+    @Value("${travel.auth.login-max-failures:5}")
+    private int loginMaxFailures;
+
+    @Value("${travel.auth.login-lock-minutes:15}")
+    private int loginLockMinutes;
+
     @Value("${agentic.namespace}")
     private String namespace = "travel";
     private static final long REFRESH_TOKEN_TTL_DAYS = 7;
@@ -53,7 +63,7 @@ public class UserServiceImpl implements UserService {
      */
     public Map<String, Object> register(String username, String password, String email) {
         if (userMapper.findByUsername(username) != null) {
-            throw new BusinessException(40003, "用户名已存在");
+            throw new BusinessException(ErrorCode.USERNAME_EXISTS, "用户名已存在");
         }
         User user = new User();
         user.setUsername(username);
@@ -67,22 +77,49 @@ public class UserServiceImpl implements UserService {
     /**
      * 登录
      */
+    /** CV-F5（op4）：登录失败锁定键（login:lock:{username}）。 */
+    private String loginLockKey(String username) {
+        return AgenticNamespace.of(namespace).prefix() + "login:lock:" + username;
+    }
+
+    /** CV-F5（op4）：失败计数键（login:fail:{username}）。 */
+    private String loginFailKey(String username) {
+        return AgenticNamespace.of(namespace).prefix() + "login:fail:" + username;
+    }
+
     public Map<String, Object> login(String username, String password) {
+        // CV-F5（op4）：锁定窗内直接拒绝（15 分钟窗 ≥5 次失败→锁 15 分钟）
+        int maxFailures = loginMaxFailures;
+        int lockMinutes = loginLockMinutes;
+        if (Boolean.TRUE.equals(redisTemplate.opsForValue().getBit(loginLockKey(username), 0))) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "尝试次数过多，请稍后再试");
+        }
         User user = userMapper.findByUsername(username);
         if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
-            throw new BusinessException(40101, "用户名或密码错误");
+            Long fails = redisTemplate.opsForValue().increment(loginFailKey(username));
+            if (fails != null && fails == 1L) {
+                redisTemplate.expire(loginFailKey(username), java.time.Duration.ofMinutes(lockMinutes));
+            }
+            if (fails != null && fails >= maxFailures) {
+                redisTemplate.opsForValue().setBit(loginLockKey(username), 0, true);
+                redisTemplate.expire(loginLockKey(username), java.time.Duration.ofMinutes(lockMinutes));
+                redisTemplate.delete(loginFailKey(username));
+            }
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
+        redisTemplate.delete(loginFailKey(username));
         log.info("用户登录成功: id={}, username={}", user.getId(), username);
         return generateTokenPair(user);
     }
 
     /**
-     * 根据 ID 查询用户
+     * 按 ID 取必须存在的用户（不存在抛 40404）。CV-I1⑧/CV 审计：原 findById 仅类内自用，
+     * 自 UserService 接口退役并收窄为私有。
      */
-    public User findById(Long userId) {
+    private User requireExistingUser(Long userId) {
         User user = userMapper.selectById(userId);
         if (user == null) {
-            throw new BusinessException(40403, "用户不存在");
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND, "用户不存在");
         }
         return user;
     }
@@ -108,10 +145,10 @@ public class UserServiceImpl implements UserService {
     public void updateEmail(Long userId, String email) {
         String normalized = email == null ? "" : email.trim();
         if (normalized.isEmpty()) {
-            throw new BusinessException(40001, "邮箱不能为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "邮箱不能为空");
         }
         if (normalized.length() > EMAIL_MAX_LENGTH || !EMAIL_PATTERN.matcher(normalized).matches()) {
-            throw new BusinessException(40001, "邮箱格式不正确");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "邮箱格式不正确");
         }
         User existing = userMapper.findByEmail(normalized);
         if (existing != null && !existing.getId().equals(userId)) {
@@ -130,7 +167,7 @@ public class UserServiceImpl implements UserService {
     public Map<String, Object> refreshToken(String refreshToken) {
         // M21-4（SEC-01-02）：refresh 端点只收 refresh 类型（access 冒充 refresh 被拒）
         if (!tokenAuthService.validateRefreshToken(refreshToken)) {
-            throw new BusinessException(40102, "refreshToken 无效或已过期");
+            throw new BusinessException(ErrorCode.AUTH_TOKEN_INVALID, "refreshToken 无效或已过期");
         }
 
         Long userId = tokenAuthService.getUserIdFromToken(refreshToken);
@@ -139,10 +176,30 @@ public class UserServiceImpl implements UserService {
         String redisKey = refreshTokenPrefix() + userId;
         String storedToken = redisTemplate.opsForValue().get(redisKey);
         if (storedToken == null || !refreshToken.equals(storedToken)) {
-            throw new BusinessException(40103, "refreshToken 已失效，请重新登录");
+            throw new BusinessException(ErrorCode.AUTH_TOKEN_EXPIRED, "refreshToken 已失效，请重新登录");
+        }
+        // CV-F5（op3）：重放吊销——首次使用记 used（TTL=刷新剩余期）；已用 jti 再现→
+        // 吊销该用户全部刷新令牌+40101（键 travel.auth.refresh-replay-revoke 默认 true）
+        String jti = tokenAuthService.getJti(refreshToken);
+        String usedKey = AgenticNamespace.of(namespace).prefix() + "refresh:used:" + jti;
+        if (refreshReplayRevoke) {
+            String jtiStatus = redisTemplate.opsForValue().get(usedKey);
+            if ("used".equals(jtiStatus)) {
+                redisTemplate.delete(redisKey);
+                log.warn("[Auth] refresh 重放检测：吊销该用户全部刷新令牌 userId={}", userId);
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "检测到令牌重放，已吊销全部刷新令牌，请重新登录");
+            }
         }
 
-        User user = findById(userId);
+        User user = requireExistingUser(userId);
+
+        if (refreshReplayRevoke) {
+            long ttlMs = tokenAuthService.getRefreshExpirationMs(refreshToken);
+            if (ttlMs > 0) {
+                redisTemplate.opsForValue().set(usedKey, "used",
+                        java.time.Duration.ofMillis(ttlMs));
+            }
+        }
 
         log.info("Token 刷新成功: userId={}", userId);
         return generateTokenPair(user);
@@ -161,8 +218,10 @@ public class UserServiceImpl implements UserService {
      * 生成 Token 对并存入 Redis
      */
     private Map<String, Object> generateTokenPair(User user) {
-        String accessToken = tokenAuthService.generateAccessToken(user.getId(), user.getUsername());
-        String refreshToken = tokenAuthService.generateRefreshToken(user.getId(), user.getUsername());
+        // CV-D2：签发写 tv=user.tokenVersion（重置密码/禁用递增后旧令牌 40310 面）
+        int tv = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        String accessToken = tokenAuthService.generateAccessToken(user.getId(), user.getUsername(), tv);
+        String refreshToken = tokenAuthService.generateRefreshToken(user.getId(), user.getUsername(), tv);
 
         String redisKey = refreshTokenPrefix() + user.getId();
         redisTemplate.opsForValue().set(redisKey, refreshToken, REFRESH_TOKEN_TTL_DAYS, TimeUnit.DAYS);

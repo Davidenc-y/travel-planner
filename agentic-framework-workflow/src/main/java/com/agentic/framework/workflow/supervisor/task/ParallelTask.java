@@ -1,5 +1,7 @@
 package com.agentic.framework.workflow.supervisor.task;
 
+import com.agentic.framework.workflow.config.AgenticWorkflowProperties;
+
 import com.agentic.framework.workflow.supervisor.ParallelPreExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -34,35 +36,50 @@ public final class ParallelTask implements TaskComponent {
     private final String name; // 嵌套失败键命名空间（""=不前缀=扁平等价）
     private final int myDepth; // E-155：构造期静态声明深度，与 ctx.depth 失配=ISE（单源校验）
 
-    /** 扁平便捷构造（无命名空间；帽=committed 默认 2=E-155 现行为）。 */
+    /** 扁平便捷构造（无命名空间；CV-A8b（op1）：帽/深度改读配置缺省，不再硬编码）。 */
     public ParallelTask(List<TaskComponent> children, int myDepth) {
-        this("", children, myDepth, 2); // CO-E4：扇出帽经 4+1 参显式构造生效（缺省委托=帽 8 形态由显式构造承载）
+        this("", children, myDepth, AgenticWorkflowProperties.Task.defaultMaxDepth(),
+                AgenticWorkflowProperties.Task.defaultMaxFanout());
     }
 
     /** CO-E4：扇出帽构造（children,myDepth,maxDepth,maxFanout——旧构造器委托默认 8=零调用点破坏；
-     *  children.size()>maxFanout→构造期 ISE=并行缺口①守卫；生产扇出 2<帽 8=零行为）。 */
+     *  children.size()>maxFanout→构造期 ISE=并行缺口①守卫；生产扇出 2<帽 8=零行为）。
+     *  CV-A8b（op1）：扇出帽校验收敛至全参私有校验器=全部构造生效。 */
     public ParallelTask(List<TaskComponent> children, int myDepth, int maxDepth, int maxFanout) {
-        this("", children, myDepth, maxDepth);
-        if (children != null && children.size() > maxFanout) {
-            throw new IllegalStateException(
-                    "parallel fanout exceeded: children=" + children.size() + " > maxFanout=" + maxFanout);
-        }
+        this("", children, myDepth, maxDepth, maxFanout);
     }
 
-    /** CK-B5：命名空间省略+帽显式构造（调用点面：new ParallelTask(children, myDepth, maxDepth)）。 */
+    /** CK-B5：命名空间省略+帽显式构造（调用点面：new ParallelTask(children, myDepth, maxDepth)）。
+     *  CV-A8b（op1）：扇出帽=配置缺省（原可绕过面闭合）。 */
     public ParallelTask(List<TaskComponent> children, int myDepth, int maxDepth) {
-        this("", children, myDepth, maxDepth);
+        this("", children, myDepth, maxDepth, AgenticWorkflowProperties.Task.defaultMaxFanout());
     }
 
-    /** CK-B5：全参构造（帽经构造参数注入，调用点传 workflowProperties.getTask().getMaxDepth()）。 */
-    public ParallelTask(String name, List<TaskComponent> children, int myDepth, int maxDepth) {
+    /** CK-B5：全参构造（帽经构造参数注入，调用点传 workflowProperties.getTask().getMaxDepth()）。
+     *  CV-A8b（op1）：扇出帽在全部构造生效（本全参构造为唯一字段赋值通道=校验单点）。 */
+    public ParallelTask(String name, List<TaskComponent> children, int myDepth, int maxDepth,
+                        int maxFanout) {
         if (myDepth > maxDepth) {
             // E-155：构造期拒绝（禁运行期）——组合深度守卫
             throw new IllegalStateException("CI-E1/E-155 composite depth>" + maxDepth);
         }
+        if (children != null && children.size() > maxFanout) {
+            throw new IllegalStateException(
+                    "parallel fanout exceeded: children=" + children.size() + " > maxFanout=" + maxFanout);
+        }
         this.name = name == null ? "" : name;
         this.children = List.copyOf(Objects.requireNonNull(children, "children"));
         this.myDepth = myDepth;
+    }
+
+    /** CK-B5：name 版四参构造（CV-A8b（op1）：扇出帽=配置缺省——原绕过面闭合，校验仍单点）。 */
+    public ParallelTask(String name, List<TaskComponent> children, int myDepth, int maxDepth) {
+        this(name, children, myDepth, maxDepth, AgenticWorkflowProperties.Task.defaultMaxFanout());
+    }
+
+    /** CV-A8b（op2）：本组合命名空间读取面（嵌套子项键生成/冲突判定用）。 */
+    public String name() {
+        return name;
     }
 
     @Override
@@ -74,6 +91,8 @@ public final class ParallelTask implements TaskComponent {
             throw new IllegalStateException(
                     "CK-B5 depth mismatch: ctx=" + ctx.depth() + " declared=" + myDepth);
         }
+        // CV-A8b（op3）：单元线程中断面由 ParallelPreExecutor 提交面注册（真单元线程所在）；
+        // 本 worker 仅编排（join 阻塞非可中断点），视图不再重复注册
         List<CompletableFuture<ParallelPreExecutor.Outcome>> fs = children.stream()
                 .map(c -> CompletableFuture.supplyAsync(() -> c.execute(ctx.child()),
                         TaskExecutorsHolder.EXECUTOR))
@@ -98,7 +117,9 @@ public final class ParallelTask implements TaskComponent {
         Map<String, String> failures = new LinkedHashMap<>();
         int index = 0;
         for (CompletableFuture<ParallelPreExecutor.Outcome> f : fs) {
-            mergeOutcome(values, messages, failures, f.join(), name, index);
+            String childName = children.get(index) instanceof ParallelTask nestedChild
+                    ? nestedChild.name() : "";
+            mergeOutcome(values, messages, failures, f.join(), name, index, childName);
             index++;
         }
         log.info("[CompositeExec] children={} produced={} messages={} failures={}",
@@ -112,14 +133,29 @@ public final class ParallelTask implements TaskComponent {
                                      List<AssistantMessage> messages,
                                      Map<String, String> failures,
                                      ParallelPreExecutor.Outcome outcome,
-                                     String namespace, int childIndex) {
-        String prefix = namespace == null || namespace.isEmpty() ? "" : namespace + ".";
+                                     String namespace, int childIndex, String childName) {
+        boolean nested = namespace != null && !namespace.isEmpty();
+        // CV-A8b（op2）：嵌套面下无名子组合按子下标生成键命名空间（防同名互覆）；
+        // 有名子组合沿用 namespace 面（其内部已按自身 name 前缀）；扁平面（无命名空间）逐字等价
+        String prefix = nested
+                ? (childName == null || childName.isEmpty()
+                        ? namespace + "." + childIndex + "."
+                        : namespace + ".")
+                : "";
         for (Map.Entry<String, Object> e : outcome.values().entrySet()) {
-            values.put(prefix + e.getKey(), e.getValue());
+            String key = prefix + e.getKey();
+            Object prev = values.put(key, e.getValue());
+            if (prev != null) {
+                // CV-A8b（op2）：同名键冲突显式抛出（原静默覆盖=并行缺口）
+                throw new IllegalStateException("output_key_conflict: " + key);
+            }
         }
         messages.addAll(outcome.messages());
         for (Map.Entry<String, String> e : outcome.failures().entrySet()) {
-            failures.put(prefix + e.getKey(), e.getValue());
+            String key = prefix + e.getKey();
+            if (failures.put(key, e.getValue()) != null) {
+                throw new IllegalStateException("output_key_conflict: " + key);
+            }
         }
     }
 

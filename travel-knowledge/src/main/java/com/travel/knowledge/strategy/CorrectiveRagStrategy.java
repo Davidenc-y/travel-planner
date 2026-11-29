@@ -64,7 +64,7 @@ public class CorrectiveRagStrategy implements com.agentic.framework.rag.strategy
 
         // Step 1: 原始 query 检索
         List<SearchResult> initialResults = (List<SearchResult>) baseStrategy.retrieve(new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),
-                java.util.Map.of("intent", intent)).withIntentPayload(intent), topK);
+                java.util.Map.of()).withIntentPayload(intent), topK); // CV-I1⑤：attrs 旧键退役
         log.info("[CorrectiveRAG] 初始检索 {} 条", initialResults.size());
 
         // Step 2: 检查质量
@@ -88,7 +88,7 @@ public class CorrectiveRagStrategy implements com.agentic.framework.rag.strategy
 
         // Step 4: 重写后检索
         List<SearchResult> correctedResults = (List<SearchResult>) baseStrategy.retrieve(new com.agentic.framework.rag.model.RagQuery(correctedIntent.rawQuery(),
-                java.util.Map.of("intent", correctedIntent)).withIntentPayload(correctedIntent), topK);
+                java.util.Map.of()).withIntentPayload(correctedIntent), topK); // CV-I1⑤：attrs 旧键退役
         log.info("[CorrectiveRAG] 重写后检索 {} 条", correctedResults.size());
 
         // Step 5: 合并去重

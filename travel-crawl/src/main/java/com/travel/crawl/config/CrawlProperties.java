@@ -125,6 +125,40 @@ public class CrawlProperties {
         @NotEmpty(message = "travel.crawl.amap.cities must be configured in yml (E-148 single-source)")
         private List<String> cities = new ArrayList<>();
 
+        /** CV-G2b：扩展层键（默认空；catalog enabled 时并入=cities 内联不读） */
+        private List<String> citiesExtra = new ArrayList<>();
+
+        public List<String> getCitiesExtra() {
+            return citiesExtra;
+        }
+
+        public void setCitiesExtra(List<String> citiesExtra) {
+            this.citiesExtra = citiesExtra;
+        }
+
+        /** CV-G2b：catalog enabled → cities = catalog 四级面（municipality/sar/prefecture/
+         *  provinceAdministered）∪ cities-extra；city-adcodes=审计段 generate_city_adcodes.py 面 */
+        @jakarta.annotation.PostConstruct
+        void mergeCatalogCities() {
+            if (cityCatalog == null || !cityCatalog.isEnabled()) {
+                return;
+            }
+            java.util.LinkedHashSet<String> levels = new java.util.LinkedHashSet<>(
+                    java.util.Set.of("municipality", "sar", "prefecture", "provinceAdministered"));
+            java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(citiesExtra);
+            for (String name : cityCatalog.cities()) {
+                com.travel.common.geo.CityCatalog.Entry e = cityCatalog.byName(name);
+                if (e != null && levels.contains(e.level())) {
+                    merged.add(name);
+                }
+            }
+            cities = new java.util.ArrayList<>(merged);
+        }
+
+        /** CV-G2b：城市目录（optional 注入面） */
+        @org.springframework.beans.factory.annotation.Autowired(required = false)
+        private com.travel.common.geo.CityCatalog cityCatalog;
+
         /** POI 类型（景点） */
         private String types = "110000";
 
@@ -147,6 +181,29 @@ public class CrawlProperties {
         /** CK-D2c：type→[关键词表] 有序匹配（deriveTags 兜底词族+deriveType 分类词迁入；
          *  空=fail-fast——影响入库 type 正确性禁静默，方案回滚面声明）。 */
         private Map<String, List<String>> typeDeriveRules = new LinkedHashMap<>();
+
+        /** CV-B6（op1）：计分并列优先序（缺省=type-derive-rules 既有顺序）。 */
+        private List<String> typeDerivePriority = new ArrayList<>();
+
+        /** CV-B6（op1）：零命中兜底类型（缺省=既有 fallback-type 值面）。 */
+        private String typeDeriveFallback;
+
+        public List<String> getTypeDerivePriority() {
+            return typeDerivePriority;
+        }
+
+        public void setTypeDerivePriority(List<String> typeDerivePriority) {
+            this.typeDerivePriority = typeDerivePriority == null
+                    ? new ArrayList<>() : typeDerivePriority;
+        }
+
+        public String getTypeDeriveFallback() {
+            return typeDeriveFallback;
+        }
+
+        public void setTypeDeriveFallback(String typeDeriveFallback) {
+            this.typeDeriveFallback = typeDeriveFallback;
+        }
 
         public Map<String, List<String>> getTypeDeriveRules() {
             return typeDeriveRules;

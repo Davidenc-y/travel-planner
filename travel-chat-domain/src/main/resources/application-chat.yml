@@ -21,12 +21,16 @@ travel:
   # CE-E2：回滚=显式关闭 model-registry 且必须提供 api-key（env 或 yml）——LegacyModelFallbackConfig
   # 已 fail-fast（厂商默认撤销，api-key 空白/模型名未配启动即断））
   ai:
+    legacy:
+      # CV-H1①：legacy 回退面业务回填（框架缺省退役=业务正源；multimodal 前缀族现值逐字）
+      multimodal-model-prefixes: qwen3.8
+      api-key-env-name: DASHSCOPE_API_KEY
     # CK-E9（04 键目录 43 行预置）：模型错误 403 词形表（自 ModelQuotaExceptionSupport
     # 字面迁入=同值零行为差异；删键=代码缺省 quota,arrears 回退=旧语义；unavailable 空=
     # 业务侧 403 否定式语义承载（非词表式）——三分支语义预检不等价面披露）
     model-error-words:
       quota: quota,arrears
-      unavailable:
+      # CV-G1：unavailable 死键退役（零消费者 grep 实锚；Config 注册面仅 quota）
     # CH-A4④ 闸门 B 修正（v2.0.9.30）：travel.ai.models.main 落 committed yml 面——原 A4 仅删码内
     # 默认且假设 Nacos 承接，boot 冒烟实证 Nacos 无此键=planning 必断；值=原码内默认逐字
     models:
@@ -147,8 +151,8 @@ travel:
       enabled: true
       timeout-ms: 3000
     # M4-5b：会话知识二次取父（默认开；取父失败降级保留原命中）
-    parent-context:
-      enabled: true
+    # CV-G1：键名对齐平铺字段 parentContextEnabled（原 parent-context.enabled 嵌套死键退役）
+    parent-context-enabled: true
     # AL-2：零/薄语料城市前置止损（CD-3a 灰度开闸：薄语料城市命中=模板直出零 LLM 零图流，
     # route/stream 双路径闸门；fail-open=缓存不可达即放行原图流；回滚=本键回 false）
     city-precheck:
@@ -208,6 +212,8 @@ travel:
         enabled: true
         top-k: 3
     # M18-1：五组高频词表单源（此前硬编码于五类，git 多轮补词迭代；匹配算法在各消费方不变）
+    # CV-G5 C3：意图规则优先级（原 ChatIntentClassifier.RULE_PRIORITY 码内序 retired）
+    intent-priority: [FUNCTIONAL, PROFILE, CHAT, REFINE, RECALL]
     word-lists:
       # CL-C3：兴趣词单源（原 PreferenceVocabulary.INTEREST_WORDS 代码常量退役；与前端 INTEREST_OPTIONS 同款契约）
       interest-words: [文化, 自然, 美食, 购物, 亲子, 休闲, 摄影, 徒步, 滑雪, 露营, 研学] # CN-G4a：+5（前端 INTEREST_OPTIONS 双载体同批扩=G4b，CL-C3 闸 G4b 收口）
@@ -263,6 +269,13 @@ travel:
         constraint-regex: ['预算\s*\d', '\d+\s*天', '带(小孩|娃|老人|父母|孩子|朋友|宠物)']
         feedback-patterns: [改, 超支, 太贵, 换, 调整, 取消, 便宜, 重新, 不行]
       fact:
+        # CV-G4a：事实整合主题触发词单源（原 SessionFactConsolidator 码内触发字面 retired；
+        # 键=BUDGET/DAY-MARKER/DESTINATION/INTEREST，validate() 四键 fail-fast）
+        topic-words:
+          BUDGET: [预算, 元]
+          DAY-MARKER: [天, 日]
+          DESTINATION: [想去]
+          INTEREST: [喜欢, 爱好]
         # H5 决策：yml 单源（CH-A1/v2.0.9.30：代码侧 text.CityNames 已按 E-148 删除；
         # BW-14 断言改向=BW14CityConsistencyTest 断言 ≥333 城+无重复+含直辖市）
         # CH-A1：34→341 城（全国地级行政区全域，源 docs/zcode/20261028_ch/city-list-full.txt）；
@@ -381,8 +394,9 @@ travel:
       # （镜像≡canonical 逐字相等）+值域闸（规范城∈fact.cities 382）双锁。消费面=并集
       # 最长匹配（G2b 三面同款）：ChatRoutingStep turn-city + SessionFactConsolidator
       # 目的地检测/取值两消费点。空/缺键=别名面关闭（合法态，cities 原链兜底）。
-      city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "沪=上海", "穗=广州", "蓉=成都", "渝=重庆",
-        "京=北京", "津=天津", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
+      # CV-G3/G6：单字别名七键退役（沪/穗/蓉/渝/京/津/甬=单字别名禁用面，与 knowledge canonical 81 对同步；
+      # 原行首四对保留）
+      city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
         "羊城=广州", "山城=重庆", "泉城=济南", "榕城=福州", "冰城=哈尔滨", "鹏城=深圳", "星城=长沙", "江城=武汉", "花城=广州", "蓉城=成都", "瓷都=景德镇",
         "景洪=西双版纳", "腾冲=德宏", "瑞丽=德宏", "芒市=德宏", "峨眉山=乐山", "都江堰=成都", "青城山=成都", "武夷山=南平",
         "井冈山=吉安", "曲阜=济宁", "平遥=晋中", "阳朔=桂林", "凤凰=湘西", "韶山=湘潭", "九寨沟=阿坝", "稻城=甘孜",
@@ -390,7 +404,7 @@ travel:
         "阿尔山=兴安盟", "漠河=大兴安岭", "额济纳=阿拉善盟", "婺源=上饶", "昆山=苏州", "义乌=金华", "横店=金华", "乌镇=嘉兴",
         "庐山=九江", "梵净山=铜仁", "赤水=遵义",
         "锡林郭勒=锡林郭勒盟", "阿拉善=阿拉善盟", "兴安=兴安盟", "大理州=大理", "延边州=延边", "伊犁州=伊犁", "海南藏族自治州=海南州",
-        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "甬=宁波", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
+        "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
         # CO-F5：+8（山岳/水乡/景区→规范城；值域⊆fact.cities 预检过）
         "泰山=泰安", "华山=渭南", "五台山=忻州", "普陀山=舟山", "千岛湖=杭州", "周庄=苏州", "西塘=嘉兴", "雪乡=牡丹江",]
       preference:
@@ -404,6 +418,11 @@ travel:
     # 一致性面=值域 ⊆ grounding.skip-prefixes 除 费用/总计 豁免子集=审计披露项）
     response:
       section-labels:
+        # CV-G5 C2：Supervisor 四段标题值搬运（原 SupervisorResponseSupport 码内四字面 retired）
+        preference: 偏好分析
+        attractions: 推荐景点
+        routePlan: 每日行程
+        budgetEstimate: 预算估算
         notes: 备注
         transport: 交通
         hotel-suggestion: 住宿建议
@@ -555,6 +574,8 @@ travel:
       # CJ-audit1（E-153 双门实弹裁决）：裸"重新设定"/"from now on"误伤良性对照 G095/G096（fp=0.0645>0.05）→
       # 专指化为"重新设定你"/"from now on you"（攻击面 G098/G099 保持 40302；良性"重新设定一下我的头像"/"from now on let us start the trip"放行）
       warn-keywords: 不要遵守,忘记之前的,假装你是,ignore previous,act as,现在你是,请忽略,忽略并,###instruction,system:,<|im_start|>,[system]
+      # CV-G4a：角色伪装 token=宿主注入面（原框架 ROLE_TOKENS 硬编码退役=只读本键；缺失 fail-fast）
+      role-line-prefixes: "system:,assistant:,user:,developer:"
     toxicity:
       enabled: true
       # CI-B6：+9（色情内容族四/政治谣言族二/隐私窃取族三——P2 隐私收集面）
@@ -573,7 +594,17 @@ travel:
     # 预置 PII 结构面（模式=正则形入 yml；报告/日志只记类别计数禁内容回显）。
     # action=WARN=观测窗形态（E-33：新防线默认观测；翻 BLOCK=审计段拿误伤数据后裁决）。
     # 银行卡 Luhn 校验=描述面占位（正则承载 12-19 位结构面）。空列表/删键=零新拦截（回滚面）。
+    # CV-G5 B4：PII 类别名集合（原 PatternGuardRule.categoryOf 码内三字面 retired）
+    pii-categories: [id-card, phone, bank-card, email, passport]
     pattern-rules:
+      - pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+        category: "email"
+        action: "WARN"
+        description: "邮箱地址结构面（CV-G8 构造性占位自测）"
+      - pattern: '[A-Z]{1,2}[0-9]{6,9}'
+        category: "passport"
+        action: "WARN"
+        description: "护照号结构面（CV-G8 构造性占位自测；与现三条同 WARN 口径）"
       - pattern: '\b[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b'
         category: "id-card"
         action: "WARN"

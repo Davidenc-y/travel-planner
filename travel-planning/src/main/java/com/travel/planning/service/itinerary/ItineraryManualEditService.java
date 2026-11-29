@@ -7,6 +7,7 @@ import com.travel.common.entity.itinerary.ItineraryVersion;
 import com.travel.common.enums.ItineraryStatus;
 import com.travel.common.enums.SessionStatus;
 import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.core.content.PromptSanitizers; // BZ-1a: migrated from travel.common.util
 import com.agentic.framework.core.content.PatternProvider; // BZ-1a: migrated, bean via GuardDomainConfig bridge
 import com.travel.memory.sessionstore.SessionStorePort;
@@ -97,7 +98,7 @@ public class ItineraryManualEditService {
             ItineraryContentEditRequest request) {
         Itinerary existing = itineraryMapper.selectById(itineraryId);
         if (existing == null) {
-            throw new BusinessException(40401, "行程不存在: " + itineraryId);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "行程不存在: " + itineraryId);
         }
         if (!userId.equals(existing.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
@@ -128,7 +129,7 @@ public class ItineraryManualEditService {
                 java.math.BigDecimal.valueOf(total), days.size(), existing.getBudget(), newStartDate,
                 currentVersion);
         if (rows <= 0) {
-            throw new BusinessException(40913, "行程已被并发修改，请刷新后重试");
+            throw new BusinessException(ErrorCode.ITINERARY_VERSION_CONFLICT, "行程已被并发修改，请刷新后重试");
         }
         // BY-3a④（R1-4 改道）：主表 days/start_date 独立更新（updateCompleted patch 体禁改——
         // M28-7 时序契约；budget 不动=用户约束语义；startDate 仅非空才写，防边缘置 null）。
@@ -304,14 +305,14 @@ public class ItineraryManualEditService {
         String status = existing == null ? null : existing.getStatus();
         if (!ItineraryStatus.GENERATED.name().equals(status)
                 && !ItineraryStatus.CONFIRMED.name().equals(status)) {
-            throw new BusinessException(40912, "行程当前状态不支持手动编辑: status=" + status);
+            throw new BusinessException(ErrorCode.ITINERARY_NOT_EDITABLE, "行程当前状态不支持手动编辑: status=" + status);
         }
     }
 
     /** ② 结构守卫：days 1~30、每行 name 非空、timeSlot 格式（空天合法）。 */
     private void validateStructure(List<EditableDay> days) {
         if (days.isEmpty() || days.size() > MAX_DAYS) {
-            throw new BusinessException(40001, "行程天数须在 1~" + MAX_DAYS + " 之间: " + days.size());
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "行程天数须在 1~" + MAX_DAYS + " 之间: " + days.size());
         }
         for (int i = 0; i < days.size(); i++) {
             EditableDay day = days.get(i);
@@ -319,27 +320,27 @@ public class ItineraryManualEditService {
             if (day.date() != null && !day.date().isBlank()) {
                 String d = day.date().trim();
                 if (!DATE.matcher(d).matches()) {
-                    throw new BusinessException(40001, "第" + (i + 1) + "天日期格式须为 yyyy-MM-dd: " + d);
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "第" + (i + 1) + "天日期格式须为 yyyy-MM-dd: " + d);
                 }
                 try {
                     LocalDate.parse(d);
                 } catch (DateTimeParseException e) {
-                    throw new BusinessException(40001, "第" + (i + 1) + "天日期无法解析: " + d);
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "第" + (i + 1) + "天日期无法解析: " + d);
                 }
             }
             List<EditableAttraction> attractions = day.attractions() == null ? List.of() : day.attractions();
             for (EditableAttraction a : attractions) {
                 if (a.name() == null || a.name().isBlank()) {
-                    throw new BusinessException(40001, "第" + (i + 1) + "天存在未填名称的行程行");
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "第" + (i + 1) + "天存在未填名称的行程行");
                 }
                 if (a.timeSlot() != null && !a.timeSlot().isBlank()) {
                     if (!SLOT.matcher(a.timeSlot()).matches()) {
-                        throw new BusinessException(40001,
+                        throw new BusinessException(ErrorCode.BAD_REQUEST,
                                 "第" + (i + 1) + "天「" + a.name() + "」时间格式须为 HH:mm-HH:mm: " + a.timeSlot());
                     }
                     // BY-3a③（J-7）：start<end 硬校验（格式已过，parseRange null⇔start>=end）
                     if (parseRange(a.timeSlot()) == null) {
-                        throw new BusinessException(40001,
+                        throw new BusinessException(ErrorCode.BAD_REQUEST,
                                 "第" + (i + 1) + "天「" + a.name() + "」时间起点须早于终点: " + a.timeSlot());
                     }
                 }
@@ -391,7 +392,7 @@ public class ItineraryManualEditService {
                 .collect(Collectors.toMap(r -> r.getName().trim(), Function.identity(), (a, b) -> a));
         List<String> unresolved = names.stream().filter(n -> !byName.containsKey(n)).toList();
         if (!unresolved.isEmpty()) {
-            throw new BusinessException(40909, "以下地点未在目的地「" + destination + "」解析到: "
+            throw new BusinessException(ErrorCode.ITINERARY_ATTR_UNRESOLVED, "以下地点未在目的地「" + destination + "」解析到: "
                     + unresolved);
         }
         return byName;
@@ -413,7 +414,7 @@ public class ItineraryManualEditService {
             }
         }
         if (!conflicts.isEmpty() && !confirmedOverlap) {
-            throw new BusinessException(40910, "同日行程时间重叠（确认保留请重试 confirmedOverlap=true）: "
+            throw new BusinessException(ErrorCode.ITINERARY_TIME_OVERLAP, "同日行程时间重叠（确认保留请重试 confirmedOverlap=true）: "
                     + String.join("; ", conflicts));
         }
     }
@@ -439,7 +440,7 @@ public class ItineraryManualEditService {
                     continue;
                 }
                 if (slot[0] < open[0] || slot[1] > open[1]) {
-                    throw new BusinessException(40911, "第" + (i + 1) + "天「" + a.name() + "」"
+                    throw new BusinessException(ErrorCode.ITINERARY_TIME_OUT_OF_HOURS, "第" + (i + 1) + "天「" + a.name() + "」"
                             + a.timeSlot() + " 超出开放时间 " + row.getOpenHoursNorm() + "（raw: "
                             + row.getOpenHours() + "）");
                 }

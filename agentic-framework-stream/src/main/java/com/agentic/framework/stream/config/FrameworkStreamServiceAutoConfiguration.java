@@ -15,8 +15,8 @@ import org.springframework.context.annotation.Bean;
  * CM-E9：stream service 四类装配迁移（@Component→@Bean；独立 AutoConfig——
  * FrameworkStreamAutoConfiguration 的 BE-5b"零 service @Bean"审计约束语义不碰）。
  *
- * <p><b>选择性装配语义保持（关键判据）</b>：既有装配=planning 经 ChatStreamMarker 扫描锚
- * 装配全部四类、knowledge 经显式 @Import 仅装配 SseStreamAdapter+StreamPayloadMapper 两适配
+ * <p><b>选择性装配语义保持（关键判据）</b>：本类=AutoConfiguration.imports 自动装配承载
+ * （原宿主 ChatStreamMarker 扫描锚退役）；语义面=planning 全四类、knowledge 经显式 @Import 仅装配 SseStreamAdapter+StreamPayloadMapper 两适配
  * 且禁 service 子包（chat-domain 依赖 bean 在 knowledge 无上下文=强注即启动失败，BE-5b 硬约束）。
  * 本类以 {@code @ConditionalOnBean(ChatStreamExecutor.class)} 承载同语义：ChatStreamExecutor
  * 实现=chat-domain bean（planning ChatDomainMarker 扫描供给；knowledge 无）→ planning 全四类、
@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Bean;
  * 按装配依赖序补齐（FrameworkCancellationAutoConfiguration=registry 供给先置）。</p>
  */
 @AutoConfiguration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.stream", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2③：可配置关闭（缺省恒开语义保持）
 @ConditionalOnBean(ChatStreamExecutor.class)
 @AutoConfigureAfter(com.agentic.framework.stream.config.FrameworkCancellationAutoConfiguration.class)
 public class FrameworkStreamServiceAutoConfiguration {

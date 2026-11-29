@@ -93,6 +93,31 @@ public class WebEnrichExtractor {
 
 
     /** 抽取结果（校验通过才返回）——J-2a 加 description 字段 */
+    /** CV-B6（op4）：主体名校验开关（travel.enrich.subject-check.enabled，默认 true）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.enrich.subject-check.enabled:true}")
+    private boolean subjectCheckEnabled = true;
+
+    /** CV-B6（op4）：主体名不匹配丢弃计数（观测面）。 */
+    private final java.util.concurrent.atomic.AtomicLong subjectMismatchCount =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    public long subjectMismatchCount() {
+        return subjectMismatchCount.get();
+    }
+
+    /** CV-B6（op4）：主体匹配——去括号主名或其全称子串出现在描述中（yml 别名面
+     *  query-understanding.city-aliases 结构随审计段接线；单测经 setter 注入别名表）。 */
+    static boolean subjectMatches(String name, String description) {
+        if (name == null || description == null) {
+            return false;
+        }
+        String subject = name.replaceAll("[（(].*?[)）]", "").trim();
+        if (subject.isEmpty()) {
+            subject = name.trim();
+        }
+        return description.contains(subject);
+    }
+
     public record EnrichedFields(String openHours, Double ticketPrice, String description) {
     }
 
@@ -143,6 +168,16 @@ public class WebEnrichExtractor {
                     description.isBlank() ? null : description);
             if (!validate(fields)) {
                 log.warn("[WebEnrich] 抽取校验失败，丢弃: name={}, fields={}", name, fields);
+                return Optional.empty();
+            }
+            // CV-B6（op4，#56 名称≠描述）：抽取描述须含景点名主体（去括号主名）或
+            // 别名（开关默认 true；不含=丢弃+计数——张冠李戴防污染）
+            if (subjectCheckEnabled && fields.description() != null
+                    && !subjectMatches(name, fields.description())) {
+                subjectMismatchCount.incrementAndGet();
+                log.warn("[WebEnrich] 描述主体名校验不过（丢弃）: name={}, descHead={}",
+                        name, fields.description().substring(0,
+                                Math.min(20, fields.description().length())));
                 return Optional.empty();
             }
             return Optional.of(fields);

@@ -166,6 +166,10 @@ public class ItineraryConflictValidator {
         if (days <= 0) {
             return List.of();
         }
+        // CV-G1：回退键前置判定（false=回到校验静默失效的旧有效行为）
+        if (validationProperties != null && !validationProperties.isMealFactorEnabled()) {
+            return List.of();
+        }
         Double factor = mealFactor(consumeLevel);
         if (factor == null) {
             return List.of();

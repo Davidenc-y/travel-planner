@@ -79,8 +79,10 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                 guardProperties.getPromptInjection().getBlockKeywords() == null
                         ? 0 : guardProperties.getPromptInjection().getBlockKeywords().size(),
                 guardProperties.getToxicity().isEnabled(),
-                guardProperties.getToxicity().getBlockKeywords() == null
-                        ? 0 : guardProperties.getToxicity().getBlockKeywords().size(),
+                // CV-I2①：族聚合计数（CT-E2① 族键 Map 单源；blockKeywords 骨架字段随本拍退役）
+                guardProperties.getToxicity().getFamilies() == null ? 0
+                        : guardProperties.getToxicity().getFamilies().values().stream()
+                                .mapToInt(java.util.List::size).sum(),
                 parallelDispatchEnabled));
         // CP-C2：双真披露（一行，纯断言零行为）；audit2（CR 审计段）文案同步——CR-A8 后
         // 流式确定性优先相已复用 dispatchGraph 并行管线（E-185 同源），原"流式保持串行"表述失实

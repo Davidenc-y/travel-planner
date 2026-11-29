@@ -126,7 +126,7 @@ public class TravelProfileServiceImpl implements TravelProfileService {
     public TravelProfile getByUserId(Long userId) {
         // F52：防御脏 userId，避免以 user_id=0 新建垃圾画像。
         if (userId == null || userId <= 0) {
-            throw new BusinessException(40101, "用户未登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户未登录");
         }
         // F69/B3-3：读-改-写整段按 userId 串行化（可重入），避免并发写同一画像行 lost update
         // X-7b→BD-audit1：synchronized→LockPort→@AgenticLock（同一 LockPort 端口，注解化=门面糖）

@@ -3,9 +3,9 @@ package com.agentic.framework.rag.support.metrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import org.springframework.stereotype.Component;
 
 import java.util.concurrent.TimeUnit;
+import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
  * RAG 路由指标（F44/P3：路由可观测，供 auto 路由 A/B 对比）。
@@ -163,7 +163,7 @@ public class RagRoutingMetrics {
      * M8-2：记录一次检索链路降级事件（reason：es_fail/milvus_fail/empty_relax/enrich_fail）。
      *
      * <p>背景：检索失败静默降级空数组时系统「看起来正常」，LLM 实际处于无约束编造状态；
-     * 本计数让降级事件可观测（Actuator /metrics + 日志），与 t_agent_trace DEGRADED 互补。</p>
+     * 本计数让降级事件可观测（Actuator /metrics + 日志），与宿主侧 trace 表的 DEGRADED 记录互补。</p>
      */
     public void recordDegraded(String reason) {
         Counter.builder("rag.routing.degraded")
@@ -171,6 +171,7 @@ public class RagRoutingMetrics {
                 .register(registry)
                 .increment();
         degraded.increment();
+        DegradationRecorder.shared().record("rag_" + reason);
     }
 
     /** AF-2a：记录一次 Tavily IOException 重试（重发前计数，recordRerank 同款模式）。 */

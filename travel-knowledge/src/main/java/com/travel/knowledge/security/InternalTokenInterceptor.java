@@ -33,9 +33,33 @@ public class InternalTokenInterceptor implements HandlerInterceptor {
         this.internalTokenSupport = internalTokenSupport;
     }
 
+    /** CV-F6（op3）：匿名只读回退键（默认 false=全部内部）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.knowledge.public-read-enabled:false}")
+    private boolean publicReadEnabled;
+
+    /** 测试缝（包内静态判定面直测）。 */
+    static boolean isLlmTriggerPathForTest(String uri) {
+        return isLlmTriggerPath(uri);
+    }
+
+    /** LLM 触发面判定（回退键不豁免）。 */
+    private static boolean isLlmTriggerPath(String uri) {
+        return uri.startsWith("/api/v1/rag/search")
+                || uri.startsWith("/api/v1/attractions/search")
+                || uri.startsWith("/api/v1/attractions/stream");
+    }
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         String header = request.getHeader(GrayFlags.HEADER_INTERNAL_TOKEN);
+        // CV-F6（op3）：回退键面——public-read-enabled=true 时 attractions GET 恢复匿名
+        // （旧行为）；rag/** 与 attractions 的 search|stream（LLM 触发面）任何情况下
+        // 都必须内部令牌（不在豁免面）
+        if (publicReadEnabled && "GET".equalsIgnoreCase(request.getMethod())
+                && request.getRequestURI().startsWith("/api/v1/attractions/")
+                && !isLlmTriggerPath(request.getRequestURI())) {
+            return true;
+        }
         try {
             internalTokenSupport.requireValid(header);
         } catch (BusinessException e) {

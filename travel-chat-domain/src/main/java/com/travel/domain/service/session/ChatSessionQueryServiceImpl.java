@@ -1,5 +1,6 @@
 package com.travel.domain.service.session;
 
+import com.travel.domain.service.support.SessionOwnership;
 import com.travel.domain.service.chat.ChatService;
 
 
@@ -77,14 +78,7 @@ public class ChatSessionQueryServiceImpl implements ChatSessionQueryService {
     }
 
     private ChatSession requireOwnedSession(Long userId, String sessionId) {
-        if (userId == null || userId <= 0) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED.code(), ErrorCode.UNAUTHORIZED.message());
-        }
-        ChatSession session = chatPersistenceStep.requireSession(sessionId);
-        if (!userId.equals(session.getUserId())) {
-            throw new BusinessException(ErrorCode.SESSION_ACCESS_DENIED.code(),
-                    ErrorCode.SESSION_ACCESS_DENIED.message());
-        }
-        return session;
+        // CV-H6④：守卫单点收敛（原四副本逐字同体 private 面委托 SessionOwnership）
+        return SessionOwnership.requireOwnedSession(chatPersistenceStep, userId, sessionId);
     }
 }

@@ -14,9 +14,9 @@ import java.lang.annotation.Target;
  * 框架记忆复合条件（BG-4b，装配风格参照 spring-cloud-commons:ConditionalOnDiscoveryEnabled——E-70）。
  *
  * <p>语义：类路径存在 StringRedisTemplate（RedisSummaryStoreAdapter bean 真实依赖）且
- * {@code agentic.memory.enabled} 缺省或为 true 时装配。既有 {@code legacy 旧键*}/
- * {@code legacy 旧键*}/{@code legacy 旧键*}/{@code legacy 旧键*}/
- * {@code legacy 旧键*} 键原样保留零触碰（E-71/红线⑧；@Value 直读点留 BG-5 兼容层统一）。</p>
+ * {@code agentic.memory.enabled} 缺省或为 true 时装配。既有 {@code 迁移期旧键族}/
+ * {@code 迁移期旧键族}/{@code 迁移期旧键族}/{@code 迁移期旧键族}/
+ * {@code 迁移期旧键族} 键原样保留零触碰（E-71/红线⑧；@Value 直读点留 BG-5 兼容层统一）。</p>
  *
  * @author david_ency
  * @since 1.0-SNAPSHOT

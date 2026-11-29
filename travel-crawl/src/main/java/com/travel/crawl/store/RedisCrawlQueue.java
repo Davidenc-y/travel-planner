@@ -61,7 +61,7 @@ public class RedisCrawlQueue implements CrawlQueue {
         try {
             String payload = mapper.writeValueAsString(items);
             // CN-E8：XADD maxlen(10000).approximateTrimming(true)——流无界增长防面
-            // （先例实锚：WritebackDlqStore.java:61 / RedisStreamEventBus.java:75 同款）
+            // （先例实锚：EventDlqStore.java:61 / RedisStreamEventBus.java:75 同款）
             redis.opsForStream().add(
                     org.springframework.data.redis.connection.stream.StreamRecords
                             .string(Collections.singletonMap(FIELD, payload))

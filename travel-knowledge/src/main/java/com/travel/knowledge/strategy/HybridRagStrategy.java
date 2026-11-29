@@ -79,10 +79,12 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     protected com.travel.knowledge.rag.expander.QueryExpander queryExpander;
     protected com.travel.knowledge.rag.quality.ExactMatchBoostRule exactMatchBoostRule;
 
-    /** BV-1：intent 经 RagQuery attrs 每请求下传（原单例字段 currentIntent 已消除——E-113 跨请求串台） */
-    private static final String ATTR_INTENT = "intent";
-
     private final EsDocumentStore esStore;
+    /** CV-E1：选择期 rating 装入的侧账（docId→rating；每轮检索前清空；并发写=线程安全面） */
+    private final java.util.concurrent.ConcurrentMap<String, Double> esRatingByDoc = new java.util.concurrent.ConcurrentHashMap<>();
+    /** CV-E5：doc 真实 source 侧账（ES doc source 字段 amap/manual/web_enrich；缺=null=tie-break 不动作） */
+    private final java.util.concurrent.ConcurrentMap<String, String> esSourceByDoc = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<String, Double> knnRatingByDoc = new java.util.concurrent.ConcurrentHashMap<>();
     private final EmbeddingModel embeddingModel;
     private final MilvusVectorStore milvusStore;
     /** CI-A5：集合名经 MilvusConfig 单源（原 private 常量副本退役）；D2 桥接迁移保留本注入。 */
@@ -131,6 +133,10 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     boolean parallelRetrieval;
 
     /** AJ-2a：单路独立超时 ms（E-58 各路独立 orTimeout；默认 4s=不超现状串行上界；包内可见=单测直设面） */
+    /** CV-E2：ES/Milvus 并列分确定性开关（默认 false=现返回序）。 */
+    @Value("${travel.rag.es.tie-break-enabled:false}")
+    private boolean esTieBreakEnabled;
+
     @Value("${travel.rag.parallel-retrieval.parallel-timeout-ms:4000}")
     long parallelTimeoutMs;
 
@@ -289,17 +295,18 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         // CJ-E5 轮一：intent 经 port 面 withIntentPayload 挂载（attrs "intentPayload" 键；
         // 解包 cast 在业务侧 intentFrom——中立性：框架零业务类型 import）
         List<? extends RagResult> out = super.retrieve(
-                new com.agentic.framework.rag.model.RagQuery(raw, java.util.Map.of(ATTR_INTENT, intent))
+                // CV-I1⑤：attrs 旧键退役（intentPayload 单源挂载；生产者已全量双写经预检确证）
+                new com.agentic.framework.rag.model.RagQuery(raw, java.util.Map.of())
                         .withIntentPayload(intent), topK);
         @SuppressWarnings("unchecked")
         List<SearchResult> typed = (List<SearchResult>) out;
         return typed;
     }
 
-    /** BV-1：从 RagQuery attrs 取本请求意图快照（无=SPI/直构路径，空意图语义同原 null 分支） */
+    /** BV-1：从 RagQuery 取本请求意图快照（无=SPI/直构路径，空意图语义同原 null 分支） */
     private static QueryIntent intentFrom(com.agentic.framework.rag.model.RagQuery query) {
-        // CJ-E5 轮一：port 面 intentPayload 优先（解包 cast 在业务侧=中立性裁定），attrs 旧键兼容
-        Object v = query.intentPayload() != null ? query.intentPayload() : query.attrs().get(ATTR_INTENT);
+        // CV-I1⑤：attrs 旧键回退分支退役（intentPayload 单源；四生产者双写经预检确证）
+        Object v = query.intentPayload();
         return v instanceof QueryIntent qi ? qi : null;
     }
 
@@ -335,7 +342,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                 && qualityProperties.isExactMatchBoost()
                 ? exactMatchBoostRule.apply(selected, rawQuery,
                         qualityProperties.isExactMatchContainBoost(),
-                        qualityProperties.getExactMatchContainMinNameLen())
+                        qualityProperties.getExactMatchContainMinNameLen(),
+                        qualityProperties.isExactMatchNormalize())
                 : selected;
     }
 
@@ -354,7 +362,8 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                 && qualityProperties.isExactMatchContainBoost()
                 ? exactMatchBoostRule.apply(pool, rawQuery,
                         qualityProperties.isExactMatchContainBoost(),
-                        qualityProperties.getExactMatchContainMinNameLen())
+                        qualityProperties.getExactMatchContainMinNameLen(),
+                        qualityProperties.isExactMatchNormalize())
                 : pool;
     }
 
@@ -442,6 +451,10 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         List<RRFusion.FusionResult> fused;
         if (!parallelRetrieval) {
             // AJ-2a 串行分支：现状代码逐字保留禁重排（P0⑯）
+            // CV-E1：每轮清空 rating 侧账（上一轮残留防串轮）
+            esRatingByDoc.clear();
+            knnRatingByDoc.clear();
+            esSourceByDoc.clear();
             SpanCollector.Span bm25Span = spanCollector.start("bm25", "retrieval");
             // AN-2：串行调用体限时包裹（只包调用体不改结构=P0⑳；span start/end 主线程词面零触碰）
             List<RRFusion.ScoredItem> bm25Results = syncBoundedGet("bm25", () -> bm25Search(intent, poolSize, constraint));
@@ -467,6 +480,10 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             // AJ-2a 双路并行（E-58 失败面收敛）。span 主线程模式（P0⑮）：两路 span 的
             // start/end 均在主线程、闭包仅捕获引用，工作线程零 trace 调用（knnMultiQuery
             // 内部 expand 子 span 经工作线程 null 安全跳过=并行态已知观测缺口，记录无损坏）。
+            // CV-E1：每轮清空 rating 侧账（上一轮残留防串轮）
+            esRatingByDoc.clear();
+            knnRatingByDoc.clear();
+            esSourceByDoc.clear();
             SpanCollector.Span bm25Span = spanCollector.start("bm25", "retrieval");
             SpanCollector.Span knnSpan = spanCollector.start("knn", "retrieval");
             AtomicReference<Throwable> bm25Failure = new AtomicReference<>();
@@ -518,7 +535,13 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                         .keywords(f.keywords())
                         .sourceDate(f.sourceDate())
                         .imageUrl(f.imageUrl())
-                        .source("hybrid")
+                        // CV-E1：选择期 rating 装入（knn 优先、es 兜底——此前恒 null=质量加分从不生效）
+                        .rating(knnRatingByDoc.get(f.docId()) != null
+                                ? knnRatingByDoc.get(f.docId())
+                                : esRatingByDoc.get(f.docId()))
+                        // CV-E5：真实 doc source（ES 侧；缺=null=AuthorityTieBreaker 不动作=与今天等价——
+                        // 原 "hybrid" 硬编码=注册表永不命中的死键面）
+                        .source(esSourceByDoc.get(f.docId()))
                         .build())
                 .collect(Collectors.toList());
         long rerankStart = System.currentTimeMillis();
@@ -606,6 +629,20 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             for (SearchHit hit : esStore.search(ES_INDEX,
                     ragFilterBuilder.esQuery(intent, intent.rawQuery(), constraint), topK)) {
                 var sourceMap = hit.getSourceAsMap();
+                // CV-E1：rating 侧账（ES doc 面）
+                Object esRating = sourceMap.get("rating");
+                if (esRating != null) {
+                    try {
+                        esRatingByDoc.put(hit.getId(), Double.valueOf(esRating.toString()));
+                    } catch (NumberFormatException ignored) {
+                        // 非数值 rating=跳过（诚实缺面）
+                    }
+                }
+                // CV-E5：doc 真实 source 侧账（amap/manual/web_enrich；缺=不记）
+                Object esSource = sourceMap.get("source");
+                if (esSource != null && !String.valueOf(esSource).isBlank()) {
+                    esSourceByDoc.put(hit.getId(), String.valueOf(esSource));
+                }
                 results.add(new RRFusion.ScoredItem(
                         hit.getId(),
                         (String) sourceMap.get("name"),
@@ -667,6 +704,18 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         // S-B5b：LLM 多路扩展段 span
         SpanCollector.Span expandSpan = spanCollector.start("expand", "expand");
         List<String> variants = llmQueryExpander.variantsOf(intent);
+        // CV-E3（op2）：both 修正——expander 在场时 KNN 文本=LLM 变体 ∪ HyDE 文本
+        //（此前 HyDE 在 both+expander 态永不执行=both 等价 llm-expand）
+        if ("both".equals(m) && variants != null && !variants.isEmpty()) {
+            String hydeText = hydeQueryRewriter.vectorQueryText(intent);
+            if (hydeText != null && !hydeText.isBlank()
+                    && !variants.stream().anyMatch(v -> v.trim().equals(hydeText.trim()))) {
+                List<String> union = new ArrayList<>(variants);
+                union.add(hydeText);
+                variants = union;
+                log.info("[HybridRAG] both 模式：HyDE 文本并入变体（共 {} 条）", union.size());
+            }
+        }
         if (expandSpan != null) {
             spanCollector.end(expandSpan, variants == null || variants.isEmpty() ? "empty" : "ok",
                     Map.of("variants", variants == null ? 0 : variants.size()));
@@ -761,6 +810,15 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             for (MilvusVectorStore.SearchRow row : rows) {
                 double similarity = 1.0 / (1.0 + row.score());
                 Map<String, Object> f = row.fields();
+                // CV-E1：rating 侧账（Milvus output_fields 已含 rating——此前取回即弃）
+                Object knnRating = f.get("rating");
+                if (knnRating != null) {
+                    try {
+                        knnRatingByDoc.put(row.id(), Double.valueOf(knnRating.toString()));
+                    } catch (NumberFormatException ignored) {
+                        // 非数值 rating=跳过
+                    }
+                }
                 results.add(new RRFusion.ScoredItem(
                         row.id(),
                         str(f.get("name")),
@@ -770,6 +828,13 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                         str(f.get("createdAt")),
                         str(f.get("imageUrl"))
                 ));
+            }
+            // CV-E2：并列分确定性（similarity=1/(1+distance) 单调逆——rawScore desc ≡ distance asc；
+            // id asc 决胜；List.sort 稳定=同键原序）
+            if (esTieBreakEnabled) {
+                results.sort(java.util.Comparator
+                        .comparingDouble(RRFusion.ScoredItem::rawScore).reversed()
+                        .thenComparing(RRFusion.ScoredItem::docId));
             }
             return results;
 

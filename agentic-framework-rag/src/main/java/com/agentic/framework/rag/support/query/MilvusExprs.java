@@ -49,7 +49,7 @@ public final class MilvusExprs {
 
     /** {@code sessionField == "sessionId" and seqField like "prefix%"} 形式（会话按前缀删除）。
      *  CM-E6：参数化重载（字段可配；旧 (sessionId, seqPrefix) 硬编码签名删除，消费点同步）。
-     *  like 值转义（% → \%、\ → \）；原文"CJK 城市名"措辞改述"多字节文本"（中立面）。 */
+     *  like 值转义（% → \%、\ → \）；多字节文本同口径（中立面措辞）。 */
     public static String sessionSeqPrefixExpr(String sessionField, String seqField, String sessionId, String seqPrefix) {
         String sid = eq(sessionField, sessionId);
         return sid + " and " + seqField + " like \"" + escapeLike(sanitize(seqField, seqPrefix)) + "%\"";

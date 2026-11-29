@@ -1,23 +1,34 @@
 import { z } from 'zod';
+import { interestOptionsSnapshot, partyOptionsSnapshot } from './meta-options';
 
 /**
  * M23c（E4）：偏好标签 schema——与原 /plan 表单字段同构（单源），
  * 后端 PreferenceTagsDTO 校验语义对齐（双端一致）。
  */
-// CN-G4b：+5 双载体同批扩（后端 interest-words G4a 同款词面逐字对齐=CL-C3 闸收口）；
-// 选项数≠选择数——max(6) 选择上限双端不变（PreferenceTagsDTO @Size(max=6) 对齐）
-export const INTEREST_OPTIONS = ['文化', '自然', '美食', '购物', '亲子', '休闲', '摄影', '徒步', '滑雪', '露营', '研学'] as const;
-export const PARTY_OPTIONS = ['独行', '情侣', '家庭', '朋友'] as const;
+// CV-G4b：码内 INTEREST_OPTIONS/PARTY_OPTIONS 选项表 retired——后端下发单源
+// （GET /api/v1/meta/preference-options；快照面 lib/meta-options.ts；
+// 选项数≠选择数——max(6) 选择上限双端不变（PreferenceTagsDTO @Size(max=6) 对齐））
 
 export const preferenceTagsSchema = z.object({
   destination: z.string().trim().min(2, '目的地至少 2 字').max(20, '目的地最多 20 字').optional().or(z.literal('')),
   days: z.number().int('天数须为整数').min(1, '天数至少 1 天').max(30, '天数最多 30 天').optional(),
   budget: z.number().min(0, '预算不能为负').optional(),
-  party: z.enum(['独行', '情侣', '家庭', '朋友']).optional(),
-  interests: z.array(z.enum(INTEREST_OPTIONS)).max(6, '兴趣标签最多 6 项').optional(),
+  party: z.string().min(1).optional(),
+  interests: z.array(z.string().min(1)).max(6, '兴趣标签最多 6 项').optional(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式 yyyy-MM-dd').optional().or(z.literal('')),
   /** M25（E4 收尾）：勾选"记住为长期偏好"（不作为标签渲染，仅随消息落画像） */
   remember: z.boolean().optional(),
+}).superRefine((tags, ctx) => {
+  // CV-G4b：运行时成员校验（选项后端下发；未装载=跳过——后端 @Size/@PartyCanonicalValue 权威）
+  const parties = partyOptionsSnapshot();
+  if (tags.party && parties.length > 0 && !parties.includes(tags.party)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['party'], message: '同行人类型非法' });
+  }
+  const interests = interestOptionsSnapshot();
+  const chosen = tags.interests ?? [];
+  if (interests.length > 0 && chosen.some((i) => !interests.includes(i))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['interests'], message: '兴趣标签含未开放选项' });
+  }
 });
 
 export type PreferenceTags = z.infer<typeof preferenceTagsSchema>;
