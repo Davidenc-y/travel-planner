@@ -226,6 +226,15 @@ public class LlmSpecTranslator implements SpecTranslator {
                 return p;
             }
             String field = textOrNull(agg.path("field"));
+            // CV 审计修复（C9 实弹）：模型常给 COUNT 填非聚合字段（如 name）→ 校验拒绝
+            // agg_func_not_allowed:name:COUNT，修复环一轮后仍常复犯。COUNT 的用户语义恒为行数：
+            // 字段不存在或不允许该聚合函数时按 COUNT(*)（field=null）确定性归一，不再消耗修复环。
+            if (func == StructQuerySpec.AggFunc.COUNT && field != null) {
+                SchemaCatalog.FieldSpec fs = catalog.field(field);
+                if (fs == null || fs.aggOps() == null || !fs.aggOps().contains(func)) {
+                    field = null;
+                }
+            }
             String groupBy = textOrNull(agg.path("groupBy"));
             StructQuerySpec.Op havingOp = null;
             if (agg.hasNonNull("havingOp")) {

@@ -19,18 +19,21 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class KnowledgeClientInternalTokenConfig {
 
+    /**
+     * knowledge 侧内部令牌保护面前缀（与 knowledge WebConfig 的 InternalTokenInterceptor 路径组一一对应）。
+     * 新增调用前缀必须同步登记——漏配=401→Fallback 静默降级（AR-8：/api/v1/etl/；CV 审计：/api/v1/structquery/
+     * ——C9 shadow 16/16 全 FALLBACK 的根因，enforce 下整条链路恒回退）。
+     */
+    static final java.util.List<String> INTERNAL_PROTECTED_PREFIXES = java.util.List.of(
+            "/api/v1/memory/", "/api/v1/rag/", "/api/v1/etl/", "/api/v1/structquery/");
+
     @Bean
     public RequestInterceptor internalTokenInterceptor(
             @Value("${travel.internal.token:}") String internalToken) {
         return template -> {
             if (internalToken != null && !internalToken.isBlank()
                     && template.url() != null
-                    && (template.url().contains("/api/v1/memory/")
-                        || template.url().contains("/api/v1/rag/")
-                        // AR-8（2026-09-30 审计实弹修复）：AL-2a 新端点 /api/v1/etl/city-counts
-                        // 同属 knowledge 内部 token 保护面（WebConfig 四前缀）——漏配=401→
-                        // Fallback 空图→缓存静默放行 600s（实测根因）。
-                        || template.url().contains("/api/v1/etl/"))) {
+                    && INTERNAL_PROTECTED_PREFIXES.stream().anyMatch(template.url()::contains)) {
                 template.header(GrayFlags.HEADER_INTERNAL_TOKEN, internalToken);
             }
         };

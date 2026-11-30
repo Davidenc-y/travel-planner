@@ -86,7 +86,10 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             // CV-C9b：enforce 面头插（mode=off/shadow=零行为走原链；enforce+OK 列表=跳过
             // rag/search 直用 SQL 回补结果；OK 聚合=事实段 JSON+routeHint=DIRECT〔trace 列〕；
             // 非 OK/fail 体/超时=enforceProbe 返 null=回退既有链〔fallback 计数+日志在服务面〕）
-            if (structQueryIntentService != null) {
+            // CV 审计修复（C9 实弹抓出）：首版直接调 enforceProbe **无模式判断**——off/shadow 也替换候选；
+            // 此前"off 看起来是关的"只因内部令牌漏配令每次调用回退（令牌修复后 off 即强制生效）。
+            if (structQueryIntentService != null
+                    && structQueryIntentService.mode() == StructQueryIntentService.Mode.ENFORCE) {
                 Map<String, Object> enforced = structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
                 if (enforced != null) {
                     List<Map<String, Object>> facts = new ArrayList<>();
