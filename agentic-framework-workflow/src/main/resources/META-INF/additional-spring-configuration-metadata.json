@@ -25,6 +25,18 @@
             "description": "单元墙钟截止（0=不限；B2 相位预算墙）"
         },
         {
+            "name": "agentic.workflow.task.max-total-leaves",
+            "type": "java.lang.Integer",
+            "defaultValue": 16,
+            "description": "CW-A5：组合树总叶数帽（0=不限；默认 16）"
+        },
+        {
+            "name": "agentic.workflow.task.max-concurrency",
+            "type": "java.lang.Integer",
+            "defaultValue": 0,
+            "description": "CW-A5：全树共享并发预算（0=不限；默认 0）"
+        },
+        {
             "name": "agentic.workflow.subagent-order",
             "type": "java.util.List<java.lang.String>",
             "description": "子代理声明顺序（框架收敛面；业务 order 注入宿主）"

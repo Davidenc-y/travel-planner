@@ -51,6 +51,8 @@ public class MeController {
         m.put("phone", user.getPhone());
         // M11-3：管理员标识（前端据此显示可靠性看板入口）
         m.put("admin", adminAccessService.isAdmin(userId));
+        // CW-D6：权限码下发（rbac 关=管理员 ["*"]；开=矩阵展开）
+        m.put("permissions", adminAccessService.permissionsOf(userId));
         return R.ok(m);
     }
 

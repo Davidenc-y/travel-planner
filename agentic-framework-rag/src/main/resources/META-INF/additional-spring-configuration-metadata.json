@@ -7,40 +7,22 @@
             "description": "框架 RAG 装配总开关"
         },
         {
-            "name": "agentic.rag.quality-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "false",
-            "description": "质量门旋钮镜像（宿主侧镜像键）"
-        },
-        {
-            "name": "agentic.rag.query-understanding-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "查询理解旋钮镜像"
-        },
-        {
-            "name": "agentic.rag.planning-expansion-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "false",
-            "description": "规划扩查旋钮镜像"
-        },
-        {
             "name": "agentic.rag.web-search.monthly-credit-limit",
             "type": "java.lang.Integer",
-            "description": "Tavily 月度额度上限（BL-2a 单读+畸形双 rag 修正）",
-            "defaultValue": "1000"
+            "description": "Tavily 月度额度上限（BL-2a 单读；CW-H1 V10 缺省改 -1 由业务侧显式配置）",
+            "defaultValue": "-1"
         },
         {
             "name": "agentic.rag.web-search.monthly-warn-threshold",
             "type": "java.lang.Integer",
-            "description": "月度告警阈值（BL-2a 单读）",
-            "defaultValue": "800"
+            "description": "月度告警阈值（BL-2a 单读；CW-H1 V10 缺省改 -1）",
+            "defaultValue": "-1"
         },
         {
             "name": "agentic.rag.web-search.monthly-degrade-threshold",
             "type": "java.lang.Integer",
-            "description": "月度降级阈值（BL-2a 单读）",
-            "defaultValue": "500"
+            "description": "月度降级阈值（BL-2a 单读；CW-H1 V10 缺省改 -1）",
+            "defaultValue": "-1"
         },
         {
             "name": "agentic.rag.web-search.quota-mode",
@@ -119,21 +101,6 @@
             "name": "agentic.rag.web-search.daily-quota",
             "type": "java.lang.Integer",
             "description": "R4 镜像（BO-2b 补录）：日配额（缺省 100）"
-        },
-        {
-            "name": "agentic.rag.web-search.enrich-fields",
-            "type": "java.util.List<java.lang.String>",
-            "description": "R4 镜像（BO-2b 补录）：触发补全的字段（缺省空=不触发补全——CN-F4c 口径）"
-        },
-        {
-            "name": "agentic.rag.web-search.writeback-enabled",
-            "type": "java.lang.Boolean",
-            "description": "R4 镜像（BO-2b 补录）：回写数据库开关（缺省 false）"
-        },
-        {
-            "name": "agentic.rag.web-search.fill-mode",
-            "type": "java.lang.String",
-            "description": "R4 镜像（BO-2b 补录）：补全模式 sync/async（缺省 sync）"
         },
         {
             "name": "agentic.rag.web-search.mcp-command",

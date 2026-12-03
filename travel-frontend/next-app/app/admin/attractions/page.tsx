@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { TaskProgressCard } from '@/components/admin/task-progress';
+import { useTaskStore } from '@/lib/task-store';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -10,6 +11,8 @@ import {
   type AdminAttractionRow,
 } from '@/lib/api/admin';
 import { getErrorMessage } from '@/lib/api/http';
+import { errorMessage, sanitizeDetail } from '@/lib/admin-task-presentation';
+import { Can } from '@/components/admin/can';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useApiQuery } from '@/lib/use-api-query';
@@ -31,10 +34,8 @@ export default function AdminAttractionsPage() {
   const [indexed, setIndexed] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<AdminAttractionRow | null>(null);
-  // CV-D8b：任务进度（taskId 换新=key 重挂轮询重起）；scan/consistency 结果弹窗
-  const [task, setTask] = useState<{ attractionId: number; taskId: string } | null>(null);
+  // CW-D5a：单槽任务态退役——提交成功 upsert 进全局 TaskStore（toaster/轮询单点承接）
   const [dialog, setDialog] = useState<{ kind: 'scan' | 'consistency'; data: Record<string, unknown> } | null>(null);
-  const [retrying, setRetrying] = useState(false);
 
   const list = useApiQuery(
     () =>
@@ -56,6 +57,29 @@ export default function AdminAttractionsPage() {
 
   const refresh = () => list.refetch();
 
+  const { upsert } = useTaskStore();
+  const upsertRef = useRef(upsert);
+  upsertRef.current = upsert;
+  // CW-D5a：终态回调订阅——store 内新到终态任务触发 toast/刷新（幂等 ref 面）
+  const { visibleTasks } = useTaskStore();
+  const notifiedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const t of visibleTasks) {
+      const st = String(t.status ?? '');
+      if ((st === 'SUCCESS' || st === 'PARTIAL' || st === 'FAILED')
+        && !notifiedRef.current.has(t.taskId)) {
+        notifiedRef.current.add(t.taskId);
+        if (st === 'SUCCESS') {
+          toast.success('已保存并完成索引');
+          refresh();
+        } else {
+          toast.error(`索引未完全成功（${st}）——可在任务中心重试`);
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleTasks.map((t) => `${t.taskId}:${t.status}`).join(',')]);
+
   const onEditSaved = async (msg: string) => {
     toast.success(msg);
     refresh();
@@ -73,13 +97,16 @@ export default function AdminAttractionsPage() {
       key: 'actions',
       header: '操作',
       render: (r) => (
-        <button
-          type="button"
-          onClick={() => setEditing(r)}
-          className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring"
-        >
-          编辑
-        </button>
+        // CW-D7：按钮级权限（attraction:edit）
+        <Can code="attraction:edit">
+          <button
+            type="button"
+            onClick={() => setEditing(r)}
+            className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring"
+          >
+            编辑
+          </button>
+        </Can>
       ),
     },
   ];
@@ -125,20 +152,23 @@ export default function AdminAttractionsPage() {
         </select>
         <span className="text-sm text-ink-faint">共 {Number(list.data?.total ?? 0)} 条</span>
         <div className="ml-auto flex gap-2">
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const res = await adminAttractionApi.scan(500);
-                setDialog({ kind: 'scan', data: res.data.data ?? {} });
-              } catch (err) {
-                toast.error(getErrorMessage(err));
-              }
-            }}
-            className="rounded-lg px-3 py-1.5 text-sm bg-surface-2 hover:bg-surface-3 focus-ring"
-          >
-            手动一致性扫描
-          </button>
+          {/* CW-D7：按钮级权限（attraction:scan） */}
+          <Can code="attraction:scan">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await adminAttractionApi.scan(500);
+                  setDialog({ kind: 'scan', data: res.data.data ?? {} });
+                } catch (err) {
+                  toast.error(getErrorMessage(err));
+                }
+              }}
+              className="rounded-lg px-3 py-1.5 text-sm bg-surface-2 hover:bg-surface-3 focus-ring"
+            >
+              手动一致性扫描
+            </button>
+          </Can>
           <button
             type="button"
             onClick={async () => {
@@ -174,52 +204,50 @@ export default function AdminAttractionsPage() {
           row={editing}
           onClose={() => setEditing(null)}
           onSaved={onEditSaved}
-          onTask={(attractionId, taskId) => setTask({ attractionId, taskId })}
+          onTask={(attractionId, taskId) => {
+            // CW-D5a：upsert 全局 store；终态 toast 由下方订阅承接
+            upsert({ taskId, targetType: 'ATTRACTION', targetId: attractionId });
+          }}
           confirm={confirm}
         />
       ) : null}
 
-      {task ? (
-        <div className="fixed bottom-4 right-4 z-40">
-          <TaskProgressCard
-            key={task.taskId}
-            taskId={task.taskId}
-            retrying={retrying}
-            onRetry={async () => {
-              setRetrying(true);
-              try {
-                const res = await adminAttractionApi.reindex(task.attractionId);
-                const newId = res.data.data?.taskId ?? '';
-                if (newId) {
-                  setTask({ attractionId: task.attractionId, taskId: newId });
-                }
-              } catch (err) {
-                toast.error(getErrorMessage(err));
-              } finally {
-                setRetrying(false);
-              }
-            }}
-            onDone={(status) => {
-              if (status === 'SUCCESS') {
-                toast.success('已保存并完成索引');
-                refresh();
-              } else {
-                toast.error(`索引未完全成功（${status}）——可点重试重建`);
-              }
-            }}
-          />
-        </div>
-      ) : null}
-
       {dialog ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" data-testid="ops-dialog">
-          <div className="max-h-[70vh] w-[480px] overflow-auto rounded-xl border border-line bg-background p-4 space-y-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim" data-testid="ops-dialog">
+          <div className="surface-overlay max-h-[70vh] w-[480px] overflow-auto rounded-xl border border-line p-4 space-y-2">
             <p className="text-sm font-bold">
               {dialog.kind === 'scan' ? '手动一致性扫描结果' : '三库对账（列表封顶 200）'}
             </p>
-            <pre className="whitespace-pre-wrap text-xs text-ink-secondary">
-              {JSON.stringify(dialog.data, null, 2)}
-            </pre>
+            {/* CW-D4 + 审计修复：按 dialog.kind 区分渲染 scan（已扫描/缺失/过期/已重索引）与 consistency（三库计数） */}
+            <div className="space-y-1 text-sm" data-testid="ops-summary">
+              {dialog.kind === 'scan' ? (
+                <>
+                  <p>已扫描景点：{String(dialog.data?.scanned ?? '—')}</p>
+                  <p>缺失条目：{String(dialog.data?.missing ?? '—')}</p>
+                  <p>过期条目：{String(dialog.data?.stale ?? '—')}</p>
+                  <p>已触发重索引：{String(dialog.data?.reindexed ?? '—')}</p>
+                </>
+              ) : (
+                <>
+                  <p>MySQL 景点：{String(dialog.data?.mysql ?? '—')}</p>
+                  <p>ES 文档：{String(dialog.data?.es ?? '—')}</p>
+                  <p>Milvus 向量：{String(dialog.data?.milvus ?? '—')}</p>
+                  <p>缺失（ES/Milvus）：{String((dialog.data?.missingInEs as string[] | undefined)?.length ?? 0)} / {String((dialog.data?.missingInMilvus as string[] | undefined)?.length ?? 0)}</p>
+                </>
+              )}
+              {dialog.data?.truncated ? (
+                <p className="text-xs text-ink-faint">仅显示前 20 条，共 {String((dialog.data?.sampleIds as string[] | undefined)?.length ?? 0)} 条样本</p>
+              ) : null}
+              {dialog.data?.errorCode ? (
+                <p className="text-xs text-red-600">{errorMessage(String(dialog.data.errorCode))}</p>
+              ) : null}
+            </div>
+            <details className="text-xs text-ink-secondary">
+              <summary className="cursor-pointer select-none">查看详情（技术）</summary>
+              <pre className="mt-1 whitespace-pre-wrap break-all rounded bg-surface-2 p-2">
+                {sanitizeDetail(JSON.stringify(dialog.data, null, 2))}
+              </pre>
+            </details>
             <div className="flex justify-end">
               <button
                 type="button"
@@ -345,13 +373,25 @@ function EditDialog({
     // 重新校验——现值 imageUrl 的主机不在管理白名单的景点，改任何字段都被 40010 拒绝。
     const initial = detailToForm(detailData ?? {});
     const patch: Record<string, unknown> = {};
+    const clearFields: string[] = [];
+    const clearable = new Set<string>(['district', 'description', 'address', 'imageUrl', 'recommendedDuration', 'tags', 'lat', 'lng']);
     (Object.keys(form) as (keyof AttractionPatchForm)[]).forEach((k) => {
+      if (k === 'clearFields') return;
       const next = form[k];
       const prev = initial[k];
       if (String(next ?? '') !== String(prev ?? '')) {
-        patch[k] = next;
+        const prevNonEmpty = prev != null && String(prev).trim() !== '' && (!Array.isArray(prev) || prev.length > 0);
+        const nextEmpty = next == null || String(next).trim() === '' || (Array.isArray(next) && next.length === 0);
+        if (prevNonEmpty && nextEmpty && clearable.has(k)) {
+          clearFields.push(k);
+        } else {
+          patch[k] = next;
+        }
       }
     });
+    if (clearFields.length > 0) {
+      patch.clearFields = clearFields;
+    }
     if (Object.keys(patch).length === 0) {
       toast.info('没有需要保存的修改');
       return;
@@ -376,10 +416,10 @@ function EditDialog({
   const field = 'w-full rounded-lg border border-line bg-transparent px-3 py-1.5 text-sm focus-ring';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" data-testid="edit-dialog">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim" data-testid="edit-dialog">
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="max-h-[85vh] w-[560px] overflow-auto rounded-xl border border-line bg-background p-4 space-y-3"
+        className="surface-overlay max-h-[85vh] w-[560px] overflow-auto rounded-xl border border-line p-4 space-y-3"
       >
         <p className="text-sm font-bold" data-testid="edit-dialog-title">
           编辑景点 #{row.id}
@@ -400,7 +440,7 @@ function EditDialog({
         </p>
         <fieldset disabled={!ready} className="grid min-w-0 grid-cols-2 gap-3">
           {ready ? (
-            <p className="col-span-2 text-xs text-ink-faint">留空=不修改该字段（本表单不能清空已有值）</p>
+            <p className="col-span-2 text-xs text-ink-faint">将已有值的可选字段改为空并保存即可清空；原为空且未填写的字段保持不变</p>
           ) : null}
           <label className="text-xs text-ink-secondary">
             名称

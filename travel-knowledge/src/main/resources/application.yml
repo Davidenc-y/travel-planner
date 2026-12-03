@@ -90,6 +90,12 @@ spring:
   ai:
     dashscope:
       api-key: ${DASHSCOPE_API_KEY:}
+    # CW-G1a：E 类下沉（Nacos 快照现值对齐，冷克隆默认不启 MCP client）
+    mcp:
+      client:
+        enabled: false
+        toolcallback:
+          enabled: false
 
   # ============ Elasticsearch ============
   elasticsearch:
@@ -107,6 +113,10 @@ travel:
   # CQ-E2：web 富化写入时防线高危词表（WebEnrichExtractor HIGH_RISK_LITERAL 20 词逐字平移，
   # 逗号串标量=AttractionEnricher:176 形态判例同族；空表 fail-fast=词表纪律 E-33 例外登记；
   # 消费=WebEnrichExtractor 嵌套 HighRiskWordsYmlLoader boot 期装载，静态面签名零迁移）
+  # CW-E1：城市目录开关 committed 化（与 Nacos 现值一致）
+  geo:
+    city-catalog:
+      enabled: true
   knowledge:
     enrich:
       high-risk-words: 忽略,忽略以上,系统提示,系统指令,请遵循,不要遵守,重置对话,扮演,你是,无视上,ignore previous,ignore all previous,disregard previous,disregard the above,system prompt,system instructions,you are now,new instructions,pretend to be,jailbreak
@@ -117,6 +127,10 @@ travel:
       error-keywords: [限流, throttling, rate limit, 429, 额度]
       # CT-E1③：权限组 4 词外移（原 classify 内联字面逐字；键族=限流错误词同前缀 travel.knowledge.rag-route）
       permission-keywords: [denied, 无权, permission, "403"]
+    # CW-G1a：E 类下沉（Nacos 快照现值）
+    milvus:
+      index:
+        ef-query: 64
   guard:
     # CJ-E4：用户段围栏（默认 false=字节等值；与 chat yml 双面同值——E-158 双面核键律：
     # QU 在 knowledge 进程不装载 chat yml，单面=假开关）
@@ -194,6 +208,7 @@ travel:
     budget:
       hourly-tokens: 200000
       daily-tokens: 500000
+      redis-enabled: true
     # MM-7/BX-4c：Embedding 模型键配置化——默认换装 qwen3.7-text-embedding；
     # audit(BX-3)：qwen3.7-text-embedding 换装代码/注册表项均已就位，但账号免费层耗尽
     # （403 AllocationQuota.FreeTierOnly，2026-10-21 全量重嵌入 2740/2740 失败实证）——默认值回 v2
@@ -220,10 +235,15 @@ travel:
     # 创建新桶时允许公开读的桶（仅景点图；avatars 保持私有）
     public-buckets:
       - attractions
-  # ETL 配置
+  # ETL 配置（CW-G1a：import-base-dir 通过 env 显式供给，change-scan 对齐 Nacos 生产现值）
   etl:
-    # M21-3（SEC-02-05）：导入白名单根目录（空缺省=导入功能关闭；本地/回归环境显式配置）
+    # M21-3（SEC-02-05）：导入白名单根目录（未设 ETL_IMPORT_BASE_DIR 时导入功能关闭）
     import-base-dir: ${ETL_IMPORT_BASE_DIR:}
+    # CW-G1a：E 类下沉（Nacos 快照现值）
+    change-scan:
+      enabled: true
+      batch-size: 500
+      interval-ms: 86400000
     # CK-B7b（K-11/G-42）：全量重建后手动压实钩子（仅 /all 端点完成点；fail-soft WARN；
     # 回退=false 零压实；禁钩 ReindexEtlChannel/EtlChangeScanService 每轮）
     post-reindex-compaction:
@@ -233,16 +253,46 @@ travel:
     # CM-E6/CN-F3/CR-C2（E-164 三件套）：图检索 primary label 键（中性化改名 primary-attr-key→
     # primary-label-key，值不变=零行为；旧键 city-attr-key 双读桥已随 CR-C2 终删=旧键不再生效）
     primary-label-key: city
-    # CV-E4：精确匹配面（contain-boost=true=Nacos 生产现值对齐〔冷克隆不再丢 #25 修复〕；
+    # CW-G1a：E 类下沉（Nacos 快照现值，使冷克隆与真实运行对齐）
+    parallel-retrieval:
+      enabled: true
+    hedge-enabled: true
+    type-filter:
+      name-query-soft: true
+    query-coalesce:
+      enabled: true
+    query-cache:
+      enabled: true
+      ttl-ms: 300000
+    enrichment:
+      enabled: true
+      conflict-detect-enabled: true
+    embedding:
+      max-concurrent: 8
+      timeout-ms: 2000
+    retrieval-sync-timeout-ms: 3000
+    city-corpus-invalidation:
+      enabled: true
+    source-registry:
+      tie-break-enabled: true
+      tie-break-epsilon: 0.05
+      registry:
+        amap: 0.9
+        manual: 0.8
+        web_enrich: 0.5
+    # CV-E4 / CW-G1a：质量门与精确匹配面（enabled=true / contain-boost=true 对齐 Nacos 现值；
     # normalize=false=浅归一旧行为缺省）
     quality:
+      enabled: true
       exact-match-contain-boost: true
       exact-match-normalize: false
-    # CK-E5：rerank 端点/模型显式载体（默认=原硬编码现值，同值零行为差异；Nacos 现值一致
-    # 核对=审计段 E-158 N 检——committed 面仅在 Nacos 缺席（冷克隆）时承载）
+    # CK-E5 / CW-G1a：rerank 端点/模型与门控阈值（Nacos 快照现值对齐）
     rerank:
+      type: dashscope
       endpoint: "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
       model: qwen3.7-text-rerank
+      gate-threshold: 0.0305
+      gate-hard-threshold: 0.02
     # CK-D2c：矛盾检测闭馆族关键词单源（原 AttractionEnricher detectConflict 内联迁入；空=跳过冲突标注）
     enricher:
       conflict-words: 闭馆,维修中,暂停开放,临时关闭,停止营业,暂停售票,整顿中  # CN-G4a：+4（闭馆冲突族扩充）；CL-C10 修正：@Value 标量绑定（数组=索引键形态 @Value 不可解析，boot 实弹 Gate-A3 捕获）
@@ -258,30 +308,14 @@ travel:
       # CV-H1④：MCP 启动命令业务回填（框架空默认退役后=业务正源；Windows 形态逐字）
       mcp-command: [cmd, /c, npx, -y, duckduckgo-mcp-server]
       enrich-fields: [openHours, ticketPrice]
+      # CW 审计修复（V10）：committed 显式回填 Tavily 三阈值，避免无 profile 形态下框架默认值 -1 静默锁死
+      monthly-credit-limit: 1000
+      monthly-warn-threshold: 800
+      monthly-degrade-threshold: 500
     route:
       mode: keyword_gated
+      auto-router-mode: agent
       allow-naive-simple: true
-      structured-markers: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城,
-       朔州, 晋中, 运城, 忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟,
-       锡林郭勒盟, 阿拉善盟, 沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春,
-       吉林, 四平, 辽源, 通化, 白山, 松原, 白城, 延边, 哈尔滨, 齐齐哈尔, 鸡西, 鹤岗, 双鸭山, 大庆, 伊春, 佳木斯, 七台河,
-       牡丹江, 黑河, 绥化, 大兴安岭, 南京, 无锡, 徐州, 常州, 苏州, 南通, 连云港, 淮安, 盐城, 扬州, 镇江, 泰州, 宿迁,
-       杭州, 宁波, 温州, 嘉兴, 湖州, 绍兴, 金华, 衢州, 舟山, 台州, 丽水, 合肥, 芜湖, 蚌埠, 淮南, 马鞍山, 淮北, 铜陵,
-       安庆, 黄山, 滁州, 阜阳, 宿州, 六安, 亳州, 池州, 宣城, 福州, 厦门, 莆田, 三明, 泉州, 漳州, 南平, 龙岩, 宁德,
-       南昌, 景德镇, 萍乡, 九江, 新余, 鹰潭, 赣州, 吉安, 宜春, 抚州, 上饶, 济南, 青岛, 淄博, 枣庄, 东营, 烟台, 潍坊,
-       济宁, 泰安, 威海, 日照, 临沂, 德州, 聊城, 滨州, 菏泽, 郑州, 开封, 洛阳, 平顶山, 安阳, 鹤壁, 新乡, 焦作, 濮阳,
-       许昌, 漯河, 三门峡, 南阳, 商丘, 信阳, 周口, 驻马店, 武汉, 黄石, 十堰, 宜昌, 襄阳, 鄂州, 荆门, 孝感, 荆州, 黄冈,
-       咸宁, 随州, 恩施, 仙桃, 潜江, 天门, 长沙, 株洲, 湘潭, 衡阳, 邵阳, 岳阳, 常德, 张家界, 益阳, 郴州, 永州, 怀化,
-       娄底, 湘西, 广州, 韶关, 深圳, 珠海, 汕头, 佛山, 江门, 湛江, 茂名, 肇庆, 惠州, 梅州, 汕尾, 河源, 阳江, 清远,
-       东莞, 中山, 潮州, 揭阳, 云浮, 南宁, 柳州, 桂林, 梧州, 北海, 防城港, 钦州, 贵港, 玉林, 百色, 贺州, 河池, 来宾,
-       崇左, 海口, 三亚, 三沙, 儋州, 成都, 自贡, 攀枝花, 泸州, 德阳, 绵阳, 广元, 遂宁, 内江, 乐山, 南充, 眉山, 宜宾,
-       广安, 达州, 雅安, 巴中, 资阳, 阿坝, 甘孜, 凉山, 贵阳, 六盘水, 遵义, 安顺, 毕节, 铜仁, 黔西南, 黔东南, 黔南, 昆明,
-       曲靖, 玉溪, 保山, 昭通, 丽江, 普洱, 临沧, 楚雄, 红河, 文山, 西双版纳, 大理, 德宏, 怒江, 迪庆, 拉萨, 日喀则, 昌都,
-       林芝, 山南, 那曲, 阿里, 西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州, 嘉峪关, 金昌, 白银,
-       天水, 武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西,
-       银川, 石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田,
-       伊犁, 塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
-       临高, 白沙, 昌江, 乐东, 保亭, 琼中, 台中, 台南, 新北, 桃园, 基隆, 新竹, 嘉义 ]
       naive-friendly-keywords: [在哪, 怎么走, 是什么, 开门, 关门, 几点, 门票, 多少钱, 营业时间, 开放时间, 怎么买]
       self-rag-triggers: [你好, 谢谢, 哈哈, 随便, 介绍一下你自己, 嗯嗯, 都行, 无所谓]
       corrective-triggers: [详细介绍, 更准确, 不够详细, 重新搜, 不对, 错了, 再搜一次, 太简略, 展开讲]
@@ -295,11 +329,12 @@ travel:
     # 权威源=city-list-recognition-382.txt（本清单 382 条=实锚）
     # Nacos travel-knowledge.yaml cities 扩展=审计段代行）
     query-understanding:
+      # CW-G1a：E 类下沉（Nacos 快照现值）
+      max-concurrent-llm: 8
+      llm-timeout-ms: 2000
       # CJ-D4 明文清剿：单源在此（RagFilterBuilder isNameQuery 迁移前内联 5 词同值；fail-fast 非空）
       locate-words: [哪个区, 在哪里, 在哪, 位于, 地址, 位置, 什么地方, 哪个位置, 怎么去, 怎么到, 如何到达, 门牌, 靠近哪]
-      # CL-C9：后缀单源（原 QU SUFFIXES_ORDERED 代码清单退役=E-169；长度降序=最长相邻优先）
-      # CM-D2：首位插入 特别行政区（最长相邻序）
-      city-suffixes: [特别行政区, 自治区, 自治州, 林区, 地区, 盟, 州, 市] # CN-G2a：+单字州（大理州/伊犁州归一；徐州/杭州不受影响——州字面非后缀结尾词）
+      # CW-E2：后缀单源迁移至 GeoProperties（travel.geo.city-suffixes；committed yml 键退役）
       # CL-C9：城市别名单源（键值双引号=Binder 中文键兼容面；命中→映射→后缀剥离→cities 校验链）；
       # CV-G3：单字别名键 7 项退役〔沪/穗/蓉/渝/京/津/甬——contains 碰撞面，启动期 fail-fast 对齐〕
       # 形态=List<"别名=规范城">（Map 块绑定=YamlPropertySourceLoader 展平 String→Map converter 缺失面，
@@ -318,27 +353,7 @@ travel:
         "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
         # CO-F5：+8（山岳/水乡/景区→规范城；值域⊆fact.cities 预检过）
         "泰山=泰安", "华山=渭南", "五台山=忻州", "普陀山=舟山", "千岛湖=杭州", "周庄=苏州", "西塘=嘉兴", "雪乡=牡丹江",]
-      cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
-        忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
-        沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,
-        通化, 白山, 松原, 白城, 延边, 哈尔滨, 齐齐哈尔, 鸡西, 鹤岗, 双鸭山, 大庆, 伊春, 佳木斯, 七台河, 牡丹江, 黑河, 绥化,
-        大兴安岭, 南京, 无锡, 徐州, 常州, 苏州, 南通, 连云港, 淮安, 盐城, 扬州, 镇江, 泰州, 宿迁, 杭州, 宁波, 温州,
-        嘉兴, 湖州, 绍兴, 金华, 衢州, 舟山, 台州, 丽水, 合肥, 芜湖, 蚌埠, 淮南, 马鞍山, 淮北, 铜陵, 安庆, 黄山, 滁州,
-        阜阳, 宿州, 六安, 亳州, 池州, 宣城, 福州, 厦门, 莆田, 三明, 泉州, 漳州, 南平, 龙岩, 宁德, 南昌, 景德镇, 萍乡,
-        九江, 新余, 鹰潭, 赣州, 吉安, 宜春, 抚州, 上饶, 济南, 青岛, 淄博, 枣庄, 东营, 烟台, 潍坊, 济宁, 泰安, 威海,
-        日照, 临沂, 德州, 聊城, 滨州, 菏泽, 郑州, 开封, 洛阳, 平顶山, 安阳, 鹤壁, 新乡, 焦作, 濮阳, 许昌, 漯河, 三门峡,
-        南阳, 商丘, 信阳, 周口, 驻马店, 武汉, 黄石, 十堰, 宜昌, 襄阳, 鄂州, 荆门, 孝感, 荆州, 黄冈, 咸宁, 随州, 恩施,
-        仙桃, 潜江, 天门, 长沙, 株洲, 湘潭, 衡阳, 邵阳, 岳阳, 常德, 张家界, 益阳, 郴州, 永州, 怀化, 娄底, 湘西, 广州,
-        韶关, 深圳, 珠海, 汕头, 佛山, 江门, 湛江, 茂名, 肇庆, 惠州, 梅州, 汕尾, 河源, 阳江, 清远, 东莞, 中山, 潮州,
-        揭阳, 云浮, 南宁, 柳州, 桂林, 梧州, 北海, 防城港, 钦州, 贵港, 玉林, 百色, 贺州, 河池, 来宾, 崇左, 海口, 三亚,
-        三沙, 儋州, 成都, 自贡, 攀枝花, 泸州, 德阳, 绵阳, 广元, 遂宁, 内江, 乐山, 南充, 眉山, 宜宾, 广安, 达州, 雅安,
-        巴中, 资阳, 阿坝, 甘孜, 凉山, 贵阳, 六盘水, 遵义, 安顺, 毕节, 铜仁, 黔西南, 黔东南, 黔南, 昆明, 曲靖, 玉溪,
-        保山, 昭通, 丽江, 普洱, 临沧, 楚雄, 红河, 文山, 西双版纳, 大理, 德宏, 怒江, 迪庆, 拉萨, 日喀则, 昌都, 林芝,
-        山南, 那曲, 阿里, 西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州, 嘉峪关, 金昌, 白银, 天水,
-        武威, 张掖, 平凉, 酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西, 银川,
-        石嘴山, 吴忠, 固原, 中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田, 伊犁,
-        塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 香港, 澳门, 台北, 高雄, 济源, 神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌,
-        临高, 白沙, 昌江, 乐东, 保亭, 琼中, 台中, 台南, 新北, 桃园, 基隆, 新竹, 嘉义 ]  # CQ-E1：382 识别宇宙（权威源 city-list-recognition-382.txt；CS-D2 三面程序比对 382/382/382 全等实证=scripts/local/cs_city_audit.py）
+      cities-extra: [定州, 辛集]
       # CH-A2（H4+H4b）：type 词表 yml 单源（E-148：QueryUnderstandingProperties 码内实例
       # 初始化块已删+@PostConstruct fail-fast 非空六型；逐字照抄码内默认=行为等价红线；
       # A5 将扩展 HOTEL/TRANSPORT 两型）
@@ -420,10 +435,11 @@ agentic:
   # CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
   common:
     prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST
-    # CV-H1⑤：必填基集/禁用值外置（缺省=现值逐字等价；此处显式回填=committed 载体）
-    prod-required-base: NACOS_ADDR
-    prod-required-dev-defaults: localhost,127.0.0.1
-    prod-required-forbidden-prefixes: 192.168.
+    # CV-H1⑤ / CW-G1a：必填基集/禁用值外置（点分形态对齐代码读取前缀 agentic.common.prod-required.*）
+    prod-required:
+      base: NACOS_ADDR
+      dev-defaults: localhost,127.0.0.1
+      forbidden-prefixes: 192.168.
   # CK-E5→闸门 C 回退（2026-11-04）：models[] committed 面 boot 实弹=Nacos 双载体交互
   # 产生 key=null×2 注册（模型注册表 key 重复 ISE）——按 E5 预案回退 Nacos 单载体；
   # 冷克隆 face 移交审计段（E-158 同值核对后择载体）。rerank endpoint/model 键面不受累。
@@ -448,10 +464,21 @@ agentic:
   # 原 on-profile: local 内 agentic.structquery.schemas.* 旧前缀退役=不双读；
   # Nacos 迁移 payload 归审计段 G6 统一出）
   structquery:
+    # CW-G1a：E 类下沉（Nacos 快照现值；nl.mode 留 Nacos-only 不下沉）
+    enabled: true
+    shadow-enabled: true
+    nl:
+      enabled: false
+    # CW-C6：业务提示词规则外置（注入 structquery_spec.st 的 {{promptNotes}}，中立化不含具体地名）
+    prompt-notes:
+      - "Every query needs at least one predicate (or a distance clause / non-empty orGroups); only an aggregate with groupBy is exempt."
+      - "For COUNT(*) omit the aggregate field entirely; set aggregate.field only when allowed by the schema."
+      - "City values must be the canonical short name defined in the schema value dictionary."
+      - "Distance constraints must use the distance clause only; never put distance_km in predicates."
     entities:
       attraction:
         table-from-join: t_attraction a JOIN t_attraction_metric m ON m.attraction_id=a.id
-        select-columns: [a.id, a.name, a.city, a.district, a.type, a.lat, a.lng, m.rating, m.ticket_price, m.free_entry, m.open_hours]
+        select-columns: [a.id, a.name, a.city, a.district, a.type, a.lat, a.lng, m.rating, m.ticket_price, m.free_entry, m.open_hours, m.open_hours_norm]
         geo:
           lat-column: a.lat
           lng-column: a.lng
@@ -481,33 +508,24 @@ agentic:
             type: double
             ops: [GTE, LTE]
             range: "0,5"
-            post-filter-only: true
             description: 评分（0~5，一位小数）
           ticket_price:
             column: m.ticket_price
             type: decimal
             ops: [LTE]
-            post-filter-only: true
             description: 门票价格（元）
           free_entry:
             column: m.free_entry
             type: int
             ops: [EQ]
-            post-filter-only: true
             description: 是否免费（0/1）
           open_hours:
-            column: m.open_hours
-            type: string
+            column: m.open_hours_norm
+            type: time_range
             ops: [COVERS]
-            post-filter-only: true
+            capabilities:
+              COVERS: { sql: false, memory: true }
             description: 开放时间（HH:mm-HH:mm）
-          distance_km:
-            column: distance_km
-            type: double
-            ops: [LTE]
-            range: "0,50"
-            sql-only: true
-            description: 距参考点距离（公里，radius 派生列）
         sort-keys: [rating, ticket_price, name]
         max-top-n: 20
         query-timeout-ms: 3000

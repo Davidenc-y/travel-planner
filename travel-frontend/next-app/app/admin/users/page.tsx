@@ -8,6 +8,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/lib/auth-context';
 import { invalidateSwr, useApiQuery } from '@/lib/use-api-query';
+import { Can } from '@/components/admin/can';
 
 /**
  * CV-D7a：用户管理页（DataTable+筛选+分页+行操作）。行操作均二次确认（useConfirm）；
@@ -102,39 +103,50 @@ export default function AdminUsersPage() {
     { key: 'email', header: '邮箱' },
     { key: 'role', header: '角色', render: (r) => (r.role === 'ADMIN' ? '管理员' : '普通用户') },
     { key: 'status', header: '状态', render: (r) => (r.status === 1 ? '正常' : '已禁用') },
-    { key: 'createdAt', header: '注册时间' },
+    {
+      key: 'createdAt',
+      header: '注册时间',
+      render: (r) => (r.createdAt ? r.createdAt.replace('T', ' ').slice(0, 16) : '—'),
+    },
     {
       key: 'actions',
       header: '操作',
       render: (r) => (
         <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={busyId === r.id || r.id === meId}
-            onClick={() => onChangeRole(r)}
-            className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
-          >
-            {r.role === 'ADMIN' ? '降为用户' : '升为管理员'}
-          </button>
-          <button
-            type="button"
-            disabled={busyId === r.id || r.id === meId}
-            onClick={() => onChangeStatus(r)}
-            className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
-          >
-            {r.status === 1 ? '禁用' : '启用'}
-          </button>
-          <button
-            type="button"
-            disabled={busyId === r.id}
-            onClick={() => {
-              setResetTarget(r);
-              setNewPassword('');
-            }}
-            className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
-          >
-            重置密码
-          </button>
+          {/* CW-D7：按钮级权限（user:role/user:status/user:password） */}
+          <Can code="user:role">
+            <button
+              type="button"
+              disabled={busyId === r.id || r.id === meId}
+              onClick={() => onChangeRole(r)}
+              className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
+            >
+              {r.role === 'ADMIN' ? '降为用户' : '升为管理员'}
+            </button>
+          </Can>
+          <Can code="user:status">
+            <button
+              type="button"
+              disabled={busyId === r.id || r.id === meId}
+              onClick={() => onChangeStatus(r)}
+              className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
+            >
+              {r.status === 1 ? '禁用' : '启用'}
+            </button>
+          </Can>
+          <Can code="user:password">
+            <button
+              type="button"
+              disabled={busyId === r.id}
+              onClick={() => {
+                setResetTarget(r);
+                setNewPassword('');
+              }}
+              className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
+            >
+              重置密码
+            </button>
+          </Can>
         </div>
       ),
     },
@@ -182,7 +194,7 @@ export default function AdminUsersPage() {
 
       {resetTarget ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" data-testid="reset-dialog">
-          <div className="w-80 rounded-xl border border-line bg-background p-4 space-y-3">
+          <div className="surface-overlay w-80 rounded-xl border border-line p-4 space-y-3">
             <p className="text-sm font-medium">为「{resetTarget.username}」设置新密码</p>
             <input
               value={newPassword}

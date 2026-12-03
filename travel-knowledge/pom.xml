@@ -43,10 +43,6 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-structquery-spring</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
         <!-- BD-4：%tid 日志链路 toolkit（版本由根 dependencyManagement 管理） -->
         <dependency>
             <groupId>org.apache.skywalking</groupId>
@@ -67,6 +63,15 @@
         <dependency>
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-lock</artifactId>
+        </dependency>
+        <!-- CW-H5b：模型供应商 SDK 显式引入（gateway 标 optional） -->
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-dashscope</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
         </dependency>
         <!-- BP-6（E-92 终清）：lock→common 传递边撤除，直用面转显式直依赖 -->
         <dependency>

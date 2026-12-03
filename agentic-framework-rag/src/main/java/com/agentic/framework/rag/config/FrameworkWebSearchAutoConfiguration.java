@@ -23,15 +23,20 @@ import org.springframework.context.annotation.Primary;
  */
 @ConditionalOnClass(name = "org.springframework.data.redis.core.StringRedisTemplate")  // CM-E12b：redis 面守卫（tavilyQuotaManager 构造面）
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.rag", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2④：rag 总闸可配置关闭（缺省恒开语义保持）
+@org.springframework.boot.context.properties.EnableConfigurationProperties(AgenticRagProperties.class)
 @AutoConfiguration
 public class FrameworkWebSearchAutoConfiguration {
 
-    /** CM-E11：McpWebSearchAdapter（既有 @ConditionalOnProperty 键控面同迁）。 */
+    /** CM-E11 / CW-H3 P5：McpWebSearchAdapter（启用时 mcp-command 为空启动期 fail-fast ISE）。 */
     @Bean
     @ConditionalOnProperty(prefix = "agentic.rag.web-search", name = "enabled", havingValue = "true")
     @ConditionalOnMissingBean
     public McpWebSearchAdapter mcpWebSearchAdapter(AgenticRagProperties.WebSearch properties,
             org.springframework.core.env.Environment environment) {
+        if (properties.getMcpCommand() == null || properties.getMcpCommand().isEmpty()) {
+            throw new IllegalStateException(
+                    "agentic.rag.web-search.enabled=true requires non-empty mcp-command");
+        }
         return new McpWebSearchAdapter(properties, environment);
     }
 

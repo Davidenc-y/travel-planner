@@ -4,6 +4,7 @@ import com.travel.common.result.R;
 import com.travel.planning.service.admin.AdminAttractionService;
 import com.travel.planning.util.auth.UserContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
+import com.travel.planning.util.auth.RequirePermission;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +31,7 @@ public class AdminAttractionController {
         this.service = service;
     }
 
+    @RequirePermission("attraction:view")
     @GetMapping
     public R<Map<String, Object>> list(
             @RequestParam(required = false) String city,
@@ -41,11 +43,13 @@ public class AdminAttractionController {
         return R.ok(service.list(city, type, keyword, indexed, page, size));
     }
 
+    @RequirePermission("attraction:view")
     @GetMapping("/{id}")
     public R<Map<String, Object>> detail(@PathVariable Long id) {
         return R.ok(service.detail(id));
     }
 
+    @RequirePermission("attraction:edit")
     @PutMapping("/{id}")
     public R<Map<String, String>> update(@PathVariable Long id,
                                          @RequestBody Map<String, Object> patch,
@@ -55,6 +59,7 @@ public class AdminAttractionController {
         return R.ok(Map.of("taskId", taskId == null ? "" : taskId));
     }
 
+    @RequirePermission("attraction:reindex")
     @PostMapping("/{id}/reindex")
     public R<Map<String, String>> reindex(@PathVariable Long id, HttpServletRequest request) {
         String taskId = service.reindex(operatorId(), id, clientIp(request));
@@ -66,6 +71,7 @@ public class AdminAttractionController {
         return R.ok(service.task(taskId));
     }
 
+    @RequirePermission("attraction:scan")
     @PostMapping("/scan")
     public R<Map<String, Object>> scan(@RequestParam(required = false) Integer limit,
                                        HttpServletRequest request) {

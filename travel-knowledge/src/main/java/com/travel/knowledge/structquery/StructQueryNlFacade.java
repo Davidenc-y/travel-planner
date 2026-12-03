@@ -66,6 +66,10 @@ public class StructQueryNlFacade {
 
     private final AttractionMetricMapper metricMapper;
 
+    /** CW-C5b + 审计修复：实体回补 SPI 列表（优先匹配注入实现，未注入时回退内置 backfillRows 保直构单测兼容）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private List<EntityResultAssembler> resultAssemblers = List.of();
+
     /**
      * CV 审计修复（P0 启动阻断）：Spring 注入构造——翻译器经 ObjectProvider 软化。
      * 原实现硬依赖 SpecTranslator bean，而该 bean 只在 nl.enabled=true 时装配；
@@ -129,7 +133,52 @@ public class StructQueryNlFacade {
             return StructQueryAnswer.of("OK", tr.entity(), tr.spec(), List.of(), aggregate, null);
         }
         return StructQueryAnswer.of("OK", tr.entity(), tr.spec(),
-                backfillRows(result.rows()), List.of(), null);
+                assembleRows(tr.entity(), result.rows()), List.of(), null);
+    }
+
+    /** CW-C5a：确定性 Spec 直入执行（跳过 NL；供 execute 端点与 DIRECT_SPEC 路径使用）。 */
+    public StructQueryAnswer executeSpec(com.agentic.framework.structquery.model.StructQuerySpec spec,
+                                         String entity, String userId) {
+        StructQueryResult result;
+        try {
+            result = executor.execute(registry.require(entity), spec,
+                    "structquery:" + entity + ":" + (userId == null ? "anonymous" : userId));
+        } catch (QueryExecutor.RejectException e) {
+            return StructQueryAnswer.of(e.reason.toUpperCase(), entity, spec,
+                    List.of(), List.of(), e.reason);
+        } catch (Exception e) {
+            return StructQueryAnswer.of("EXEC_ERROR", entity, spec,
+                    List.of(), List.of(), e.getClass().getSimpleName());
+        }
+        boolean aggregateFace = !result.rows().isEmpty()
+                && result.rows().get(0).fields() != null
+                && result.rows().get(0).fields().containsKey("agg_value");
+        if (aggregateFace) {
+            List<AggregateRow> aggregate = new ArrayList<>();
+            for (StructQueryResult.Row r : result.rows()) {
+                Map<String, Object> f = r.fields() == null ? Map.of() : r.fields();
+                Object key = f.entrySet().stream()
+                        .filter(e -> !"agg_value".equals(e.getKey()) && !"agg_count".equals(e.getKey()))
+                        .map(Map.Entry::getValue)
+                        .findFirst().orElse(null);
+                aggregate.add(new AggregateRow(key == null ? null : String.valueOf(key),
+                        f.get("agg_value"), f.get("agg_count")));
+            }
+            return StructQueryAnswer.of("OK", entity, spec, List.of(), aggregate, null);
+        }
+        return StructQueryAnswer.of("OK", entity, spec, assembleRows(entity, result.rows()), List.of(), null);
+    }
+
+    /** CW-C5b + 审计修复：优先派发给 EntityResultAssembler SPI，无匹配时回落双表回补。 */
+    private List<StructQueryRow> assembleRows(String entity, List<StructQueryResult.Row> sqlRows) {
+        if (resultAssemblers != null) {
+            for (EntityResultAssembler assembler : resultAssemblers) {
+                if (assembler != null && assembler.supports(entity)) {
+                    return assembler.assemble(sqlRows);
+                }
+            }
+        }
+        return backfillRows(sqlRows);
     }
 
     /** 双表批量回补（id 对账 map；**SQL 返回顺序保持**——行序唯一排序面）。 */

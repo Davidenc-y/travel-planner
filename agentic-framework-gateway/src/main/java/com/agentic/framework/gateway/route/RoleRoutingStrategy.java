@@ -2,7 +2,7 @@ package com.agentic.framework.gateway.route;
 
 import com.agentic.framework.gateway.core.ModelDescriptor;
 import com.agentic.framework.gateway.core.ModelRegistry;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import com.agentic.framework.gateway.spi.RoutingStrategy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -24,11 +24,6 @@ public class RoleRoutingStrategy implements RoutingStrategy {
 
     public RoleRoutingStrategy(ModelRegistry registry) {
         this.registry = registry;
-    }
-
-    @Override
-    public String name() {
-        return "roleRouting";
     }
 
     @Override

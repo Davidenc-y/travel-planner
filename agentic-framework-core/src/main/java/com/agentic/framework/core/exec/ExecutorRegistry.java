@@ -20,10 +20,17 @@ public final class ExecutorRegistry {
 
     private static final Map<String, ExecutorService> POOLS = new ConcurrentHashMap<>();
 
-    /** BD-audit1（P0-⑤）：公开注册入口——调度型/虚拟线程型等非标准池同样纳管（快照按类型分档）。
-     *  BW-5①：注册幂等（putIfAbsent 保留先到——重名覆盖会令旧池引用脱管成孤儿）。 */
+    /** BD-audit1 / CW-H4：公开注册入口——重名替换时先关闭旧池再登记 + WARN，防止旧池泄漏成孤儿。 */
     public static void register(String name, ExecutorService pool) {
-        POOLS.putIfAbsent(name, pool);
+        if (name == null || pool == null) {
+            return;
+        }
+        ExecutorService prev = POOLS.put(name, pool);
+        if (prev != null && prev != pool && !prev.isShutdown()) {
+            org.slf4j.LoggerFactory.getLogger(ExecutorRegistry.class)
+                    .warn("[ExecutorRegistry] 重名注册替换并关闭旧池: name={}", name);
+            prev.shutdown();
+        }
     }
 
     /** BW-5①：注销（生命周期收口配套；null 容忍）。 */

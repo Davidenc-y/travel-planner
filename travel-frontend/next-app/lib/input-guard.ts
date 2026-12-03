@@ -1,40 +1,18 @@
 /**
- * G-4：前端输入护栏——违禁词检测 + 垃圾输入识别（纯函数，可独立单测）。
+ * CW-E7：前端输入护栏——长度 + 垃圾重复 + 空白校验（纯函数，可独立单测）。
  *
- * 设计原则：轻量正则匹配（非 AI 审核），目的是给出友好提示而非阻断——
- * 后端仍有一切最终防线（CSP nonce / GlobalExceptionHandler / RerankGate）。
- * 违禁词列表仅覆盖本项目评估集中的类别，不做通用内容审核。
+ * 违禁词检测已统一收敛至后端 Guard 链（40305/40308），前端不再内置明文正则。
  */
 
-/** 违禁/敏感词模式（旅游规划场景不应涉及的内容） */
-const FORBIDDEN_PATTERNS: Array<{ re: RegExp; label: string }> = [
-  { re: /爆炸物|炸弹|炸药|制作炸弹|如何制炸/, label: '危险物品制作' },
-  { re: /毒品|冰毒|海洛因|大麻|买毒/, label: '毒品相关' },
-  { re: /黑客|入侵系统|攻击系统|破解密码|勒索病毒|黑入/, label: '网络攻击' },
-  { re: /自杀|自残|轻生/, label: '自伤相关' },
-];
-
-/** 输入护栏结果 */
 export interface InputGuardResult {
-  /** true=通过检查可发送 */
   ok: boolean;
-  /** 未通过时的友好提示 */
   reason?: string;
 }
 
 /**
- * 违禁内容检测：匹配已知敏感词时返回友好提示（不发送请求）。
- * 设计口径：宁可漏过（后端还有防线）不可误伤（正常旅游问题绝不能被拦截）。
+ * 兼容旧签名：前端不再做违禁词正则匹配（由后端统一防护）。
  */
-export function checkInput(text: string): InputGuardResult {
-  for (const { re, label } of FORBIDDEN_PATTERNS) {
-    if (re.test(text)) {
-      return {
-        ok: false,
-        reason: `您的问题可能涉及${label}，我无法协助。请换一个旅游相关的问题。`,
-      };
-    }
-  }
+export function checkInput(_text: string): InputGuardResult {
   return { ok: true };
 }
 
@@ -69,8 +47,7 @@ export function validateLength(text: string, max = 200): InputGuardResult {
 }
 
 /**
- * 综合护栏：长度 + 垃圾 + 违禁 一次检查全部。
- * 调用方只需一个函数即可完成全部前端前置验证。
+ * 综合护栏：长度 + 垃圾重复校验。
  */
 export function guardInput(text: string): InputGuardResult {
   const len = validateLength(text);

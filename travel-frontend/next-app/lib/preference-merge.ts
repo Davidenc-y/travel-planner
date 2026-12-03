@@ -22,9 +22,14 @@ export function mergePreferenceSync(
     party?: string;
     interests?: string[];
     startDate?: string;
+    /** CW-F6（#141）：后端 done 帧标记本轮无锚定且未写回，清会话级 destination 标签 */
+    anchorCleared?: boolean;
   },
 ): PreferenceTags {
   const merged: PreferenceTags = { ...current };
+  if (sync.anchorCleared && !sync.destination) {
+    merged.destination = '';
+  }
   if (sync.destination) merged.destination = sync.destination;
   if (sync.days != null) merged.days = sync.days;
   if (sync.budget != null) {

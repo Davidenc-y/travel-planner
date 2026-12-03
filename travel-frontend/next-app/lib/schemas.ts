@@ -82,6 +82,29 @@ export function removePreferenceField(tags: PreferenceTags, key: string): Prefer
   return next;
 }
 
+/** CW-B4（S-03）：注册入参 schema（与后端 RegisterRequest 校验语义对齐）。 */
+export const registerSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, '用户名长度须为 3~32 个字符')
+    .max(32, '用户名长度须为 3~32 个字符')
+    .regex(/^[A-Za-z0-9_\-\u4e00-\u9fa5]+$/, '用户名只能包含字母、数字、下划线、中划线或汉字'),
+  password: z
+    .string()
+    .min(8, '密码长度须为 8~64 个字符')
+    .max(64, '密码长度须为 8~64 个字符'),
+  email: z
+    .string()
+    .trim()
+    .max(128, '邮箱过长')
+    .email('邮箱格式不正确')
+    .optional()
+    .or(z.literal('')),
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+
 /**
  * M28-6：标题是否需要保存——trim 后与新值不同且非空才发请求
  * （会话标题与行程标题双击编辑共用；同值零请求）。

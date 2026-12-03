@@ -19,9 +19,6 @@ public class StructQueryNlProperties {
     /** 修复环轮数（默认 1；LlmSpecTranslator maxRepairRounds）。 */
     private int repairRounds = 1;
 
-    /** 引擎形态（shadow|enforce；缺省 shadow=C9 消费面）。 */
-    private String mode = "shadow";
-
     public boolean isEnabled() {
         return enabled;
     }
@@ -44,13 +41,5 @@ public class StructQueryNlProperties {
 
     public void setRepairRounds(int repairRounds) {
         this.repairRounds = repairRounds;
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = mode;
     }
 }

@@ -10,7 +10,6 @@ import java.util.Optional;
  * （行为等价 Phase 1/2/3，零外部依赖、零延迟）。
  */
 @Slf4j
-@ConditionalOnMissingBean(WebSearchPort.class)
 public class NoopWebSearchAdapter implements WebSearchPort {
 
     /** BT-9：registry 收录名（兜底空实现；仅 @ConditionalOnMissingBean 全缺时在册）。 */

@@ -113,6 +113,62 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
         return false;
     }
 
+    /** CW-B3：写回证据纯函数——显式词 OR（增量推荐 AND 候选有新增）。 */
+    private record WritebackEvidence(boolean explicit, boolean additiveRecommend, boolean candidateDelta) {
+        boolean shouldWrite() {
+            return explicit || (additiveRecommend && candidateDelta);
+        }
+    }
+
+    /** CW-B3：候选 routePlan 相对现有行程 content 是否存在新增景点名。 */
+    private static boolean hasCandidateDelta(String routePlanJson, String existingContent) {
+        java.util.Set<String> candidateNames = extractAttractionNamesFromJson(routePlanJson);
+        if (candidateNames.isEmpty()) {
+            return false;
+        }
+        java.util.Set<String> existingNames = extractAttractionNamesFromJson(existingContent);
+        for (String name : candidateNames) {
+            if (!existingNames.contains(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static java.util.Set<String> extractAttractionNamesFromJson(String json) {
+        if (json == null || json.isBlank()) {
+            return java.util.Set.of();
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode root = com.travel.common.util.JsonUtils.getMapper().readTree(json);
+            java.util.Set<String> names = new java.util.LinkedHashSet<>();
+            collectAttractionNames(root.path("days"), names);
+            collectAttractionNames(root.path("dayPlans"), names);
+            collectAttractionNames(root.path("routePlan").path("days"), names);
+            return names;
+        } catch (Exception ignored) {
+            return java.util.Set.of();
+        }
+    }
+
+    private static void collectAttractionNames(com.fasterxml.jackson.databind.JsonNode daysNode,
+                                               java.util.Set<String> out) {
+        if (daysNode == null || !daysNode.isArray()) {
+            return;
+        }
+        for (com.fasterxml.jackson.databind.JsonNode day : daysNode) {
+            com.fasterxml.jackson.databind.JsonNode attrs = day.path("attractions");
+            if (attrs.isArray()) {
+                for (com.fasterxml.jackson.databind.JsonNode attr : attrs) {
+                    String name = attr.path("name").asText(null);
+                    if (name != null && !name.isBlank()) {
+                        out.add(name.trim());
+                    }
+                }
+            }
+        }
+    }
+
     @Autowired(required = false)
     public void setItineraryVersionService(ItineraryVersionService versionService) {
         this.versionService = versionService;
@@ -239,16 +295,29 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
                     created.ifPresent(id -> triggerBehaviorRecompute(userId));
                     return created;
                 }
-                // CM-B2b：写回意图守门——仅 refine 覆写分支（existing!=null 且过跨城守卫后）。
-                // intent==PLANNING 且守门开且【当前问题】（explicitInput=ExplicitInputParser
-                // 既有截断）既不含 itinerary-words 也不含 mutation-words → 跳过覆写
-                // （防 PLANNING 问答轮覆写锚定行程；REFINE/非锚定新建/开关 false=零守门防回归）。
-                if (intent == com.travel.common.config.ChatIntent.PLANNING && intentGuardEnabled
-                        && !containsAny(explicitInput, intentGuardItineraryWords)
-                        && !containsAny(explicitInput, intentGuardMutationWords)) {
-                    log.info("[ItineraryWriteback] skip refine: no itinerary/mutation evidence: sessionId={}",
-                            sessionId);
-                    return Optional.empty();
+                // CM-B2b / CW-B3（#139）：写回意图守门——仅 refine 覆写分支（existing!=null 且过跨城守卫后）。
+                // legacy=仅文本含行程/修改词；additive-delta=地点名词×增量词 且 候选相对现有行程有新增。
+                if (intent == com.travel.common.config.ChatIntent.PLANNING && intentGuardEnabled) {
+                    boolean explicit = containsAny(explicitInput, intentGuardItineraryWords)
+                            || containsAny(explicitInput, intentGuardMutationWords);
+                    if (!explicit && parseProps != null
+                            && "additive-delta".equals(parseProps.getWritebackEvidenceMode())) {
+                        boolean additiveRecommend = containsAny(explicitInput, parseProps.getWritebackEvidencePlaceWords())
+                                && containsAny(explicitInput, parseProps.getWritebackEvidenceAdditiveWords());
+                        boolean candidateDelta = additiveRecommend
+                                && hasCandidateDelta(routePlanJson, existing.getContent());
+                        if (!new WritebackEvidence(false, additiveRecommend, candidateDelta).shouldWrite()) {
+                            log.info("[ItineraryWriteback] skip refine: no itinerary/mutation evidence (additive={}, delta={}): sessionId={}",
+                                    additiveRecommend, candidateDelta, sessionId);
+                            return Optional.empty();
+                        }
+                        explicit = true;
+                    }
+                    if (!explicit) {
+                        log.info("[ItineraryWriteback] skip refine: no itinerary/mutation evidence: sessionId={}",
+                                sessionId);
+                        return Optional.empty();
+                    }
                 }
                 Optional<Long> refined = refine(existing, sessionId, explicitInput, routePlanJson, budgetJson);
                 refined.ifPresent(id -> triggerBehaviorRecompute(userId));

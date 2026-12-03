@@ -38,7 +38,7 @@
         </dependency>
         <dependency>
             <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
+            <artifactId>agentic-framework-core</artifactId>
         </dependency>
         <!-- Spring Boot 基础 -->
         <dependency>

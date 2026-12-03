@@ -11,6 +11,12 @@ public interface EtlTaskService {
     /** 创建任务行（status=PENDING；taskType=SINGLE/BATCH/SCAN）。 */
     EtlTask create(String taskType, int total, Long operatorId);
 
+    /** CW-D2a：带目标创建（targetType/targetId；任务中心联查用）。 */
+    EtlTask create(String taskType, int total, Long operatorId, String targetType, Long targetId);
+
+    /** CW-D2a：任务中心分页（status/type/operator/attraction/时间窗过滤）。 */
+    com.travel.knowledge.dto.TaskPage page(com.travel.knowledge.dto.TaskQuery q);
+
     /** 置 RUNNING。 */
     void start(String taskId);
 

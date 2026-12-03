@@ -20,7 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 
 /**
  * M3-15：MessagePipeline 步骤 6「记忆」。

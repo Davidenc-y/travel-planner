@@ -103,9 +103,8 @@ public class AttractionController {
             @RequestParam @jakarta.validation.constraints.NotBlank String name,
             @RequestParam(defaultValue = "3") int limit) {
         if (name == null || name.trim().isEmpty()) {
-            // 显式守卫：@NotBlank 无 @Validated 类注解=装饰性（suggest 先例同款空洞），
-            // blank 直通会把 LIKE 变 '%' 全表——40302 参数违规族通道（EtlController:270 先例）
-            throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE, "name 不能为空");
+            // CW-B5：参数违规归位 PARAM_INVALID(40002)
+            throw new com.travel.common.exception.BusinessException(ErrorCode.PARAM_INVALID, "name 不能为空");
         }
         int safeLimit = Math.max(1, Math.min(limit, 5));
         // BY-3a⑨（R6-1/A9）同款：LIKE 通配符转义（\ % _ 前置替换；MySQL LIKE 默认 ESCAPE '\'）

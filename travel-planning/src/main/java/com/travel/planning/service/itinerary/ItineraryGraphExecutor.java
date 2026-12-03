@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 
 /**
  * M10-1c：行程工作流图执行器（自 ItineraryService 拆出）。

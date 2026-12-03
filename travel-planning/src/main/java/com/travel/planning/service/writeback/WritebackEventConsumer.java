@@ -23,7 +23,7 @@ import java.util.Map;
  *
  * <p>消费语义：每条事件执行 会话知识切片写回（writeAfterGenerated）+ 行程详情缓存失效（evict）
  * 后 XACK；<b>消费失败不 ACK 留待重投</b>；同一事件累计消费失败 ≥{@link #DLQ_AFTER_DELIVERIES}
- * 次转死信日志 <b>[WritebackDLQ]</b> 并 ACK（终止重投循环，人工按日志处置）。
+ * 次转死信日志 <b>[EventDLQ]</b> 并 ACK（终止重投循环，人工按日志处置）。
  * 幂等性：切片写回与缓存 evict 均可安全重复执行。灰度暂停开关
  * {@code gray.writeback-consumer.enabled}（D-2b，yml 显式 true=现状消费行为；false=轮询头
  * 直接空转返回 0，Stream 积压人工应急门）。</p>
@@ -96,7 +96,8 @@ public class WritebackEventConsumer {
     public void registerToConsumerRegistry() {
         consumerRegistry.register("redis-stream", CONSUMER_KEY, GRAY_KEY,
                 () -> log.info("[WritebackConsumer] registry start 协调（实际暂停门=gray 键 {}）", GRAY_KEY),
-                () -> log.info("[WritebackConsumer] registry stop 协调（实际暂停门=gray 键 {}）", GRAY_KEY));
+                () -> log.info("[WritebackConsumer] registry stop 协调（实际暂停门=gray 键 {}）", GRAY_KEY),
+                () -> gray != null && gray.enabled(GRAY_KEY));
     }
 
     /** AR-5：注册中心 consumerKey（与注册行同源；AK-3d 计数打点用）。 */
@@ -129,7 +130,7 @@ public class WritebackEventConsumer {
         } catch (Exception parseError) {
             // 载荷不可解析属不可恢复错误：转死信入队，骨架 ACK（CC-3a），避免永久毒消息
             // CJ-C2：业务键组装点迁业务侧（WritebackEventFields；信封 schema=宿主定义）
-            log.error("[WritebackDLQ] 载荷不可解析，ACK 丢弃: record={}, fields={}", record.getId(), fields);
+            log.error("[EventDLQ] 载荷不可解析，ACK 丢弃: record={}, fields={}", record.getId(), fields);
             dlqStore.enqueue(String.valueOf(fields.get("eventId")), "payload-unparseable",
                     Map.of(WritebackEventFields.SESSION_ID, sessionId,
                             WritebackEventFields.ITINERARY_ID, "0",
@@ -162,7 +163,7 @@ public class WritebackEventConsumer {
         } catch (Exception e) {
             long attempts = deliveryCount(record.getId());
             if (attempts >= DLQ_AFTER_DELIVERIES) {
-                log.error("[WritebackDLQ] 消费失败已达 {} 次，转死信入队并 ACK: record={}, "
+                log.error("[EventDLQ] 消费失败已达 {} 次，转死信入队并 ACK: record={}, "
                                 + "itineraryId={}, error={}", attempts, record.getId(), itineraryId, e.getMessage());
                 dlqStore.enqueue(eventId, "deliveries-exhausted:" + e.getMessage(),
                         Map.of(WritebackEventFields.SESSION_ID, sessionId,

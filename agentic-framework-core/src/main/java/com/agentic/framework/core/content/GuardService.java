@@ -22,12 +22,18 @@ public class GuardService {
         if (!properties.isEnabled()) {
             return GuardResult.allow();
         }
+        // CW 审计修复：顺序执行全部规则——任一拒绝即立即返回（安全优先）；
+        // 无拒绝时保留首个 WARN（allowed=true 且 category!=null）返回给调用方计数，不再被后续 allow 吞掉。
+        GuardResult firstWarn = null;
         for (GuardRule rule : rules) {
             GuardResult r = rule.check(userId, input);
             if (!r.allowed()) {
                 return r;
             }
+            if (firstWarn == null && r.category() != null) {
+                firstWarn = r;
+            }
         }
-        return GuardResult.allow();
+        return firstWarn != null ? firstWarn : GuardResult.allow();
     }
 }

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travel.knowledge.repository.EtlTaskMapper">
+
+    <!-- CW-D2a：任务中心分页（多 outbox 行经 GROUP BY t.task_id 收敛；targetName 取 MAX——
+         ONLY_FULL_GROUP_BY 下非主键依赖列必须聚合；MP 分页对含 GROUP BY 语句自动包一层子查询计数） -->
+    <select id="selectTaskPage" resultType="map">
+        SELECT t.task_id AS taskId, t.task_type AS taskType, t.status, t.total, t.done, t.failed,
+               t.error, t.error_code AS errorCode, t.user_message AS userMessage, t.stage,
+               t.target_type AS targetType, t.target_id AS targetId, MAX(a.name) AS targetName,
+               t.operator_id AS operatorId, t.created_at AS createdAt, t.updated_at AS updatedAt, t.finished_at AS finishedAt
+        FROM t_etl_task t
+        LEFT JOIN t_etl_outbox o ON o.task_id = t.task_id
+        LEFT JOIN t_attraction a ON a.id = COALESCE(t.target_id, o.attraction_id)
+        <where>
+            <if test="q.status != null and q.status != ''"> AND t.status = #{q.status}</if>
+            <if test="q.type != null and q.type != ''"> AND t.task_type = #{q.type}</if>
+            <if test="q.operatorId != null"> AND t.operator_id = #{q.operatorId}</if>
+            <if test="q.attractionId != null"> AND COALESCE(t.target_id, o.attraction_id) = #{q.attractionId}</if>
+            <if test="q.from != null"> AND t.created_at &gt;= #{q.from}</if>
+            <if test="q.to != null"> AND t.created_at &lt; #{q.to}</if>
+            <if test="q.ids != null and q.ids.size() > 0">
+                AND t.task_id IN <foreach collection="q.ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+            </if>
+        </where>
+        GROUP BY t.task_id ORDER BY t.created_at DESC
+    </select>
+</mapper>

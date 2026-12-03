@@ -21,7 +21,7 @@ import java.util.Map;
  *
  * <p>三个数据维度：①ETL outbox 未消费/全量计数（t_etl_outbox，consumed=0 简单查询）；
  * ②writeback Redis Stream 积压（XLEN 总量+消费组 PEL 计数）——死信口径按决策 F 案 A
- * 裁决=PEL 计数（zero-schema 纯读；死信本体沿 [WritebackDLQ] 日志人工处置惯例，
+ * 裁决=PEL 计数（zero-schema 纯读；死信本体沿 [EventDLQ] 日志人工处置惯例，
  * 案 B"日志落小表"需 DDL+消费钩子，证据裁决不采纳）；③三端对账（check_consistency）
  * 机制当前不存在（全仓零命中，R19b），显式返回 not-implemented 标记不伪造对账数据。</p>
  *
@@ -50,7 +50,7 @@ public class DataQualityService {
 
     public DataQualityService(DataQualityMapper dataQualityMapper, StringRedisTemplate redisTemplate,
             org.springframework.beans.factory.ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
-            @Value("${travel.eventbus.type:redis}") String eventbusType,
+            @Value("${travel.eventbus.mode:redis}") String eventbusType,
             org.springframework.core.env.Environment environment,
             org.springframework.beans.factory.ObjectProvider<
                     com.travel.domain.client.KnowledgeClient> knowledgeClientProvider) {
@@ -92,7 +92,7 @@ public class DataQualityService {
         section.put("key", com.agentic.framework.etl.event.RedisStreamEventBus
                 .streamKeyOf(environment));
         section.put("group", WritebackEventConsumer.GROUP);
-        section.put("deadLetterPolicy", "F-案A PEL 计数（zero-schema）；死信本体沿 [WritebackDLQ] 日志人工处置");
+        section.put("deadLetterPolicy", "F-案A PEL 计数（zero-schema）；死信本体沿 [EventDLQ] 日志人工处置");
         try {
             section.put("length", redisTemplate.opsForStream().size(com.agentic.framework.etl.event.RedisStreamEventBus
                     .streamKeyOf(environment)));

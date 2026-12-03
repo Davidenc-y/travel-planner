@@ -27,4 +27,10 @@ public class AdminRoleProperties {
 
     /** 角色判定缓存 TTL 秒（缺省 60） */
     private int cacheTtlSeconds = 60;
+
+    /** CW-D6：RBAC 总开关（false=按 isAdmin 旧行为；true=按 permissions 矩阵判定）。 */
+    private boolean rbacEnabled = false;
+
+    /** CW-D6：权限矩阵（角色 → 权限码列表；"*"=全权；缺省 ADMIN:["*"]/USER:[] 由 yml 承载）。 */
+    private java.util.Map<String, java.util.List<String>> permissions = java.util.Map.of();
 }

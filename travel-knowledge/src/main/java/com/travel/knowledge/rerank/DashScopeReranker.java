@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**

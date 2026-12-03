@@ -1,45 +1,49 @@
 package com.travel.domain.agent.render;
-import com.travel.domain.agent.executors.SupervisorGraphExecutor;
-import com.travel.domain.agent.executors.SupervisorStreamExecutor;
-import com.travel.domain.agent.executors.AbstractSupervisorExecutor;
-import com.travel.domain.agent.executors.DirectAnswerExecutor;
-import com.travel.domain.agent.executors.StreamRouteSupport;
-import com.travel.domain.agent.render.SupervisorResponseFormatter;
-import com.travel.domain.agent.render.TravelSupervisorResponseRenderer;
-import com.travel.domain.agent.render.SupervisorResponseSupport;
-import com.travel.domain.agent.guard.QuotaShortCircuitInterceptor;
-import com.travel.domain.agent.guard.RateLimitDegradeInterceptor;
-import com.travel.domain.agent.guard.CircuitExemptions;
-import com.travel.domain.agent.support.PlanningHeuristics;
-import com.travel.domain.agent.support.DestinationContext;
-import com.travel.domain.agent.support.DoneKeys;
-import com.agentic.framework.core.content.UserFence;
-import com.travel.domain.agent.support.DegradeMarkers;
-import com.travel.domain.agent.TravelSupervisorAgent;
-import com.travel.domain.agent.AbstractReactSubAgent;
 
+import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * CL-C4：节标签 yml 单源静态承载（生成面三站点共用——Formatter/构建器/Mindmap 静态与
- * bean 面经此读 yml；lazy 自装载=classpath application-chat.yml 直读，双进程同源）。
- *
- * <p>载体键 {@code travel.chat.response.section-labels}（Map 形态，分键零行为统一：
- * hotel-suggestion=住宿建议 与 hotel=住宿、total-cost=总费用 与 total=总计 并存——
- * 三站点现词面不一致的零行为统一，R16 预检披露）。空/缺失=ISE fail-fast（E-148）。
- * E-169：main 树标签字面量仅存 yml。</p>
+ * CL-C4 / CW-K3：节标签 yml 单源承载（改为 Spring {@code @Component} 持有 {@link SectionLabelsProperties}，
+ * 支持 Environment / Nacos 覆盖；无 Spring 容器的纯单测路径保留 classpath lazy 兜底）。
  */
-public final class SectionLabels {
+@Component
+public class SectionLabels {
 
     private static volatile Map<String, String> labels;
 
-    private SectionLabels() {
+    private final SectionLabelsProperties properties;
+
+    public SectionLabels(SectionLabelsProperties properties) {
+        this.properties = properties;
+        if (properties != null && properties.getSectionLabels() != null && !properties.getSectionLabels().isEmpty()) {
+            Map<String, String> merged = new LinkedHashMap<>(loadFromClasspath());
+            merged.putAll(properties.getSectionLabels());
+            labels = Map.copyOf(merged);
+        }
     }
 
-    /** 标签读取（缺键=ISE；lazy 自装载保证生产/测试同源）。 */
+    /** 包级测试清理口，防止单测构造覆盖污染同 JVM 后续测试静态缓存。 */
+    static void resetCache() {
+        labels = null;
+    }
+
+    /** Bean 实例读取入口（优先取 properties 绑定值，缺省回退静态单源）。 */
+    public String getLabel(String key) {
+        if (properties != null && properties.getSectionLabels() != null) {
+            String bound = properties.getSectionLabels().get(key);
+            if (bound != null) {
+                return bound;
+            }
+        }
+        return get(key);
+    }
+
+    /** 静态兼容读取入口（缺键=ISE；Environment 覆盖值通过构造注入同步至此）。 */
     public static String get(String key) {
         Map<String, String> m = labels;
         if (m == null) {
@@ -54,8 +58,9 @@ public final class SectionLabels {
         return v;
     }
 
+    @SuppressWarnings("unchecked")
     private static Map<String, String> loadFromClasspath() {
-        try (InputStream in = com.travel.domain.agent.render.SectionLabels.class.getClassLoader()
+        try (InputStream in = SectionLabels.class.getClassLoader()
                 .getResourceAsStream("application-chat.yml")) {
             if (in == null) {
                 throw new IllegalStateException(
@@ -69,7 +74,6 @@ public final class SectionLabels {
                 throw new IllegalStateException(
                         "travel.chat.response 块缺失（SectionLabels 装载失败，E-148 fail-fast）");
             }
-            @SuppressWarnings("unchecked")
             Map<String, String> sectionLabels = (Map<String, String>) response.get("section-labels");
             if (sectionLabels == null || sectionLabels.isEmpty()) {
                 throw new IllegalStateException(

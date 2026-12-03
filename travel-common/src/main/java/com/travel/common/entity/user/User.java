@@ -22,12 +22,15 @@ public class User extends BaseEntity {
     private String username;
 
     /** BCrypt 加密密码 */
+    @lombok.ToString.Exclude
     private String password;
 
     /** 邮箱 */
+    @lombok.ToString.Exclude
     private String email;
 
     /** 手机号 */
+    @lombok.ToString.Exclude
     private String phone;
 
     /** 头像 OSS URL */

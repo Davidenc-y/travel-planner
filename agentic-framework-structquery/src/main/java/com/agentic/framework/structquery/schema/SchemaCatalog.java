@@ -47,13 +47,17 @@ public interface SchemaCatalog {
     record GeoSpec(String latColumn, String lngColumn) {
     }
 
+    /** CW-C3：算子执行能力声明（sql=可下推 SQL；memory=可内存后过滤）。 */
+    record OpCapability(boolean sql, boolean memory) {}
+
     record FieldSpec(String column, String type, Set<com.agentic.framework.structquery.model.StructQuerySpec.Op> ops,
                      String range, boolean postFilterOnly, boolean sqlOnly,
                      String sortDirection, String selectAlias,
-                     Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps) {
+                     Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps,
+                     java.util.Map<String, OpCapability> capabilities,
+                     String valueContract, String freshness, String dictionary) {
 
-        /** CV-C4a（op4）：compact——aggOps null 按 type 派生缺省（数值型 SUM/AVG/MIN/MAX；
-         *  单一派生点=validator 与直构两面同源）。 */
+        /** CV-C4a（op4）/ CW-C3 / CW-C4：compact——aggOps null 按 type 派生缺省；capabilities null → 空 Map。 */
         public FieldSpec {
             if (aggOps == null) {
                 aggOps = isNumericType(type)
@@ -63,6 +67,27 @@ public interface SchemaCatalog {
                                 com.agentic.framework.structquery.model.StructQuerySpec.AggFunc.MAX)
                         : Set.of();
             }
+            if (capabilities == null) {
+                capabilities = java.util.Map.of();
+            }
+        }
+
+        /** CW-C4：十参兼容构造（valueContract/freshness/dictionary 缺省 null）。 */
+        public FieldSpec(String column, String type, Set<com.agentic.framework.structquery.model.StructQuerySpec.Op> ops,
+                         String range, boolean postFilterOnly, boolean sqlOnly,
+                         String sortDirection, String selectAlias,
+                         Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps,
+                         java.util.Map<String, OpCapability> capabilities) {
+            this(column, type, ops, range, postFilterOnly, sqlOnly, sortDirection, selectAlias,
+                    aggOps, capabilities, null, null, null);
+        }
+
+        /** CW-C3：九参兼容构造（capabilities=空 Map=全下推旧行为）。 */
+        public FieldSpec(String column, String type, Set<com.agentic.framework.structquery.model.StructQuerySpec.Op> ops,
+                         String range, boolean postFilterOnly, boolean sqlOnly,
+                         String sortDirection, String selectAlias,
+                         Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps) {
+            this(column, type, ops, range, postFilterOnly, sqlOnly, sortDirection, selectAlias, aggOps, java.util.Map.of());
         }
 
         /** CO-C3a：六参兼容构造（既有直构零随迁；缺省 desc/null 与 FieldDef 初始化一致）。 */

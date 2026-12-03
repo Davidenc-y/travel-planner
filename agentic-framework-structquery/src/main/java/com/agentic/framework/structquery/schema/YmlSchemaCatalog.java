@@ -111,6 +111,31 @@ public class YmlSchemaCatalog implements SchemaCatalog {
         /** CV-C6a：字段描述（C3 yml description 声明的绑定面；NL schema 渲染消费）。 */
         private String description;
 
+        /** CW-C3/C4 + 审计修复：算子能力声明（capabilities.<OP>.{sql,memory}）、值契约、时效、字典。 */
+        private Map<String, Map<String, Boolean>> capabilities;
+
+        private String valueContract;
+
+        private String freshness;
+
+        private String dictionary;
+
+        public Map<String, Map<String, Boolean>> getCapabilities() { return capabilities; }
+
+        public void setCapabilities(Map<String, Map<String, Boolean>> capabilities) { this.capabilities = capabilities; }
+
+        public String getValueContract() { return valueContract; }
+
+        public void setValueContract(String valueContract) { this.valueContract = valueContract; }
+
+        public String getFreshness() { return freshness; }
+
+        public void setFreshness(String freshness) { this.freshness = freshness; }
+
+        public String getDictionary() { return dictionary; }
+
+        public void setDictionary(String dictionary) { this.dictionary = dictionary; }
+
         public String getSortDirection() { return sortDirection; }
 
         public void setSortDirection(String sortDirection) { this.sortDirection = sortDirection; }
@@ -158,8 +183,21 @@ public class YmlSchemaCatalog implements SchemaCatalog {
         if (def == null) {
             return null; // fail-closed：非白名单列=不可用（D5b validator 全拒）
         }
+        Map<String, OpCapability> caps = Map.of();
+        if (def.capabilities != null && !def.capabilities.isEmpty()) {
+            Map<String, OpCapability> parsed = new LinkedHashMap<>();
+            for (Map.Entry<String, Map<String, Boolean>> e : def.capabilities.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null) {
+                    boolean sql = Boolean.TRUE.equals(e.getValue().get("sql"));
+                    boolean mem = Boolean.TRUE.equals(e.getValue().get("memory"));
+                    parsed.put(e.getKey().trim().toUpperCase(), new OpCapability(sql, mem));
+                }
+            }
+            caps = Map.copyOf(parsed);
+        }
         return new FieldSpec(def.column, def.type, def.ops, def.range,
-                def.postFilterOnly, def.sqlOnly, def.sortDirection, def.selectAlias, def.aggOps);
+                def.postFilterOnly, def.sqlOnly, def.sortDirection, def.selectAlias, def.aggOps,
+                caps, def.valueContract, def.freshness, def.dictionary);
     }
 
     @Override

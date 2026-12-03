@@ -41,10 +41,6 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-core</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
         <!-- BR-2：travel-common 依赖删除后补显式声明（原经 common 传递获得——TavilyQuotaManager
              的 StringRedisTemplate 类型面；optional=不向下游传递，运行时激活面零变化=E-33，
              gateway 同 artifact 同形态先例） -->

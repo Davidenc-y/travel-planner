@@ -71,6 +71,8 @@ public class TraceAspect {
             holder.trace.setEndpoint(endpoint);
             holder.trace.setModelName(modelName);
             holder.path.add(type);
+            // CW-F3（#137）：兜底从入参回填 userId/sessionId（防重试/早退路径跳过 ChatIntentStep 时 trace 身份为空）
+            backfillOwnerFromArgs(holder, pjp.getArgs());
             Object result = pjp.proceed();
             holder.trace.setOutputLength(outputLengthOf(result));
             // M8-2：检索链路降级（如预检索失败返回 "[]"）时，成功响应标注 DEGRADED，
@@ -122,5 +124,26 @@ public class TraceAspect {
         }
         String s = result.toString();
         return Math.min(s.length(), 100000);
+    }
+
+    /** CW-F3（#137）：从切点入参中兜底回填 trace 的 userId/sessionId（仅当当前 sessionId 为空时）。 */
+    static void backfillOwnerFromArgs(TraceContext.Holder holder, Object[] args) {
+        if (holder == null || holder.trace == null || args == null || args.length == 0) {
+            return;
+        }
+        if (holder.trace.getSessionId() != null && !holder.trace.getSessionId().isBlank()) {
+            return;
+        }
+        for (Object arg : args) {
+            if (arg instanceof com.travel.domain.service.chat.ChatTurnRequest req) {
+                if (req.userId() != null && holder.trace.getUserId() == null) {
+                    holder.trace.setUserId(req.userId());
+                }
+                if (req.sessionId() != null && !req.sessionId().isBlank()) {
+                    holder.trace.setSessionId(req.sessionId());
+                }
+                return;
+            }
+        }
     }
 }

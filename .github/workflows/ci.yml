@@ -23,6 +23,8 @@ jobs:
           cache: maven
       - name: Arch check (ci/arch-check.sh, E-60/E-64)
         run: bash ci/arch-check.sh
+      - name: Geo list check (ci/geo-list-check.sh, CW-E6)
+        run: bash ci/geo-list-check.sh
       - name: Backend build (ci/10)
         run: bash ci/10_backend_build.sh
   frontend-build:

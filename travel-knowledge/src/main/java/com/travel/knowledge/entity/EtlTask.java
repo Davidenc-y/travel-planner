@@ -44,6 +44,25 @@ public class EtlTask {
     /** 触发者（管理端内部令牌面；NULL=系统路径） */
     private Long operatorId;
 
+    // CW-D2a：任务中心六列（scripts/sql/cw_d2_etl_task_center.sql 同序回灌）
+    /** 任务目标类型（ATTRACTION） */
+    private String targetType;
+
+    /** 任务目标主键 */
+    private Long targetId;
+
+    /** 阶段：QUEUED/REINDEXING/DONE */
+    private String stage;
+
+    /** 任务级错误码（TaskErrorCode.code） */
+    private String errorCode;
+
+    /** 面向用户的中文说明 */
+    private String userMessage;
+
+    /** 终态时间 */
+    private LocalDateTime finishedAt;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

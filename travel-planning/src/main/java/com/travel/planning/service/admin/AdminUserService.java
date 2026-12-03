@@ -86,7 +86,8 @@ public class AdminUserService {
         requireNotSelf(operatorId, targetId);
         User target = requireUser(targetId);
         if (!VALID_ROLES.contains(role)) {
-            throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE, "role 取值不合法");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.ADMIN_ROLE_INVALID,
+                    "role 取值不合法");
         }
         if ("USER".equals(role) && "ADMIN".equals(target.getRole())
                 && target.getStatus() != null && target.getStatus() == 1
@@ -96,6 +97,7 @@ public class AdminUserService {
         }
         target.setRole(role);
         userMapper.updateById(target);
+        adminAccessService.evict(targetId); // CW-D6（S-20）：角色变更驱逐判定缓存
         audit("ROLE_CHANGE", operatorId, targetId, Map.of("role", role), ip);
     }
 
@@ -104,7 +106,8 @@ public class AdminUserService {
         requireNotSelf(operatorId, targetId);
         User target = requireUser(targetId);
         if (status == null || (status != 0 && status != 1)) {
-            throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE, "status 取值不合法");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.ADMIN_STATUS_INVALID,
+                    "status 取值不合法");
         }
         if (status == 0 && "ADMIN".equals(target.getRole())
                 && target.getStatus() != null && target.getStatus() == 1
@@ -117,6 +120,7 @@ public class AdminUserService {
             bumpTokenVersion(target);
         }
         userMapper.updateById(target);
+        adminAccessService.evict(targetId); // CW-D6（S-20）：状态变更驱逐判定缓存
         audit("STATUS_CHANGE", operatorId, targetId, Map.of("status", status), ip);
     }
 
@@ -125,12 +129,13 @@ public class AdminUserService {
         User target = requireUser(targetId);
         if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 64
                 || !newPassword.matches(".*[A-Za-z].*") || !newPassword.matches(".*\\d.*")) {
-            throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE,
+            throw new com.travel.common.exception.BusinessException(ErrorCode.PASSWORD_TOO_WEAK,
                     "密码强度不足（8~64 位且需含字母与数字）");
         }
         target.setPassword(passwordEncoder.encode(newPassword));
         bumpTokenVersion(target);
         userMapper.updateById(target);
+        adminAccessService.evict(targetId); // CW-D6（S-20）：重置密码驱逐判定缓存
         audit("PASSWORD_RESET", operatorId, targetId,
                 Map.of("tokenVersion", target.getTokenVersion() == null ? 0 : target.getTokenVersion()), ip);
     }

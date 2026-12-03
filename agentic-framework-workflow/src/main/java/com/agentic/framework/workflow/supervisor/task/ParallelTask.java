@@ -56,9 +56,16 @@ public final class ParallelTask implements TaskComponent {
     }
 
     /** CK-B5：全参构造（帽经构造参数注入，调用点传 workflowProperties.getTask().getMaxDepth()）。
-     *  CV-A8b（op1）：扇出帽在全部构造生效（本全参构造为唯一字段赋值通道=校验单点）。 */
+     *  CV-A8b（op1）：扇出帽在全部构造生效；CW-A5：委托 6 参构造（总叶数帽=配置缺省）。 */
     public ParallelTask(String name, List<TaskComponent> children, int myDepth, int maxDepth,
                         int maxFanout) {
+        this(name, children, myDepth, maxDepth, maxFanout,
+                AgenticWorkflowProperties.Task.defaultMaxTotalLeaves());
+    }
+
+    /** CW-A5：6 参唯一校验通道（深度帽 + 扇出帽 + 重复 outputKey + 总叶数帽）。 */
+    public ParallelTask(String name, List<TaskComponent> children, int myDepth, int maxDepth,
+                        int maxFanout, int maxTotalLeaves) {
         if (myDepth > maxDepth) {
             // E-155：构造期拒绝（禁运行期）——组合深度守卫
             throw new IllegalStateException("CI-E1/E-155 composite depth>" + maxDepth);
@@ -70,6 +77,19 @@ public final class ParallelTask implements TaskComponent {
         this.name = name == null ? "" : name;
         this.children = List.copyOf(Objects.requireNonNull(children, "children"));
         this.myDepth = myDepth;
+        // CW-A2b：构造期重复 outputKey 校验（原在合并期才抛=已花 tokens 才失败）
+        List<LeafTask> allLeaves = TaskVisitor.leaves(this);
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (LeafTask leaf : allLeaves) {
+            String key = leaf.unit().outputKey();
+            if (!keys.add(key)) {
+                throw new IllegalStateException("output_key_conflict: " + key);
+            }
+        }
+        if (maxTotalLeaves > 0 && allLeaves.size() > maxTotalLeaves) {
+            throw new IllegalStateException(
+                    "composite leaves exceeded: " + allLeaves.size() + " > maxTotalLeaves=" + maxTotalLeaves);
+        }
     }
 
     /** CK-B5：name 版四参构造（CV-A8b（op1）：扇出帽=配置缺省——原绕过面闭合，校验仍单点）。 */
@@ -78,8 +98,14 @@ public final class ParallelTask implements TaskComponent {
     }
 
     /** CV-A8b（op2）：本组合命名空间读取面（嵌套子项键生成/冲突判定用）。 */
+    @Override
     public String name() {
         return name;
+    }
+
+    @Override
+    public List<TaskComponent> children() {
+        return children;
     }
 
     @Override
@@ -107,6 +133,11 @@ public final class ParallelTask implements TaskComponent {
             for (CompletableFuture<ParallelPreExecutor.Outcome> f : fs) {
                 f.cancel(true);
             }
+            Throwable root = com.agentic.framework.workflow.supervisor.ReactiveBlockSupport.findRootCause(e);
+            if (root instanceof java.util.concurrent.CancellationException) {
+                // CW-A4：取消信号归一（宿主统一按中断处理，不落 vendor 回退）
+                throw new com.agentic.framework.stream.cancellation.TurnInterruptedException("composite cancelled");
+            }
             if (e instanceof RuntimeException re) {
                 throw re;
             }
@@ -117,8 +148,7 @@ public final class ParallelTask implements TaskComponent {
         Map<String, String> failures = new LinkedHashMap<>();
         int index = 0;
         for (CompletableFuture<ParallelPreExecutor.Outcome> f : fs) {
-            String childName = children.get(index) instanceof ParallelTask nestedChild
-                    ? nestedChild.name() : "";
+            String childName = children.get(index).name();
             mergeOutcome(values, messages, failures, f.join(), name, index, childName);
             index++;
         }

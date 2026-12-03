@@ -64,6 +64,10 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
         this.toolOutputSanitizer = toolOutputSanitizer;
     }
 
+    /** CW-J2：按 requestId 键控的工具检索 docId 台账（optional=直构测试 null 安全跳过）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.agent.support.ToolDocIdLedger toolDocIdLedger;
+
     @Override
     protected org.springframework.ai.chat.model.ChatModel model() {
         return modelResolver.decorated(name());
@@ -151,6 +155,15 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
             }
             log.info("[AttractionFilterAgent] attraction_search 调用成功: query={}, destination={}, topK={}, 结果 {} 条",
                     query, destination, req.topK(), resp.getData().size());
+            // CW-J2：记录工具检索命中的 docId 到按 requestId 键控的台账（直构测试 ledger=null 跳过）
+            if (toolDocIdLedger != null && com.agentic.framework.trace.core.TraceContext.active()) {
+                String rid = com.agentic.framework.trace.core.TraceContext.current().requestId;
+                List<String> ids = resp.getData().stream()
+                        .map(item -> item == null ? null : item.docId())
+                        .filter(id -> id != null && !id.isBlank())
+                        .toList();
+                toolDocIdLedger.append(rid, ids);
+            }
             // BW-1/E-116：工具结果 JSON 组装（进模型上下文）前过过滤单源
             return toolOutputSanitizer.sanitize(JsonUtils.toJson(resp.getData()));
         } catch (Exception e) {

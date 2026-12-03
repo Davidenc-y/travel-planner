@@ -84,15 +84,6 @@ public class RateLimiter {
         }
     }
 
-    /** 释放清理线程（应用关闭时调用；不调用也无碍，daemon 线程随 JVM 退出）。 */
-    /**
-     * API 兼容面（既有 try-finally 调用点保留）——调度器为 Holder 共享守护
-     * （应用生命周期），无独立释放面，本方法不再 shutdown（防共享池误杀）。
-     */
-    public void close() {
-        // no-op：共享守护调度器由 DaemonSchedulerHolder 持有至应用退出
-    }
-
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(RateLimiter.class);
 }

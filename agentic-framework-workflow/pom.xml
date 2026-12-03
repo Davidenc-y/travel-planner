@@ -65,6 +65,12 @@
             <groupId>com.alibaba.cloud.ai</groupId>
             <artifactId>spring-ai-alibaba-agent-framework</artifactId>
         </dependency>
+        <!-- CW-H5b optional 后仅测试探针需要 DashScopeChatOptions -->
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-dashscope</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- TraceGateway 的 RoleRoutingChatModel 类型（BF-5 起已中立化 com.agentic.framework.gateway） -->
         <dependency>
             <groupId>com.agentic</groupId>
@@ -85,10 +91,6 @@
             <artifactId>agentic-framework-stream</artifactId>
         </dependency>
         <!-- TravelExecutors（BE-3 框架异步件） -->
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
         <!-- BL-1a（R9 补）：命名空间基座前置（BL-5 MDC 键 ns 化编译依赖） -->
         <dependency>
             <groupId>com.agentic</groupId>

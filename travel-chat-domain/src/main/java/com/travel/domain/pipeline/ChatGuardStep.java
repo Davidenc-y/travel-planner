@@ -26,6 +26,10 @@ public class ChatGuardStep implements ChatPipelineStep {
 
     private final GuardService guardService;
 
+    /** CW-E5a：WARN 计数 Micrometer 注册表（optional=直构测试 null 安全跳过）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
+
     /** CV-F2（op1）：统一长度闸（键 travel.guard.max-message-chars，默认 2000；
      *  流式端点既有 200 字上限在控制器面保持不变——两闸独立面）。 */
     @org.springframework.beans.factory.annotation.Value("${travel.guard.max-message-chars:2000}")
@@ -39,9 +43,21 @@ public class ChatGuardStep implements ChatPipelineStep {
                     "消息过长（≤" + maxMessageChars + "字），请精简后重试");
         }
         var guard = guardService.check(String.valueOf(userId), message);
-        // CV-F3（op4）：WARN 态放行+计数（观测窗）
+        // CV-F3（op4）/ CW-E5a：WARN 态放行+计数（Micrometer travel.guard.warn.total{category}）
         if (guard.allowed() && guard.category() != null) {
             log.info("[ChatGuard] WARN 放行: category={}, reason={}", guard.category(), guard.reason());
+            try {
+                io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider == null
+                        ? null : meterRegistryProvider.getIfAvailable();
+                if (registry != null) {
+                    io.micrometer.core.instrument.Counter.builder("travel.guard.warn.total")
+                            .tag("category", guard.category().name())
+                            .register(registry)
+                            .increment();
+                }
+            } catch (Exception ignored) {
+                // 观测面失败不阻断（best-effort）
+            }
             return;
         }
         if (!guard.allowed()) {

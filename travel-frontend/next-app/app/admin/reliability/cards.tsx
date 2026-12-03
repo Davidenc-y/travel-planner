@@ -5,6 +5,7 @@
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { formatTokenCount } from '@/lib/usage-format';
 import { consistencyText, type ConsistencyCheckInfo } from '@/lib/admin-consistency';
+import { formatClockTime } from '@/lib/time-format';
 
 export interface EtlOutboxInfo {
   unconsumed?: number;
@@ -337,6 +338,7 @@ export function GrayReleaseCard({ payload, error, onRetry, onToggle }: {
                   </span>
                   <button
                     type="button"
+                    disabled={!onToggle}
                     onClick={async () => {
                       const ok = await confirm({
                         title: `切换灰度键 ${key} → ${next ? '开' : '关'}？内存覆盖，重启失效`,
@@ -345,7 +347,7 @@ export function GrayReleaseCard({ payload, error, onRetry, onToggle }: {
                       if (!ok) return;
                       onToggle?.(key, next);
                     }}
-                    className="rounded-lg border border-line px-2 py-1 text-xs hover:bg-surface-2"
+                    className="rounded-lg border border-line px-2 py-1 text-xs hover:bg-surface-2 disabled:opacity-40"
                   >
                     切换
                   </button>
@@ -366,12 +368,25 @@ export function GrayReleaseCard({ payload, error, onRetry, onToggle }: {
 
 export interface EventConsumerRow {
   channel?: string;
+  consumerKey?: string;
   key?: string;
   grayKey?: string;
   running?: boolean;
-  lastConsumeAt?: string | null;
+  lastConsumeAt?: number | string | null;
   consumeCount?: number;
   rejectCount?: number;
+}
+
+function formatConsumerTime(v?: number | string | null): string {
+  if (v == null || v === '' || v === 0) return '—';
+  if (typeof v === 'number') {
+    return formatClockTime(new Date(v).toISOString()) || '—';
+  }
+  const n = Number(v);
+  if (Number.isFinite(n) && n > 0) {
+    return formatClockTime(new Date(n).toISOString()) || '—';
+  }
+  return formatClockTime(v) || v;
 }
 
 export type EventConsumersPayload = EventConsumerRow[];
@@ -407,19 +422,22 @@ export function EventConsumersCard({ payload, error, onRetry }: {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
+            {rows.map((r, i) => {
+              const displayKey = r.consumerKey ?? r.key ?? '—';
+              return (
               <tr
-                key={`${r.channel ?? ''}:${r.key ?? ''}:${i}`}
+                key={`${r.channel ?? ''}:${displayKey}:${i}`}
                 className="border-t border-line"
               >
                 <td className="py-1.5">{r.channel ?? '—'}</td>
-                <td className="py-1.5">{r.key ?? '—'}</td>
+                <td className="py-1.5">{displayKey}</td>
                 <td className="py-1.5">{r.running ? '运行中' : '已停止'}</td>
-                <td className="py-1.5">{r.lastConsumeAt || '—'}</td>
+                <td className="py-1.5">{formatConsumerTime(r.lastConsumeAt)}</td>
                 <td className="py-1.5 text-right">{r.consumeCount ?? 0}</td>
                 <td className="py-1.5 text-right">{r.rejectCount ?? 0}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       ) : (

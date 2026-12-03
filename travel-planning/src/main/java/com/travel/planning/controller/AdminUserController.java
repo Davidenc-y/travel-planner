@@ -5,6 +5,7 @@ import com.travel.common.web.guard.RateLimitInterceptor;
 import com.travel.planning.service.admin.AdminUserService;
 import com.travel.planning.util.auth.UserContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
+import com.travel.planning.util.auth.RequirePermission;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -40,6 +41,7 @@ public class AdminUserController {
     public record ResetPasswordBody(String newPassword) {
     }
 
+    @RequirePermission("user:view")
     @GetMapping
     public R<AdminUserService.AdminUserPage> list(
             @RequestParam(required = false) String keyword,
@@ -50,6 +52,7 @@ public class AdminUserController {
         return R.ok(adminUserService.page(keyword, role, status, page, size));
     }
 
+    @RequirePermission("user:role")
     @PutMapping("/{id}/role")
     public R<Void> changeRole(@PathVariable Long id, @RequestBody RoleBody body,
                               HttpServletRequest request) {
@@ -58,6 +61,7 @@ public class AdminUserController {
         return R.ok(null);
     }
 
+    @RequirePermission("user:status")
     @PutMapping("/{id}/status")
     public R<Void> changeStatus(@PathVariable Long id, @RequestBody StatusBody body,
                                 HttpServletRequest request) {
@@ -66,6 +70,7 @@ public class AdminUserController {
         return R.ok(null);
     }
 
+    @RequirePermission("user:password")
     @PostMapping("/{id}/reset-password")
     public R<Void> resetPassword(@PathVariable Long id, @RequestBody ResetPasswordBody body,
                                  HttpServletRequest request) {

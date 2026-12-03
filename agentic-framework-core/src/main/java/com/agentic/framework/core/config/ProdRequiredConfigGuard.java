@@ -12,12 +12,11 @@ package com.agentic.framework.core.config;
  */
 public class ProdRequiredConfigGuard implements org.springframework.boot.env.EnvironmentPostProcessor {
 
-    private static final java.util.Set<String> DEV_DEFAULTS = java.util.Set.of("localhost", "127.0.0.1");
-
     @Override
     public void postProcessEnvironment(org.springframework.core.env.ConfigurableEnvironment env,
                                        org.springframework.boot.SpringApplication application) {
-        if (!java.util.Arrays.asList(env.getActiveProfiles()).contains("prod")) {
+        boolean enforce = Boolean.parseBoolean(env.getProperty("agentic.common.prod-required.enforce", "false"));
+        if (!enforce && !java.util.Arrays.asList(env.getActiveProfiles()).contains("prod")) {
             return;
         }
         // CR-C1：travel.common.* 双读兼容层终删（CQ-E4 到期；修订⑤：committed yml 已落
@@ -27,8 +26,8 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
             return;
         }
         java.util.TreeSet<String> required = new java.util.TreeSet<>();
-        // CV-H1⑤：必填基集外置（缺省 NACOS_ADDR=现值逐字等价；业务 yml agentic.common.prod-required.base 承载）
-        String base = env.getProperty("agentic.common.prod-required.base", "NACOS_ADDR");
+        // CW-H1 V5：默认改空（业务 yml agentic.common.prod-required.base 承载）
+        String base = env.getProperty("agentic.common.prod-required.base", "");
         for (String k : base.split(",")) {
             if (!k.isBlank()) {
                 required.add(k.trim());
@@ -42,15 +41,15 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
                 required.add(k.trim());
             }
         }
-        // CV-H1⑤：禁用值外置（dev-defaults/forbidden-prefixes 缺省=现值逐字等价）
-        String devDefaultsCfg = env.getProperty("agentic.common.prod-required.dev-defaults", "localhost,127.0.0.1");
+        // CW-H1 V5：禁用值默认改空（业务 yml 承载）
+        String devDefaultsCfg = env.getProperty("agentic.common.prod-required.dev-defaults", "");
         java.util.Set<String> devDefaults = new java.util.TreeSet<>();
         for (String d : devDefaultsCfg.split(",")) {
             if (!d.isBlank()) {
                 devDefaults.add(d.trim());
             }
         }
-        String forbiddenCfg = env.getProperty("agentic.common.prod-required.forbidden-prefixes", "192.168.");
+        String forbiddenCfg = env.getProperty("agentic.common.prod-required.forbidden-prefixes", "");
         java.util.List<String> forbidden = new java.util.ArrayList<>();
         for (String pfx : forbiddenCfg.split(",")) {
             if (!pfx.isBlank()) {

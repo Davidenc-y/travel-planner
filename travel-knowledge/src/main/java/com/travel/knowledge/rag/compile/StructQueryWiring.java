@@ -39,6 +39,19 @@ public class StructQueryWiring {
         return new SqlTemplateCompiler(provider.getIfAvailable());
     }
 
+    /** CW-C2b + 审计修复：计划驱动 SQL 物理编译器（plan.enabled=true 时由 QueryExecutor 消费）。 */
+    @Bean
+    public com.agentic.framework.structquery.compile.SqlJdbcCompiler sqlJdbcCompiler(
+            ObjectProvider<ReadOnlyDataSourceProvider> provider) {
+        return new com.agentic.framework.structquery.compile.SqlJdbcCompiler(provider.getIfAvailable());
+    }
+
+    /** CW-C3 + 审计修复：后过滤算子注册表（内置 COVERS → CoversPostFilter）。 */
+    @Bean
+    public com.agentic.framework.structquery.exec.OperatorRegistry structQueryOperatorRegistry() {
+        return new com.agentic.framework.structquery.exec.DefaultOperatorRegistry();
+    }
+
     // CO-C3c：Es/Milvus @Bean 注册移除（E-176：expr 产物无执行通道——EsSpecCompiler/
     // MilvusSpecCompiler 类保留，待 CP 批执行适配器接线后再注册；InMemory 框架 bean
     // 仍由 AutoConfig 提供但不在本 executor 编译器列表=行源占位面不注册）。
@@ -53,6 +66,22 @@ public class StructQueryWiring {
             ObjectProvider<RateLimiter> rateLimiter,
             ObjectProvider<ReadOnlyDataSourceProvider> readOnlyProvider,
             ObjectProvider<QueryAuditPort> auditPort) {
+        return createExecutor(registry, properties, sqlTemplateCompiler,
+                new com.agentic.framework.structquery.compile.SqlJdbcCompiler(readOnlyProvider.getIfAvailable()),
+                new com.agentic.framework.structquery.exec.DefaultOperatorRegistry(),
+                structQueryExecutorPool, rateLimiter, readOnlyProvider, auditPort);
+    }
+
+    private QueryExecutor createExecutor(
+            com.agentic.framework.structquery.schema.SchemaRegistry registry,
+            com.agentic.framework.structquery.spring.StructQueryProperties properties,
+            SqlTemplateCompiler sqlTemplateCompiler,
+            com.agentic.framework.structquery.compile.SqlJdbcCompiler sqlJdbcCompiler,
+            com.agentic.framework.structquery.exec.OperatorRegistry operatorRegistry,
+            java.util.concurrent.ExecutorService structQueryExecutorPool,
+            ObjectProvider<RateLimiter> rateLimiter,
+            ObjectProvider<ReadOnlyDataSourceProvider> readOnlyProvider,
+            ObjectProvider<QueryAuditPort> auditPort) {
         if (!properties.isEnabled()) {
             log.info("[StructQuery] enabled=false：接线 Bean 已注册但引擎休眠（总闸面）");
         }
@@ -63,8 +92,9 @@ public class StructQueryWiring {
                 rateLimiterRef == null ? null : rateLimiterRef::tryAcquire;
         // D8/D9a：SQL 面=只读源 JdbcTemplate 有序绑定执行（缺源时 SqlTemplateCompiler
         // supports=false → 择优空集 → RejectException("no_compiler")=fail-closed 链）
+        DefaultSpecValidator specValidator = new DefaultSpecValidator(registry.require("attraction"), true);
         return new QueryExecutor(
-                new DefaultSpecValidator(registry.require("attraction"), true), // SQL face 在场=allowSqlOnly true（CV-C3：实体面 registry.require）
+                specValidator, // SQL face 在场=allowSqlOnly true（CV-C3：实体面 registry.require）
                 // CO-C3c：单编译器注册（Sql）——E-176 全链闭合=supports=true 的产物必有执行通道
                 List.of(sqlTemplateCompiler),
                 auditPort.getIfAvailable(),
@@ -92,7 +122,13 @@ public class StructQueryWiring {
                             .map(m -> new com.agentic.framework.structquery.model.StructQueryResult.Row(
                                     String.valueOf(m.get("id")), m))
                             .toList();
-                });
+                },
+                properties.isPlanEnabled(),
+                new com.agentic.framework.structquery.plan.DefaultPlanBuilder(),
+                new com.agentic.framework.structquery.plan.DefaultPlanValidator(specValidator),
+                new com.agentic.framework.structquery.plan.DefaultPlanOptimizer(),
+                sqlJdbcCompiler,
+                operatorRegistry);
     }
 
     /** CV-C5（op4）：JDBC 护栏面——queryTimeout=ceil(queryTimeoutMs/1000)s（执行器 ms 级

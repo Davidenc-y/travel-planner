@@ -210,9 +210,21 @@ public class ModelRegistry {
     /** CV-H1②：角色集配置驱动（agentic.ai.roles；缺省 main/light/mid=等价；装配面 setRoles 注入） */
     private java.util.List<String> roles = java.util.List.of("main", "light", "mid");
 
+    private static final java.util.Set<String> ALLOWED_ROLES = java.util.Set.of("main", "light", "mid");
+
     public void setRoles(java.util.List<String> roles) {
         this.roles = roles == null || roles.isEmpty()
                 ? java.util.List.of("main", "light", "mid") : List.copyOf(roles);
+    }
+
+    /** CW-H6：校验角色集 ⊆ {main, light, mid}，越界抛 ISE。 */
+    public void validateRoles() {
+        for (String r : this.roles) {
+            if (r == null || !ALLOWED_ROLES.contains(r)) {
+                throw new IllegalStateException("agentic.ai.roles contains unsupported role: " + r
+                        + " (allowed: " + ALLOWED_ROLES + ")");
+            }
+        }
     }
 
     /** CV-H1②：primary 角色=首位（ModelRoutingContext 挂接语义面）。 */

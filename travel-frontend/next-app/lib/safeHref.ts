@@ -9,15 +9,11 @@ export function safeHref(href: string | undefined | null): string | null {
   if (!href) return null;
   const trimmed = href.trim();
   if (!trimmed) return null;
-  return SAFE_HREF_PATTERN.test(trimmed) ? trimmed : null;
+  // CW-S1 + 审计修复：反斜杠先行归一为 /，闭合 /\host 协议相对逃逸面并返回归一结果（防 \foo 原样透出）
+  const normalized = trimmed.replace(/\\/g, '/');
+  if (normalized.startsWith('//')) return null;
+  return SAFE_HREF_PATTERN.test(normalized) ? normalized : null;
 }
 
-/** CV-F8（op2）：图片源策略——站内相对路径或 http(s)（拒绝 `//host` 协议相对面）。 */
-export function safeImgSrc(src: string | undefined | null): string | null {
-  if (!src) return null;
-  const trimmed = src.trim();
-  if (!trimmed) return null;
-  if (trimmed.startsWith('//')) return null; // 协议相对=外链逃逸面
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) return trimmed;
-  return null;
-}
+/** CW-S1：统一收敛至 lib/safeImgSrc.ts 单源实现，消除同名重复。 */
+export { safeImgSrc } from './safeImgSrc';

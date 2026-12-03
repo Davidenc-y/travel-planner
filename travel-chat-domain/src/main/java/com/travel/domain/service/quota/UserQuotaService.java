@@ -49,9 +49,22 @@ public class UserQuotaService {
         this.dailyTokens = dailyTokens;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.core.env.Environment environment;
+
+    private boolean isEnabledLive() {
+        if (environment != null) {
+            String v = environment.getProperty("travel.ai.budget.user.enabled");
+            if (v != null && !v.isBlank()) {
+                return Boolean.parseBoolean(v.trim());
+            }
+        }
+        return enabled;
+    }
+
     /** 轮次入口检查；超限抛 ErrorCode.USAGE_LIMIT_EXCEEDED(40309)（粗粒度文案，无数字细节）。 */
     public void checkQuota(long userId) {
-        if (!enabled) {
+        if (!isEnabledLive()) {
             return;
         }
         try {
@@ -67,9 +80,9 @@ public class UserQuotaService {
         }
     }
 
-    /** 轮次终态记账（best-effort，永不影响主流程）。 */
+    /** 轮次终态记账（best-effort，永不影响主流程；CW 审计修复：统一走 isEnabledLive 热开关）。 */
     public void recordUsage(long userId, long tokens) {
-        if (!enabled || tokens <= 0) {
+        if (!isEnabledLive() || tokens <= 0) {
             return;
         }
         try {
@@ -84,10 +97,10 @@ public class UserQuotaService {
         }
     }
 
-    /** 配额快照（/me/usage-quota 端点载体）。 */
+    /** 配额快照（/me/usage-quota 端点载体；CW 审计修复：统一走 isEnabledLive 热开关）。 */
     public QuotaSnapshot snapshot(long userId) {
         LocalDateTime now = LocalDateTime.now();
-        return new QuotaSnapshot(enabled, hourlyTokens, readSafe(key(userId, "h", now)),
+        return new QuotaSnapshot(isEnabledLive(), hourlyTokens, readSafe(key(userId, "h", now)),
                 dailyTokens, readSafe(key(userId, "d", now)));
     }
 

@@ -27,6 +27,14 @@ public class ItineraryRenameService {
 
     private final ItineraryMapper itineraryMapper;
 
+    /** CW-S3：可选注入内容守卫（直构测试 null 安全跳过）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.agentic.framework.core.content.GuardService guardService;
+
+    void setGuardService(com.agentic.framework.core.content.GuardService guardService) {
+        this.guardService = guardService;
+    }
+
     /** @return 更新后的标题（与入参一致；同值幂等不落库） */
     public String rename(Long userId, Long itineraryId, String rawTitle) {
         String title = rawTitle == null ? "" : rawTitle.trim();
@@ -35,6 +43,13 @@ public class ItineraryRenameService {
         }
         if (title.length() > MAX_TITLE_LEN) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "标题不能超过" + MAX_TITLE_LEN + "个字符");
+        }
+        // CW-S3：标题接 GuardService deny 级拦截
+        if (guardService != null) {
+            var guard = guardService.check(String.valueOf(userId), title);
+            if (!guard.allowed()) {
+                throw new BusinessException(ErrorCode.CONTENT_BLOCKED, guard.reason() == null ? "标题包含不安全内容" : guard.reason());
+            }
         }
         Itinerary entity = itineraryMapper.selectById(itineraryId);
         if (entity == null) {

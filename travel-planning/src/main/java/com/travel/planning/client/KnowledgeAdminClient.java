@@ -39,6 +39,10 @@ public interface KnowledgeAdminClient {
     Map<String, Object> lookup(@RequestParam("name") String name,
                                @RequestParam("limit") Integer limit);
 
+    /** CW 审计修复：补齐景点语义检索代理面（前端 /attractions 检索直达）。 */
+    @org.springframework.web.bind.annotation.PostMapping("/api/v1/attractions/search")
+    Map<String, Object> search(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> body);
+
     /** CV-G4b：景点类型标签代理面（knowledge yml type-labels 单源）。 */
     @GetMapping("/api/v1/meta/attraction-types")
     Map<String, Object> attractionTypes();
@@ -82,6 +86,11 @@ public interface KnowledgeAdminClient {
     /** CV-D5：任务进度视图。 */
     @org.springframework.web.bind.annotation.GetMapping("/api/v1/etl/tasks/{taskId}")
     Map<String, Object> task(@org.springframework.web.bind.annotation.PathVariable("taskId") String taskId);
+
+    /** CW-D2b：任务中心列表（过滤+分页；SpringQueryMap 展开 TaskQueryQuery 字段）。 */
+    @org.springframework.web.bind.annotation.GetMapping("/api/v1/etl/tasks")
+    Map<String, Object> listTasks(@org.springframework.cloud.openfeign.SpringQueryMap
+                                          java.util.Map<String, Object> q);
 
     /** CV-D5：手动变更扫描。 */
     @org.springframework.web.bind.annotation.PostMapping("/api/v1/etl/scan")

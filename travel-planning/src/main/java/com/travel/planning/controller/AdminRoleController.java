@@ -2,6 +2,7 @@ package com.travel.planning.controller;
 
 import com.travel.common.result.R;
 import com.travel.planning.config.AdminCapabilityCatalog;
+import com.travel.planning.util.auth.RequirePermission;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,11 +33,13 @@ public class AdminRoleController {
         this.catalog = catalog;
     }
 
+    @RequirePermission("role:view")
     @GetMapping
     public R<List<RoleInfo>> roles() {
         return R.ok(ROLES);
     }
 
+    @RequirePermission("role:view")
     @GetMapping("/capabilities")
     public R<Map<String, AdminCapabilityCatalog.Capability>> capabilities() {
         return R.ok(catalog.capabilities());

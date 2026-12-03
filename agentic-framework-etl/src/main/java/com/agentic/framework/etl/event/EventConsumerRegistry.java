@@ -38,6 +38,7 @@ public class EventConsumerRegistry {
         private final String grayKey;
         private final Runnable startAction;
         private final Runnable stopAction;
+        private final java.util.function.BooleanSupplier runningProbe;
         private volatile boolean running;
         private volatile long lastConsumeAt;
         /** AK-3d：per-consumer 通道计数（消费/拒绝） */
@@ -46,11 +47,18 @@ public class EventConsumerRegistry {
 
         ConsumerEntry(String channel, String consumerKey, String grayKey,
                       Runnable startAction, Runnable stopAction) {
+            this(channel, consumerKey, grayKey, startAction, stopAction, null);
+        }
+
+        ConsumerEntry(String channel, String consumerKey, String grayKey,
+                      Runnable startAction, Runnable stopAction,
+                      java.util.function.BooleanSupplier runningProbe) {
             this.channel = channel;
             this.consumerKey = consumerKey;
             this.grayKey = grayKey;
             this.startAction = startAction;
             this.stopAction = stopAction;
+            this.runningProbe = runningProbe;
         }
 
         public String getChannel() { return channel; }
@@ -59,7 +67,9 @@ public class EventConsumerRegistry {
 
         public String getGrayKey() { return grayKey; }
 
-        public boolean isRunning() { return running; }
+        public boolean isRunning() {
+            return runningProbe != null ? runningProbe.getAsBoolean() : running;
+        }
 
         public long getLastConsumeAt() { return lastConsumeAt; }
 
@@ -109,7 +119,16 @@ public class EventConsumerRegistry {
      */
     public ConsumerEntry register(String channel, String consumerKey, String grayKey,
                                   Runnable startAction, Runnable stopAction) {
-        ConsumerEntry entry = new ConsumerEntry(channel, consumerKey, grayKey, startAction, stopAction);
+        return register(channel, consumerKey, grayKey, startAction, stopAction, null);
+    }
+
+    /**
+     * CW-F8（#146）：6 参注册重载——尾参 runningProbe 提供真实运行态真相（null 时退回存储位 running）。
+     */
+    public ConsumerEntry register(String channel, String consumerKey, String grayKey,
+                                  Runnable startAction, Runnable stopAction,
+                                  java.util.function.BooleanSupplier runningProbe) {
+        ConsumerEntry entry = new ConsumerEntry(channel, consumerKey, grayKey, startAction, stopAction, runningProbe);
         ConsumerEntry prev = consumers.putIfAbsent(consumerKey, entry);
         if (prev != null) {
             throw new IllegalStateException(

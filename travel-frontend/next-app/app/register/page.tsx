@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { authApi, getErrorMessage } from '@/lib/api';
+import { registerSchema } from '@/lib/schemas';
 import { useAuth } from '@/lib/auth-context';
 import { FormShell } from '@/components/ui/form-shell';
 import { Input } from '@/components/ui/input';
@@ -19,14 +20,19 @@ function RegisterContent() {
   const [showPassword, setShowPassword] = useState(false);
 
   const handleRegister = async () => {
-    if (!username || !password) {
-      setError('请输入用户名和密码');
+    const parsed = registerSchema.safeParse({ username, password, email });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? '请检查注册信息');
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const res = await authApi.register(username, password, email || undefined);
+      const res = await authApi.register(
+        parsed.data.username,
+        parsed.data.password,
+        parsed.data.email || undefined,
+      );
       const data = res.data.data;
       login(data.accessToken, data.refreshToken, data.userId, data.username);
       toast.success('注册成功');
@@ -71,7 +77,7 @@ function RegisterContent() {
                 id="register-username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="输入用户名"
+                placeholder="3~32 位字母/数字/下划线/中划线/汉字"
                 autoComplete="username"
               />
             </div>
@@ -83,7 +89,7 @@ function RegisterContent() {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="输入密码"
+                  placeholder="8~64 位密码"
                   autoComplete="new-password"
                   className="pr-10"
                 />

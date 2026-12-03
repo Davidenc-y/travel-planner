@@ -212,22 +212,6 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         return byNameCity.get(a.getName() + NAME_CITY_SEP + a.getCity());
     }
 
-    /** 存在性查询：优先 poi_id（F110-B 幂等键），其次 name+city（importOne 单条路径保留） */
-    private Attraction findExisting(Attraction a) {
-        if (a.getPoiId() != null && !a.getPoiId().isBlank()) {
-            Attraction byPoi = attractionMapper.selectOne(
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Attraction>()
-                            .eq(Attraction::getPoiId, a.getPoiId()));
-            if (byPoi != null) {
-                return byPoi;
-            }
-        }
-        return attractionMapper.selectOne(
-                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Attraction>()
-                        .eq(Attraction::getName, a.getName())
-                        .eq(Attraction::getCity, a.getCity()));
-    }
-
     /** F110-B 字段级合并：DG-2 起统一委托 {@link FieldMergePolicy}（口径单点；身份字段永不覆盖） */
     private void mergeFields(Attraction t, Attraction incoming,
                              SourceConfidence tConf, SourceConfidence inConf) {

@@ -26,4 +26,16 @@ public class CityCatalogConfiguration {
     public CityCatalog cityCatalog() {
         return new CityCatalog(true);
     }
+
+    /**
+     * CW-E2 + CW 审计修复：仅在宿主未通过组件扫描注册 {@link GeoProperties}（如 travel-crawl
+     * 仅 @Import 本类而不扫 CommonMarker）时兜底装配，避免 Spring Boot 3 下与
+     * {@code @Component GeoProperties} 同名双注册触发 BeanDefinitionOverrideException。
+     * CityNames 静态后缀表同步移至 {@link GeoProperties#syncCityNames()}（绑定后 @PostConstruct）。
+     */
+    @Bean
+    @ConditionalOnMissingBean(GeoProperties.class)
+    public GeoProperties geoProperties() {
+        return new GeoProperties();
+    }
 }

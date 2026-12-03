@@ -66,6 +66,21 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-memory</artifactId>
         </dependency>
+        <!-- CW-H5b：模型供应商 SDK 显式引入（gateway 标 optional） -->
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-dashscope</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
+        </dependency>
+        <!-- CW-C5a：结构化查询确定性映射面（SpecFromConstraint/StructQueryGate 直接构造
+             StructQuerySpec；business→framework 正向依赖=架构方向一致） -->
+        <dependency>
+            <groupId>com.agentic</groupId>
+            <artifactId>agentic-framework-structquery</artifactId>
+        </dependency>
         <!-- M10-2a：源码直接引用 com.travel.common.*（实体/ErrorCode/工具），
              显式声明避免经 chat-stream 隐式传递依赖 -->
         <dependency>
@@ -88,10 +103,6 @@
             <artifactId>travel-common</artifactId>
         </dependency>
         <!-- BE-3：异步件平移至 agentic-framework-async（E-61 中性包同包平移，import 零改动） -->
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
         <!-- E-19①/E-26：会话记忆存储域物理抽取（V1 同包搬运；D-4c/d/e 迁移消费方经此依赖可见） -->
         <dependency>
             <groupId>com.travel.memory</groupId>

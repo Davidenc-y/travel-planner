@@ -106,11 +106,6 @@
             </dependency>
             <dependency>
                 <groupId>com.agentic</groupId>
-                <artifactId>agentic-framework-async</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.agentic</groupId>
                 <artifactId>agentic-framework-stream</artifactId>
                 <version>${project.version}</version>
             </dependency>

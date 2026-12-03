@@ -35,9 +35,9 @@ public class MetaController {
         return R.ok(payload);
     }
 
-    /** 景点类型标签（knowledge 单源；Map 透明代理面与 /attractions 同款）。 */
+    /** 景点类型标签（knowledge 单源；CW 审计修复：统一解包 knowledge R 信封防双层嵌套）。 */
     @GetMapping("/attraction-types")
     public R<Object> attractionTypes() {
-        return R.ok(knowledgeAdminClient.attractionTypes());
+        return AttractionProxyController.unwrap(knowledgeAdminClient.attractionTypes());
     }
 }

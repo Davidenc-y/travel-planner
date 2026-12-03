@@ -281,6 +281,8 @@ export interface UserInfo {
   phone?: string | null;
   /** M11-3：管理员白名单标识（后端 travel.admin.user-ids） */
   admin?: boolean;
+  /** CW-D7：权限码列表（rbac 关=管理员 ["*"]；缺键=[] 回退 isAdmin） */
+  permissions?: string[];
 }
 
 // 统一响应

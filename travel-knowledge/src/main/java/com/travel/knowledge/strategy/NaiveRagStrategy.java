@@ -50,7 +50,6 @@ import java.util.Map;
  */
 @Slf4j
 @Component("naiveRag")
-@SuppressWarnings("deprecation")
 public class NaiveRagStrategy extends AbstractRagStrategy<SearchResult>
         implements com.agentic.framework.rag.strategy.RagStrategyPort {
 

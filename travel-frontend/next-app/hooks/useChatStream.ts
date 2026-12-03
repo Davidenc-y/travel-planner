@@ -46,6 +46,8 @@ export interface StreamedResult {
     interests?: string[];
     startDate?: string;
   };
+  /** CW-F6（#141）：done 帧顶层无锚定清标签信号 */
+  anchorCleared?: boolean;
 }
 
 /** M10-1b：业务错误展示回调（page 只注入能力，不承载提示/气泡拼装逻辑） */
@@ -271,6 +273,7 @@ export function useChatStream(
         interests?: string[];
         startDate?: string;
       };
+      anchorCleared?: boolean;
     } = {};
     store.thinking[sid] = [];
     const stashIfPageGone = (result: StreamedResult) => {
@@ -332,6 +335,9 @@ export function useChatStream(
             doneState.suggestion = p.suggestion;
             doneState.preferenceConflict = p.preferenceConflict;
             doneState.preferenceSync = p.preferenceSync;
+            if (p.anchorCleared) {
+              doneState.anchorCleared = true;
+            }
           },
           onId: (id) => {
             lastId = id;
@@ -360,6 +366,7 @@ export function useChatStream(
           suggestion: doneState.suggestion,
           preferenceConflict: doneState.preferenceConflict,
           preferenceSync: doneState.preferenceSync,
+          anchorCleared: doneState.anchorCleared,
         };
         stashIfPageGone(result);
         store.activeTurn = null; // CN-A4a：成功收尾清档案

@@ -51,7 +51,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 
 /**
  * Hybrid RAG 策略
@@ -155,6 +155,11 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     /** AO-2：检索 IO 平台池线程数（默认 0=虚拟线程现状 VIRTUAL_EXECUTOR 字节等价 E-33；>0=平台固定池；包内可见=单测直设面） */
     @Value("${travel.rag.retrieval-io-threads:0}")
     int retrievalIoThreads;
+
+    /** CW-B1：rerank fail-open/Noop 时候选为原实例（融合分），与 RerankGate 的 rerank 域阈值不可比
+     *  → 跳过软门控；true=修复态（授权理由=断链缺陷），false=回退旧行为。 */
+    @Value("${travel.rag.rerank.skip-gate-on-fail-open:true}")
+    boolean skipGateOnFailOpen;
 
     /** AO-1b：embedding 信号量（懒建随 embeddingMaxConcurrent 配置值；0=不建不闸） */
     private Semaphore embeddingSlots;
@@ -552,6 +557,12 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                 ? graphExpander.expand(merged)
                 : merged;
         List<SearchResult> reranked = reranker.rerank(intent.rawQuery(), expanded);
+        // CW-B1：fail-open（或 Noop rerank）返回的是 expanded 原实例 → 分数仍是融合分（RRF 量级），
+        // 与 RerankGate 的 rerank 域阈值不可比；原无条件过门=超时窗口整组被标低置信→全滤→拒答
+        boolean rerankDegraded = skipGateOnFailOpen && reranked == expanded;
+        if (rerankDegraded) {
+            com.agentic.framework.core.observe.DegradationRecorder.shared().record("rerank_gate_skipped");
+        }
         routingMetrics.recordRerank(System.currentTimeMillis() - rerankStart);
         if (rerankSpan != null) {
             spanCollector.end(rerankSpan, "ok", Map.of("candidates", merged.size()));
@@ -562,7 +573,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
         SpanCollector.Span gateSpan = spanCollector.start("gate", "gate");
         // S 审计复合门控：QU 无城市且无类型=离域信号，走 emptyIntentThreshold
         boolean intentEmpty = intent == null || (intent.city() == null && intent.type() == null);
-        List<SearchResult> gated = rerankGate.apply(tieBroken, intentEmpty);
+        List<SearchResult> gated = rerankDegraded ? tieBroken : rerankGate.apply(tieBroken, intentEmpty);
         if (gateSpan != null) {
             spanCollector.end(gateSpan, "ok", Map.of("kept", gated.size()));
         }

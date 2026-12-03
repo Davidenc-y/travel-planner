@@ -29,19 +29,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
  */
 @Slf4j
 @Configuration
-@ConditionalOnExpression("'${travel.eventbus.mode:redis}'.equals('rabbit') || '${travel.eventbus.mode:redis}'.equals('dual') || '${travel.eventbus.type:redis}'.equals('rabbit')")
+@ConditionalOnExpression("'${travel.eventbus.mode:redis}'.equals('rabbit') || '${travel.eventbus.mode:redis}'.equals('dual')")
 public class RabbitEventBusConfig {
-
-    /** CV-H6⑦：旧键 type 一版保留 WARN（退役随"先迁调用方"时序） */
-    @Value("${travel.eventbus.type:redis}")
-    private String legacyType;
-
-    @jakarta.annotation.PostConstruct
-    void warnLegacyKeys() {
-        if (legacyType != null && !"redis".equals(legacyType)) {
-            log.warn("[RabbitEventBusConfig] 旧键 travel.eventbus.type={} 生效（新键 travel.eventbus.mode 未配）——旧键一版后退役", legacyType);
-        }
-    }
 
     /** rabbit 通道名（StreamBridge 目标 binding；队列拓扑与实弹归审计，见 RabbitMQ实弹手册） */
     public static final String TRAVEL_EVENT_CHANNEL = "travel-event";
@@ -54,11 +43,39 @@ public class RabbitEventBusConfig {
      * 并存为两个 EventBusPort，@Primary 使 Publisher 的单点注入路由到 rabbit 通道；
      * 默认 type=redis 时本配置零装配、唯一 Bean=RedisStreamEventBus（注入无歧义）。
      */
+    /** CW-G1b：publisher confirm nack 指标名 */
+    static final String PUBLISH_NACK_METRIC = "travel.eventbus.publish.nack";
+
     @Bean
     // CN-E5：@Primary 移除——DualEventBus @Primary 路由按 mode（本 bean 降为普通 bean 供 Dual 组装）
     public EventBusPort rabbitEventBus(StreamBridge streamBridge,
-            org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistry) {
-        return new RabbitEventBus(streamBridge, meterRegistry.getIfAvailable());
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider,
+            org.springframework.beans.factory.ObjectProvider<org.springframework.amqp.rabbit.core.RabbitTemplate> rabbitTemplateProvider) {
+        io.micrometer.core.instrument.MeterRegistry meterRegistry = meterRegistryProvider.getIfAvailable();
+        org.springframework.amqp.rabbit.core.RabbitTemplate rabbitTemplate = rabbitTemplateProvider.getIfAvailable();
+        if (rabbitTemplate != null) {
+            rabbitTemplate.setConfirmCallback((correlationData, ack, cause) ->
+                    handlePublishConfirm(meterRegistry, correlationData, ack, cause));
+        }
+        return new RabbitEventBus(streamBridge, meterRegistry);
+    }
+
+    /** CW-G1b（D1）：publisher confirm 回调——nack 时计数 travel.eventbus.publish.nack + WARN，不抛异常。 */
+    static void handlePublishConfirm(io.micrometer.core.instrument.MeterRegistry meterRegistry,
+            org.springframework.amqp.rabbit.connection.CorrelationData correlationData,
+            boolean ack, String cause) {
+        if (ack) {
+            return;
+        }
+        log.warn("[RabbitEventBus] broker publish nack: correlationId={}, cause={}",
+                correlationData == null ? null : correlationData.getId(), cause);
+        if (meterRegistry != null) {
+            try {
+                meterRegistry.counter(PUBLISH_NACK_METRIC).increment();
+            } catch (Exception ignored) {
+                // 观测失败不阻断回调线程
+            }
+        }
     }
 
     /**

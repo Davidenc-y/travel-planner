@@ -39,12 +39,43 @@ public class GuardDomainConfig {
         return new com.travel.domain.guard.VocabFamilyOutputSanitizer(guardProperties, outputScanEnabled, outputScanAction);
     }
 
-    /** BZ-1b（R3-1）：GuardService 装配桥——List&lt;GuardRule&gt; 收集业务规则（组件扫描），
-     * 顺序执行+总开关键面与迁移前逐字节等价。 */
+    /** BZ-1b（R3-1）+ CW-E5a 审计修复：GuardService 装配桥，同时按 GuardProperties.variantFolders
+     *  启用清单过滤保序注入 GuardTextNormalizer 全局变体折叠链（缺省空表=零开销零行为变化）。 */
     @Bean
     public com.agentic.framework.core.content.GuardService guardService(
             com.agentic.framework.core.content.GuardProperties guardProperties,
-            List<com.agentic.framework.core.content.GuardRule> rules) {
+            List<com.agentic.framework.core.content.GuardRule> rules,
+            org.springframework.beans.factory.ObjectProvider<List<com.agentic.framework.core.content.GuardVariantFolder>> foldersProvider) {
+        applyVariantFolders(guardProperties, foldersProvider.getIfAvailable(List::of));
         return new com.agentic.framework.core.content.GuardService(guardProperties, rules);
+    }
+
+    /** CW-E5a + 审计修复：按配置的 variantFolders 名称顺序筛选可用折叠器并写入 GuardTextNormalizer。 */
+    public static void applyVariantFolders(
+            com.agentic.framework.core.content.GuardProperties props,
+            List<com.agentic.framework.core.content.GuardVariantFolder> available) {
+        List<String> enabledNames = props == null || props.getVariantFolders() == null
+                ? List.of() : props.getVariantFolders();
+        if (enabledNames.isEmpty() || available == null || available.isEmpty()) {
+            com.agentic.framework.core.content.GuardTextNormalizer.setDefaultVariantFolders(List.of());
+            return;
+        }
+        java.util.Map<String, com.agentic.framework.core.content.GuardVariantFolder> byName = new java.util.LinkedHashMap<>();
+        for (var f : available) {
+            if (f != null && f.name() != null) {
+                byName.put(f.name().trim().toLowerCase(), f);
+            }
+        }
+        List<com.agentic.framework.core.content.GuardVariantFolder> ordered = new java.util.ArrayList<>();
+        for (String name : enabledNames) {
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            var f = byName.get(name.trim().toLowerCase());
+            if (f != null) {
+                ordered.add(f);
+            }
+        }
+        com.agentic.framework.core.content.GuardTextNormalizer.setDefaultVariantFolders(ordered);
     }
 }

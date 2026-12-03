@@ -441,10 +441,9 @@ Eleven reusable middleware modules ("project-internal middleware" — like Redis
 
 | Module | Contents |
 |---|---|
-| agentic-framework-core | AgenticNamespace (three-state derivation) / NamespaceBridge (travel.* -> agentic.* projection) / guard mechanics (CircuitBreaker / RateLimiter / QuotaGuard family) |
+| agentic-framework-core | AgenticNamespace / NamespaceBridge / AgenticExecutors & ExecutorRegistry / LlmCallRunner / guard mechanics |
 | agentic-framework-cache | RedisResultCache / TtlJitter / RedisKeyRegistry ({ns} templated keyspace) |
 | agentic-framework-lock | LockPort (NoOp/Setnx/Redisson) / @AgenticLock / AgenticLockAspect |
-| agentic-framework-async | AgenticExecutors / ExecutorRegistry |
 | agentic-framework-stream | StreamingPipeline / SSE adapter / Streamable HTTP (POST/GET/DELETE) / turn cancellation |
 | agentic-framework-rag | Retrieval/quality/web-search mechanics + Retriever/GatePolicy SPI + RetrievedDoc base class |
 | agentic-framework-etl | Outbox entity / invalidation contract (ns-derived channel) + EtlChannel SPI |

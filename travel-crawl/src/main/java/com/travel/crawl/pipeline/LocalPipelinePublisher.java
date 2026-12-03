@@ -47,7 +47,9 @@ public class LocalPipelinePublisher implements PipelinePublisher {
             HttpRequest req = builder.build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             JsonNode json = mapper.readTree(resp.body());
-            boolean ok = resp.statusCode() == 200 && json.path("code").asInt() == 200;
+            int code = json.path("code").asInt(-1);
+            boolean ok = resp.statusCode() == 200 && code == 200;
+            FailureKind kind = ok ? FailureKind.NONE : classifyFailure(resp.statusCode(), code);
             int inserted = json.path("data").asInt(0);
             int updated = 0;
             int skipped = 0;
@@ -60,14 +62,26 @@ public class LocalPipelinePublisher implements PipelinePublisher {
                 skipped = stats.path("skipped").asInt(0);
                 failed = stats.path("failed").asInt(0); // BW-4c②：缺键=旧响应向后兼容（getOrDefault 语义）
             }
-            log.info("[Pipeline] 导入结果: file={}, http={}, code={}, inserted={}, updated={}, skipped={}, failed={}",
-                    file.getFileName(), resp.statusCode(), json.path("code").asInt(),
+            log.info("[Pipeline] 导入结果: file={}, http={}, code={}, kind={}, inserted={}, updated={}, skipped={}, failed={}",
+                    file.getFileName(), resp.statusCode(), code, kind,
                     inserted, updated, skipped, failed);
-            return new PipelineResult(ok, inserted, updated, skipped, failed);
+            return new PipelineResult(ok, inserted, updated, skipped, failed, kind);
         } catch (Exception e) {
             log.warn("[Pipeline] 导入失败（文件保留 0 前缀待重试）: file={}, error={}",
                     file.getFileName(), e.getMessage());
-            return new PipelineResult(false, 0, 0, 0, 0);
+            return new PipelineResult(false, 0, 0, 0, 0, FailureKind.TRANSIENT);
         }
+    }
+
+    /** CW-B5：按响应 code/http 分类导入失败原因。 */
+    static FailureKind classifyFailure(int httpStatus, int code) {
+        if (code == 40011 || code == 40012 || code == 40013) {
+            return FailureKind.CONFIG_CLOSED;
+        }
+        if (code == 40101 || code == 40105 || (code >= 40300 && code <= 40399)
+                || httpStatus == 401 || httpStatus == 403) {
+            return FailureKind.UNAUTHORIZED;
+        }
+        return FailureKind.TRANSIENT;
     }
 }

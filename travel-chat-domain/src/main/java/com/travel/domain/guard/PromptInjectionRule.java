@@ -113,7 +113,7 @@ public class PromptInjectionRule implements GuardRule, GuardVocabRefreshListener
             if (lower.contains(kw)) {
                 // BV-2：拒绝消息通用化——命中词只进服务端日志，不回显给调用方
                 // （回显=防御词表探测面：调用方可逐词试探勾勒过滤词表）
-                log.warn("[PromptGuard] 命中高危注入关键词并拦截: userId={}, keyword={}", userId, kw);
+                log.warn("[PromptGuard] 命中高危注入关键词并拦截: userId={}", userId);
                 return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.PROMPT_INJECTION, "输入包含不安全指令");
             }
         }
@@ -124,7 +124,7 @@ public class PromptInjectionRule implements GuardRule, GuardVocabRefreshListener
         for (String kw : warnKeywords) {
             if (structuralLower.contains(com.agentic.framework.core.content.GuardTextNormalizer
                     .normalizeForStructuralMatch(kw).toLowerCase())) {
-                log.warn("[PromptGuard] 命中中危关键词（放行并记录）: userId={}, keyword={}", userId, kw);
+                log.warn("[PromptGuard] 命中中危关键词（放行并记录）: userId={}", userId);
                 break;
             }
         }

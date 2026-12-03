@@ -28,6 +28,7 @@ import java.util.List;
  * 理由判别（GuardResult 中立 record 不携带码）。</p>
  */
 @Slf4j
+@org.springframework.core.annotation.Order(30)
 @Component
 public class ToxicityRule implements GuardRule, GuardVocabRefreshListener.StagedReload {
 
@@ -121,7 +122,7 @@ public class ToxicityRule implements GuardRule, GuardVocabRefreshListener.Staged
             // 逐词子串判定形态保持——禁改集合成员判定
             if (normalized.contains(kw)) {
                 // 命中词只进服务端日志不回显（防词表探测面，PromptInjectionRule 同规）
-                log.warn("[ToxicityGuard] 命中毒性关键词并拦截: userId={}, keyword={}", userId, kw);
+                log.warn("[ToxicityGuard] 命中毒性关键词并拦截: userId={}", userId);
                 return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.TOXICITY, DENY_REASON);
             }
         }

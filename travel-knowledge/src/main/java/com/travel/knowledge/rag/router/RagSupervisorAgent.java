@@ -27,7 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 
 /**
  * RAG 多步组合 Supervisor（F43/P2.5）。
@@ -46,7 +46,6 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  */
 @Slf4j
 @Component
-@SuppressWarnings("deprecation")
 public class RagSupervisorAgent {
 
     /** S-A5/A-6（L1a）：墙钟 30s→8s——复杂查询 auto 路由 p99 对齐 llm 层预算（F-1 45s 管线修正；cancel 补齐在 S-B/B-1） */

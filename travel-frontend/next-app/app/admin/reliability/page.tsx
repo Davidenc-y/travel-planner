@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
 import { adminApi, getErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { usePermission } from '@/lib/use-permission';
 import { useApiQuery } from '@/lib/use-api-query';
 import { formatTokenCount } from '@/lib/usage-format';
 import {
@@ -189,6 +190,9 @@ export default function ReliabilityPage() {
       })
       .catch((err: unknown) => toast.error(getErrorMessage(err)));
   };
+  // CW-D7：gray:write 判定（permissions 空=回退 isAdmin 旧行为）
+  const { can: _canPerm } = usePermission();
+  const canGrayWrite = _canPerm('gray:write');
 
   // CV-D6a：守卫退役（app/admin/layout.tsx RequireAdmin 壳承担；页面不再内联防御）
   return (
@@ -383,7 +387,8 @@ export default function ReliabilityPage() {
               payload={graySnapshot.data}
               error={graySnapshot.error}
               onRetry={graySnapshot.refetch}
-              onToggle={handleGrayToggle}
+              // CW-D7：gray:write 无权时禁写（onToggle 换 undefined=卡片切只读态；rbac 关=回退 isAdmin）
+              onToggle={canGrayWrite ? handleGrayToggle : undefined}
             />
             <EventConsumersCard
               payload={eventConsumers.data}

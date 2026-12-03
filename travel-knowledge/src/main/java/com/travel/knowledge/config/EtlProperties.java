@@ -27,9 +27,6 @@ public class EtlProperties {
     @Min(1)
     private int embeddingQps = 4;
 
-    /** 单条 ETL 限流等待/执行兜底（毫秒，默认 60s） */
-    private long timeoutMs = 60_000L;
-
     /** CV-B5（op2）：手动扫描开关（内部端点 POST /etl/scan；默认 true） */
     private boolean scanManualEnabled = true;
 

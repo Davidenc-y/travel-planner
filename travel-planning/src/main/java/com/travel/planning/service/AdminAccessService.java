@@ -42,6 +42,57 @@ public class AdminAccessService {
         this.props = props;
     }
 
+    /** CW-D6：角色读取（复用 isAdmin 的缓存+白名单面；无角色/非活跃=空串）。 */
+    public String roleOf(Long userId) {
+        if (userId == null || userId <= 0) {
+            return "";
+        }
+        if (props.getUserIds().contains(userId)) {
+            return "ADMIN"; // break-glass 白名单=ADMIN 全权
+        }
+        User u = userMapper.selectById(userId);
+        return u != null && u.getStatus() != null && u.getStatus() == 1
+                ? String.valueOf(u.getRole()) : "";
+    }
+
+    /** CW 审计修复：暴露 RBAC 总开关供拦截器决定是否放行非 ADMIN 具权角色。 */
+    public boolean isRbacEnabled() {
+        return props.isRbacEnabled();
+    }
+
+    /** CW-D6：权限判定——rbac 关=isAdmin 旧行为；开=矩阵（支持 "*"）；白名单恒真。 */
+    public boolean hasPermission(Long userId, String code) {
+        if (!props.isRbacEnabled()) {
+            return isAdmin(userId);
+        }
+        if (props.getUserIds().contains(userId)) {
+            return true;
+        }
+        String role = roleOf(userId);
+        java.util.List<String> perms = props.getPermissions().getOrDefault(role, java.util.List.of());
+        return perms.contains("*") || perms.contains(code);
+    }
+
+    /** CW-D6：权限列表下发（rbac 关=管理员 ["*"]/非管理员 []；开=矩阵展开）。 */
+    public java.util.List<String> permissionsOf(Long userId) {
+        if (!props.isRbacEnabled()) {
+            return isAdmin(userId) ? java.util.List.of("*") : java.util.List.of();
+        }
+        if (props.getUserIds().contains(userId)) {
+            return java.util.List.of("*");
+        }
+        return java.util.List.copyOf(props.getPermissions().getOrDefault(roleOf(userId), java.util.List.of()));
+    }
+
+    /** CW-D6（S-20）：角色/状态变更后驱逐缓存（账号态缓存键=Long userId 全量摘除该用户）。 */
+    public void evict(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        roleCache.remove(userId);
+        accountStateCache.remove(userId);
+    }
+
     public boolean isAdmin(Long userId) {
         if (userId == null || userId <= 0) {
             return false;
@@ -92,10 +143,5 @@ public class AdminAccessService {
                 .eq(User::getRole, "ADMIN")
                 .eq(User::getStatus, 1));
         return count == null ? 0L : count;
-    }
-
-    /** 白名单只读视图（D3 用户管理面展示用；调用方禁改写）。 */
-    public Set<Long> whitelistSnapshot() {
-        return Set.copyOf(props.getUserIds());
     }
 }

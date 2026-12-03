@@ -41,10 +41,10 @@ public class EventbusExcludeEnvironmentPostProcessor implements EnvironmentPostP
         MutablePropertySources sources = environment.getPropertySources();
         String mode = environment.getProperty("travel.eventbus.mode");
         String consumeFrom = environment.getProperty("travel.eventbus.consume-from");
-        String type = environment.getProperty("travel.eventbus.type");
-        if (rabbitNeeded(mode, consumeFrom, type)) {
-            logNeeded(mode, consumeFrom, type);
-            return; // 三键任一要求 Rabbit=不注入 exclude（Rabbit 自动装配可用）
+        // CW-I2：旧键 travel.eventbus.type 退役（以 mode / consume-from 为唯一判定）
+        if (rabbitNeeded(mode, consumeFrom, null)) {
+            logNeeded(mode, consumeFrom, null);
+            return;
         }
         // 全缺省=redis 语义→注入 exclude（幂等：既有项集合去重）
         Set<String> existing = new HashSet<>();

@@ -121,7 +121,17 @@ public final class ParallelPreExecutor {
     public static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig,
                               long deadlineMs, List<CompletableFuture<?>> registry,
                               List<java.util.function.Supplier<Thread>> unitThreadViews) {
-        if (deadlineMs <= 0 && registry == null && (unitThreadViews == null || unitThreadViews.isEmpty())) {
+        return run(units, input, parentConfig, deadlineMs, registry, unitThreadViews, null);
+    }
+
+    /** CW-A2a：叶完成点回调形入口——resultSink 非空时，每个单元成功完成即回调 (outputKey, value)
+     *  （早于超时包装与 allOf join；失败单元不回调；回调抛出的 RuntimeException 被吞=观测面不阻断主链）。 */
+    public static Outcome run(List<Unit> units, String input, RunnableConfig parentConfig,
+                              long deadlineMs, List<CompletableFuture<?>> registry,
+                              List<java.util.function.Supplier<Thread>> unitThreadViews,
+                              java.util.function.BiConsumer<String, Object> resultSink) {
+        if (resultSink == null && deadlineMs <= 0 && registry == null
+                && (unitThreadViews == null || unitThreadViews.isEmpty())) {
             return run(units, input, parentConfig);
         }
         if (units == null || units.isEmpty() || input == null || input.isBlank()) {
@@ -145,11 +155,29 @@ public final class ParallelPreExecutor {
         if (registry != null) {
             registry.addAll(futures);
         }
+        List<CompletableFuture<Map<String, Object>>> observed = new ArrayList<>(futures.size());
+        for (int i = 0; i < futures.size(); i++) {
+            Unit unit = units.get(i);
+            CompletableFuture<Map<String, Object>> raw = futures.get(i);
+            observed.add(resultSink == null ? raw : raw.thenApply(r -> {
+                if (r != null && !r.containsKey("__error__")) {
+                    Object v = r.get("value");
+                    if (v != null) {
+                        try {
+                            resultSink.accept(unit.outputKey(), v);
+                        } catch (RuntimeException ignore) {
+                            // 观测面：回调异常不影响单元结果
+                        }
+                    }
+                }
+                return r;
+            }));
+        }
         long deadline = deadlineMs > 0 ? System.currentTimeMillis() + deadlineMs : 0L;
-        List<CompletableFuture<Map<String, Object>>> wrapped = new ArrayList<>(futures.size());
+        List<CompletableFuture<Map<String, Object>>> wrapped = new ArrayList<>(observed.size());
         for (int i = 0; i < units.size(); i++) {
             Unit unit = units.get(i);
-            CompletableFuture<Map<String, Object>> f = futures.get(i);
+            CompletableFuture<Map<String, Object>> f = observed.get(i);
             if (deadline > 0) {
                 long remaining = Math.max(1, deadline - System.currentTimeMillis());
                 f = f.orTimeout(remaining, TimeUnit.MILLISECONDS).handle((r, ex) -> {
@@ -157,10 +185,13 @@ public final class ParallelPreExecutor {
                         return r;
                     }
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-                    // CM-A5：中断根因在 wrap 层同样重抛（防 deadline 路径把重抛再吞成 __error__）
-                    if (ReactiveBlockSupport.findRootCause(cause)
-                            instanceof TurnInterruptedException tie) {
+                    // CM-A5 + CW 审计修复：中断/取消根因在 wrap 层同样重抛（防 deadline 路径把取消吞成 __error__）
+                    Throwable root = ReactiveBlockSupport.findRootCause(cause);
+                    if (root instanceof TurnInterruptedException tie) {
                         throw tie;
+                    }
+                    if (root instanceof java.util.concurrent.CancellationException) {
+                        throw new TurnInterruptedException("parallel unit cancelled");
                     }
                     Map<String, Object> out = new HashMap<>();
                     out.put("__error__", cause instanceof java.util.concurrent.TimeoutException
@@ -178,9 +209,13 @@ public final class ParallelPreExecutor {
             for (CompletableFuture<Map<String, Object>> f : futures) {
                 f.cancel(true);
             }
-            // CM-A5：中断根因解包重抛（join 的 CompletionException 包装面剥离，调用方直收 TIE）
-            if (ReactiveBlockSupport.findRootCause(e) instanceof TurnInterruptedException tie) {
+            // CM-A5 + CW 审计修复：中断/取消根因解包重抛（join 的 CompletionException/CancellationException 归一为 TIE）
+            Throwable root = ReactiveBlockSupport.findRootCause(e);
+            if (root instanceof TurnInterruptedException tie) {
                 throw tie;
+            }
+            if (root instanceof java.util.concurrent.CancellationException) {
+                throw new TurnInterruptedException("parallel pre-exec cancelled");
             }
             throw e;
         }

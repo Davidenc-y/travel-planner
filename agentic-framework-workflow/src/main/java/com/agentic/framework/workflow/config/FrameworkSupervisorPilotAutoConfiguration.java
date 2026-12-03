@@ -7,6 +7,7 @@ import com.agentic.framework.workflow.supervisor.SpanModelInterceptor;
 import com.agentic.framework.workflow.supervisor.SupervisorTraceSupport;
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 
@@ -26,6 +27,11 @@ import org.springframework.context.annotation.Bean;
  * FrameworkWorkflowAutoConfiguration no-op backstop）/SpanSink（trace SPI；宿主桥接 bean
  * 供给=chat-domain SpanSinkBridgeConfiguration，knowledge 进程由 AgentTraceCollector 承载）。</p> */
 @AutoConfiguration
+@AutoConfigureAfter(name = {
+        "com.agentic.framework.trace.config.TraceAutoConfiguration",
+        "com.agentic.framework.stream.config.FrameworkCancellationAutoConfiguration",
+        "com.agentic.framework.workflow.config.FrameworkWorkflowAutoConfiguration"
+})
 @ConditionalOnAgenticWorkflow
 public class FrameworkSupervisorPilotAutoConfiguration {
 

@@ -41,23 +41,12 @@ public class RagRouteProperties {
     /** CK-C4：auto-router 热更面（键 travel.rag.route.auto-router-mode〔CV-G1 注释修正〕；缺省 "supervisor"=原 @Value 缺省语义）。 */
     private String autoRouterMode = "supervisor";
 
-    /** CK-C4：hedge 热更面（键 travel.rag.hedge-enabled；缺省 false=E-33 关闭态回退面）。 */
-    private boolean hedgeEnabled = false;
-
     public String getAutoRouterMode() {
         return autoRouterMode;
     }
 
     public void setAutoRouterMode(String autoRouterMode) {
         this.autoRouterMode = autoRouterMode == null ? "supervisor" : autoRouterMode;
-    }
-
-    public boolean isHedgeEnabled() {
-        return hedgeEnabled;
-    }
-
-    public void setHedgeEnabled(boolean hedgeEnabled) {
-        this.hedgeEnabled = hedgeEnabled;
     }
 
     public RagRouteDecider.Mode getMode() {

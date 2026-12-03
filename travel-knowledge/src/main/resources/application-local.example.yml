@@ -111,8 +111,9 @@ travel:
       timeout-ms: 2000
       gate-threshold: 0.0305   # S 审计 live 口径重标定：live(title+snippet)域正例 p25=0.031/负例 p75≈0.029（A-0 的 0.19 为 description 域，分布错位作废）
     # P3：auto 复杂查询首选路由（supervisor / agent / heuristic）；S-A5/A-6（L1a）：supervisor→agent（与 application.yml 同步）
-    # CV-G1：键名对齐 RagRouteProperties.autoRouterMode 读者前缀 travel.rag.route（原 auto-router 嵌套死键退役）
-    auto-router-mode: agent
+    # CV-G1 / CW-G1a：键名对齐 RagRouteProperties.autoRouterMode 读者前缀 travel.rag.route
+    route:
+      auto-router-mode: agent
     # S-B2 审计修复：@Value 原读 auto-router.hedge-enabled（嵌套不存在恒 false，对冲从未开启）——改读平级 travel.rag.hedge-enabled（两侧 @Value 已同步改）
     hedge-enabled: true
     # P3：查询理解配置（LLM 抽取开关 / 意图缓存 / 城市与类型清单）

@@ -28,6 +28,10 @@ public class CacheInvalidateEtlChannel implements EtlChannel {
     private final StringRedisTemplate redisTemplate;
     private final org.springframework.core.env.Environment environment;
 
+    /** CW 审计修复（CW-E3 遗漏接线）：ETL 失效通道同步触发 PoiCityIndex 重建（optional 保持单测 2 参构造兼容）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.rag.support.PoiCityIndex poiCityIndex;
+
     /** BL-3c（R3）：ns 派生 cities 键。 */
     private String citiesKey() {
         return com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":attr:cities";
@@ -61,6 +65,9 @@ public class CacheInvalidateEtlChannel implements EtlChannel {
             } catch (Exception broadcastErr) {
                 log.warn("[CacheInvalidateEtlChannel] 失效广播发布失败（fail-open，缓存按 TTL 过期）: {}",
                         broadcastErr.getMessage());
+            }
+            if (poiCityIndex != null) {
+                poiCityIndex.rebuild(); // fail-open 内置在 rebuild() 内部
             }
             return new ChannelResult(true, 1, "evicted " + citiesKey());
         } catch (Exception e) {

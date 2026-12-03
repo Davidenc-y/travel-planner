@@ -30,6 +30,7 @@ public class FrameworkCoreGuardAutoConfiguration {
 
     /** CV-H8a：DegradationRecorder 自动装配（静态共享 install；宿主无 MeterRegistry=no-op）。 */
     @Bean(destroyMethod = "uninstall")
+    @ConditionalOnMissingBean
     public DegradationRecorder degradationRecorder(ObjectProvider<MeterRegistry> registry) {
         DegradationRecorder r = new DegradationRecorder(registry.getIfAvailable());
         DegradationRecorder.install(r);

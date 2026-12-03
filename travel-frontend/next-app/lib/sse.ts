@@ -37,6 +37,8 @@ export interface StreamDonePayload {
     interests?: string[];
     startDate?: string;
   };
+  /** CW-F6（#141）：后端 done 帧顶层标记本轮无锚定且未写回，通知前端清空会话 destination 标签 */
+  anchorCleared?: boolean;
   // M6-16：行程流式 done（/itineraries/generate/stream）
   itineraryId?: number;
   status?: string;

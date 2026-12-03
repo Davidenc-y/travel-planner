@@ -136,6 +136,13 @@ public class StreamOrchestrationCoordinator {
         this.turnGateStore = turnGateStore;
     }
 
+    /** CW 审计修复（CW-J2 时序倒置+泄漏根除）：在步骤 8 完成后 drain 工具检索 docId 并合并到 budget span；finally 兜底清零。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.agent.support.ToolDocIdLedger toolDocIdLedger;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.common.trace.SpanCollector spanCollector;
+
     /** CS-C1：用户级配额记账（可选件；null=跳过记账，修订⑩同款可选语义）。 */
     private com.travel.domain.service.quota.UserQuotaService userQuotaService;
 
@@ -295,6 +302,14 @@ public class StreamOrchestrationCoordinator {
             }
             String response = routed.response();
             long aiTokens = routed.aiTokens();
+            // CW 审计修复（CW-J2）：步骤 8（ChatRoutingStep/AttractionFilterAgent）结束后 drain 工具检索 docId 并合并进 budget span
+            if (toolDocIdLedger != null && com.agentic.framework.trace.core.TraceContext.active()) {
+                String rid = com.agentic.framework.trace.core.TraceContext.current().requestId;
+                List<String> toolIds = toolDocIdLedger.drain(rid);
+                if (!toolIds.isEmpty() && spanCollector != null) {
+                    spanCollector.mergeBudgetToolDocIds(rid, toolIds);
+                }
+            }
 
             // M6-36/40：路由后、落库前再次检查中断（在途 LLM 已消耗，但不再落库）
             if (breakpointStore.isInterrupted(clientMessageId, turnEpoch) || cancellation.isCancelled()) {
@@ -317,6 +332,13 @@ public class StreamOrchestrationCoordinator {
             turnState = CancellationState.COMPLETED;
             java.util.Map<String, Object> doneExtras = assembleDoneExtras(preferenceConflict, preferenceSync,
                     routedItineraryId, response, routed);
+            // CW-F6（#141）：本轮锚定集为空且未写回 → done 帧标记 anchorCleared: true（供前端清会话级 destination 标签）
+            if (routedItineraryId == null && (anchorIds == null || anchorIds.isEmpty())) {
+                java.util.Map<String, Object> mutable = doneExtras == null
+                        ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(doneExtras);
+                mutable.put("anchorCleared", true);
+                doneExtras = mutable;
+            }
             return new ChatStreamExecutor.ChatStreamResult(
                     response, aiTokens, routed.fallback(),
                     assistantMessageId, prepared.sessionTitle(),
@@ -375,6 +397,10 @@ public class StreamOrchestrationCoordinator {
         } finally {
             // CS-A2：条件移除——仅当 map 仍持本轮实例（新尝试已替换时不误删新令牌；NOOP 实例 remove(key,NOOP)=false 无害）
             cancellationRegistry.remove(clientMessageId, cancellation);
+            // CW 审计修复（CW-J2 泄漏兜底）：任何异常/中断/默认关闭态下均清零本请求工具 docId 台账
+            if (toolDocIdLedger != null && com.agentic.framework.trace.core.TraceContext.active()) {
+                toolDocIdLedger.drain(com.agentic.framework.trace.core.TraceContext.current().requestId);
+            }
         }
     }
 
@@ -411,6 +437,11 @@ public class StreamOrchestrationCoordinator {
         if (!breakpoint.isEmpty()) {
             l.onThinking("resume", "正在从断点恢复…");
             intent = ChatIntent.valueOf(String.valueOf(breakpoint.get("intent")));
+            // CW-F3（#137）：断点恢复跳过 ChatIntentStep → 显式回填 trace 身份与路径
+            com.travel.domain.pipeline.ChatIntentStep.fillTraceIdentity(userId, sessionId, intent);
+            if (com.agentic.framework.trace.core.TraceContext.active()) {
+                com.agentic.framework.trace.core.TraceContext.current().addPath("resume");
+            }
             composed = (String) breakpoint.get("composed");
             sessionHits = ChatServiceImpl.castSessionHits(breakpoint.get("sessionHits"));
             profileContext = (String) breakpoint.get("profileContext");

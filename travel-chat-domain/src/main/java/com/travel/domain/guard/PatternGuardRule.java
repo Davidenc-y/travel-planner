@@ -98,6 +98,7 @@ public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.St
         // 归一化副本参与模式匹配（原始 input 原样继续下游流转）
         String normalized = GuardTextNormalizer.normalizeForMatch(input);
         String hitCategories = null;
+        com.agentic.framework.core.content.GuardCategory firstWarnCategory = null;
         for (CompiledPatternRule rule : snapshot) {
             Matcher m = rule.pattern().matcher(normalized);
             if (!m.find()) {
@@ -109,9 +110,15 @@ public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.St
             }
             // WARN=计数日志后放行（观测窗形态；日志只记类别计数禁内容回显）
             hitCategories = (hitCategories == null ? rule.category() : hitCategories + "," + rule.category());
+            if (firstWarnCategory == null) {
+                firstWarnCategory = categoryOf(rule.category());
+            }
         }
         if (hitCategories != null) {
             log.warn("[PatternGuard] 正则模式 WARN 观测命中: userId={}, categories={}", userId, hitCategories);
+            // CW-E5a：WARN 态带类别放行（ChatGuardStep 计数面承载）
+            return com.agentic.framework.core.content.GuardResult.warn(
+                    firstWarnCategory, hitCategories);
         }
         return GuardResult.allow();
     }

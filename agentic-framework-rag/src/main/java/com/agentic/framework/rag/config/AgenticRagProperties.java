@@ -31,15 +31,6 @@ public class AgenticRagProperties {
     /** 框架 RAG 装配总开关（缺省 true=现状开；复合注解 @ConditionalOnAgenticRag 同源消费）。 */
     private boolean enabled = true;
 
-    /** 质量门旋钮镜像（travel.rag.quality.enabled 缺省 false——E-33 现状等价）。 */
-    private boolean qualityEnabled = false;
-
-    /** 查询理解旋钮镜像（travel.rag.query-understanding.enabled 缺省 true）。 */
-    private boolean queryUnderstandingEnabled = true;
-
-    /** 规划扩查旋钮镜像（travel.rag.retrieval.planning-expansion-enabled 缺省 false）。 */
-    private boolean planningExpansionEnabled = false;
-
     /** BV-8：graph bean/lifecycle switch; missing=true preserves the previous component. */
     private boolean graphEnabled = true;
 
@@ -52,30 +43,6 @@ public class AgenticRagProperties {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
-    }
-
-    public boolean isQualityEnabled() {
-        return qualityEnabled;
-    }
-
-    public void setQualityEnabled(boolean qualityEnabled) {
-        this.qualityEnabled = qualityEnabled;
-    }
-
-    public boolean isQueryUnderstandingEnabled() {
-        return queryUnderstandingEnabled;
-    }
-
-    public void setQueryUnderstandingEnabled(boolean queryUnderstandingEnabled) {
-        this.queryUnderstandingEnabled = queryUnderstandingEnabled;
-    }
-
-    public boolean isPlanningExpansionEnabled() {
-        return planningExpansionEnabled;
-    }
-
-    public void setPlanningExpansionEnabled(boolean planningExpansionEnabled) {
-        this.planningExpansionEnabled = planningExpansionEnabled;
     }
 
     public boolean isGraphEnabled() {
@@ -309,20 +276,14 @@ public class AgenticRagProperties {
             this.circuitOpenMs = circuitOpenMs;
         }
 
-        /** CM-E7：触发补全的字段（缺省空，业务侧配置）。 */
-        private java.util.List<String> enrichFields = new java.util.ArrayList<>();
+        /** CW-H1 V10：月度积分硬限（-1=未配置；enabled=true 且三值均为 -1 时启动期 ISE） */
+        private int monthlyCreditLimit = -1;
 
-        /** M8-5：回写数据库开关（默认 false，先观测抽取质量再开启） */
-        private boolean writebackEnabled = false;
+        /** CW-H1 V10：月度预警阈值（-1=未配置） */
+        private int monthlyWarnThreshold = -1;
 
-        /** J-2e：月度积分硬限（Tavily 免费 tier 1000/月；达到后完全停止搜索） */
-        private int monthlyCreditLimit = 1000;
-
-        /** J-2e：月度预警阈值（80%；达到后暂停 description 批量补全） */
-        private int monthlyWarnThreshold = 800;
-
-        /** J-2e：月度降级阈值（50%；达到后只处理高价值条目） */
-        private int monthlyDegradeThreshold = 500;
+        /** CW-H1 V10：月度降级阈值（-1=未配置） */
+        private int monthlyDegradeThreshold = -1;
 
         /** BW-10⑨：额度模式（strict=硬停/advisory=仅告警；非 advisory 值一律落 strict=安全默认） */
         private String quotaMode = "strict";
@@ -335,12 +296,12 @@ public class AgenticRagProperties {
             this.quotaMode = quotaMode;
         }
 
-        /** M9-2：补全模式（sync=现状同步补全；async=本轮回 null + 后台回写） */
-        private String fillMode = "sync";
-
-        /** async 补全模式判断（大小写不敏感） */
-        public boolean isAsyncFillMode() {
-            return "async".equalsIgnoreCase(fillMode);
+        /** CW-H1 V10：启动期校验——web-search 开启时三配额阈值不得全为 -1。 */
+        public void validateQuotaThresholds() {
+            if (enabled && monthlyCreditLimit == -1 && monthlyWarnThreshold == -1 && monthlyDegradeThreshold == -1) {
+                throw new IllegalStateException(
+                        "agentic.rag.web-search.enabled=true requires monthly-credit-limit/warn/degrade configured (not all -1)");
+            }
         }
 
         /** M9-2：搜索源注册表（priority 升序；providers 为空时保留 MCP duckduckgo 传统语义） */
@@ -502,22 +463,6 @@ public class AgenticRagProperties {
             this.dailyQuota = dailyQuota;
         }
 
-        public java.util.List<String> getEnrichFields() {
-            return enrichFields;
-        }
-
-        public void setEnrichFields(java.util.List<String> enrichFields) {
-            this.enrichFields = enrichFields;
-        }
-
-        public boolean isWritebackEnabled() {
-            return writebackEnabled;
-        }
-
-        public void setWritebackEnabled(boolean writebackEnabled) {
-            this.writebackEnabled = writebackEnabled;
-        }
-
         public int getMonthlyCreditLimit() {
             return monthlyCreditLimit;
         }
@@ -540,14 +485,6 @@ public class AgenticRagProperties {
 
         public void setMonthlyDegradeThreshold(int monthlyDegradeThreshold) {
             this.monthlyDegradeThreshold = monthlyDegradeThreshold;
-        }
-
-        public String getFillMode() {
-            return fillMode;
-        }
-
-        public void setFillMode(String fillMode) {
-            this.fillMode = fillMode;
         }
 
         public java.util.List<ProviderProperties> getProviders() {

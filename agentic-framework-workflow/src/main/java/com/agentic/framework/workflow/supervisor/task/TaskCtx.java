@@ -21,17 +21,23 @@ public final class TaskCtx {
     private final List<CompletableFuture<?>> cancelRegistry; // R2：E1 重载的 future 注册表注入面（可 null=现行为）
     /** CV-A8b（op3）：单元线程视图表（child() 传递同一实例=活共享，父 cancelAll 可中断子单元线程）。 */
     private final List<java.util.function.Supplier<Thread>> unitThreadViews;
+    /** CW-A2a：叶完成点回调（null=旧行为；child()/withInput 透传）。 */
+    private final java.util.function.BiConsumer<String, Object> unitResultSink;
+    /** CW-A5：全树共享并发预算信号量（null=不限=扁平旧行为）。 */
+    private final java.util.concurrent.Semaphore concurrencyGate;
 
     public TaskCtx(String input, RunnableConfig parentConfig, long deadlineMs, int depth,
                    List<CompletableFuture<?>> cancelRegistry) {
         this(input, parentConfig, deadlineMs, depth, cancelRegistry,
-                new java.util.concurrent.CopyOnWriteArrayList<>());
+                new java.util.concurrent.CopyOnWriteArrayList<>(), null, null);
     }
 
-    /** CV-A8b：视图表注入构造（child() 用=父子活共享同一实例）。 */
+    /** CV-A8b / CW-A2a / CW-A5：视图表、回调与并发预算注入构造（父子活共享同一实例）。 */
     private TaskCtx(String input, RunnableConfig parentConfig, long deadlineMs, int depth,
                     List<CompletableFuture<?>> cancelRegistry,
-                    List<java.util.function.Supplier<Thread>> unitThreadViews) {
+                    List<java.util.function.Supplier<Thread>> unitThreadViews,
+                    java.util.function.BiConsumer<String, Object> unitResultSink,
+                    java.util.concurrent.Semaphore concurrencyGate) {
         if (deadlineMs < 0) {
             throw new IllegalArgumentException("CI-E1: deadlineMs must be >= 0");
         }
@@ -44,6 +50,8 @@ public final class TaskCtx {
         this.depth = depth;
         this.cancelRegistry = cancelRegistry;
         this.unitThreadViews = unitThreadViews;
+        this.unitResultSink = unitResultSink;
+        this.concurrencyGate = concurrencyGate;
     }
 
     public String input() {
@@ -71,10 +79,41 @@ public final class TaskCtx {
         return depth;
     }
 
-    /** E-155：子上下文（depth+1，同注册表同 deadline；CV-A8b：同单元线程视图表）。 */
+    /** E-155：子上下文（depth+1，同注册表同 deadline；CV-A8b：同单元线程视图表；CW-A2a/A5：透传 sink 与并发预算）。 */
     public TaskCtx child() {
         return new TaskCtx(input, parentConfig, deadlineMs, depth + 1, cancelRegistry,
-                unitThreadViews);
+                unitThreadViews, unitResultSink, concurrencyGate);
+    }
+
+    /** CW-A2a：注入叶完成点回调（返回新实例；注册表/视图/deadline/深度/并发预算共享）。 */
+    public TaskCtx withUnitResultSink(java.util.function.BiConsumer<String, Object> sink) {
+        return new TaskCtx(input, parentConfig, deadlineMs, depth, cancelRegistry,
+                unitThreadViews, sink, concurrencyGate);
+    }
+
+    /** CW-A3：同上下文换输入（尾链/预算重试的"增强输入"演进面复用叶协议）。 */
+    public TaskCtx withInput(String nextInput) {
+        return new TaskCtx(java.util.Objects.requireNonNull(nextInput, "input"), parentConfig, deadlineMs, depth,
+                cancelRegistry, unitThreadViews, unitResultSink, concurrencyGate);
+    }
+
+    /** CW-A5：注入全树共享并发预算（maxConcurrency<=0 返回 this=不限）。 */
+    public TaskCtx withConcurrency(int maxConcurrency) {
+        if (maxConcurrency <= 0) {
+            return this;
+        }
+        return new TaskCtx(input, parentConfig, deadlineMs, depth, cancelRegistry,
+                unitThreadViews, unitResultSink, new java.util.concurrent.Semaphore(maxConcurrency, true));
+    }
+
+    /** CW-A5：并发预算信号量读取面（可 null）。 */
+    public java.util.concurrent.Semaphore concurrencyGate() {
+        return concurrencyGate;
+    }
+
+    /** CW-A2a：叶完成点回调读取面（可 null）。 */
+    public java.util.function.BiConsumer<String, Object> unitResultSink() {
+        return unitResultSink;
     }
 
     /** CV-A8b（op3）：单元线程视图表（共享活列表——ParallelPreExecutor 提交面自注册）。 */

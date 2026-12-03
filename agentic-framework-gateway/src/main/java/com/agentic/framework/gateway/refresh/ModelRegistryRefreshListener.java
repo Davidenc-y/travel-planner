@@ -35,16 +35,27 @@ public class ModelRegistryRefreshListener {
     private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.ChatModelFactory> factory;
     private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> liveProps;
     private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> circuitGuard;
+    /** CW 审计修复（CW-H4 遗漏接线）：同步驱逐陈旧 EmbeddingModel 缓存。 */
+    private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.EmbeddingModelFactory> embeddingFactory;
 
     public ModelRegistryRefreshListener(ModelRegistry registry, Environment environment,
                                         org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.ChatModelFactory> factory,
                                         org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> liveProps,
                                         org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> circuitGuard) {
+        this(registry, environment, factory, liveProps, circuitGuard, null);
+    }
+
+    public ModelRegistryRefreshListener(ModelRegistry registry, Environment environment,
+                                        org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.ChatModelFactory> factory,
+                                        org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> liveProps,
+                                        org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> circuitGuard,
+                                        org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.EmbeddingModelFactory> embeddingFactory) {
         this.registry = registry;
         this.environment = environment;
         this.factory = factory;
         this.liveProps = liveProps;
         this.circuitGuard = circuitGuard;
+        this.embeddingFactory = embeddingFactory;
     }
 
     @EventListener
@@ -59,9 +70,8 @@ public class ModelRegistryRefreshListener {
             // CV-H8c④：熔断阈值随刷新（无差异早退之前——阈值变化独立于描述符集）
             applyCircuitThresholdsIfChanged(rebound);
 
-            // diff：重建临时描述符集与现行快照比对（有差异才 rebuild——幂等无差异零动作）
+            // diff：重建临时描述符集与现行快照比对（有差异才 rebuild——幂等无差异零动作；CW-H6 角色集仅启动期生效）
             ModelRegistry candidate = new ModelRegistry(rebound.getModelRegistry(), environment);
-            candidate.setRoles(rebound.getRoles()); // CV-H1②：角色集热更注入
             Map<String, ?> current = registry.snapshotByKey();
             if (candidate.snapshotByKey().equals(current)) {
                 return; // 无差异=零动作（幂等）
@@ -71,6 +81,11 @@ public class ModelRegistryRefreshListener {
             com.agentic.framework.gateway.core.ChatModelFactory f = factory.getIfAvailable();
             if (f != null) {
                 f.evictStale(registry.snapshotByKey());
+            }
+            com.agentic.framework.gateway.core.EmbeddingModelFactory ef =
+                    embeddingFactory == null ? null : embeddingFactory.getIfAvailable();
+            if (ef != null) {
+                ef.evictStale(new java.util.HashSet<>(registry.snapshotByKey().values()));
             }
             long enabled = candidate.snapshotByKey().values().stream()
                     .filter(d -> d.enabled()).count();

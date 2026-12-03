@@ -29,6 +29,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     @org.springframework.beans.factory.annotation.Value("${travel.rate-limit.anonymous-per-ip:false}")
     private boolean anonymousPerIp;
 
+    /** CW-S2：每用户全局桶每分钟配额（0=关，保持旧行为）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rate-limit.per-user-per-minute:0}")
+    private int perUserPerMinute;
+
+    private volatile RateLimiter globalUserLimiter;
+
     public RateLimitInterceptor(RateLimiter limiter) {
         this.limiter = limiter;
     }
@@ -38,12 +44,40 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         this.anonymousPerIp = anonymousPerIp;
     }
 
+    void setPerUserPerMinute(int perUserPerMinute) {
+        this.perUserPerMinute = perUserPerMinute;
+        this.globalUserLimiter = null;
+    }
+
+    private RateLimiter resolveGlobalUserLimiter() {
+        if (perUserPerMinute <= 0) {
+            return null;
+        }
+        RateLimiter g = this.globalUserLimiter;
+        if (g == null) {
+            synchronized (this) {
+                g = this.globalUserLimiter;
+                if (g == null) {
+                    g = new RateLimiter(perUserPerMinute);
+                    this.globalUserLimiter = g;
+                }
+            }
+        }
+        return g;
+    }
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
         String userId = resolveUserId(request);
-        String key = userId + ":" + request.getRequestURI();
-        if (!limiter.tryAcquire(key)) {
+        // CW-S2：优先使用 Spring MVC 路由模板（消除 /{id} 路径参数绕过分桶），取不到回退 requestURI
+        Object pattern = request.getAttribute(
+                org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        String routeKey = (pattern != null && !pattern.toString().isBlank())
+                ? pattern.toString() : request.getRequestURI();
+        String key = userId + ":" + routeKey;
+        RateLimiter globalLimiter = resolveGlobalUserLimiter();
+        if (!limiter.tryAcquire(key) || (globalLimiter != null && !globalLimiter.tryAcquire("global:" + userId))) {
             log.warn("[RateLimit] 请求超限被拦截: key={}", key);
             response.setStatus(429);
             response.setContentType("application/json;charset=UTF-8");

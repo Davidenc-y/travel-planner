@@ -61,7 +61,7 @@ public class SessionFinalizer {
     public boolean finalizeSession(String sessionId) {
         // CA-3c：裸 supplyAsync 收敛 LlmCallRunner 无超时重载（R14-1——禁 orTimeout(0)；
         // 专用执行器显式传递，命名观测+异常统一日志）
-        CompletableFuture<Boolean> future = com.agentic.framework.async.runner.LlmCallRunner.supplyAsync(
+        CompletableFuture<Boolean> future = com.agentic.framework.core.exec.LlmCallRunner.supplyAsync(
                 "memory-session-finalize", FINALIZE_EXECUTOR, () -> doFinalize(sessionId));
         try {
             return future.get(props.getFinalizeSyncWaitSeconds() + 1, TimeUnit.SECONDS);

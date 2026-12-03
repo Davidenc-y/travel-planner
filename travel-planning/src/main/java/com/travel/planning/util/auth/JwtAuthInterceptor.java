@@ -9,7 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
 /**
  * JWT 认证拦截器（F68/B3-2）。
@@ -25,7 +25,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class JwtAuthInterceptor implements HandlerInterceptor {
+public class JwtAuthInterceptor implements AsyncHandlerInterceptor {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
@@ -113,6 +113,12 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             }
         }
         return true;
+    }
+
+    @Override
+    public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        // CW-B4（S-01）：返回 SseEmitter 的起始线程不触发 afterCompletion → 在此清理身份 ThreadLocal，防跨请求身份残留
+        UserContextHolder.clear();
     }
 
     @Override

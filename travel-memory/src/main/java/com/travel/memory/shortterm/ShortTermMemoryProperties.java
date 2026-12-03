@@ -68,4 +68,7 @@ public class ShortTermMemoryProperties {
 
     /** M4-4/P1-1：close 收口同步等待上限（秒）；超时转后台完成，未落盘由补偿兜底 */
     private int finalizeSyncWaitSeconds = 15;
+
+    /** CW-F4（#143）：摘要保真校验未通过时的处置模式（strict=旧行为降级不保存；append-missing=追加【补充】后保存）。 */
+    private String summaryValidateMode = "strict";
 }

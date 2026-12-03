@@ -117,7 +117,13 @@ public class AgentTraceCollector {
             if (batch.isEmpty()) {
                 return;
             }
-            traceStore.saveBatch(batch);
+            try {
+                traceStore.saveBatch(batch);
+            } catch (Throwable t) {
+                dropped.addAndGet(batch.size());
+                log.warn("[AgentTrace] 批量落盘失败（跳过本批，不中断后续刷盘）: size={}, error={}",
+                        batch.size(), t.getMessage());
+            }
             rounds++;
         }
     }
@@ -128,9 +134,5 @@ public class AgentTraceCollector {
             scheduler.shutdownNow();
         }
         flush();
-    }
-
-    private static int safeInt(long v) {
-        return v > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) v;
     }
 }

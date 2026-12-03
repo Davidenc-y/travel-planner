@@ -67,6 +67,9 @@ public class EtlChangeEventConsumer {
 
     /** CV-B3（op3 尾）：任务进度面（recordSuccess/recordFailure；测试直构传 mock）。 */
     private final EtlTaskService etlTaskService;
+    /** CW-F2（#144）：重投记账去重开关（true=修复态，false=旧行为回退）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.etl.task-outcome-dedupe-enabled:true}")
+    private boolean taskOutcomeDedupeEnabled = true;
     /** BG-7（E-72 两步法）：Spring 原生 Map 注入全部 EtlChannel（key=beanName）——通道收集点位 */
     private final Map<String, EtlChannel> channelsByBeanName;
     /** BG-7（E-72 两步法）：按 EtlChannel.name()（es-milvus-reindex/cache-invalidate）re-key 的业务索引——beanName 不再做业务键 */
@@ -204,10 +207,41 @@ public class EtlChangeEventConsumer {
         }
     }
 
-    /** CV-B3（op3 尾）：单任务进度记账；异常吞并 WARN（不阻断消费主链）。 */
-    private void recordTaskOutcome(String taskId, String attractionId, boolean success, String message) {
+    /** CW-F2：任务记账幂等键（{ns}:etl:task:settled:{taskId}:{attractionId}）。 */
+    String settledDedupeKey(String taskId, String attractionId) {
+        String ns = "app";
+        if (outboxService != null) {
+            String sk = outboxService.streamKey();
+            if (sk != null && sk.indexOf(':') > 0) {
+                ns = sk.substring(0, sk.indexOf(':'));
+            }
+        }
+        return ns + ":etl:task:settled:" + taskId + ":" + attractionId;
+    }
+
+    /** CV-B3（op3 尾）/ CW-F2（#144）：单任务进度记账（含 Redis SETNX 去重，fail-open）；异常吞并 WARN（不阻断消费主链）。 */
+    void recordTaskOutcome(String taskId, String attractionId, boolean success, String message) {
         if (taskId == null) {
             return;
+        }
+        if (taskOutcomeDedupeEnabled && redisTemplate != null
+                && attractionId != null && !attractionId.isBlank()) {
+            try {
+                var ops = redisTemplate.opsForValue();
+                if (ops != null) {
+                    Boolean first = ops.setIfAbsent(
+                            settledDedupeKey(taskId, attractionId), "1", java.time.Duration.ofDays(1));
+                    if (Boolean.FALSE.equals(first)) {
+                        log.debug("[EtlChangeEventConsumer] 重投记账去重跳过: taskId={}, attractionId={}",
+                                taskId, attractionId);
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                // CW-F2：Redis 异常 fail-open（照常记账）
+                log.warn("[EtlChangeEventConsumer] 去重 SETNX 异常 fail-open: taskId={}, err={}",
+                        taskId, e.getMessage());
+            }
         }
         try {
             if (success) {

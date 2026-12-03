@@ -90,6 +90,18 @@ public final class RollingSummarizer {
                                             int retryTimes, String supplementLabel,
                                             java.util.function.Function<List<String>, String> joinMissing,
                                             BiFunction<String, String, List<String>> validate) {
+        return summarizeValidated(ports, input, maxTokens, retryTimes, supplementLabel,
+                joinMissing, validate, null);
+    }
+
+    /**
+     * CW-F4（#143）：带未决修复回调的摘要保真校验循环（unresolvedRepair=null 时与 7 参旧行为逐字节等价）。
+     */
+    public static String summarizeValidated(SummarizerPorts ports, String input, int maxTokens,
+                                            int retryTimes, String supplementLabel,
+                                            java.util.function.Function<List<String>, String> joinMissing,
+                                            BiFunction<String, String, List<String>> validate,
+                                            BiFunction<String, List<String>, String> unresolvedRepair) {
         String prompt = ports.renderTemplate(maxTokens, input);
         String summary = ports.callLlm(prompt, maxTokens);
         if (summary == null) {
@@ -112,7 +124,8 @@ public final class RollingSummarizer {
             missing = validate.apply(input, summary);
             retry++;
         }
-        return missing.isEmpty() ? summary : null;
+        return missing.isEmpty() ? summary
+                : (unresolvedRepair == null ? null : unresolvedRepair.apply(summary, missing));
     }
 
     /**

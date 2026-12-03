@@ -171,4 +171,20 @@ public final class AttractionFieldNormalizer {
         int colon = hhmm.indexOf(':');
         return String.format("%02d:%s", Integer.parseInt(hhmm.substring(0, colon)), hhmm.substring(colon + 1));
     }
+
+    /** CW-D8（#109）：canonical 单段正则（与 DB 回灌 REGEXP 同口径；多段以 ; 分隔）。 */
+    public static final Pattern CANONICAL_OPEN_HOURS =
+            Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9](;([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])*");
+
+    /** CW-D8（#109）：判定规范化产物是否为 canonical 形态（供 SQL 回灌与写点共用口径）。 */
+    public static boolean isCanonicalOpenHours(String norm) {
+        return norm != null && (CANONICAL_OPEN_HOURS.matcher(norm).matches()
+                || "全天".equals(norm) || "暂无".equals(norm));
+    }
+
+    /** CW-D8（#109）：可识别规范化（不可识别返回 null=调用方显式置 NULL）。 */
+    public static String normalizeOpenHoursRecognized(String raw) {
+        String norm = normalizeOpenHours(raw);
+        return isCanonicalOpenHours(norm) ? norm : null;
+    }
 }

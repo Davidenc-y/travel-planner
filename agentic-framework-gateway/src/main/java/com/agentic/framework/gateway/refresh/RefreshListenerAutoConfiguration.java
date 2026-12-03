@@ -29,7 +29,8 @@ public class RefreshListenerAutoConfiguration {
             // CV-H8c③④：工厂/活 properties/熔断守卫三 provider（缺位=对应热更面 no-op）
             ObjectProvider<com.agentic.framework.gateway.core.ChatModelFactory> factory,
             ObjectProvider<com.agentic.framework.gateway.config.AgenticGatewayModelProperties> liveProps,
-            ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> circuitGuard) {
-        return new ModelRegistryRefreshListener(registry, environment, factory, liveProps, circuitGuard);
+            ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> circuitGuard,
+            ObjectProvider<com.agentic.framework.gateway.core.EmbeddingModelFactory> embeddingFactory) {
+        return new ModelRegistryRefreshListener(registry, environment, factory, liveProps, circuitGuard, embeddingFactory);
     }
 }

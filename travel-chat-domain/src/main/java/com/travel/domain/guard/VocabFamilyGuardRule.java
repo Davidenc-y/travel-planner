@@ -190,39 +190,8 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
      * [前词 start−窗, 后词 end+窗] 内无豁免词 → true。组禁用（零动作词）恒 false。
      */
     private boolean familyPairHit(String lower) {
-        for (String a : compiledActionWords) {
-            int ia = lower.indexOf(a);
-            while (ia >= 0) {
-                int endA = ia + a.length();
-                for (String o : compiledObjectWords) {
-                    int io = lower.indexOf(o);
-                    while (io >= 0) {
-                        int endO = io + o.length();
-                        int gap = io >= endA ? io - endA : (ia >= endO ? ia - endO : 0);
-                        if (gap <= familyWindowChars) {
-                            int spanStart = Math.max(0, Math.min(ia, io) - familyWindowChars);
-                            int spanEnd = Math.min(lower.length(),
-                                    Math.max(endA, endO) + familyWindowChars);
-                            boolean exempt = false;
-                            for (String e : compiledExemptWords) {
-                                if (lower.indexOf(e, spanStart) >= 0
-                                        && lower.indexOf(e, spanStart) + e.length() <= spanEnd
-                                        && lower.indexOf(e, spanStart) <= spanEnd) {
-                                    exempt = true;
-                                    break;
-                                }
-                            }
-                            if (!exempt) {
-                                return true;
-                            }
-                        }
-                        io = lower.indexOf(o, io + 1);
-                    }
-                }
-                ia = lower.indexOf(a, ia + 1);
-            }
-        }
-        return false;
+        return com.agentic.framework.core.content.GuardTextNormalizer.coOccurrenceHit(
+                lower, compiledActionWords, compiledObjectWords, compiledExemptWords, familyWindowChars);
     }
 
     /** CM-A2：断言钩（包级可见）——命中词条按族标注（C7:/C9: 编译形，C5:/C6: 原词形）；空=零命中。 */

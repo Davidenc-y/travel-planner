@@ -140,6 +140,28 @@ public class AiGatewayAutoConfiguration {
         /* CL-D1：routingStrategyMap 收集点已删（全仓零消费者 grep 实锚=CB-3d 预留面清偿）；
          *  SPI 可插拔面由 RoleRoutingChatModel 构造注入承载（本类三 @Bean 传 routing）。 */
 
+        /** CW-H3 P5：预算开启时 daily-tokens / hourly-tokens <= 0 启动期 fail-fast ISE。 */
+        @Bean
+        @ConditionalOnMissingBean(name = "aiBudgetFailFastValidator")
+        public org.springframework.beans.factory.SmartInitializingSingleton aiBudgetFailFastValidator(
+                org.springframework.core.env.Environment environment) {
+            return () -> {
+                boolean enabled = Boolean.parseBoolean(
+                        environment.getProperty("agentic.ai.budget.enabled", "false"));
+                if (!enabled) {
+                    return;
+                }
+                long daily = Long.parseLong(
+                        environment.getProperty("agentic.ai.budget.daily-tokens", "0"));
+                long hourly = Long.parseLong(
+                        environment.getProperty("agentic.ai.budget.hourly-tokens", "0"));
+                if (daily <= 0 || hourly <= 0) {
+                    throw new IllegalStateException(
+                            "agentic.ai.budget.enabled=true requires daily-tokens>0 and hourly-tokens>0");
+                }
+            };
+        }
+
         /** yml provider 值（dashscope/dashscope-native/openai/openai-compatible）→ 枚举绑定。 */
         @Bean
         @ConditionalOnMissingBean(name = "modelProviderTypeConverter")

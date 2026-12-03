@@ -294,6 +294,15 @@ public class ChatWordLists {
             ChatWordLists lists = Binder.get(env)
                     .bind("travel.chat.word-lists", ChatWordLists.class)
                     .orElseThrow(() -> new IllegalStateException("application-chat.yml 缺少 travel.chat.word-lists"));
+            // CW-E1：内联 382 城表收敛后，直构入口自动从 CityCatalog ∪ citiesExtra 合并
+            if (lists.getFact().getCities() == null || lists.getFact().getCities().isEmpty()) {
+                java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(
+                        new com.travel.common.geo.CityCatalog(true).cities());
+                if (lists.getFact().getCitiesExtra() != null) {
+                    merged.addAll(lists.getFact().getCitiesExtra());
+                }
+                lists.getFact().setCities(new java.util.ArrayList<>(merged));
+            }
             lists.validate();
             return lists;
         } catch (Exception e) {

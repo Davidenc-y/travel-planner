@@ -59,10 +59,10 @@ public class EventDlqStore {
                             .in(dlqKey).ofMap(fields),
                     org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
                             .maxlen(10_000L).approximateTrimming(true));
-            log.warn("[WritebackDLQ] 死信已入队: key={}, eventId={}, reason={}", dlqKey, eventId, reason);
+            log.warn("[EventDLQ] 死信已入队: key={}, eventId={}, reason={}", dlqKey, eventId, reason);
             return true;
         } catch (Exception e) {
-            log.error("[WritebackDLQ] 死信入队失败（保留日志处置面）: eventId={}, error={}",
+            log.error("[EventDLQ] 死信入队失败（保留日志处置面）: eventId={}, error={}",
                     eventId, e.getMessage());
             return false;
         }
@@ -75,6 +75,32 @@ public class EventDlqStore {
             return size == null ? -1 : size;
         } catch (Exception e) {
             return -1;
+        }
+    }
+
+    /** CW-H1 V2：死信读回口（range 读取至多 limit 条并回调 handler，返回已读回条数）。 */
+    public int replay(int limit, java.util.function.Consumer<String> handler) {
+        if (limit <= 0 || handler == null) {
+            return 0;
+        }
+        try {
+            var records = redisTemplate.opsForStream().range(
+                    dlqKey,
+                    org.springframework.data.domain.Range.unbounded(),
+                    org.springframework.data.redis.connection.Limit.limit().count(limit));
+            if (records == null || records.isEmpty()) {
+                return 0;
+            }
+            int count = 0;
+            for (var rec : records) {
+                Object val = rec.getValue();
+                handler.accept(val == null ? "" : String.valueOf(val));
+                count++;
+            }
+            return count;
+        } catch (Exception e) {
+            log.warn("[EventDLQ] 死信读回失败: key={}, error={}", dlqKey, e.getMessage());
+            return 0;
         }
     }
 }

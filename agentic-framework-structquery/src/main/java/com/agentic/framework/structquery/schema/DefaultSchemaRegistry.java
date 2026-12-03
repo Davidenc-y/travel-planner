@@ -34,6 +34,8 @@ public final class DefaultSchemaRegistry {
         if (cat.getTableFromJoin() == null || cat.getTableFromJoin().isBlank()) {
             throw new IllegalStateException("schema " + name + ": tableFromJoin blank");
         }
+        // CW-C4：启动期标识符白名单校验（selectColumns / fields.column / geo / tableFromJoin）
+        SchemaIdentifierValidator.validateCatalog(name, cat);
         Set<String> joinAliases = new java.util.LinkedHashSet<>();
         Matcher m = ALIAS_PATTERN.matcher(cat.getTableFromJoin());
         while (m.find()) {

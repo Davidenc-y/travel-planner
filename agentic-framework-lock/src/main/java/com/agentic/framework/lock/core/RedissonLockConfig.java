@@ -5,6 +5,7 @@ import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,16 +30,29 @@ import org.springframework.context.annotation.Primary;
 public class RedissonLockConfig {
 
     @Bean(destroyMethod = "shutdown")
+    @ConditionalOnMissingBean(name = "agenticRedissonClient")
     public RedissonClient agenticRedissonClient(
-            @Value("${spring.data.redis.host:localhost}") String host,
-            @Value("${spring.data.redis.port:6379}") int port,
-            @Value("${spring.data.redis.auth-param:${spring.data.redis.password:}}") String authParam) {
-        return Redisson.create(buildConfig(host, port, authParam));
+            @Value("${spring.data.redis.host:}") String host,
+            @Value("${spring.data.redis.port:}") String portStr,
+            @Value("${spring.data.redis.password:${spring.data.redis.auth-param:}}") String authParam) {
+        if (host == null || host.isBlank() || portStr == null || portStr.isBlank()) {
+            throw new IllegalStateException(
+                    "agentic.lock.redisson.enabled=true 须显式配置 spring.data.redis.host/port");
+        }
+        int port;
+        try {
+            port = Integer.parseInt(portStr.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException(
+                    "agentic.lock.redisson.enabled=true 须显式配置合法整数 spring.data.redis.port: " + portStr, e);
+        }
+        return Redisson.create(buildConfig(host.trim(), port, authParam));
     }
 
     /** @Primary：启用时接管 LockPort 注入（NoOpLockPort 仍存在作兜底）。 */
     @Bean
     @Primary
+    @ConditionalOnMissingBean(name = "redissonLockPort")
     public LockPort redissonLockPort(RedissonClient agenticRedissonClient,
                                      org.springframework.core.env.Environment environment) {
         return new RedissonLockPort(agenticRedissonClient, environment);

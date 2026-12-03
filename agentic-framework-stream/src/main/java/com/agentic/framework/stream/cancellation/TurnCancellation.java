@@ -15,6 +15,11 @@ import java.util.function.Supplier;
  */
 public class TurnCancellation {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TurnCancellation.class);
+
+    /** CW-A4：取消钩子表（cancel() CAS 成功后逐个执行；NOOP 永不触发）。 */
+    private final java.util.List<Runnable> cancelHooks = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     /** CV-A1（E-188）：尝试身份未知（含旧调用点未携带身份的过渡形态），作通配处理 */
     public static final long ATTEMPT_UNKNOWN = 0L;
 
@@ -43,6 +48,11 @@ public class TurnCancellation {
         @Override
         public void throwIfCancelled() {
             // no-op
+        }
+
+        @Override
+        public void addCancelHook(Runnable hook) {
+            // CW 审计修复：全局静态 NOOP 永不取消，禁止向其 cancelHooks 追加闭包防内存泄漏
         }
     };
 
@@ -90,12 +100,48 @@ public class TurnCancellation {
                 && (epoch <= 0 || attemptEpoch <= 0 || epoch == attemptEpoch);
     }
 
+    /**
+     * CW-A4 + CW 审计修复：注册取消钩子（如 TaskCtx::cancelAll）。
+     * 若注册时取消已发生（竞态窗口），立即同步执行一次以保证不漏触发；否则在首次 cancel() 时执行。
+     */
+    public void addCancelHook(Runnable hook) {
+        if (hook == null) {
+            return;
+        }
+        if (cancelled.get()) {
+            try {
+                hook.run();
+            } catch (Throwable t) {
+                log.warn("[TurnCancellation] late cancel hook failed: {}", t.getMessage());
+            }
+            return;
+        }
+        cancelHooks.add(hook);
+        // 双检竞态：add 与 cancel() 并发完成时若此时已取消且钩子仍在队列中，移除并立即执行一次
+        if (cancelled.get() && cancelHooks.remove(hook)) {
+            try {
+                hook.run();
+            } catch (Throwable t) {
+                log.warn("[TurnCancellation] raced cancel hook failed: {}", t.getMessage());
+            }
+        }
+    }
+
     /** 首次调用返回 true；同时 dispose 已注册订阅（响应式取消沿 Flux 上传） */
     public boolean cancel() {
         boolean first = cancelled.compareAndSet(false, true);
         Disposable d = disposable.get();
         if (d != null) {
             d.dispose();
+        }
+        if (first) {
+            for (Runnable hook : cancelHooks) {
+                try {
+                    hook.run();
+                } catch (Throwable t) {
+                    log.warn("[TurnCancellation] cancel hook failed: {}", t.getMessage());
+                }
+            }
         }
         return first;
     }

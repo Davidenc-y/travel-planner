@@ -1,7 +1,7 @@
 package com.travel.domain.service.profile;
 
 import org.springframework.beans.factory.ObjectProvider;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import com.travel.memory.longterm.ProfileSlotPort;
 import com.agentic.framework.trace.core.TtftChannel;
 import com.agentic.framework.trace.core.TraceContext;

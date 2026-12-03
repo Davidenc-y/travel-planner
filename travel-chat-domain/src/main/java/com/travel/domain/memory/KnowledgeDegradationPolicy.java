@@ -27,30 +27,23 @@ import com.travel.common.util.PromptFiles;
 public enum KnowledgeDegradationPolicy {
 
     /** 检索成功但 0 条（离域查询）——拒答话术 */
-    EMPTY("knowledge_empty", "检索为空"),
+    EMPTY("knowledge_empty"),
 
     /** 候选全部低置信被滤——降级到拒答话术 */
-    FALLBACK("rag_all_low_confidence", "候选全部低置信"),
+    FALLBACK("rag_all_low_confidence"),
 
     /** feign/传输异常（瞬时故障）——瞬时话术或裸 "[]" */
-    TRANSIENT("knowledge_feign_fail", "检索失败降级");
+    TRANSIENT("knowledge_feign_fail");
 
     private final String degradedReason;
-    private final String logLabel;
 
-    KnowledgeDegradationPolicy(String degradedReason, String logLabel) {
+    KnowledgeDegradationPolicy(String degradedReason) {
         this.degradedReason = degradedReason;
-        this.logLabel = logLabel;
     }
 
     /** 日志契约：t_agent_trace DEGRADED 标注 reason（与既有字面量逐字一致）。 */
     public String degradedReason() {
         return degradedReason;
-    }
-
-    /** 日志契约：降级事件日志短标签。 */
-    public String logLabel() {
-        return logLabel;
     }
 
     /** 话术绑定：拒答指引（EMPTY/FALLBACK 共用 rag_abstain_note 模板）。 */
@@ -61,5 +54,10 @@ public enum KnowledgeDegradationPolicy {
     /** 话术绑定：瞬时故障指引（failureNoteEnabled=false=裸 "[]" 现状，E-33；AG-2b）。 */
     public String transientNote(boolean failureNoteEnabled) {
         return failureNoteEnabled ? PromptFiles.get("rag_transient_note") : "[]";
+    }
+
+    /** CW-F5（#132）：判定候选文本是否为全低置信拒答模板原文（兜底保留分支含 SOURCE_NOTE+json 永不相等）。 */
+    public static boolean isAbstainText(String candidates) {
+        return candidates != null && FALLBACK.abstainNote().equals(candidates);
     }
 }

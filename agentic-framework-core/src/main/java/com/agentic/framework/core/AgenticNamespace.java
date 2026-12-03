@@ -66,12 +66,24 @@ public final class AgenticNamespace {
     }
 
     /**
-     * BL-3b：环境解析入口——读 {@code agentic.namespace}（R8 桥接落盘保证有值；显式设置即显式值），
-     * 规范化失败回落 {@link #APP_FALLBACK}（框架语义兜底）。框架/业务运行时 ns 唯一读取通道。
+     * BL-3b / CW-H3 P1：环境解析入口——读 {@code agentic.namespace}，规范化失败回落 {@link #APP_FALLBACK}；
+     * 若 {@code agentic.namespace.require-explicit=true} 且无显式配置则启动失败。
      */
     public static String resolve(org.springframework.core.env.Environment env) {
-        String sanitized = sanitize(env.getProperty(NAMESPACE_KEY));
-        return sanitized != null ? sanitized : APP_FALLBACK;
+        String raw = env == null ? null : env.getProperty(NAMESPACE_KEY);
+        String sanitized = sanitize(raw);
+        if (sanitized != null) {
+            return sanitized;
+        }
+        boolean requireExplicit = env != null
+                && Boolean.parseBoolean(env.getProperty("agentic.namespace.require-explicit", "false"));
+        if (requireExplicit) {
+            throw new IllegalStateException(
+                    "agentic.namespace.require-explicit=true requires explicit agentic.namespace");
+        }
+        org.slf4j.LoggerFactory.getLogger(AgenticNamespace.class)
+                .warn("[AgenticNamespace] agentic.namespace 未显式配置：回落为 {}；prod 环境必须显式配置", APP_FALLBACK);
+        return APP_FALLBACK;
     }
 
     /** 段规范化：小写 + 合法字符集 {@code [a-z0-9][a-z0-9_-]*}，非法返回 null */

@@ -1,7 +1,7 @@
 package com.agentic.framework.rag.judge;
 
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;

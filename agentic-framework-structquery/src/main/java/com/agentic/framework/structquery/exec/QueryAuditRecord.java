@@ -13,20 +13,6 @@ public record QueryAuditRecord(String status, String entity, String specSummary,
                                List<Object> bindings, long costMs, int beforeCount, int afterCount,
                                int unknownCount, String rejectReason, String userId, String requestId) {
 
-    /** 旧签名委托面（QueryAuditPort.audit(spec,result,cost) default → record 面；
-     *  timeoutFace（unknown&lt;0 / compiler=timeout）→ TIMEOUT 状态）。 */
-    public static QueryAuditRecord ofLegacy(StructQuerySpec spec, StructQueryResult result, long costMs) {
-        String status = result != null
-                && (result.unknownCount() < 0 || "timeout".equals(result.compiler()))
-                ? "TIMEOUT" : "SUCCESS";
-        return new QueryAuditRecord(status, null, summarize(spec),
-                null, null, costMs,
-                result == null ? 0 : result.beforeCount(),
-                result == null ? 0 : result.afterCount(),
-                result == null ? 0 : Math.max(0, result.unknownCount()),
-                null, null, null);
-    }
-
     /** spec 结构摘要（`字段:OP:值类型|…`+orGroups/agg/distance 计数面；禁值原文）。 */
     public static String summarize(StructQuerySpec spec) {
         if (spec == null) {

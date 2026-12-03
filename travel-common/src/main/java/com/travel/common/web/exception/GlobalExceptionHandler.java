@@ -132,6 +132,56 @@ public class GlobalExceptionHandler {
         return R.fail(40401, "资源不存在");
     }
 
+    /** CW-F9a（#111）：请求方法不支持 → 405 + METHOD_NOT_ALLOWED(40501) */
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
+    public R<Void> handleMethodNotSupported(org.springframework.web.HttpRequestMethodNotSupportedException e) {
+        log.warn("请求方法不支持: method={}", e.getMethod());
+        return R.fail(com.travel.common.exception.ErrorCode.METHOD_NOT_ALLOWED.getCode(), "请求方法不支持");
+    }
+
+    /** CW-F9a（#111）：媒体类型不支持 → 415 + MEDIA_TYPE_UNSUPPORTED(41501) */
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    @ResponseStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+    public R<Void> handleMediaTypeNotSupported(org.springframework.web.HttpMediaTypeNotSupportedException e) {
+        log.warn("请求内容类型不支持: contentType={}", e.getContentType());
+        return R.fail(com.travel.common.exception.ErrorCode.MEDIA_TYPE_UNSUPPORTED.getCode(), "请求内容类型不支持");
+    }
+
+    /** CW-F9a（#111）：标准请求参数/请求体/方法校验异常 → 400 + BAD_REQUEST(40001)，固定文案不回显异常原文 */
+    @ExceptionHandler({
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.bind.ServletRequestBindingException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.HandlerMethodValidationException.class
+    })
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public R<Void> handleBadServletRequest(Exception e) {
+        log.warn("请求参数或请求体非法: type={}", e.getClass().getSimpleName());
+        return R.fail(com.travel.common.exception.ErrorCode.BAD_REQUEST.getCode(), "请求参数错误");
+    }
+
+    /** CW-F9a（#111）：异步请求超时 → 503 + EXTERNAL_API/SERVICE_UNAVAILABLE(50301) */
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestTimeoutException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public R<Void> handleAsyncTimeout(org.springframework.web.context.request.async.AsyncRequestTimeoutException e) {
+        log.warn("异步请求超时");
+        return R.fail(com.travel.common.exception.ErrorCode.EXTERNAL_API.getCode(), "服务暂不可用，请稍后重试");
+    }
+
+    /** CW-F9a（#111）：ErrorResponseException / ResponseStatusException 沿用其状态码 + BAD_REQUEST(40001) */
+    @ExceptionHandler({
+            org.springframework.web.ErrorResponseException.class,
+            org.springframework.web.server.ResponseStatusException.class
+    })
+    public org.springframework.http.ResponseEntity<R<Void>> handleErrorResponse(
+            org.springframework.web.ErrorResponse e) {
+        int status = e.getStatusCode().value();
+        log.warn("HTTP 状态异常: status={}", status);
+        return org.springframework.http.ResponseEntity.status(status)
+                .body(R.fail(com.travel.common.exception.ErrorCode.BAD_REQUEST.getCode(), "请求处理失败"));
+    }
+
     /**
      * 兜底异常
      */

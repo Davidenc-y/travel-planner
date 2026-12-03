@@ -32,7 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 
 /**
  * RAG 策略调度器
@@ -85,10 +85,13 @@ public class RagDispatcher {
     /** S-B2b（L1c）：对冲单飞注册表（optional 注入，bean 缺省=预启关闭，构造签名零变更——MR-D2 先例；BN-1 定界实例=RetrievedSearchDoc） */
     private HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry;
 
-    /** S-B2b：hedge-enabled——E-148（CH-A4）：码内默认 false 已删（CF-C4 起 Nacos 真值=true），
-     * 缺键=placeholder 解析失败拒启。 */
-    // CK-C4：hedge-enabled @Value 字段退役——读 RouteProperties.hedgeEnabled（逐调用读）；
-    // TravelConfigKeys.RAG_HEDGE_ENABLED 常量保留（键目录/脚本面引用）。
+    /** CW-G1b：hedge 键统一——与 HybridRagStrategy 共用 travel.rag.hedge-enabled（默认 false=回退态） */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.hedge-enabled:false}")
+    private boolean hedgeEnabled;
+
+    void setHedgeEnabled(boolean hedgeEnabled) {
+        this.hedgeEnabled = hedgeEnabled;
+    }
 
     /** S-B2b：预启专用虚拟线程池（F46：与两 router 同 idiom，每类自有池，不共用公共 ForkJoinPool） */
     private static final ExecutorService HEDGE_EXECUTOR = AgenticExecutors.createVirtual("knowledge-ragdispatcher-hedge");
@@ -128,7 +131,7 @@ public class RagDispatcher {
      * @return true=预启已发射（供 router=hedged 标签判定）
      */
     private CompletableFuture<List<SearchResult>> maybePrefetchHedge(QueryIntent intent, int topK) {
-        if (routeProperties == null || !routeProperties.isHedgeEnabled() || hedgeRegistry == null) {
+        if (!hedgeEnabled || hedgeRegistry == null) {
             return null;
         }
         com.agentic.framework.rag.strategy.RagStrategyPort hybrid = strategies.get("hybridRag");
@@ -391,10 +394,20 @@ public class RagDispatcher {
         return result;
     }
 
+    /** CW-K4：路由策略注册表（optional=直构测试零破坏）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.rag.service.route.RagRouterRegistry ragRouterRegistry;
+
     /**
-     * P3：auto 复杂查询的尝试顺序（由 travel.rag.auto-router 决定，A/B 用）
+     * P3 / CW-K4：auto 复杂查询的尝试顺序（优先委托 RagRouterRegistry，直构兜底保持原语义）。
      */
     private List<String> attemptOrder() {
+        if (ragRouterRegistry != null) {
+            var router = ragRouterRegistry.find("auto");
+            if (router.isPresent()) {
+                return router.get().attemptOrder(autoRouterMode());
+            }
+        }
         String mode = autoRouterMode() == null ? "supervisor" : autoRouterMode().toLowerCase();
         // S 审计修复：单层化——hedge 收割承担兜底（原 agent+supervisor 两层串行 6+8s 超 8s 总预算）
         return switch (mode) {

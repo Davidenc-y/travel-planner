@@ -1,7 +1,7 @@
 package com.agentic.framework.trace.core;
 
 import com.agentic.framework.trace.core.TraceContext;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
@@ -15,7 +15,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-@ConditionalOnProperty(prefix = "agentic.trace", name = "enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class TraceGateway {
 

@@ -1,0 +1,2 @@
+com.agentic.framework.gateway.provider.dashscope.DashScopeEmbeddingModelProvider
+com.agentic.framework.gateway.provider.openai.OpenAiCompatibleEmbeddingModelProvider

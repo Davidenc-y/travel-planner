@@ -187,7 +187,8 @@ public class SummaryAssembler {
             String summary = RollingSummarizer.summarizeValidated(ports, fullText,
                     props.getSummaryHardMaxTokens(), props.getSummaryRetryTimes(),
                     "\n\n【必须补充】", missing -> String.join("、", missing),
-                    props.isSummaryValidate() ? this::validateSummary : null);
+                    props.isSummaryValidate() ? this::validateSummary : null,
+                    unresolvedRepair());
             if (summary == null) {
                 log.warn("[SessionMemory] 收口摘要保真校验未通过，保留旧摘要: sessionId={}", sessionId);
                 return false;
@@ -265,7 +266,8 @@ public class SummaryAssembler {
             String summary = RollingSummarizer.summarizeValidated(ports, input,
                     props.getSummaryHardMaxTokens(), props.getSummaryRetryTimes(),
                     "\n\n【必须补充】", missing -> String.join("、", missing),
-                    props.isSummaryValidate() ? this::validateSummary : null);
+                    props.isSummaryValidate() ? this::validateSummary : null,
+                    unresolvedRepair());
             if (summary == null) {
                 log.warn("[SessionMemory] 摘要保真校验未通过，降级不保存: sessionId={}", sessionId);
                 return; // 调用方本轮回退原文窗口
@@ -317,13 +319,27 @@ public class SummaryAssembler {
             }
             Object missing = map.get("missing");
             if (missing instanceof List<?> list && !list.isEmpty()) {
-                return list.stream().map(String::valueOf).toList();
+                List<String> result = list.stream().map(String::valueOf).toList();
+                log.info("[SessionMemory] 摘要保真校验缺失 {} 项", result.size());
+                return result;
             }
             return List.of();
         } catch (Exception e) {
             log.debug("[SessionMemory] 保真校验解析失败，视为通过: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    /** CW-F4（#143）：append-missing 模式在重试仍缺失时追加【补充】并按硬上限截断；strict 模式返回 null=旧行为。 */
+    private java.util.function.BiFunction<String, List<String>, String> unresolvedRepair() {
+        if (!"append-missing".equalsIgnoreCase(props.getSummaryValidateMode())) {
+            return null;
+        }
+        int maxChars = Math.max(100, props.getSummaryHardMaxTokens() * 2);
+        return (summary, missing) -> {
+            String repaired = summary + "\n\n【补充】" + String.join("、", missing);
+            return repaired.length() > maxChars ? repaired.substring(0, maxChars) : repaired;
+        };
     }
 
     private String extractJson(String response) {

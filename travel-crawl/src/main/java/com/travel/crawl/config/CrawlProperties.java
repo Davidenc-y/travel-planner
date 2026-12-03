@@ -34,9 +34,6 @@ public class CrawlProperties {
     private long jitterMinMs = 30_000L;
     private long jitterMaxMs = 60_000L;
 
-    /** 定时任务 cron，默认每小时一轮 */
-    private String scheduleCron = "0 0 * * * ?";
-
     /** 每轮请求上限（月度配额控制，默认 5） */
     @Min(1)
     private int maxRequestsPerRound = 5;
@@ -206,7 +203,19 @@ public class CrawlProperties {
         }
 
         public Map<String, List<String>> getTypeDeriveRules() {
-            return typeDeriveRules;
+            if (typeDeriveRules != null && !typeDeriveRules.isEmpty()) {
+                return typeDeriveRules;
+            }
+            // CW-E7：缺省读 TypeTaxonomy 单源；排除高德一级类目通配词"风景"（风景名胜）防全量误归 NATURE
+            Map<String, List<String>> base = com.travel.common.geo.TypeTaxonomy.loadDefault().typeKeywords();
+            Map<String, List<String>> out = new LinkedHashMap<>();
+            for (String code : typeDerivePriority) {
+                List<String> kws = base.get(code);
+                if (kws != null) {
+                    out.put(code, kws.stream().filter(w -> !"风景".equals(w)).toList());
+                }
+            }
+            return out;
         }
 
         public void setTypeDeriveRules(Map<String, List<String>> typeDeriveRules) {

@@ -3,7 +3,7 @@
 import { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { MapPin, MessageSquare, Search, LogOut, Compass, LayoutDashboard, Users, ShieldCheck, Database } from 'lucide-react';
+import { MapPin, MessageSquare, Search, LogOut, Compass, LayoutDashboard, Users, ShieldCheck, Database, ListChecks } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { NAV_ITEMS, visibleNav, isAdminPath } from '@/lib/nav-config';
 import { ThemeToggle } from './theme-toggle';
@@ -21,6 +21,7 @@ const NAV_ICONS: Record<string, typeof Compass> = {
   '/admin/users': Users,
   '/admin/permissions': ShieldCheck,
   '/admin/reliability': LayoutDashboard,
+  '/admin/tasks': ListChecks,
 };
 
 export function ClientLayout({ children }: { children: ReactNode }) {

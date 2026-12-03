@@ -189,6 +189,9 @@ public class ChatRoutingStep implements ChatPipelineStep {
         } catch (TurnInterruptedException e) {
             // M6-42：中断终止必须向上传递（failTurn + 不落库），不得转为兜底文案
             throw e;
+        } catch (com.travel.common.exception.BusinessException e) {
+            // CW-H6：JSON 路径补 BW-4b——业务异常直接上抛，与 SSE 路径对齐
+            throw e;
         } catch (Exception e) {
             out = fallbackOf(e, "route");
         }
@@ -392,7 +395,40 @@ public class ChatRoutingStep implements ChatPipelineStep {
         if (dest != null && (turnInput == null || !turnInput.contains(dest))) {
             return null;
         }
+        // CW-F6（#141）：无锚定且本轮无城市时，开关开启则回退到请求偏好段目的地（不改长期画像）
+        if (dest == null && preferenceDestinationFallbackEnabled) {
+            return extractPreferenceDestination(composed);
+        }
         return dest;
+    }
+
+    /** CW-F6（#141）：无锚定且本轮无城市时是否回退请求偏好目的地（默认 false=旧行为）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.chat.attraction-search.preference-destination-fallback-enabled:false}")
+    private boolean preferenceDestinationFallbackEnabled;
+
+    String resolveDestinationForTest(Long userId, String sessionId, ChatIntent intent, String composed) {
+        return currentDestination(userId, sessionId, intent, composed);
+    }
+
+    /** CW-F6：从【本轮偏好约束】段提取目的地值（形如 "目的地: 苏州" 或 "目的地：苏州"）。 */
+    static String extractPreferenceDestination(String composed) {
+        if (composed == null) {
+            return null;
+        }
+        int prefIdx = composed.indexOf(Markers.PREFERENCE_TAGS);
+        if (prefIdx < 0) {
+            return null;
+        }
+        int end = composed.indexOf(Markers.CURRENT_QUESTION, prefIdx);
+        String section = end > prefIdx ? composed.substring(prefIdx, end) : composed.substring(prefIdx);
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("目的地[:：]\\s*([^\\n，,；;。]+)")
+                .matcher(section);
+        if (m.find()) {
+            String val = m.group(1).trim();
+            return val.isEmpty() ? null : val;
+        }
+        return null;
     }
 
     /**

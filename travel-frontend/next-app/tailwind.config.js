@@ -21,13 +21,17 @@ module.exports = {
           900: '#1e3a8a',
         },
         // B1 语义层（front_design 02 §2.1；命名映射：文档 text-* → ink 组，border-subtle → line）
+        // CW-D1：补注册此前未注册的键（死类名=编译为空=元素全透明）；surface/ink 改为可带 alpha 修饰符
+        background: 'var(--bg-primary)',
         surface: {
-          DEFAULT: 'var(--surface)',
-          1: 'var(--surface-1)',
-          2: 'var(--surface-2)',
+          DEFAULT: 'rgb(var(--surface-rgb) / <alpha-value>)',
+          1: 'rgb(var(--surface-1-rgb) / <alpha-value>)',
+          2: 'rgb(var(--surface-2-rgb) / <alpha-value>)',
+          3: 'rgb(var(--surface-3-rgb) / <alpha-value>)',
         },
         ink: {
           DEFAULT: 'var(--ink)',
+          strong: 'var(--ink)',
           secondary: 'var(--ink-secondary)',
           faint: 'var(--ink-faint)',
         },

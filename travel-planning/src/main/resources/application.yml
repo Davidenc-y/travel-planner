@@ -65,7 +65,7 @@ spring:
             rule-type: flow
         # Z-2a：degrade 规则 Nacos 数据源（熔断第二层，r1 候选方向②；与 flow-ds 同构，属性名口径同 AR-3；
         # dataId 与已灌文件逐字一致（docs/zcode/20260926_review/sentinel_degrade/）；
-        # 随 SENTINEL_ENABLED 主闸默认 false 不加载=关闭态零行为（E-33）；knowledge/gateway 无 feign
+        # CW-G1b 注释修正：SENTINEL_ENABLED 主闸实际默认 true（未灌配 dataId=空源零规则）；knowledge/gateway 无 feign
         # 出站不接 degrade（Z-2c 口径：无 dataId 灌配=空源）
         degrade-ds:
           nacos:
@@ -124,7 +124,7 @@ spring:
     password: ${RABBITMQ_PASSWORD:}
     # AZ-4：集群/可靠性配置面（缺省=单节点现状零变更；quorum 队列迁移路径见部署手册，代码不做）
     addresses: ${RABBITMQ_ADDRESSES:}
-    publisher-confirm-type: ${RABBITMQ_CONFIRM_TYPE:none}
+    publisher-confirm-type: ${RABBITMQ_CONFIRM_TYPE:correlated}
     publisher-returns: ${RABBITMQ_PUBLISHER_RETURNS:true}  # fix(v2.0.9.2): 开启——不可路由消息须有回调通知，不再静默丢失
     listener:
       simple:
@@ -185,8 +185,6 @@ travel:
   # CV-F7a（op1）：JSON 请求体上限（默认 1MB；读取前 Content-Length 判定；回退=键置极大）
   http:
     max-json-body-bytes: 1048576
-  # CV-F7a（op1）：chunked 无长度面兜底（Spring 上游；Py 增键随拍）
-  server-max-swallow-size-note: "server.max-http-request-size/max-swallow-size 由宿主 server 段承接"
   # CV-F4（op1）：system-note 类型化模板注册表（E-168 Map 键值面；占位 {k} 直替，
   # params 值消毒+≤100 字；文案逐字保留自前端既有文案=预检清单；回退=revert）
   chat:
@@ -217,14 +215,8 @@ travel:
     anonymous-per-ip: true
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
   # 唯一生效面=下方 agentic.common 块，值等价平移）；CK-E3/CL-C5 语义随新块承载。
-  # CK-D2b：meal-factor 单源（原 ItineraryConflictValidator switch 迁入；枚举→系数；
-  # 空/缺键=沿用代码缺省并 WARN——数值键 fail-fast 影响启动可用性，方案披露取舍）
-  validation:
-    meal-factor:
-      ECONOMICAL: 0.6
-      STANDARD: 1.0
-      COMFORT: 1.8
-      LUXURY: 2.4 # CN-G4a：+LUXURY 档（style-patterns 豪华/轻奢 查无键=缺档静默放过校验缺陷闭合）
+  # CW-D6：RBAC Phase 0（授权新键；false=按 isAdmin 旧行为回退）——并入下方既有
+  # travel.admin 块（同键单源防后写覆盖=E 规则⑥）
   # CH-A3（H8）：回写确定性解析词表 yml 单源（E-148：ItineraryWritebackProperties 码内默认已删
   # +@NotBlank/@NotEmpty fail-fast；值与原代码字面量逐字一致=行为等价红线；单引号 yml=反斜杠字面）
   itinerary-writeback:
@@ -248,6 +240,11 @@ travel:
     token-ttl-days: ${SHARE_TOKEN_TTL_DAYS:7}
   # M11-3：可靠性看板管理员白名单（空=无管理员，生产用环境变量 ADMIN_USER_IDS 注入）
   admin:
+    # CW-D6：RBAC Phase 0（授权新键；false=按 isAdmin 旧行为回退）
+    rbac-enabled: false
+    permissions:
+      ADMIN: ["*"]
+      USER: []
     user-ids: ${ADMIN_USER_IDS:} # CV-F5（#75）：缺省置空（空库第 2 注册者不再成管理员；现网 Nacos 2,133 不受影响）
     # CV-D4：能力矩阵（key→{label,roles[]}；展示/前端过滤依据=授权仍走 D3 role 端点；
     # 绑定面=Binder mapOf〔C10 四探针判例：POJO-map 对象面不绑〕——AdminCapabilityCatalog 单点）
@@ -267,9 +264,30 @@ travel:
       user_management:
         label: 用户管理
         roles: [ADMIN]
-  # AE-2b：profile.slot-enabled/style-inference-enabled 已上收 Nacos travel-planning.yaml（wave-1 集中化；
-  # 消费点 @Value 代码默认均 false=E-33 关闭态——chat-domain ContextComposer/ProfileCollector/
-  # TravelProfileServiceImpl + travel-memory BehaviorProfileServiceImpl，键缺省即默认关，各环境行为中性）
+  # CW-G1b：E 类下沉（Nacos 快照现值对齐，使冷克隆与真实运行一致）
+  # CW-E1：城市目录开关 committed 化（与 Nacos 现值一致）
+  geo:
+    city-catalog:
+      enabled: true
+  eventbus:
+    mode: rabbit
+    consume-from: rabbit
+  knowledge:
+    discovery-mode: true
+  weather:
+    enabled: true
+  profile:
+    slot-enabled: true
+    style-inference-enabled: true
+  trace:
+    candidate-doc-ids-enabled: true
+  rabbit:
+    writeback:
+      quorum:
+        enabled: true
+  map:
+    amap:
+      web-api-key: ${AMAP_WEB_API_KEY:}
   # F104 P1：MinIO 业务对象存储（头像 avatars 桶）
   minio:
     endpoint: http://${MIDDLEWARE_HOST:192.168.253.129}:9000
@@ -311,18 +329,23 @@ agentic:
     redis:
       # CV-H1⑦：流键显式回填（占位符前缀=原 ns 组合语义等价；APP_FALLBACK=app 同缺省）
       stream-key: "${agentic.namespace:app}:eventbus:writeback"
-  # CV-G1：SETNX 锁读者键（原 travel.lock.* 死键退役；true=多实例下 @AgenticLock 不再退化进程内锁；
-  # Nacos travel-common.yaml 同键 payload 入 G6）
-  # CV-G1：local 面锁键随读者键退役（主文档 agentic.lock.setnx.enabled: true 已承载）
+  # CV-G1 / CW-G1b：SETNX 锁读者键（原 travel.lock.* 死键退役；committed 落值 true 兜底）
+  lock:
+    setnx:
+      enabled: true
   workflow:
     subagent-order:
       - preference_analysis
       - attraction_filter
       - route_arrangement
       - budget_estimation
-  # CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
+  # CR-C1 + CW 审计修复（V5）：补齐点分基线键，避免框架空默认后 prod 形态丧失基线校验
   common:
     prod-required-keys: MYSQL_HOST,REDIS_HOST,ES_HOST
+    prod-required:
+      base: NACOS_ADDR
+      dev-defaults: localhost,127.0.0.1
+      forbidden-prefixes: "192.168."
 ---
 spring:
   config:
@@ -332,4 +355,4 @@ travel:
   # CN-K7：local profile=CORS 本机 origin 附加开启（开发面；主文档默认 false=生产硬化）
   cors:
     local-origins-enabled: true
-  # CV-G1：local 面锁键随读者键退役（主文档 agentic.lock.setnx.enabled: true 已承载）
+  # CW-G1b：主文档已显式承载 agentic.lock.setnx.enabled: true，此处无需重复声明

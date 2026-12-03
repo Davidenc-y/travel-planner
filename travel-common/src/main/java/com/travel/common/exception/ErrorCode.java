@@ -101,7 +101,21 @@ public enum ErrorCode {
     /** CV-H7a③：ETL 目录不可用（不存在/非目录） */
     ETL_DIR_UNAVAILABLE(40013, 400, "导入目录不可用"),
     /** CV-H7a③：图片扩展名非法 */
-    IMAGE_EXT_INVALID(40014, 400, "图片扩展名非法");
+    IMAGE_EXT_INVALID(40014, 400, "图片扩展名非法"),
+    /** CW-F9a（#111）：请求内容类型不支持（415） */
+    MEDIA_TYPE_UNSUPPORTED(41501, 415, "请求内容类型不支持"),
+    /** CW-D3：任务不存在 */
+    TASK_NOT_FOUND(40405, 404, "任务不存在"),
+    /** CW-D3：景点不存在 */
+    ATTRACTION_NOT_FOUND(40406, 404, "景点不存在"),
+    /** CW-D3：管理端角色取值不合法 */
+    ADMIN_ROLE_INVALID(40015, 400, "角色取值不合法"),
+    /** CW-D3：管理端状态取值不合法 */
+    ADMIN_STATUS_INVALID(40016, 400, "状态取值不合法"),
+    /** CW-D3：密码强度不足 */
+    PASSWORD_TOO_WEAK(40017, 400, "密码强度不足"),
+    /** CW-D3：管理端无权执行该操作 */
+    ADMIN_PERMISSION_DENIED(40313, 403, "无权执行该操作");
 
     private final int code;
     private final int httpStatus;

@@ -76,7 +76,7 @@ public class CrawlServiceImpl implements CrawlService {
             return status("busy");
         }
         try {
-            lastResult = doRound(cityOverride, props.getPageLimitPerCity());
+            lastResult = doRound(cityOverride, props.getBatchCitiesPerRound(), props.getPageLimitPerCity());
             return lastResult;
         } finally {
             running.set(false);
@@ -105,7 +105,10 @@ public class CrawlServiceImpl implements CrawlService {
                 return status("busy");
             }
             try {
-                roundsResult.add(doRound(city, pageLimit == null ? props.getPageLimitPerCity()
+                roundsResult.add(doRound(city, citiesPerRound == null
+                        ? props.getBatchCitiesPerRound()
+                        : Math.max(1, Math.min(50, citiesPerRound)),
+                        pageLimit == null ? props.getPageLimitPerCity()
                         : Math.max(1, pageLimit)));
             } finally {
                 running.set(false);
@@ -184,8 +187,13 @@ public class CrawlServiceImpl implements CrawlService {
         }
     }
 
-    private Map<String, Object> doRound(String cityOverride, int pageLimit) {
-        List<String> cities = pickCities(cityOverride, props.getBatchCitiesPerRound());
+    /** CW-F9b（#149b）：按完成推进游标——自然结束/空页完成计 completed；maxRequests/配额路径不计数。 */
+    private Map<String, Object> doRound(String cityOverride, int citiesPerRound, int pageLimit) {
+        List<String> cities = peekCities(cityOverride, citiesPerRound);
+        List<String> all = props.getAmap().getCities();
+        boolean advanceAllowed = all != null && !all.isEmpty()
+                && (cityOverride == null || cityOverride.isBlank());
+        int completed = 0;
         int requests = 0;
         int items = 0;
         int descFilled = 0;
@@ -201,6 +209,7 @@ public class CrawlServiceImpl implements CrawlService {
         outer:
         for (String c : cities) {
             String adcode = props.getAmap().cityAdcodeMap().get(c);
+            boolean cityFinished = false;
             for (int page = 1; page <= pageLimit; page++) {
                 if (requests >= maxRequests) {
                     log.info("[Crawl] 本轮请求数已达上限 {}，停止抓取", maxRequests);
@@ -235,6 +244,8 @@ public class CrawlServiceImpl implements CrawlService {
                     log.warn("[Crawl] 入队失败计入 failed: {}（{} 条）", e.getMessage(), pageItems.size());
                 }
                 if (pageItems.isEmpty()) {
+                    // CW-F9b：空页=该城自然完成
+                    cityFinished = true;
                     break;
                 }
                 // F122：每页完成后立即发布导入（drain→publish→ack），避免整轮结束后才入库/ETL
@@ -247,6 +258,18 @@ public class CrawlServiceImpl implements CrawlService {
             if (quotaExhausted) {
                 break;
             }
+            // CW-F9b：页循环自然跑满 pageLimit（未因 maxRequests/配额中断）=该城完成
+            if (!quotaExhausted && requests < maxRequests) {
+                cityFinished = true;
+            }
+            if (cityFinished) {
+                completed++;
+            }
+        }
+        // CW-F9b：仅按真实完成数推进游标（override 轮不推进，与原行为一致）
+        if (advanceAllowed && completed > 0) {
+            cityCursor = (cityCursor + completed) % all.size();
+            persistCursor();
         }
         if (descTotal > 0) {
             descRate = (int) Math.round(descFilled * 100.0 / descTotal);
@@ -297,11 +320,18 @@ public class CrawlServiceImpl implements CrawlService {
                     failed += result.failed();
                     done.add(Path.of(batch.ref()).getFileName().toString());
                 } else {
-                    failed += batch.items().size();
-                    // CG-A6/R1-4：导入失败计数移此（原读取即计数灼烧 status 轮询预算；回滚键 true 时空操作）
-                    fileStore.recordImportFailure(Path.of(batch.ref()));
-                    log.warn("[Crawl] 文件导入失败（保留待重试）: ref={}, items={}",
-                            batch.ref(), batch.items().size());
+                    PipelinePublisher.FailureKind kind = result.failureKind();
+                    if (kind == PipelinePublisher.FailureKind.CONFIG_CLOSED
+                            || kind == PipelinePublisher.FailureKind.UNAUTHORIZED) {
+                        log.warn("[CrawlImport] 导入链未就绪（kind={}），保留待重试且不计死信: ref={}",
+                                kind, batch.ref());
+                    } else {
+                        failed += batch.items().size();
+                        // CG-A6/R1-4：导入失败计数移此（原读取即计数灼烧 status 轮询预算；回滚键 true 时空操作）
+                        fileStore.recordImportFailure(Path.of(batch.ref()));
+                        log.warn("[Crawl] 文件导入失败（保留待重试）: ref={}, items={}",
+                                batch.ref(), batch.items().size());
+                    }
                 }
             } catch (Exception e) {
                 failed += batch.items().size();
@@ -364,24 +394,31 @@ public class CrawlServiceImpl implements CrawlService {
         return out;
     }
 
-    /** 真实轮取城市=预览后推进游标并持久化（空清单/指定 city=不推进，与原行为一致）。 */
-    private List<String> pickCities(String override, int batch) {
-        List<String> out = peekCities(override, batch);
-        List<String> all = props.getAmap().getCities();
-        if (all == null || all.isEmpty() || (override != null && !override.isBlank())) {
-            return out;
-        }
-        cityCursor = (cityCursor + out.size()) % all.size();
-        persistCursor();
-        return out;
-    }
+    /** CW-F9b（#149b）：pickCities 退役——推进逻辑并入 doRound 的 completed 计数路径（注释保留说明）。 */
 
-    /** CF-B5：cityCursor 文件持久化（{fileDir}/city-cursor.txt），重启不归零；IO 失败 fail-soft */
+    /** CF-B5 / CW-E4：cityCursor 文件持久化（{fileDir}/city-cursor.txt），内容=城市名；
+     *  旧格式（纯整数）一次性迁移为当前城市表对应城市名并回写；IO 失败 fail-soft */
     private int loadCursor() {
         try {
             Path p = Path.of(props.getFileDir(), "city-cursor.txt");
             if (Files.exists(p)) {
-                return Math.max(0, Integer.parseInt(Files.readString(p).trim()));
+                String raw = Files.readString(p).trim();
+                List<String> all = props.getAmap().getCities();
+                if (raw.matches("\\d+")) {
+                    // CW-E4：旧整数游标 → 映射为城市名并回写（一次性迁移）
+                    int idx = Math.min(Integer.parseInt(raw), Math.max(0, all.size() - 1));
+                    String cityName = all.isEmpty() ? String.valueOf(idx) : all.get(idx);
+                    persistCityName(cityName);
+                    log.info("[Crawl] 旧整数游标已迁移为城市名: {} -> {}", idx, cityName);
+                    cityCursor = idx;
+                    return idx;
+                }
+                int idx = all.indexOf(raw);
+                if (idx >= 0) {
+                    return idx;
+                }
+                log.warn("[Crawl] city-cursor.txt 城市名不在当前清单（从 0 起）: {}", raw);
+                return 0;
             }
         } catch (Exception e) {
             log.warn("[Crawl] cityCursor 回读失败（从 0 起）: {}", e.getMessage());
@@ -389,11 +426,26 @@ public class CrawlServiceImpl implements CrawlService {
         return 0;
     }
 
+    /** CW-E4：城市名形态持久化（同时保留整数游标内存面）。 */
+    private void persistCityName(String cityName) {
+        try {
+            Path dir = Path.of(props.getFileDir());
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("city-cursor.txt"), cityName);
+        } catch (Exception e) {
+            log.warn("[Crawl] cityCursor（城市名）持久化失败: {}", e.getMessage());
+        }
+    }
+
     private void persistCursor() {
         try {
             Path dir = Path.of(props.getFileDir());
             Files.createDirectories(dir);
-            Files.writeString(dir.resolve("city-cursor.txt"), String.valueOf(cityCursor));
+            // CW-E4：城市名形态（loadCursor 兼容旧整数格式=一次性迁移）
+            List<String> all = props.getAmap().getCities();
+            String cityName = all != null && !all.isEmpty() && cityCursor >= 0 && cityCursor < all.size()
+                    ? all.get(cityCursor) : String.valueOf(cityCursor);
+            Files.writeString(dir.resolve("city-cursor.txt"), cityName);
         } catch (Exception e) {
             log.warn("[Crawl] cityCursor 持久化失败: {}", e.getMessage());
         }

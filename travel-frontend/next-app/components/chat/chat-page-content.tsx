@@ -124,6 +124,12 @@ function ChatContent() {
   // M6-36：每会话最多一个中断轮次（重试/新消息时清除）
   const [interruptedTurns, setInterruptedTurns] = useState<Record<string, InterruptedTurn>>({});
   const interruptedRef = useRef<Record<string, InterruptedTurn>>({});
+  // CW-F7（#140）：刷新竞态兜底轮询的控制器（切会话/卸载即停）
+  const interruptPollControllerRef = useRef<AbortController | null>(null);
+  // CW 审计修复（CW-F7）：组件卸载时立即中止在途短轮询，防止残留 6s 空跑
+  useEffect(() => () => {
+    interruptPollControllerRef.current?.abort();
+  }, []);
   const activeTurnRef = useRef<{ sid: string; key: string; text: string } | null>(null);
   const stopRequestedRef = useRef(false);
   // M28-10：phase 转变监听（离场轮次结束补拉）与"本实例轮次刚结束"标记
@@ -422,10 +428,10 @@ function ChatContent() {
     if (away && !away.handled) {
       sessionList.loadSessions();
       void anchor.load(currentSessionId);
-      if (away.preferenceSync) {
-        // M28-17：mergeTags 函数式读最新（防陈闭包覆盖既有标签）
+      if (away.preferenceSync || away.anchorCleared) {
+        // M28-17 + CW-F6：mergeTags 函数式读最新，并透传 done.anchorCleared 清会话 destination 标签
         preference.mergeTags(currentSessionId,
-          (prev) => mergePreferenceSync(prev, away.preferenceSync!));
+          (prev) => mergePreferenceSync(prev, { ...(away.preferenceSync ?? {}), anchorCleared: away.anchorCleared }));
       }
       if (away.suggestion?.type === 'ANCHOR_NEW_ITINERARY') {
         setPendingSuggestion({ itineraryId: away.suggestion.itineraryId, title: away.suggestion.title });
@@ -461,9 +467,9 @@ function ChatContent() {
       if (sid) {
         const away = chatStream.takeAwayResult(sid);
         if (away && !away.handled) {
-          if (away.preferenceSync) {
-            // M28-17：mergeTags 函数式读最新（setTags+tagsOf 同帧双写会用陈闭包覆盖）
-            preference.mergeTags(sid, (prev) => mergePreferenceSync(prev, away.preferenceSync!));
+          if (away.preferenceSync || away.anchorCleared) {
+            // M28-17 + CW-F6：透传 anchorCleared
+            preference.mergeTags(sid, (prev) => mergePreferenceSync(prev, { ...(away.preferenceSync ?? {}), anchorCleared: away.anchorCleared }));
           }
           if (away.suggestion?.type === 'ANCHOR_NEW_ITINERARY') {
             setPendingSuggestion({ itineraryId: away.suggestion.itineraryId, title: away.suggestion.title });
@@ -526,7 +532,50 @@ function ChatContent() {
                 text: d.userMessage || '',
               },
             }));
+            return;
           }
+          // CW-F7（#140）：刷新竞态兜底——首查无中断且历史末条是用户消息时，
+          // 短轮询 500ms×12 次（中断落库稍晚于历史返回）；可恢复即停；切会话/卸载即停
+          const msgs = res.data.data || [];
+          const last = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+          if (last?.role !== 'user') return;
+          const controller = new AbortController();
+          interruptPollControllerRef.current?.abort();
+          interruptPollControllerRef.current = controller;
+          let tries = 0;
+          const timer = setInterval(async () => {
+            if (controller.signal.aborted
+              || historySidRef.current !== sid || currentSessionRef.current !== sid) {
+              clearInterval(timer);
+              return;
+            }
+            tries += 1;
+            if (tries > 12) {
+              clearInterval(timer);
+              return;
+            }
+            try {
+              const poll = await chatApi.getLatestInterruptedTurn(sid);
+              if (controller.signal.aborted
+                || historySidRef.current !== sid || currentSessionRef.current !== sid) {
+                clearInterval(timer);
+                return;
+              }
+              const pd = poll.data.data;
+              if (pd?.resumable && pd.clientMessageId) {
+                clearInterval(timer);
+                setInterruptedMap((prev) => ({
+                  ...prev,
+                  [sid]: {
+                    clientMessageId: pd.clientMessageId!,
+                    text: pd.userMessage || '',
+                  },
+                }));
+              }
+            } catch {
+              // 轮询失败静默（下一跳继续）
+            }
+          }, 500);
         })
         .catch(() => {});
     } catch {
@@ -704,9 +753,14 @@ function ChatContent() {
     activeTurnRef.current = { sid: sid!, key: clientMessageId, text };
     try {
       // M6：优先 SSE 流式；失败自动回退 JSON 端点
+      // CW 审计修复：过滤空串/空数组偏好键（如 anchorCleared 置空 destination=""），防触发后端 @Size(min=2) 400 导致假 stream-to-json 回退
+      const cleanedPrefs = Object.fromEntries(
+        Object.entries(prefTags).filter(([, v]) =>
+          v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)),
+      );
       const streamed = await chatStream.sendStreamWithRetry(
         sid!, text, clientMessageId, modelPref.model, effectiveAnchorIds,
-        Object.keys(prefTags).length > 0 ? prefTags : undefined);
+        Object.keys(cleanedPrefs).length > 0 ? cleanedPrefs : undefined);
       // M23（P-D）：AI 生成新规划且会话无可选规划 → 询问是否加入（done.suggestion）
       if (streamed.suggestion && streamed.suggestion.type === 'ANCHOR_NEW_ITINERARY') {
         setPendingSuggestion({
@@ -728,8 +782,9 @@ function ChatContent() {
       // 函数式读最新值——此前 tagsOf(sid!) 读的是发送帧的旧闭包（当时迁移刚调度、
       // sid 键尚不存在），merge({}, sync) 会把上面刚迁移的用户设置（party/interests）
       // 整个覆盖丢失（2026-09-08 实测：localStorage 只剩 destination/days/startDate）
-      if (streamed.preferenceSync) {
-        preference.mergeTags(sid!, (prev) => mergePreferenceSync(prev, streamed.preferenceSync!));
+      if (streamed.preferenceSync || streamed.anchorCleared) {
+        preference.mergeTags(sid!, (prev) =>
+          mergePreferenceSync(prev, { ...(streamed.preferenceSync ?? {}), anchorCleared: streamed.anchorCleared }));
       }
       // M28-4：冲突卡接线（M25 遗留缺口：done.preferenceConflict 此前从未落到状态，卡片为死 UI）
       if (streamed.preferenceConflict) {

@@ -23,7 +23,7 @@ public record StructQuerySpec(List<Predicate> predicates, Integer topN, String s
         this(predicates, topN, sortBy, distance, null);
     }
 
-    /** 三参兼容构造（CT-F3①：无距离面=既有调用零涟漪）。 */
+    /** 三参兼容构造（CT-F3①：无距离面=既有调用零涟漪；CW-I1 实测测试调用 >10 处，按规程保留）。 */
     public StructQuerySpec(List<Predicate> predicates, Integer topN, String sortBy) {
         this(predicates, topN, sortBy, null);
     }

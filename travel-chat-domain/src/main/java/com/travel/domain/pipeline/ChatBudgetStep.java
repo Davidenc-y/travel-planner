@@ -290,10 +290,15 @@ public class ChatBudgetStep implements ChatPipelineStep {
                 attrs.put("inputTokens", ctx.inputTokens());
                 attrs.put("composedChars", ctx.composed() == null ? 0 : ctx.composed().length());
                 if (candidateDocIdsEnabled) {
-                    // CU-2（遗留 #42）：终态候选（RagJudge 剥离/拒答指引之后）的 docId 序=本轮真实所见
-                    List<String> candidateDocIds = extractCandidateDocIds(ctx.candidates());
+                    // CU-2（遗留 #42）/ CW-J2：终态候选 docId ∪ 工具检索 docId（保持注入段顺序在前、去重追加）
+                    List<String> injected = extractCandidateDocIds(ctx.candidates());
+                    List<String> toolDocIds = toolDocIdLedger == null ? List.of() : toolDocIdLedger.drain(rid);
+                    java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(injected);
+                    merged.addAll(toolDocIds);
+                    List<String> candidateDocIds = List.copyOf(merged);
                     attrs.put("candidateDocIds", candidateDocIds);
                     attrs.put("candidateCount", candidateDocIds.size());
+                    attrs.put("toolDocIdCount", toolDocIds.size());
                 }
                 spanCollector.endSpan(rid, span, "ok", attrs);
             }
@@ -305,6 +310,10 @@ public class ChatBudgetStep implements ChatPipelineStep {
             throw e;
         }
     }
+
+    /** CW-J2：按 requestId 键控的工具检索 docId 台账（optional=直构测试 null 安全跳过）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.agent.support.ToolDocIdLedger toolDocIdLedger;
 
     /**
      * CU-2（遗留 #42）：从最终注入的候选载体提取 docId 序（保持注入序）。
@@ -418,11 +427,11 @@ public class ChatBudgetStep implements ChatPipelineStep {
                         directAnswerRetrieval ? directAnswerRetrievalTopK
                                 : ragInjectionProperties.getAttractionCandidatesTopK()));
         java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
-                ? com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-candidates",
+                ? com.agentic.framework.core.exec.LlmCallRunner.supplyAsync("chat-budget-candidates",
                         java.util.concurrent.ForkJoinPool.commonPool(), candidatesTask)
                 : java.util.concurrent.CompletableFuture.completedFuture("[]");
         java.util.concurrent.CompletableFuture<List<Map<String, Object>>> sessionHitsFuture =
-                com.agentic.framework.async.runner.LlmCallRunner.supplyAsync("chat-budget-session-hits",
+                com.agentic.framework.core.exec.LlmCallRunner.supplyAsync("chat-budget-session-hits",
                         java.util.concurrent.ForkJoinPool.commonPool(),
                         com.agentic.framework.trace.core.TraceContext.propagate(
                         () -> sessionKnowledgeWriter.searchStructured(

@@ -88,14 +88,29 @@ public class StorageConsistencyService {
         Set esSet = new Set(esIds);
         Set milvusSet = new Set(milvusIds);
 
+        // CW-D3：结构化对账面（原字段保留；新增 sampleIds/truncated/esOk/milvusOk/errorCode）
+        List<String> missingInEs = mysqlIds.stream().filter(id -> !esSet.contains(id)).toList();
+        List<String> missingInMilvus = mysqlIds.stream().filter(id -> !milvusSet.contains(id)).toList();
+        List<String> orphanInEs = esIds.stream().filter(id -> !idsSet.contains(id)).toList();
+        List<String> orphanInMilvus = milvusIds.stream().filter(id -> !idsSet.contains(id)).toList();
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("mysql", mysqlIds.size());
         out.put("es", esIds.size());
         out.put("milvus", milvusIds.size());
-        out.put("missingInEs", cap(mysqlIds.stream().filter(id -> !esSet.contains(id)).toList()));
-        out.put("missingInMilvus", cap(mysqlIds.stream().filter(id -> !milvusSet.contains(id)).toList()));
-        out.put("orphanInEs", cap(esIds.stream().filter(id -> !idsSet.contains(id)).toList()));
-        out.put("orphanInMilvus", cap(milvusIds.stream().filter(id -> !idsSet.contains(id)).toList()));
+        out.put("missingInEs", cap(missingInEs));
+        out.put("missingInMilvus", cap(missingInMilvus));
+        out.put("orphanInEs", cap(orphanInEs));
+        out.put("orphanInMilvus", cap(orphanInMilvus));
+        out.put("sampleIds", cap(missingInEs.size() >= missingInMilvus.size() ? missingInEs : missingInMilvus));
+        out.put("truncated", missingInEs.size() > LIST_CAP || missingInMilvus.size() > LIST_CAP
+                || orphanInEs.size() > LIST_CAP || orphanInMilvus.size() > LIST_CAP);
+        out.put("esOk", esError == null);
+        out.put("milvusOk", milvusError == null);
+        String worst = esError != null ? esError : milvusError;
+        if (worst != null) {
+            out.put("errorCode", com.travel.common.enums.TaskErrorCode.classify(worst).code());
+        }
         if (esError != null) {
             out.put("esError", esError);
         }

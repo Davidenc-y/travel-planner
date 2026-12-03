@@ -20,9 +20,6 @@ import org.springframework.ai.chat.prompt.Prompt;
  */
 public interface RoutingStrategy {
 
-    /** SPI 业务键（E-72 re-key 源；同一实现多实例共享键，实现切换不破坏消费方）。 */
-    String name();
-
     /** 路由决策：角色+请求级 prompt → 目标模型键（实现方负责解析规则；守卫面不在本 SPI）。 */
     String route(String role, Prompt prompt);
 

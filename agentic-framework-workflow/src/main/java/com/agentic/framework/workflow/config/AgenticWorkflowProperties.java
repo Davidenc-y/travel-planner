@@ -59,6 +59,11 @@ public class AgenticWorkflowProperties {
             return DEFAULTS.getTask().getMaxFanout();
         }
 
+        /** CW-A5：ParallelTask 缺省总叶数帽（=配置缺省 16）。 */
+        public static int defaultMaxTotalLeaves() {
+            return DEFAULTS.getTask().getMaxTotalLeaves();
+        }
+
         /** true=TurnCancellation 检查点检出中断后对组合面注册的单元 future 全量 cancel(true)。 */
         private boolean cancelOnInterrupt = false;
         /** 0=关；&gt;0=组合面单元 deadline（ms，取 min(键值, 墙钟余量) 语义由消费方落实）。 */
@@ -72,6 +77,30 @@ public class AgenticWorkflowProperties {
         /** CO-E4：扇出帽（agentic.workflow.task.max-fanout，缺省 8——生产扇出 2<帽=零行为；
          *  宿主构造点显式传参时生效）。 */
         private int maxFanout = 8;
+
+        /** CW-A5：组合树总叶数帽（0=不限；默认 16）。 */
+        @Min(0)
+        private int maxTotalLeaves = 16;
+
+        /** CW-A5：全树共享并发预算（0=不限=扁平旧行为）。 */
+        @Min(0)
+        private int maxConcurrency = 0;
+
+        public int getMaxTotalLeaves() {
+            return maxTotalLeaves;
+        }
+
+        public void setMaxTotalLeaves(int maxTotalLeaves) {
+            this.maxTotalLeaves = maxTotalLeaves;
+        }
+
+        public int getMaxConcurrency() {
+            return maxConcurrency;
+        }
+
+        public void setMaxConcurrency(int maxConcurrency) {
+            this.maxConcurrency = maxConcurrency;
+        }
 
         public int getMaxFanout() {
             return maxFanout;

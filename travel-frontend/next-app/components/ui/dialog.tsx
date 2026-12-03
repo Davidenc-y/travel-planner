@@ -197,7 +197,7 @@ export function Dialog({ open, onClose, children, className, hideClose, ariaLabe
   return (
     <div
       className={cn(
-        'fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm',
+        'fixed inset-0 z-[100] flex items-center justify-center bg-scrim p-4 backdrop-blur-sm',
         closing ? 'opacity-0 transition-opacity duration-base' : 'animate-fade-in'
       )}
       onClick={requestClose}

@@ -66,6 +66,9 @@ public class AttractionEnricher {
     /** M8-4：联网搜索配置（BO-2a R4：迁 AgenticRagProperties.WebSearch 镜像；null 时跳过补全，测试直构兼容） */
     private AgenticRagProperties.WebSearch webSearchProperties;
 
+    /** CW-H1 V3：业务补全/回写配置（自 AgenticRagProperties.WebSearch 迁出） */
+    private com.travel.knowledge.rag.config.WebSearchEnrichProperties webSearchEnrichProperties;
+
     /** M8-4：结构化抽取 lightModel（null 时跳过，测试直构兼容） */
     private ChatModel lightModel;
 
@@ -79,6 +82,11 @@ public class AttractionEnricher {
     @Autowired(required = false)
     void setWebSearchProperties(AgenticRagProperties.WebSearch webSearchProperties) {
         this.webSearchProperties = webSearchProperties;
+    }
+
+    @Autowired(required = false)
+    void setWebSearchEnrichProperties(com.travel.knowledge.rag.config.WebSearchEnrichProperties webSearchEnrichProperties) {
+        this.webSearchEnrichProperties = webSearchEnrichProperties;
     }
 
     @Autowired(required = false)
@@ -308,8 +316,9 @@ public class AttractionEnricher {
      * 不阻塞主流程（延迟预算：1 次搜索 ≤timeout + 1 次 lightModel 抽取）。</p>
      */
     private void fillMissingFromWeb(List<SearchResult> results) {
-        List<String> fields = webSearchProperties.getEnrichFields() == null
-                ? List.of() : webSearchProperties.getEnrichFields();
+        com.travel.knowledge.rag.config.WebSearchEnrichProperties enrichCfg = webSearchEnrichProperties;
+        List<String> fields = (enrichCfg == null || enrichCfg.getEnrichFields() == null)
+                ? List.of() : enrichCfg.getEnrichFields();
         Set<String> attempted = new HashSet<>();
         int skippedDebounce = 0; // S-E1：防抖跳过计数
         // AA-5a：防抖前置批量化——候选集一次 IN 查询替代逐候选 selectCount（N+1 收口）
@@ -337,8 +346,8 @@ public class AttractionEnricher {
                 continue;
             }
             // M9-2：异步补全模式——本轮保持 null，投递后台搜索→抽取→回写
-            if (webSearchProperties.isAsyncFillMode()
-                    && webSearchProperties.isWritebackEnabled()
+            if (enrichCfg != null && enrichCfg.isAsyncFillMode()
+                    && enrichCfg.isWritebackEnabled()
                     && webEnrichWritebackService != null) {
                 Long attractionId = parseId(id);
                 if (attractionId != null
@@ -372,7 +381,7 @@ public class AttractionEnricher {
                     r.setDataSource("web_enrich");
                     log.info("[Enrich] web 补全成功: id={}, name={}", id, r.getTitle());
                     // M8-5：回写本地（默认关；空字段保护 + 7 天防抖在服务内）
-                    if (webSearchProperties.isWritebackEnabled()
+                    if (enrichCfg != null && enrichCfg.isWritebackEnabled()
                             && webEnrichWritebackService != null) {
                         webEnrichWritebackService.writeback(
                                 parseId(id),

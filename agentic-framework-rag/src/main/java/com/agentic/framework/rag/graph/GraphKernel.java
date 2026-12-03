@@ -132,17 +132,6 @@ public class GraphKernel {
         return out;
     }
 
-    /** 热路径：1 跳邻域（纯内存，图空返回空集） */
-    public Map<Long, Double> neighbors(Long id) {
-        Map<Long, NeighborInfo> detailed = neighborsDetailed(id);
-        if (detailed.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, Double> out = new LinkedHashMap<>();
-        detailed.forEach((k, v) -> out.put(k, v.weight()));
-        return out;
-    }
-
     /** 边类型查询（无索引=UNKNOWN） */
     public String edgeType(Long src, Long dst) {
         return current.edgeTypeIndex().getOrDefault(src + ":" + dst, "UNKNOWN");

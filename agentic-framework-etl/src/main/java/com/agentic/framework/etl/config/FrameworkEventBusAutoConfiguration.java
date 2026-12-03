@@ -49,7 +49,7 @@ public class FrameworkEventBusAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        public EventDlqStore writebackDlqStore(StringRedisTemplate redisTemplate, Environment environment) {
+        public EventDlqStore eventDlqStore(StringRedisTemplate redisTemplate, Environment environment) {
             return new EventDlqStore(redisTemplate, environment);
         }
 

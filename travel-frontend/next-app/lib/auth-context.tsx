@@ -35,6 +35,8 @@ interface AuthContextType {
   /** CV 审计修复：登录态下 /users/me 首次返回前为 false（isAdmin 初值 false=角色未知）——
    *  依赖 isAdmin 的守卫须先等它，否则硬刷新直达管理页会把管理员误判为非管理员弹回首页 */
   roleLoaded: boolean;
+  /** CW-D7：权限码列表（/users/me permissions；缺省 []——rbac 关时回退 isAdmin） */
+  permissions: string[];
   token: string | null;
   isAuthenticated: boolean;
   /** BX-1f（F-6）：token 恢复进行中标记——恢复完成前页面守卫不得判定（整页直达首帧误判回落修复） */
@@ -53,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [roleLoaded, setRoleLoaded] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -187,6 +190,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAvatar(d.avatar || null);
         if (d.username) setUsername(d.username);
         setIsAdmin(!!d.admin);
+        // CW-D7：权限码随 me 下发（后端缺键=保持 []）
+        setPermissions(Array.isArray(d.permissions) ? d.permissions : []);
       }
     } catch {
       // 静默：刷新失败保持现状
@@ -222,6 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsername(null);
     setAvatar(null);
     setIsAdmin(false);
+    setPermissions([]);
     setRoleLoaded(false);
     // M5-1：主动登出整页跳转默认首页，避免与页面守卫 router.push('/login') 竞态
     window.location.assign('/');
@@ -238,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       avatar,
       isAdmin,
       roleLoaded,
+      permissions,
       token,
       isAuthenticated: !!token,
       authLoading,

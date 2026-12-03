@@ -134,6 +134,33 @@ public class AdminAttractionService {
         }
     }
 
+    /** CW-D2b：任务中心列表透传（过滤+分页；Feign 异常=50301 同面）。 */
+    public Map<String, Object> listTasks(java.util.Map<String, Object> q) {
+        try {
+            return unwrap(client.listTasks(q == null ? Map.of() : q));
+        } catch (com.travel.common.exception.BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("[AdminAttraction] listTasks 降级: {}", e.getMessage());
+            throw new com.travel.common.exception.BusinessException(ErrorCode.EXTERNAL_API, "knowledge 服务不可用");
+        }
+    }
+
+    /** CW-D2b：任务重试（取任务目标景点 → reindex 新任务；审计 TASK_RETRY）。 */
+    @SuppressWarnings("unchecked")
+    public Map<String, String> retryTask(Long operatorId, String taskId, String ip) {
+        Map<String, Object> view = task(taskId);
+        Object attractionId = view.get("targetId");
+        if (!(attractionId instanceof Number num)) {
+            // 旧任务无 targetId → 从 outbox 面（task 视图不含）→ 诚实失败
+            throw new com.travel.common.exception.BusinessException(ErrorCode.PARAM_INVALID,
+                    "任务不可重试（无目标景点）: " + taskId);
+        }
+        String newTaskId = reindex(operatorId, num.longValue(), ip);
+        audit("TASK_RETRY", operatorId, num.longValue(), Map.of("taskId", taskId, "newTaskId", newTaskId), ip);
+        return Map.of("taskId", newTaskId);
+    }
+
     /** 手动扫描（审计 SCAN）。 */
     public Map<String, Object> scan(Long operatorId, Integer limit, String ip) {
         Map<String, Object> resp;

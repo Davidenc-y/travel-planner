@@ -42,6 +42,52 @@ public class GuardProperties {
         return vocabFamilies;
     }
 
+    /** CW-E5a：词表变体折叠器名清单（缺省空=旧行为；装配 GuardVariantFolder 列表消费）。 */
+    private java.util.List<String> variantFolders = new ArrayList<>();
+
+    /** CW-E5a：近形替换对（k=源、v=目标；ConfiguredNearShapeFolder 消费；缺省空=不启用）。 */
+    private java.util.Map<String, String> nearShapePairs = new java.util.LinkedHashMap<>();
+
+    public java.util.List<String> getVariantFolders() {
+        return variantFolders;
+    }
+
+    public void setVariantFolders(java.util.List<String> v) {
+        this.variantFolders = v == null ? java.util.List.of() : v;
+    }
+
+    public java.util.Map<String, String> getNearShapePairs() {
+        return nearShapePairs;
+    }
+
+    public void setNearShapePairs(java.util.Map<String, String> v) {
+        this.nearShapePairs = v == null ? java.util.Map.of() : v;
+    }
+
+    /** CW-B2a：意图模板总开关（agentic.guard.intent-templates-enabled，默认 false=旧行为）。 */
+    private boolean intentTemplatesEnabled = false;    /** CW-B2a：多组具名意图模板（agentic.guard.intent-templates[i].*）；词条只经 Nacos 下发。 */
+    private java.util.List<IntentTemplate> intentTemplates = java.util.List.of();
+
+    public boolean isIntentTemplatesEnabled() { return intentTemplatesEnabled; }
+    public void setIntentTemplatesEnabled(boolean v) { this.intentTemplatesEnabled = v; }
+    public java.util.List<IntentTemplate> getIntentTemplates() { return intentTemplates; }
+    public void setIntentTemplates(java.util.List<IntentTemplate> v) { this.intentTemplates = v == null ? java.util.List.of() : v; }
+
+    /** CW-B2a：意图模板（all-of：动作词×宾语词在 windowChars 内共现，且共现窗内无豁免词）。 */
+    @Data
+    public static class IntentTemplate {
+        private String name = "template";
+        private boolean enabled = true;
+        /** BLOCK | WARN */
+        private String severity = "BLOCK";
+        /** GuardCategory 枚举名（缺省 TOXICITY → 出码 40305） */
+        private String category = "TOXICITY";
+        private List<String> actionWords = new ArrayList<>();
+        private List<String> objectWords = new ArrayList<>();
+        private List<String> exemptWords = new ArrayList<>();
+        private int windowChars = 12;
+    }
+
     /**
      * CV-H8b①：守卫开关热更——只复制四个布尔（总开关/prompt-injection/toxicity/vocab-families）。
      * 词表/正则/预算不动：词面由两阶段 StagedReload 管辖，预算走监听器显式 Binder 分支。

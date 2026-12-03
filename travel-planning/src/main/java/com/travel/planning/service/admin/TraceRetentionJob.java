@@ -41,6 +41,10 @@ public class TraceRetentionJob {
     /** BD-2：防重锁名（SKIP_AFTER_RETRY+wait0=他实例在跑即本轮让位；缺省态 NoOp=现状等价） */
     static final String LOCK_TRACE_RETENTION = "job:trace-retention";
 
+    /** CW-S3：单次调度最大批次轮数上限（防超大数据量无限循环）。 */
+    @Value("${travel.trace.retention-max-rounds:50}")
+    private int maxRounds = 50;
+
     @Scheduled(cron = "${travel.trace.cleanup-cron:0 30 4 * * *}")
     @AgenticLock(name = LOCK_TRACE_RETENTION, strategy = LockStrategy.SKIP_AFTER_RETRY, waitSeconds = 0)
     public void cleanup() {
@@ -50,12 +54,15 @@ public class TraceRetentionJob {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
         long total = 0;
         int affected;
+        int rounds = 0;
+        int cap = maxRounds > 0 ? maxRounds : 50;
         do {
             affected = agentTraceMapper.delete(new QueryWrapper<AgentTrace>()
                     .lt("created_at", cutoff)
                     .last("LIMIT " + cleanupBatch));
             total += affected;
-        } while (affected >= cleanupBatch);
+            rounds++;
+        } while (affected >= cleanupBatch && rounds < cap);
         if (total > 0) {
             log.info("[TraceRetention] 已删除 {} 行早于 {}（保留 {} 天）", total, cutoff, retentionDays);
         }

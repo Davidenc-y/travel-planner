@@ -175,7 +175,8 @@ public class RabbitWritebackConfig {
         if (consumerRegistry != null) {
             consumerRegistry.register("rabbit", "writeback-rabbit", WritebackEventConsumer.GRAY_KEY,
                     () -> toggleListenerContainers(listenerRegistryProvider.getIfAvailable(), true),
-                    () -> toggleListenerContainers(listenerRegistryProvider.getIfAvailable(), false));
+                    () -> toggleListenerContainers(listenerRegistryProvider.getIfAvailable(), false),
+                    () -> isAnyListenerContainerRunning(listenerRegistryProvider.getIfAvailable()));
         } else {
             log.info("[WritebackConsumer] AK-1c 观测面注册跳过（EventConsumerRegistry 缺省）");
         }
@@ -187,6 +188,19 @@ public class RabbitWritebackConfig {
      * getQueueNames 声明在 AbstractMessageListenerContainer，接口本体无常量池实证——
      * withEf 同族 API 存在性预检，instanceof 转型后调用）。
      */
+    /** CW-F8（#146）：查询 writeback 监听容器真实运行态。 */
+    private static boolean isAnyListenerContainerRunning(RabbitListenerEndpointRegistry registry) {
+        if (registry == null) {
+            return false;
+        }
+        for (org.springframework.amqp.rabbit.listener.MessageListenerContainer container : registry.getListenerContainers()) {
+            if (container != null && container.isRunning()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void toggleListenerContainers(RabbitListenerEndpointRegistry registry, boolean start) {
         if (registry == null) {
             log.info("[WritebackConsumer] AK-1c registry 启停协调跳过（endpoint registry 缺省）: start={}", start);
@@ -280,7 +294,7 @@ public class RabbitWritebackConfig {
                 payload = MAPPER.readValue(envelope.payloadJson(), PAYLOAD_TYPE);
             } catch (Exception parseError) {
                 // 载荷不可解析属不可恢复错误：reject→DLQ（redis 语义=ACK 丢弃；rabbit 留 DLQ 更安全）
-                log.error("[WritebackDLQ] 载荷不可解析，reject 入死信: message={}", message);
+                log.error("[EventDLQ] 载荷不可解析，reject 入死信: message={}", message);
                 throw new AmqpRejectAndDontRequeueException("unparseable writeback payload", parseError);
             }
             if (!"REFINE".equals(envelope.type())) {
@@ -302,7 +316,7 @@ public class RabbitWritebackConfig {
             try {
                 itineraryId = Long.parseLong(payload.get("itineraryId"));
             } catch (Exception parseError) {
-                log.error("[WritebackDLQ] itineraryId 不可解析，reject 入死信: payload={}", payload);
+                log.error("[EventDLQ] itineraryId 不可解析，reject 入死信: payload={}", payload);
                 throw new AmqpRejectAndDontRequeueException("unparseable itineraryId", parseError);
             }
             // CN-E3：跨通道 SETNX 幂等三段式（与 WritebackEventConsumer 逐字同构——①hasKey
@@ -340,7 +354,7 @@ public class RabbitWritebackConfig {
                 // AZ-1：业务异常经容器工厂 spring-retry 重试（缺省 3 次、1s×2 倍退避、上限 10s），
                 // 耗尽后由 WritebackMessageRecoverer 委派 RepublishMessageRecoverer republish 入
                 // DLX/DLQ（原消息 ACK）。取舍披露=P0-AZ⑴：拦截器统一分类，AmqpReject 同样参与重试。
-                log.error("[WritebackDLQ] rabbit 通道消费失败（重试耗尽后 republish 入死信）: itineraryId={}, error={}",
+                log.error("[EventDLQ] rabbit 通道消费失败（重试耗尽后 republish 入死信）: itineraryId={}, error={}",
                         itineraryId, e.getMessage());
                 throw new AmqpRejectAndDontRequeueException("writeback processing failed", e);
             }

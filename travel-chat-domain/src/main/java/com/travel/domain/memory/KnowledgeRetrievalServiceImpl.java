@@ -78,6 +78,17 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         return retrieveCandidatesWithConstraints(query, topK, null);
     }
 
+    /** CW-C1：enforce 意图门开关（true=仅约束请求触发 enforceProbe；false=旧行为）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.structquery.enforce.intent-gate-enabled:true}")
+    private boolean enforceIntentGateEnabled = true;
+
+    /** CW-C5a/C5b + 审计修复：分策略 enforce 开关与确定性 Spec 直入端口（optional 保持直构单测兼容）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.constraint.StructQueryProps structQueryProps;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.client.KnowledgeClient directKnowledgeClient;
+
     /** CN-D1b：约束检索主实现（spec=null=无参面逐字委托；filter/abstain/degrade 全复用）。 */
     @Override
     public String retrieveCandidatesWithConstraints(String query, int topK,
@@ -88,9 +99,59 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             // 非 OK/fail 体/超时=enforceProbe 返 null=回退既有链〔fallback 计数+日志在服务面〕）
             // CV 审计修复（C9 实弹抓出）：首版直接调 enforceProbe **无模式判断**——off/shadow 也替换候选；
             // 此前"off 看起来是关的"只因内部令牌漏配令每次调用回退（令牌修复后 off 即强制生效）。
+            // CW-C1：意图门——enforceIntentGateEnabled=true 时仅当约束 spec 非空才调 enforceProbe
+            boolean intentAllowed = !enforceIntentGateEnabled || spec != null;
             if (structQueryIntentService != null
-                    && structQueryIntentService.mode() == StructQueryIntentService.Mode.ENFORCE) {
-                Map<String, Object> enforced = structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
+                    && structQueryIntentService.mode() == StructQueryIntentService.Mode.ENFORCE
+                    && intentAllowed) {
+                String uid = null;
+                String rid = null;
+                if (com.agentic.framework.trace.core.TraceContext.active()) {
+                    var h = com.agentic.framework.trace.core.TraceContext.current();
+                    uid = h.trace.getUserId() == null ? null : String.valueOf(h.trace.getUserId());
+                    rid = h.requestId;
+                }
+                Map<String, Object> enforced = null;
+                // CW-C5a/C5b + 审计修复：当任一分策略开关（aggregate/listOrdered/listCompleteFilter）开启时，
+                // 接入 StructQueryGate.decide——支持确定性 Spec 直入 /api/v1/structquery/execute（零 NL LLM）与分策略分流；
+                // 三开关全关（默认）维持既有 enforceProbe 路径零行为变化。
+                if (structQueryProps != null && (structQueryProps.getEnforce().isAggregate()
+                        || structQueryProps.getEnforce().isListOrdered()
+                        || structQueryProps.getEnforce().isListCompleteFilter())) {
+                    var policy = new com.travel.domain.constraint.EnforcePolicy(
+                            structQueryProps.getEnforce().isAggregate(),
+                            structQueryProps.getEnforce().isListOrdered(),
+                            structQueryProps.getEnforce().isListCompleteFilter());
+                    var gate = new com.travel.domain.constraint.StructQueryGate(structQueryIntentService, policy);
+                    Map<String, Object> cMap = spec == null ? Map.of() : toConstraintMap(spec);
+                    var decision = gate.decide(query, Map.of(), cMap, structQueryIntentService.mode());
+                    if (decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.DIRECT_SPEC
+                            && decision.spec() != null && directKnowledgeClient != null) {
+                        try {
+                            Map<String, Object> body = new LinkedHashMap<>();
+                            body.put("entity", "attraction");
+                            body.put("spec", decision.spec());
+                            body.put("userId", uid != null ? uid : "anonymous");
+                            var execResp = directKnowledgeClient.structQueryExecute(body);
+                            if (execResp != null && execResp.getCode() == 200 && execResp.getData() != null
+                                    && "OK".equals(execResp.getData().get("status"))) {
+                                enforced = execResp.getData();
+                            }
+                        } catch (Exception ex) {
+                            log.warn("[StructQueryGate] DIRECT_SPEC execute 降级回落: {}", ex.getMessage());
+                        }
+                    } else if (decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.FACTS
+                            || decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.REPLACE
+                            || decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.FILTER_THEN_RANK) {
+                        enforced = (uid != null || rid != null)
+                                ? structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of(), uid, rid)
+                                : structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
+                    }
+                } else {
+                    enforced = (uid != null || rid != null)
+                            ? structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of(), uid, rid)
+                            : structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
+                }
                 if (enforced != null) {
                     List<Map<String, Object>> facts = new ArrayList<>();
                     Object rows = enforced.get("rows");
@@ -304,6 +365,27 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         if (value != null) {
             c.put(key, value);
         }
+    }
+
+    /** CW-C5a + 审计修复：ConstraintSpec → SpecFromConstraint 入参 Map（零 LLM 确定性映射用）。 */
+    private static Map<String, Object> toConstraintMap(com.travel.domain.constraint.ConstraintSpec spec) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (spec.ticketPriceMax() != null) {
+            m.put("ticketPriceMax", spec.ticketPriceMax());
+        }
+        if (spec.ratingMin() != null) {
+            m.put("ratingMin", spec.ratingMin());
+        }
+        if (Boolean.TRUE.equals(spec.freeOnly())) {
+            m.put("freeOnly", Boolean.TRUE);
+        }
+        if (spec.topN() != null) {
+            m.put("topN", spec.topN());
+        }
+        if (spec.sortBy() != null && !spec.sortBy().isBlank()) {
+            m.put("sortBy", spec.sortBy());
+        }
+        return m;
     }
 
     /** CS-B1（E-186 评测语义对齐律）：0 值=W-1 缺失语义，不注入候选卡片——与评测判分

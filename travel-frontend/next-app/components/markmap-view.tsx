@@ -7,16 +7,28 @@ interface MarkmapViewProps {
   data: MindmapData;
 }
 
-function toMarkdown(data: MindmapData): string {
-  let md = `# ${data.title}\n`;
-  if (data.destination) md += `\n## 📍 ${data.destination}\n`;
+/** CW-S1 + 审计修复：转义 HTML 实体、行首 Markdown 元字符及行内链接定界符，封堵 javascript: 链接 XSS 绕过。 */
+export function escapeMarkmapText(raw: string): string {
+  return String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/^([#\-])/gm, '\\$1')
+    .replace(/([\[\]\(\)])/g, '\\$1');
+}
+
+export function toMarkdown(data: MindmapData): string {
+  let md = `# ${escapeMarkmapText(data.title || '')}\n`;
+  if (data.destination) md += `\n## 📍 ${escapeMarkmapText(data.destination)}\n`;
   if (data.days) md += `- 天数：${data.days} 天\n`;
   if (data.budget) md += `- 预算：${data.budget} 元\n`;
 
   for (const section of data.sections || []) {
-    md += `\n## ${section.title}\n`;
+    md += `\n## ${escapeMarkmapText(section.title || '')}\n`;
     for (const item of section.items || []) {
-      md += `- ${item}\n`;
+      md += `- ${escapeMarkmapText(item)}\n`;
     }
   }
   return md;

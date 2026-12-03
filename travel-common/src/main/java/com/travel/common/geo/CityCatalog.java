@@ -49,7 +49,7 @@ public class CityCatalog {
             return;
         }
         try {
-            ObjectMapper mapper = new ObjectMapper();
+            ObjectMapper mapper = com.travel.common.util.JsonUtils.getMapper();
             JsonNode base = readResource("/geo/cities-cn.json", mapper);
             JsonNode county = readResource("/geo/cities-cn-county.json", mapper);
 
@@ -171,22 +171,36 @@ public class CityCatalog {
         final java.util.Set<String> blocklist;
         final java.util.Set<String> poiNames;
         final java.util.Map<String, String> aliases;
+        /** CW-E3：POI 归属城市索引（poi 名 → 归属城市；命中更长 POI 名时改判归属城市）。 */
+        final java.util.Map<String, java.util.List<PoiCity>> poiIndex;
 
         private ResolveOptions(java.util.Set<String> blocklist,
                                java.util.Set<String> poiNames,
-                               java.util.Map<String, String> aliases) {
+                               java.util.Map<String, String> aliases,
+                               java.util.Map<String, java.util.List<PoiCity>> poiIndex) {
             this.blocklist = blocklist;
             this.poiNames = poiNames;
             this.aliases = aliases;
+            this.poiIndex = poiIndex;
         }
 
         public static ResolveOptions of(java.util.Set<String> blocklist,
                                         java.util.Set<String> poiNames,
                                         java.util.Map<String, String> aliases) {
-            return new ResolveOptions(blocklist, poiNames, aliases);
+            return new ResolveOptions(blocklist, poiNames, aliases, java.util.Map.of());
+        }
+
+        /** CW-E3：带 POI 归属城市索引的重载（null=旧行为=丢弃信号）。 */
+        public static ResolveOptions of(java.util.Set<String> blocklist,
+                                        java.util.Set<String> poiNames,
+                                        java.util.Map<String, String> aliases,
+                                        java.util.Map<String, java.util.List<PoiCity>> poiIndex) {
+            return new ResolveOptions(blocklist, poiNames, aliases, poiIndex);
         }
     }
 
+    /** CW-E3：POI → 归属城市（#130；归属唯一时改判，不唯一丢弃）。 */
+    public record PoiCity(String poi, String city) {}
     /** G2a 简面： cities 层最长 contains 匹配（含全称键），无命中=null。 */
     public String resolve(String text) {
         if (text == null || text.isBlank() || !enabled) {
@@ -235,11 +249,32 @@ public class CityCatalog {
         } else {
             return null;
         }
-        // POI 名抑制：胜出城市串被更长的已知 POI 名完整包含 → 丢弃信号（“中山陵→中山”族）
-        if (o != null && o.poiNames != null) {
-            for (String poi : o.poiNames) {
-                if (poi.length() > winner.length() && poi.contains(winner) && n.contains(poi)) {
-                    return null;
+        // POI 名抑制：胜出城市串被更长的已知 POI 名完整包含 →
+        // CW-E3（#130）+ CW 审计修复：当调用方仅传 poiIndex 未显式传 poiNames 时，直接以 poiIndex.keySet()
+        // 作为候选 POI 名集，消除生产链传 poiNames=null 导致整块改判逻辑永不可达的死代码缺陷；
+        // 比较统一走 normalizeBasic(poi) 防大小写失配。
+        if (o != null) {
+            Set<String> candidatePois = (o.poiNames != null && !o.poiNames.isEmpty())
+                    ? o.poiNames
+                    : (o.poiIndex != null && !o.poiIndex.isEmpty() ? o.poiIndex.keySet() : null);
+            if (candidatePois != null) {
+                for (String poi : candidatePois) {
+                    if (poi == null || poi.isEmpty()) {
+                        continue;
+                    }
+                    String np = normalizeBasic(poi);
+                    if (np.length() > winner.length() && np.contains(winner) && n.contains(np)) {
+                        if (o.poiIndex != null && !o.poiIndex.isEmpty()) {
+                            java.util.List<PoiCity> owners = o.poiIndex.get(poi);
+                            if (owners == null) {
+                                owners = o.poiIndex.get(np);
+                            }
+                            if (owners != null && owners.size() == 1) {
+                                return owners.get(0).city();
+                            }
+                        }
+                        return null;
+                    }
                 }
             }
         }

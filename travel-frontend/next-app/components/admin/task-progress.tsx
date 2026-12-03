@@ -1,76 +1,62 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+// CW-D5a：任务进度卡改纯展示（轮询归 TaskPoller 单点；状态由 TaskStore 下发）。
 import { adminAttractionApi } from '@/lib/api/admin';
-import { usePolling } from '@/hooks/use-polling';
-
-/**
- * CV-D8b：任务进度卡（taskId 轮询 1s；until=终态 SUCCESS/PARTIAL/FAILED 即停）。
- * FAILED/PARTIAL → 行内"重试重建"（onRetry=reindex 换新 taskId=父组件 key 重挂）。
- * SUCCESS → onDone 回调一次（父面 toast+刷新行；ref 幂等面）。
- */
-export interface EtlTaskSnapshot {
-  status?: string;
-  total?: number;
-  done?: number;
-  failed?: number;
-  error?: string;
-}
-
-const TERMINAL = ['SUCCESS', 'PARTIAL', 'FAILED'];
+import type { TaskView } from '@/lib/api/admin';
+import { statusLabel, stageLabel, errorMessage } from '@/lib/admin-task-presentation';
+import { TaskDetailDrawer } from '@/components/admin/task-detail-drawer';
 
 export function TaskProgressCard({
-  taskId,
+  task,
   onRetry,
-  onDone,
+  onDismiss,
   retrying,
 }: {
-  taskId: string;
-  onRetry: () => void;
-  onDone: (status: string) => void;
+  task: TaskView;
+  onRetry?: (task: TaskView) => void;
+  onDismiss?: (taskId: string) => void;
   retrying?: boolean;
 }) {
-  const task = usePolling<EtlTaskSnapshot>(
-    async () => {
-      const res = await adminAttractionApi.task(taskId);
-      return (res.data.data ?? {}) as EtlTaskSnapshot;
-    },
-    1000,
-    { until: (t) => TERMINAL.includes(String(t?.status)) }
-  );
-
-  const t = task.data;
-  const status = String(t?.status ?? 'PENDING');
-  const doneRef = useRef(false);
-
-  useEffect(() => {
-    if (t && String(t.status) === 'SUCCESS' && !doneRef.current) {
-      doneRef.current = true;
-      onDone('SUCCESS');
-    }
-  }, [t, onDone]);
-
+  const t = task;
+  const status = String(t.status ?? 'PENDING');
   const pct =
-    t && t.total ? Math.min(100, Math.round((((t.done ?? 0) + (t.failed ?? 0)) / t.total) * 100)) : 0;
+    t.total ? Math.min(100, Math.round((((t.done ?? 0) + (t.failed ?? 0)) / t.total) * 100)) : 0;
+  const failed = status === 'FAILED' || status === 'PARTIAL';
 
   return (
-    <div className="rounded-xl border border-line bg-background p-3 shadow-lg" data-testid="task-progress">
-      <p className="text-xs font-medium">
-        任务 {taskId.slice(0, 8)}… · 状态 {status}
-      </p>
+    <div className="surface-raised rounded-xl border border-line p-3 shadow-lg" data-testid="task-progress">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium">
+          任务 {t.taskId.slice(0, 8)}… · {statusLabel(t.status)}
+          {stageLabel(t.stage) ? ` · ${stageLabel(t.stage)}` : ''}
+        </p>
+        {onDismiss ? (
+          <button
+            type="button"
+            aria-label="关闭"
+            onClick={() => onDismiss(t.taskId)}
+            className="text-ink-faint hover:text-ink focus-ring rounded"
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
       <div className="mt-2 h-2 w-56 rounded bg-surface-2 overflow-hidden">
         <div className="h-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-xs text-ink-faint">
-        {t?.total != null
+        {t.total != null
           ? `${t.done ?? 0}/${t.total} 已完成${t.failed ? `，失败 ${t.failed}` : ''}`
           : '等待执行…'}
       </p>
-      {t?.error ? <p className="mt-1 text-xs text-red-500">{t.error}</p> : null}
-      {(status === 'FAILED' || status === 'PARTIAL') && !retrying ? (
+      {failed ? (
+        <p className="mt-1 text-xs text-red-500">{errorMessage(t.errorCode, t.userMessage)}</p>
+      ) : null}
+      <TaskDetailDrawer error={t.error} errorCode={t.errorCode} />
+      {failed && !retrying && onRetry ? (
         <button
           type="button"
-          onClick={onRetry}
+          onClick={() => onRetry(t)}
           className="mt-2 rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring"
         >
           重试重建
@@ -79,3 +65,6 @@ export function TaskProgressCard({
     </div>
   );
 }
+
+/** CW-D5a：保留旧调用兼容（attractions 页仍可用 reindex 换新 taskId）。 */
+export { adminAttractionApi };

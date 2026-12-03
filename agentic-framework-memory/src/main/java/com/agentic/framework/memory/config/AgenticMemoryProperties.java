@@ -22,9 +22,6 @@ public class AgenticMemoryProperties {
     /** 框架记忆装配总开关（缺省 true=现状开；复合注解 @ConditionalOnAgenticMemory 同源消费）。 */
     private boolean enabled = true;
 
-    /** 短期记忆开关镜像（travel.memory.shortterm.enabled 缺省 true）。 */
-    private boolean shorttermEnabled = true;
-
     /** 窗口轮数镜像（travel.memory.shortterm.max-turns 缺省 10）。 */
     @Min(1)
     private int maxTurns = 10;
@@ -39,14 +36,6 @@ public class AgenticMemoryProperties {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
-    }
-
-    public boolean isShorttermEnabled() {
-        return shorttermEnabled;
-    }
-
-    public void setShorttermEnabled(boolean shorttermEnabled) {
-        this.shorttermEnabled = shorttermEnabled;
     }
 
     public int getMaxTurns() {

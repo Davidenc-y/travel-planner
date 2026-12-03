@@ -35,10 +35,6 @@
             <artifactId>spring-boot-starter-validation</artifactId>
             <optional>true</optional>
         </dependency>
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
         <!-- BR-1（R1）：ChatStreamServiceImpl catch/分派面 AgenticCodedException（fw-core）——
              travel-common 反向边（BusinessException/ControlFlowException import）终清，依赖随删（E-106） -->
         <dependency>

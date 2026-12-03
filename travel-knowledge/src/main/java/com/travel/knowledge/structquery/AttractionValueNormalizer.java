@@ -1,7 +1,9 @@
 package com.travel.knowledge.structquery;
 
 import com.agentic.framework.structquery.nl.ValueNormalizer;
+import com.travel.common.geo.TypeTaxonomy;
 import com.travel.knowledge.rag.config.QueryUnderstandingProperties;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
  * 归一到 6 值（CULTURE/NATURE/FOOD/SHOPPING/FAMILY/LEISURE）；其余字段=恒等。
  * supports 面=attraction 实体三字段（其余实体/字段由翻译器恒等透传）。
  */
+@Slf4j
 @Component
 public class AttractionValueNormalizer implements ValueNormalizer {
 
@@ -90,12 +93,16 @@ public class AttractionValueNormalizer implements ValueNormalizer {
                 }
             }
         }
+        if (TypeTaxonomy.loadDefault().codes().contains(trimmed.toUpperCase())) {
+            return trimmed.toUpperCase();
+        }
+        log.warn("[AttractionValueNormalizer] unmapped attraction type value: {}", trimmed);
         return trimmed;
     }
 
-    /** city-suffixes 后缀剥离（后缀单源=配置；空表=直构路径零剥离）。仅剥离后命中城市清单时被调用方采用。 */
+    /** CW-E2：后缀剥离单入口迁移 CityNames.suffixes()（GeoProperties 单源）。 */
     private String stripSuffix(String trimmed) {
-        for (String suffix : properties.getCitySuffixes()) {
+        for (String suffix : com.travel.common.util.CityNames.suffixes()) {
             if (suffix != null && !suffix.isBlank() && trimmed.endsWith(suffix)
                     && trimmed.length() > suffix.length()) {
                 return trimmed.substring(0, trimmed.length() - suffix.length());

@@ -26,44 +26,74 @@ public class ReadonlyDataSourceConfig {
 
     private volatile HikariDataSource cached;
 
+    /** CW-C1：只读会话纵深开关（默认 true：连接初始化执行 SET SESSION TRANSACTION READ ONLY）。 */
+    @org.springframework.beans.factory.annotation.Value("${agentic.structquery.exec.readonly-session:true}")
+    private boolean readonlySession = true;
+
     @Bean
     public com.agentic.framework.structquery.exec.ReadOnlyDataSourceProvider readOnlyDataSourceProvider() {
         return this::readonlyDataSource;
     }
 
-    /** 懒建（首次访问解析 env）；缺配返回 null（fail-closed，调用方不注册 SQL 分支）。 */
+    /** 懒建（首次访问解析 env，DCL 防并发建多池）；缺配返回 null（fail-closed，不回落主库）。 */
     DataSource readonlyDataSource() {
-        if (cached != null && !cached.isClosed()) {
-            return cached;
+        HikariDataSource ds = cached;
+        if (ds != null && !ds.isClosed()) {
+            return ds;
         }
-        String host = env("MYSQL_RO_HOST");
-        String port = env("MYSQL_RO_PORT");
-        String user = env("MYSQL_RO_USER");
-        String password = env("MYSQL_RO_PASSWORD");
-        if (isBlank(host) || isBlank(port) || isBlank(user)) {
-            log.warn("[ReadonlyDS] 只读源缺配（MYSQL_RO_HOST/PORT/USER/PASSWORD 任一缺失）——"
-                    + "SQL 约束分支不注册（fail-closed，不回落主库）");
-            return null;
+        synchronized (this) {
+            if (cached != null && !cached.isClosed()) {
+                return cached;
+            }
+            String host = env("MYSQL_RO_HOST");
+            String port = env("MYSQL_RO_PORT");
+            String user = env("MYSQL_RO_USER");
+            String password = env("MYSQL_RO_PASSWORD");
+            if (isBlank(host) || isBlank(port) || isBlank(user)) {
+                log.warn("[ReadonlyDS] 只读源缺配（MYSQL_RO_HOST/PORT/USER/PASSWORD 任一缺失）——"
+                        + "SQL 约束分支不注册（fail-closed，不回落主库）");
+                return null;
+            }
+            // CW 审计修复：补 allowPublicKeyRetrieval=true（与主数据源对齐，防 MySQL 8 caching_sha2_password 拒连）
+            String url = "jdbc:mysql://" + host + ":" + port
+                    + "/travel_planner?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true"
+                    + "&serverTimezone=Asia/Shanghai&connectTimeout=3000&socketTimeout=10000";
+            HikariConfig hc = new HikariConfig();
+            hc.setJdbcUrl(url);
+            hc.setUsername(user);
+            hc.setPassword(password == null ? "" : password);
+            hc.setMaximumPoolSize(2);
+            hc.setMinimumIdle(1);
+            hc.setConnectionTimeout(3000);
+            hc.setPoolName("structquery-readonly");
+            hc.setReadOnly(true); // CV-C5（op4）：连接级只读护栏（池面；写路径=驱动层拒绝）
+            if (readonlySession) {
+                // CW-C1：只读会话纵深（MySQL 会话级只读事务）
+                hc.setConnectionInitSql("SET SESSION TRANSACTION READ ONLY");
+            }
+            try {
+                cached = new HikariDataSource(hc);
+                log.info("[ReadonlyDS] 只读数据源已建立: {}:{}/travel_planner", host, port);
+                return cached;
+            } catch (Exception e) {
+                log.warn("[ReadonlyDS] 只读数据源建立失败（SQL 分支不注册）: {}", e.getMessage());
+                return null;
+            }
         }
-        String url = "jdbc:mysql://" + host + ":" + port
-                + "/travel_planner?useUnicode=true&characterEncoding=utf8&useSSL=false"
-                + "&serverTimezone=Asia/Shanghai&connectTimeout=3000&socketTimeout=10000";
-        HikariConfig hc = new HikariConfig();
-        hc.setJdbcUrl(url);
-        hc.setUsername(user);
-        hc.setPassword(password == null ? "" : password);
-        hc.setMaximumPoolSize(2);
-        hc.setMinimumIdle(0);
-        hc.setConnectionTimeout(3000);
-        hc.setPoolName("structquery-readonly");
-        hc.setReadOnly(true); // CV-C5（op4）：连接级只读护栏（池面；写路径=驱动层拒绝）
-        try {
-            cached = new HikariDataSource(hc);
-            log.info("[ReadonlyDS] 只读数据源已建立: {}:{}/travel_planner", host, port);
-            return cached;
-        } catch (Exception e) {
-            log.warn("[ReadonlyDS] 只读数据源建立失败（SQL 分支不注册）: {}", e.getMessage());
-            return null;
+    }
+
+    /** CW 审计修复（#147）：应用就绪后在虚拟线程异步预热只读连接池，避免冷启动首条 StructQuery 建池超 3s 预算。 */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void warmUpOnReady() {
+        Thread.ofVirtual().name("readonly-ds-warmup").start(this::readonlyDataSource);
+    }
+
+    /** CW 审计修复：停机时关闭懒建只读连接池防连接泄漏。 */
+    @jakarta.annotation.PreDestroy
+    public void destroy() {
+        HikariDataSource ds = cached;
+        if (ds != null && !ds.isClosed()) {
+            ds.close();
         }
     }
 

@@ -30,7 +30,30 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
             return true;
         }
         Long userId = UserContextHolder.getUserIdOrNull();
-        if (userId != null && adminAccessService.isAdmin(userId)) {
+        if (userId == null) {
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无管理员权限");
+        }
+        RequirePermission rp = null;
+        if (handler instanceof org.springframework.web.method.HandlerMethod hm) {
+            rp = hm.getMethodAnnotation(RequirePermission.class);
+            if (rp == null) {
+                rp = hm.getBeanType().getAnnotation(RequirePermission.class);
+            }
+        }
+        // CW-D6 + CW 审计修复：rbac-enabled=true 且存在 @RequirePermission 时直接走权限矩阵判定
+        // （支持非 ADMIN 角色按矩阵放行，无权抛 40313）；rbac-enabled=false 或无注解维持 isAdmin 旧行为。
+        if (adminAccessService.isRbacEnabled() && rp != null) {
+            if (!adminAccessService.hasPermission(userId, rp.value())) {
+                throw new BusinessException(
+                        com.travel.common.exception.ErrorCode.ADMIN_PERMISSION_DENIED);
+            }
+            return true;
+        }
+        if (adminAccessService.isAdmin(userId)) {
+            if (rp != null && !adminAccessService.hasPermission(userId, rp.value())) {
+                throw new BusinessException(
+                        com.travel.common.exception.ErrorCode.ADMIN_PERMISSION_DENIED);
+            }
             return true;
         }
         throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无管理员权限");

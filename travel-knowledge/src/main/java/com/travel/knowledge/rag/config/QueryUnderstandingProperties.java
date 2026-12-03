@@ -45,8 +45,18 @@ public class QueryUnderstandingProperties {
      * （application.yml {@code travel.rag.query-understanding.cities}，361→373 识别宇宙 CI-B5/CJ-audit2）；
      * 码内默认空化+fail-fast（原 BW-10④ 代码侧单源 text.CityNames 已删除，禁双源维护）。
      */
-    @NotEmpty(message = "travel.rag.query-understanding.cities must be configured in yml (E-148 single-source)")
+    /** CW-E1：目录开启时由 CityCatalog ∪ citiesExtra 填充；直构测试未触发 @PostConstruct 时若 cities 空且 citiesExtra 非空则懒合并。 */
     private List<String> cities = new ArrayList<>();
+
+    public List<String> getCities() {
+        if ((cities == null || cities.isEmpty()) && citiesExtra != null && !citiesExtra.isEmpty()) {
+            java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(
+                    new com.travel.common.geo.CityCatalog(true).cities());
+            merged.addAll(citiesExtra);
+            cities = new java.util.ArrayList<>(merged);
+        }
+        return cities;
+    }
 
     /** CV-G2b：扩展层键（默认空；catalog enabled 时并入=cities 内联不读） */
     private List<String> citiesExtra = new ArrayList<>();
@@ -108,6 +118,25 @@ public class QueryUnderstandingProperties {
      */
     private Map<String, List<String>> typeSynonyms = new LinkedHashMap<>();
 
+    /** CW-E7：缺省从 TypeTaxonomy 单源装载，yml 显式配置时按覆盖优先。 */
+    public Map<String, List<String>> getTypeKeywords() {
+        return (typeKeywords == null || typeKeywords.isEmpty())
+                ? com.travel.common.geo.TypeTaxonomy.loadDefault().typeKeywords()
+                : typeKeywords;
+    }
+
+    public Map<String, String> getTypeLabels() {
+        return (typeLabels == null || typeLabels.isEmpty())
+                ? com.travel.common.geo.TypeTaxonomy.loadDefault().typeLabels()
+                : typeLabels;
+    }
+
+    public Map<String, List<String>> getTypeSynonyms() {
+        return (typeSynonyms == null || typeSynonyms.isEmpty())
+                ? com.travel.common.geo.TypeTaxonomy.loadDefault().typeSynonyms()
+                : typeSynonyms;
+    }
+
     /** E-148（CH-A2）fail-fast：六型词表必配且非空（yml 缺失/删词即启动失败，禁静默空词表面） */
     /** CV-G2b：catalog enabled → cities = CityCatalog.cities() ∪ cities-extra（校验前合并） */
     @PostConstruct
@@ -118,6 +147,9 @@ public class QueryUnderstandingProperties {
                 merged.addAll(citiesExtra);
             }
             cities = new java.util.ArrayList<>(merged);
+        } else if (cities == null || cities.isEmpty()) {
+            throw new IllegalStateException(
+                    "travel.rag.query-understanding.cities must be configured when city-catalog is disabled");
         }
     }
 

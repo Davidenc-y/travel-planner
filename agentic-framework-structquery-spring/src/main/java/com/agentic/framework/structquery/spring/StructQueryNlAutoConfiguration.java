@@ -52,24 +52,32 @@ public class StructQueryNlAutoConfiguration {
         return new ChatModelTextGenerator(lightModel, properties.getTimeoutMs(), pool);
     }
 
+    private static final ObjectMapper FALLBACK_MAPPER = new ObjectMapper();
+
     @org.springframework.context.annotation.Bean
     public SpecTranslator structQuerySpecTranslator(
             SchemaRegistry registry,
             TextGenerator structQueryTextGenerator,
             StructQueryNlProperties properties,
-            ObjectProvider<ValueNormalizer> normalizer,
+            ObjectProvider<java.util.List<ValueNormalizer>> normalizers,
             ObjectProvider<RefPointResolver> refPoints,
-            org.springframework.beans.factory.ObjectProvider<ObjectMapper> objectMapper) {
-        ValueNormalizer norm = normalizer.getIfAvailable() != null
-                ? normalizer.getIfAvailable()
+            org.springframework.beans.factory.ObjectProvider<ObjectMapper> objectMapper,
+            ObjectProvider<StructQueryProperties> structQueryProperties) {
+        java.util.List<ValueNormalizer> list = normalizers.getIfAvailable();
+        ValueNormalizer norm = (list != null && !list.isEmpty())
+                ? new com.agentic.framework.structquery.nl.CompositeValueNormalizer(list)
                 : (entity, field, value) -> value; // 恒等缺省
-        var mapper = objectMapper.getIfAvailable() != null
-                ? objectMapper.getIfAvailable() : new ObjectMapper();
-        return new LlmSpecTranslator(registry, structQueryTextGenerator,
+        var mapper = objectMapper.getIfAvailable(() -> FALLBACK_MAPPER);
+        LlmSpecTranslator translator = new LlmSpecTranslator(registry, structQueryTextGenerator,
                 entity -> new DefaultSpecValidator(registry.require(entity), true),
                 norm, refPoints.getIfAvailable(), mapper,
                 properties.getRepairRounds(),
                 name -> readClasspathTemplate(name)); // promptLoader=classpath 面
+        StructQueryProperties sqp = structQueryProperties.getIfAvailable();
+        if (sqp != null && sqp.getPromptNotes() != null && !sqp.getPromptNotes().isEmpty()) {
+            translator.setPromptNotes(sqp.getPromptNotes());
+        }
+        return translator;
     }
 
     /** classpath 模板读取（structquery_spec.st 在 core 模块 resources；缺文件返回

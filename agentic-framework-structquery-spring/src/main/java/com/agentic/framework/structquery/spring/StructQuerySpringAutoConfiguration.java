@@ -51,6 +51,7 @@ public class StructQuerySpringAutoConfiguration {
      *  Bindable.mapOf（POJO-map 对象面不绑定的四探针判例见类 javadoc）；装配期校验
      *  fail-fast=DefaultSchemaRegistry.create；旧前缀键 → WARN 提示迁移，不双读。 */
     @org.springframework.context.annotation.Bean
+    @ConditionalOnMissingBean
     public SchemaRegistry structQuerySchemaRegistry(
             org.springframework.core.env.Environment environment) {
         for (org.springframework.core.env.PropertySource<?> ps :

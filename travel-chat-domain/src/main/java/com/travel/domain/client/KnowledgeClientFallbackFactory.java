@@ -100,5 +100,10 @@ public class KnowledgeClientFallbackFactory implements FallbackFactory<Knowledge
             // 调用面 StructQueryIntentService 对 R.fail 与异常同面计数 fallback
             return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
         }
+
+        @Override
+        public R<Map<String, Object>> structQueryExecute(Map<String, Object> body) {
+            return R.fail(KNOWLEDGE_UNAVAILABLE_CODE, KNOWLEDGE_UNAVAILABLE_MESSAGE);
+        }
     }
 }

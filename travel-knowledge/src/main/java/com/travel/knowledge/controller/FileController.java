@@ -57,7 +57,7 @@ public class FileController {
                     ? original.substring(original.lastIndexOf('.')).toLowerCase()
                     : "";
             if (!ext.matches("\\.(png|jpe?g|gif|webp)")) {
-                throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE, "图片扩展名非法: " + ext);
+                throw new com.travel.common.exception.BusinessException(ErrorCode.IMAGE_EXT_INVALID, "图片扩展名非法: " + ext);
             }
             String object = UUID.randomUUID().toString().replace("-", "") + ext;
             String url = fileStoragePort.upload(new ByteArrayInputStream(data), data.length,

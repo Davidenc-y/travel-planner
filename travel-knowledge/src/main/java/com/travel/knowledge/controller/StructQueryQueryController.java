@@ -39,10 +39,23 @@ public class StructQueryQueryController {
     @PostMapping("/query")
     public R<StructQueryNlFacade.StructQueryAnswer> query(@RequestBody QueryRequestBody body) {
         if (body == null || body.question() == null || body.question().isBlank()) {
-            throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE, "question 不能为空");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "question 不能为空");
         }
         return R.ok(facade.ask(body.question(),
                 body.hints() == null ? Map.of() : body.hints(),
                 body.userId(), body.requestId()));
+    }
+
+    /** CW-C5a：确定性 Spec 直入端点（跳过 NL；内部令牌拦截面自动覆盖）。 */
+    public record ExecuteRequestBody(com.agentic.framework.structquery.model.StructQuerySpec spec,
+                                     String userId) {
+    }
+
+    @PostMapping("/execute")
+    public R<StructQueryNlFacade.StructQueryAnswer> execute(@RequestBody ExecuteRequestBody body) {
+        if (body == null || body.spec() == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "spec 不能为空");
+        }
+        return R.ok(facade.executeSpec(body.spec(), "attraction", body.userId()));
     }
 }

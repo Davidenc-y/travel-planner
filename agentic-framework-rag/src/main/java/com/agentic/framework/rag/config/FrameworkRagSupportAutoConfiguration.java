@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Bean;
  */
 @ConditionalOnClass(name = "io.micrometer.core.instrument.MeterRegistry")  // CM-E12b：micrometer 面守卫（RagRoutingMetrics 注册面）
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.rag", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2④：rag 总闸可配置关闭（缺省恒开语义保持）
+@org.springframework.boot.context.properties.EnableConfigurationProperties(AgenticRagProperties.class)
 @AutoConfiguration
 public class FrameworkRagSupportAutoConfiguration {
 

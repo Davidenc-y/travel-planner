@@ -40,6 +40,11 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-core</artifactId>
         </dependency>
+        <!-- CW-H5b gateway 标 optional 后显式声明 Spring AI ChatModel API -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-model</artifactId>
+        </dependency>
 
         <!-- E-27 依赖白名单：travel-common / travel-core / agentic-framework-gateway + mybatis-plus
              （版本均由父 pom dependencyManagement 统一管理，禁新增三方依赖） -->

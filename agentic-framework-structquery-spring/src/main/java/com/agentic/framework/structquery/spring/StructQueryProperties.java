@@ -14,11 +14,55 @@ public class StructQueryProperties {
     /** 装配总开关（默认 false=休眠；true=装配面激活，D 系开闸前置） */
     private boolean enabled = false;
 
+    /** CW-C2b：计划驱动编译开关（兼容平铺 plan-enabled 与嵌套 plan.enabled；默认 false=SqlTemplateCompiler 旧路径）。 */
+    private boolean planEnabled = false;
+
+    private Plan plan = new Plan();
+
+    public static class Plan {
+        private boolean enabled = false;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+    }
+
+    public Plan getPlan() {
+        return plan;
+    }
+
+    public void setPlan(Plan plan) {
+        this.plan = plan == null ? new Plan() : plan;
+    }
+
+    public boolean isPlanEnabled() {
+        return planEnabled || (plan != null && plan.isEnabled());
+    }
+
+    public void setPlanEnabled(boolean planEnabled) {
+        this.planEnabled = planEnabled;
+    }
+
     public boolean isEnabled() {
         return enabled;
     }
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    /** CW-C6：业务侧外置提示词规则行（注入 structquery_spec.st 的 {{promptNotes}} 占位）。 */
+    private java.util.List<String> promptNotes = java.util.List.of();
+
+    public java.util.List<String> getPromptNotes() {
+        return promptNotes;
+    }
+
+    public void setPromptNotes(java.util.List<String> promptNotes) {
+        this.promptNotes = promptNotes == null ? java.util.List.of() : promptNotes;
     }
 }

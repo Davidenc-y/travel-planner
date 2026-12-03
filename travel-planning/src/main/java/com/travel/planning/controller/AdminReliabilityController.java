@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
+import com.travel.planning.util.auth.RequirePermission;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -87,6 +88,7 @@ public class AdminReliabilityController {
         this.gatewayModelProperties = gatewayModelProperties;
     }
 
+    @RequirePermission("reliability:view")
     @GetMapping("/stats")
     public R<Map<String, Object>> stats(@RequestParam(defaultValue = "7") Integer days) {
         Long userId = AuthUtils.resolveUserId();
@@ -97,6 +99,7 @@ public class AdminReliabilityController {
     }
 
     /** RK-13/D-5：RAG 线上质量指标（近 7 日三指标聚合，Redis 日分片键 0 缺省；只读）。 */
+    @RequirePermission("reliability:view")
     @GetMapping("/rag-quality")
     public R<Map<String, Object>> ragQuality() {
         Long userId = AuthUtils.resolveUserId();
@@ -140,6 +143,7 @@ public class AdminReliabilityController {
     }
 
     /** MI-6：灰度开关快照（只读，不含动态写——动态切换留人工批次）。 */
+    @RequirePermission("reliability:view")
     @GetMapping("/gray-release/snapshot")
     public R<Map<String, Object>> grayReleaseSnapshot() {
         Long userId = AuthUtils.resolveUserId();
@@ -154,6 +158,7 @@ public class AdminReliabilityController {
      * （死信口径 F 案A：PEL 计数）/三端对账标记（check_consistency 未实现，
      * R19b 显式标记不伪造数据）。
      */
+    @RequirePermission("reliability:view")
     @GetMapping("/data-quality")
     public R<Map<String, Object>> dataQuality() {
         Long userId = AuthUtils.resolveUserId();
@@ -167,6 +172,7 @@ public class AdminReliabilityController {
      * E-5b：慢轮次端点（纯读聚合）——t_agent_trace 按 model 分组 P50/P95/avg/count
      * + Top 慢轮次明细 10 条（只读 SQL 经 AgentTraceMapper 新增查询方法）。
      */
+    @RequirePermission("reliability:view")
     @GetMapping("/turn-latency")
     public R<Map<String, Object>> turnLatency(@RequestParam(defaultValue = "7") Integer days) {
         Long userId = AuthUtils.resolveUserId();
@@ -183,6 +189,7 @@ public class AdminReliabilityController {
      * false 时本端点返回 405、覆盖层 no-op（代码可产出、启用须人工改配置）。
      * 变更审计：GrayReleaseManager 内输出 {@code [GrayOverride]} 日志行。</p>
      */
+    @RequirePermission("gray:write")
     @PutMapping("/gray-release/{key}")
     public R<Map<String, Object>> overrideGrayRelease(@PathVariable String key,
                                                       @RequestParam boolean on) {
@@ -206,6 +213,7 @@ public class AdminReliabilityController {
      * channel/key/grayKey/running/lastConsumeAt/consumeCount/rejectCount；
      * AR-5 计数器此前仅进程内可读，此端点补齐观测闭环；零新依赖零新装配）。
      */
+    @RequirePermission("reliability:view")
     @GetMapping("/event-consumers")
     public R<List<EventConsumerRegistry.ConsumerStatus>> eventConsumers() {
         Long userId = AuthUtils.resolveUserId();
@@ -218,6 +226,7 @@ public class AdminReliabilityController {
     /** AY-2：LLM 预算水位（只读）——权威口径=Redis 共享键 {ns}:ai:budget:*（AK-3b/AX 审计
      * 结论）；限额键与 ai-gateway LLMBudgetGuard 同源同默认（展示近似，行为权威在网关）。
      * Redis 异常 fail-open：used=0 + degraded=true（不阻断看板）。 */
+    @RequirePermission("reliability:view")
     @GetMapping("/budget")
     public R<Map<String, Object>> budget() {
         Long userId = AuthUtils.resolveUserId();
@@ -253,6 +262,7 @@ public class AdminReliabilityController {
      * 注册表空转（无池注册）时返回空表（方案回滚表预设形态）；snapshot 异常 fail-open：
      * pools=[] + degraded=true（照 AY-2 budget 防线形态）。
      */
+    @RequirePermission("reliability:view")
     @GetMapping("/executors")
     public R<Map<String, Object>> executors() {
         Long userId = AuthUtils.resolveUserId();

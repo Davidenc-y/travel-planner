@@ -272,6 +272,31 @@ export function createClient(baseURL: string): AxiosInstance {
     }
   );
 
+  client.interceptors.response.use(
+    (res) => {
+      // CW-D4：R 信封统一校验——code 存在且非成功码按失败处理（不再依赖 http-status-aligned；
+      // 失败信封转 reject，response.data 保持原信封供 getErrorMessage 取 message）。
+      // code=0 为既有测试夹具的旧成功约定（真实后端成功=200），一并放行（如实登记状态文件）。
+      const body = res.data as { code?: unknown; message?: unknown } | undefined;
+      if (body && body.code != null && typeof body.code === 'number'
+          && body.code !== 200 && body.code !== 0) {
+        // CW 审计修复：项目业务码为 5 位数（4xxxx=客户端/业务拒、5xxxx=服务端错），原 `body.code >= 500`
+        // 将所有 4xxxx 业务码误判为 HTTP 500，触发下方 FE-C2 重试拦截器将 GET 失败放大 3 倍。
+        const isServerErr = (body.code >= 500 && body.code < 600)
+          || (body.code >= 50000 && body.code < 60000);
+        return Promise.reject({
+          response: {
+            status: isServerErr ? 500 : (res.status >= 400 ? res.status : 400),
+            data: { code: body.code, message: body.message },
+          },
+          config: res.config,
+        });
+      }
+      return res;
+    },
+    (error) => Promise.reject(error) // 错误必须保持 rejected（返回值会被 axios 当 fulfilled）
+  );
+
   // ---- FE-C2：5xx/网络错误指数退避重试（上限 2 次；401 单飞刷新既有语义优先且不走此环）。
   // 二次审批裁决（2026-09-14，FE-C2-fix）：自动重试收窄为 GET-only——非 GET（如 POST
   // /itineraries/generate 创建行程、POST /resume）在网络错误下重放存在重复提交风险；
@@ -318,6 +343,10 @@ export function getErrorMessage(err: unknown): string {
   const e = err as { response?: { data?: { message?: string; code?: number } }; message?: string } | undefined;
   if (e?.response?.data?.code === 40301) {
     return '操作过于频繁，请稍后再试';
+  }
+  // CW-D7：RBAC 权限拒绝（40313）——固定文案不回显权限码语义
+  if (e?.response?.data?.code === 40313) {
+    return '当前账号无权执行该操作';
   }
   // M8-9h：模型额度不足——明确提示用户切换模型或检查账户额度
   if (e?.response?.data?.code === 40303) {

@@ -35,15 +35,11 @@
             <artifactId>spring-boot-starter-validation</artifactId>
             <optional>true</optional>
         </dependency>
-        <!-- E-84 修订 P2：依赖 gateway 仅取 spi.ModelRoutingContext 契约类 -->
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-gateway</artifactId>
-        </dependency>
+        <!-- CW-H7a：ModelRoutingContext 下沉 core，已解除对 gateway 的反向依赖 -->
         <!-- AgentTraceCollector 执行器面（TravelExecutors 注册表） -->
         <dependency>
             <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
+            <artifactId>agentic-framework-core</artifactId>
         </dependency>
         <!-- Spring Boot 基础（配置/DI/条件注解，非 Web 栈） -->
         <dependency>

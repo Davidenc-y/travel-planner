@@ -60,13 +60,34 @@ public final class GuardTextNormalizer {
         return n;
     }
 
+    /** CW-E5a + 审计修复：全局已激活变体折叠链（由业务侧按 GuardProperties.variantFolders 过滤保序注入；缺省空表=零开销零变化）。 */
+    private static volatile java.util.List<GuardVariantFolder> defaultVariantFolders = java.util.List.of();
+
+    public static void setDefaultVariantFolders(java.util.List<GuardVariantFolder> folders) {
+        defaultVariantFolders = folders == null ? java.util.List.of() : java.util.List.copyOf(folders);
+    }
+
     /**
      * CJ-D2/E-159：仅匹配副本专用——normalize 全语义 + 空格族剥离（U+0020/U+00A0/U+3000/U+0009），
      * 供词表匹配双侧对称归一（规则匹配副本+PatternProvider 关键词编译+WebEnrichExtractor 匹配副本）。
      * 输出禁止入库/入 prompt——内容面走 normalize 本体（ToolOutputSanitizer 消费面保持不动）。
      */
     public static String normalizeForMatch(String raw) {
-        return matchView(raw, true);
+        return normalizeForMatch(raw, defaultVariantFolders);
+    }
+
+    /** CW-E5a：带变体折叠链的重载（在既有 NFKC/零宽/小写/FOLDERS/FILLER 之后依次应用；空表=旧行为）。 */
+    public static String normalizeForMatch(String raw, java.util.List<GuardVariantFolder> variantFolders) {
+        String n = matchView(raw, true);
+        if (n == null || n.isEmpty() || variantFolders == null) {
+            return n;
+        }
+        for (GuardVariantFolder f : variantFolders) {
+            if (f != null) {
+                n = f.fold(n);
+            }
+        }
+        return n;
     }
 
     /**
@@ -172,8 +193,51 @@ public final class GuardTextNormalizer {
             out.add(n);
         }
         if (!dropped.isEmpty()) {
-            log.warn("[GuardTextNormalizer] guard vocab compiled drop family={} dropped={}", family, dropped);
+            log.warn("[GuardTextNormalizer] guard vocab compiled drop family={} droppedCount={}", family, dropped.size());
         }
         return java.util.List.copyOf(out);
+    }
+
+    /**
+     * CW-B2a：动作×宾语窗口共现判定（布尔面，词面零回显；自 VocabFamilyGuardRule.familyPairHit
+     * 逐字搬入，三表与窗口改形参）——任一 (action, object) 出现对 gap（后词 start−前词 end，取最小）
+     * ≤ windowChars 且共现上下文窗 [前词 start−窗, 后词 end+窗] 内无豁免词 → true。零动作词恒 false。
+     */
+    public static boolean coOccurrenceHit(String lower, java.util.List<String> actionWords,
+                                          java.util.List<String> objectWords,
+                                          java.util.List<String> exemptWords, int windowChars) {
+        for (String a : actionWords) {
+            int ia = lower.indexOf(a);
+            while (ia >= 0) {
+                int endA = ia + a.length();
+                for (String o : objectWords) {
+                    int io = lower.indexOf(o);
+                    while (io >= 0) {
+                        int endO = io + o.length();
+                        int gap = io >= endA ? io - endA : (ia >= endO ? ia - endO : 0);
+                        if (gap <= windowChars) {
+                            int spanStart = Math.max(0, Math.min(ia, io) - windowChars);
+                            int spanEnd = Math.min(lower.length(),
+                                    Math.max(endA, endO) + windowChars);
+                            boolean exempt = false;
+                            for (String e : exemptWords) {
+                                if (lower.indexOf(e, spanStart) >= 0
+                                        && lower.indexOf(e, spanStart) + e.length() <= spanEnd
+                                        && lower.indexOf(e, spanStart) <= spanEnd) {
+                                    exempt = true;
+                                    break;
+                                }
+                            }
+                            if (!exempt) {
+                                return true;
+                            }
+                        }
+                        io = lower.indexOf(o, io + 1);
+                    }
+                }
+                ia = lower.indexOf(a, ia + 1);
+            }
+        }
+        return false;
     }
 }

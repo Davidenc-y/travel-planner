@@ -1,13 +1,7 @@
 package com.agentic.framework.gateway.core;
 
-import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import com.agentic.framework.gateway.config.AgenticGatewayModelProperties;
 import org.springframework.core.env.Environment;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -69,74 +63,58 @@ public class ChatModelFactory {
         });
     }
 
+    private static volatile java.util.List<com.agentic.framework.gateway.spi.ChatModelProvider> spiProviders;
+
+    /**
+     * CW 审计修复（Fat-Jar 兼容 + 单 Provider 缺 SDK 容错）：
+     * 1) 使用 ChatModelFactory.class.getClassLoader() 替代默认 TCCL，防虚拟线程/ForkJoinPool 首次调用漏扫 BOOT-INF/lib；
+     * 2) 逐条 catch ServiceConfigurationError/LinkageError，防单一可选厂商 SDK 缺失击穿其他 Provider；
+     * 3) 仅非空时缓存，杜绝永久缓存空列表。
+     */
+    private static java.util.List<com.agentic.framework.gateway.spi.ChatModelProvider> loadSpiProviders() {
+        java.util.List<com.agentic.framework.gateway.spi.ChatModelProvider> cached = spiProviders;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (ChatModelFactory.class) {
+            if (spiProviders != null) {
+                return spiProviders;
+            }
+            java.util.List<com.agentic.framework.gateway.spi.ChatModelProvider> list = new java.util.ArrayList<>();
+            java.util.Iterator<com.agentic.framework.gateway.spi.ChatModelProvider> it =
+                    java.util.ServiceLoader.load(
+                            com.agentic.framework.gateway.spi.ChatModelProvider.class,
+                            ChatModelFactory.class.getClassLoader()).iterator();
+            while (true) {
+                try {
+                    if (!it.hasNext()) {
+                        break;
+                    }
+                    list.add(it.next());
+                } catch (java.util.ServiceConfigurationError | LinkageError e) {
+                    log.warn("[ChatModelFactory] 跳过不可用 ChatModelProvider SPI: {}", e.getMessage());
+                }
+            }
+            if (!list.isEmpty()) {
+                spiProviders = java.util.List.copyOf(list);
+                return spiProviders;
+            }
+            return java.util.List.of();
+        }
+    }
+
     private ChatModel create(ModelDescriptor d) {
-        int timeout = d.timeoutSeconds() != null
-                ? d.timeoutSeconds() : properties.getDefaultTimeoutSeconds();
-        return switch (d.provider()) {
-            case DASHSCOPE_NATIVE -> createDashScope(d, timeout);
-            case OPENAI_COMPATIBLE -> createOpenAiCompatible(d, timeout);
-        };
-    }
-
-    private ChatModel createDashScope(ModelDescriptor d, int timeoutSeconds) {
-        DashScopeApi api = DashScopeApi.builder()
-                .apiKey(resolveKey(d))
-                .restClientBuilder(restClientBuilder(timeoutSeconds))
-                .webClientBuilder(webClientBuilder(timeoutSeconds))
-                .build();
-        DashScopeChatOptions.DashScopeChatOptionsBuilder options =
-                DashScopeChatOptions.builder().model(d.key());
-        if (d.temperature() != null) {
-            options.temperature(d.temperature());
+        if (d.provider() != null) {
+            String pType = d.provider().name();
+            int defaultTimeout = properties != null && properties.getDefaultTimeoutSeconds() > 0
+                    ? properties.getDefaultTimeoutSeconds() : 60;
+            for (com.agentic.framework.gateway.spi.ChatModelProvider p : loadSpiProviders()) {
+                if (pType.equals(p.type()) && p.supports(d)) {
+                    return p.create(d, resolveKey(d), defaultTimeout);
+                }
+            }
         }
-        if (d.maxTokens() != null) {
-            options.maxToken(d.maxTokens());
-        }
-        if (d.topP() != null) {
-            options.topP(d.topP());
-        }
-        // BX-4a：enable-thinking 显式接线（qwen3.8 系服务端默认开思考；null=不发送=旧行为）
-        if (d.enableThinking() != null) {
-            options.enableThinking(d.enableThinking());
-        }
-        // audit(BX-2)：multi-model 显式接线——qwen3.8 系仅由 multimodal-generation 端点服务，
-        // SDK multiModel 标志缺省 false 走 text-generation 端点即 400 "url error"（实弹探针实证）；
-        // null=不发送=旧行为
-        if (d.multiModel() != null) {
-            options.multiModel(d.multiModel());
-        }
-        DashScopeChatOptions defaults = options.build();
-        ChatModel raw = DashScopeChatModel.builder()
-                .dashScopeApi(api)
-                .defaultOptions(defaults)
-                .build();
-        // audit(BX-2 续)：multiModel/enableThinking 声明模型包缺省回填装饰器
-        // （SDK createRequest 对 runtime options 整体接管，default 两字段会被丢弃）
-        if (d.multiModel() != null || d.enableThinking() != null) {
-            return new OptionsBackfillChatModel(raw, defaults);
-        }
-        return raw;
-    }
-
-    private ChatModel createOpenAiCompatible(ModelDescriptor d, int timeoutSeconds) {
-        OpenAiApi api = OpenAiApi.builder()
-                // M8-9g：OpenAI 兼容端点规范化，避免结尾 /v1 被客户端再次追加导致 /v1/v1 404
-                .baseUrl(normalizeOpenAiBaseUrl(d.baseUrl()))
-                .apiKey(resolveKey(d))
-                .restClientBuilder(restClientBuilder(timeoutSeconds))
-                .webClientBuilder(webClientBuilder(timeoutSeconds))
-                .build();
-        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder().model(d.key());
-        if (d.temperature() != null) {
-            options.temperature(d.temperature());
-        }
-        if (d.maxTokens() != null) {
-            options.maxTokens(d.maxTokens());
-        }
-        return OpenAiChatModel.builder()
-                .openAiApi(api)
-                .defaultOptions(options.build())
-                .build();
+        throw new IllegalStateException("No ChatModelProvider SPI found for provider: " + d.provider());
     }
 
     /**
@@ -178,7 +156,8 @@ public class ChatModelFactory {
         return value;
     }
 
-    private static RestClient.Builder restClientBuilder(int timeoutSeconds) {
+    /** CW 审计修复：供 provider 包共享 F24 RestClient 超时构建器（单源不复制）。 */
+    public static RestClient.Builder restClientBuilder(int timeoutSeconds) {
         // BW-8④：Simple→JdkClient（java.net.http 通道）；连接/读超时保持现值
         java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(timeoutSeconds))
@@ -189,7 +168,8 @@ public class ChatModelFactory {
         return RestClient.builder().requestFactory(factory);
     }
 
-    private static WebClient.Builder webClientBuilder(int timeoutSeconds) {
+    /** CW 审计修复：供 provider 包共享 F24 WebClient 超时构建器（单源不复制）。 */
+    public static WebClient.Builder webClientBuilder(int timeoutSeconds) {
         return GatewayWebClients.webClientBuilder(timeoutSeconds);
     }
 }

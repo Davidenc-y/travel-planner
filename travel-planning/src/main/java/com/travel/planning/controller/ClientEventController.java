@@ -31,6 +31,16 @@ public class ClientEventController {
     /** type 合法形态（英文 snake_case 上报面，1~64 字符） */
     private static final Pattern TYPE_PATTERN = Pattern.compile("[a-z0-9_-]{1,64}");
 
+    /** CW-S2：允许直接落盘为指标 tag 的已知客户端事件白名单（其余归 other，防高基数打爆 MeterRegistry）。 */
+    static final java.util.Set<String> KNOWN_TYPES = java.util.Set.of(
+            "stream-to-json", "stream_to_json_fallback", "degraded", "interrupted",
+            "sse_error", "sse_timeout", "sse_reconnect", "network_error",
+            "stream_fallback", "render_error");
+
+    static String normalizeMetricType(String rawType) {
+        return rawType != null && KNOWN_TYPES.contains(rawType) ? rawType : "other";
+    }
+
     /** detail 上限 */
     static final int MAX_DETAIL_LENGTH = 256;
 
@@ -65,7 +75,8 @@ public class ClientEventController {
         log.debug("[ClientEvent] degraded report type={}", request.type());
         MeterRegistry meter = registry.getIfAvailable();
         if (meter != null) {
-            counters.computeIfAbsent(request.type(), t ->
+            String metricType = normalizeMetricType(request.type());
+            counters.computeIfAbsent(metricType, t ->
                     Counter.builder("travel.client.degraded.total")
                             .tag("type", t)
                             .register(meter))

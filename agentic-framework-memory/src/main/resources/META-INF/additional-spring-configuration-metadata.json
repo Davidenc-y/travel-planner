@@ -7,12 +7,6 @@
             "description": "框架记忆装配总开关"
         },
         {
-            "name": "agentic.memory.shortterm-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "短期记忆开关镜像（宿主侧镜像键）"
-        },
-        {
             "name": "agentic.memory.max-turns",
             "type": "java.lang.Integer",
             "defaultValue": "10",

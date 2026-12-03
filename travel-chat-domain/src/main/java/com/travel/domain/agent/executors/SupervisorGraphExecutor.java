@@ -38,7 +38,7 @@ import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.trace.core.TtftChannel;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -51,7 +51,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 import com.agentic.framework.core.observe.DegradationRecorder;
 
 /**
@@ -499,6 +499,12 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             }
             return supervisor.invoke(userInput, config);
         } catch (Exception e) {
+            // CW-A4：中断信号原样上抛（原无条件包成 RuntimeException → 流式守卫 instanceof 恒假=死分支，
+            // 中断回合回退 vendor Flux 继续烧预算）
+            if (com.agentic.framework.workflow.supervisor.ReactiveBlockSupport.findRootCause(e)
+                    instanceof com.agentic.framework.stream.cancellation.TurnInterruptedException tie) {
+                throw tie;
+            }
             throw new RuntimeException("Supervisor 执行失败", e);
         }
     }
@@ -546,12 +552,24 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             compositeDeadlineAt = Math.min(compositeDeadlineAt, wallRemaining)
                     + System.currentTimeMillis();
         }
+        java.util.Set<String> sinkRecorded = java.util.concurrent.ConcurrentHashMap.newKeySet();
         com.agentic.framework.workflow.supervisor.task.TaskCtx compositeCtx =
                 new com.agentic.framework.workflow.supervisor.task.TaskCtx(
-                        userInput, config, compositeDeadlineAt, 1, compositeRegistry);
+                        userInput, config, compositeDeadlineAt, 1, compositeRegistry)
+                        .withConcurrency(workflowProperties != null ? workflowProperties.getTask().getMaxConcurrency() : 0);
+        if (scope.ledger() != null && scope.resumeBinding() != null) {
+            compositeCtx = compositeCtx.withUnitResultSink((key, value) -> {
+                if (recordQualifiedOutput(key, value, scope)) {
+                    sinkRecorded.add(key);
+                }
+            });
+        }
         // CJ-B1：宿主取消面字段自裸注册表 List 收敛为 TaskCtx（cancelAll 唯一入口）
         try {
                 scope.setCompositeCtx(compositeCtx);
+                if (cancel != null && cancel != TurnCancellation.NOOP) {
+                    cancel.addCancelHook(compositeCtx::cancelAll); // CW-A4：流式路径线程中断面可达（原仅检查点链路）
+                }
             // CM-A8：resume 短路——seed 含 outputKey 的并行单元直接注入种子产物（零 LLM 调用）；
             // 余员照常组合面执行；seed 空（非重试轮）=pendingPair==pair=零行为
             java.util.Map<String, String> resumeSeedMap =
@@ -582,14 +600,18 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                                     .collect(java.util.stream.Collectors.joining("、")) + "）");
                 }
                 com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome pre =
-                        // CK-B5（甲案）：真组合结构——叶子叶（扁平等价）；帽经构造参数注入（B1 接线同族）
+                        // CK-B5（甲案）：真组合结构——叶子叶（扁平等价）；CW-A5 + 审计修复：透传配置 maxTotalLeaves（name="" 保扁平等价）
                         new com.agentic.framework.workflow.supervisor.task.ParallelTask(
+                                "",
                                 pendingPair.stream().<com.agentic.framework.workflow.supervisor.task.TaskComponent>map(
                                     com.agentic.framework.workflow.supervisor.task.LeafTask::new).toList(),
                                 1,
                                 workflowProperties != null
                                         ? workflowProperties.getTask().getMaxDepth() : 2,
-                                parallelMaxFanout) // CR-B2：扇出帽武装（4 参构造守卫，超帽构造期 ISE）
+                                parallelMaxFanout,
+                                workflowProperties != null
+                                        ? workflowProperties.getTask().getMaxTotalLeaves()
+                                        : com.agentic.framework.workflow.config.AgenticWorkflowProperties.Task.defaultMaxTotalLeaves())
                                 .execute(compositeCtx);
                 outputs.putAll(pre.values());
                 // CR-A1：allOf join 收割后——成功键列表+失败键（缺产物=失败面）
@@ -628,11 +650,12 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 return invokeVendorGraph(supervisor, userInput, config);
             }
             sections.append(buildContextSections(outputs, pair));
-            recordQualifiedOutputs(outputs, scope); // CM-A7：并行对产出后（只记合格产物）
+            recordQualifiedOutputs(outputs, scope, sinkRecorded); // CM-A7/CW-A2b：并行对产出后补记未被叶回调记录的合格产物
             // 尾链顺序直调（每步以上游产物增强上下文；单步失败=该键缺席，下游继续）。
             // CI-E2 披露：尾链=逐子"增强输入"演进面（sections 随上一步产物增长），SequentialTask
             // （CJ-B1 已删死面）的共享定输入形状不适配；预算重试环=条件分支层——两者按方案预设
             // 出口保留原循环体（组合面外条件层，禁止为迁就组合面改写重试/增强语义）。
+            // CV→CW-A3：循环体保留，调用面收敛为叶协议。
             for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
                 checkCancelled(cancel); // CM-A4：每个尾链单元前取消检查
                 // CM-A8：尾链 step 命中 seed→直接拼接产物跳过 LLM 调用（产物同过合格面记录）
@@ -651,8 +674,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     sink.accept("supervisor", "正在" + friendlyTailName(unit) + "…");
                 }
                 com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
-                        com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
-                                List.of(unit), sections.toString(), config, 0L, compositeRegistry); // CK-B1：取消穿透补全（5 参，deadline 0=不设单元超时）
+                        new com.agentic.framework.workflow.supervisor.task.LeafTask(unit)
+                                .execute(compositeCtx.withInput(sections.toString())); // CW-A3：尾链/重试复用叶协议（sink/deadline/取消注册表同源）
                 if (!step.values().isEmpty()) {
                     outputs.putAll(step.values());
                     sections.append(buildContextSections(step.values(), List.of(unit)));
@@ -692,11 +715,12 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 for (com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit unit : sequentialTailUnits) {
                     checkCancelled(cancel); // CM-A4：预算重试各尾链单元前取消检查
                     com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Outcome step =
-                            com.agentic.framework.workflow.supervisor.ParallelPreExecutor.run(
-                                    List.of(unit), sections.toString(), config, 0L, compositeRegistry); // CK-B1：取消穿透补全（5 参，deadline 0=不设单元超时）
+                            new com.agentic.framework.workflow.supervisor.task.LeafTask(unit)
+                                    .execute(compositeCtx.withInput(sections.toString())); // CW-A3：尾链/重试复用叶协议（sink/deadline/取消注册表同源）
                     if (!step.values().isEmpty()) {
                         outputs.putAll(step.values());
                         sections.append(buildContextSections(step.values(), List.of(unit)));
+                        recordQualifiedOutputs(outputs, scope); // CW-A3（#138 根因④）：重试版产物回写台账
                     }
                 }
                 log.info("[ParallelPipeline] budget overrun retry executed: total={}, budget={}", total, budget);
@@ -718,40 +742,56 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
      *  文本非空+不含 {@link DegradeMarkers} 任一 marker；routePlan 过 isWellFormedRoutePlan；
      *  attractions 非空 JSON 数组；budgetEstimate JSON 不含 error 键；会话/幂等键空白=不记。 */
     private void recordQualifiedOutputs(java.util.Map<String, Object> outputs, TurnScope scope) {
+        recordQualifiedOutputs(outputs, scope, java.util.Set.of());
+    }
+
+    private void recordQualifiedOutputs(java.util.Map<String, Object> outputs, TurnScope scope,
+                                        java.util.Set<String> alreadyRecorded) {
+        if (scope == null || scope.ledger() == null || scope.resumeBinding() == null || outputs == null) {
+            return;
+        }
+        for (String outputKey : com.travel.domain.memory.SupervisorResultLedger.NODE_TO_OUTPUT_KEY.values()) {
+            if (alreadyRecorded != null && alreadyRecorded.contains(outputKey)) {
+                continue;
+            }
+            recordQualifiedOutput(outputKey, outputs.get(outputKey), scope);
+        }
+    }
+
+    /** CW-A2b：单键合格产物台账记录（供叶完成点回调与批量收口共用，质量门逐字保留；实际写入返回 true）。 */
+    static boolean recordQualifiedOutput(String outputKey, Object raw, TurnScope scope) {
+        if (scope == null || outputKey == null || raw == null) {
+            return false;
+        }
         var ledger = scope.ledger();
         var binding = scope.resumeBinding();
         if (ledger == null || binding == null) {
-            return;
+            return false;
         }
         String sessionId = binding.sessionId();
         String cmid = binding.clientMessageId();
         if (sessionId == null || sessionId.isBlank() || cmid == null || cmid.isBlank()) {
-            return;
+            return false;
         }
-        for (String outputKey : com.travel.domain.memory.SupervisorResultLedger.NODE_TO_OUTPUT_KEY.values()) {
-            Object raw = outputs.get(outputKey);
-            if (raw == null) {
-                continue;
-            }
-            String text = raw instanceof org.springframework.ai.chat.messages.AssistantMessage am
-                    ? am.getText() : String.valueOf(raw);
-            if (text == null || text.isBlank()) {
-                continue;
-            }
-            if (com.travel.domain.agent.support.DegradeMarkers.MARKERS.stream().anyMatch(text::contains)) {
-                continue; // 降级文案不入库
-            }
-            if ("routePlan".equals(outputKey) && !com.travel.domain.agent.render.SupervisorResponseSupport.isWellFormedRoutePlan(text)) {
-                continue;
-            }
-            if ("attractions".equals(outputKey) && !isNonEmptyJsonArray(text)) {
-                continue;
-            }
-            if ("budgetEstimate".equals(outputKey) && !isJsonWithoutErrorKey(text)) {
-                continue;
-            }
-            ledger.record(sessionId, cmid, outputKey, text);
+        String text = raw instanceof org.springframework.ai.chat.messages.AssistantMessage am
+                ? am.getText() : String.valueOf(raw);
+        if (text == null || text.isBlank()) {
+            return false;
         }
+        if (com.travel.domain.agent.support.DegradeMarkers.MARKERS.stream().anyMatch(text::contains)) {
+            return false; // 降级文案不入库
+        }
+        if ("routePlan".equals(outputKey) && !com.travel.domain.agent.render.SupervisorResponseSupport.isWellFormedRoutePlan(text)) {
+            return false;
+        }
+        if ("attractions".equals(outputKey) && !isNonEmptyJsonArray(text)) {
+            return false;
+        }
+        if ("budgetEstimate".equals(outputKey) && !isJsonWithoutErrorKey(text)) {
+            return false;
+        }
+        ledger.record(sessionId, cmid, outputKey, text);
+        return true;
     }
 
     /** CM-A7：非空 JSON 数组判定（attractions 合格面；围栏剥离+解析容错，非法=不合格）。 */

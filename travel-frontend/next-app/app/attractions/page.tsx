@@ -20,11 +20,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
-
-const typeLabels: Record<string, string> = {
-  CULTURE: '文化', NATURE: '自然', FOOD: '美食',
-  SHOPPING: '购物', FAMILY: '亲子', LEISURE: '休闲',
-};
+import { attractionTypeLabelsSnapshot, useMetaOptions } from '@/lib/meta-options';
 
 const ragTypes = [
   { value: 'auto', label: '智能路由（自动选择最优策略）' },
@@ -59,7 +55,7 @@ function AttractionCard({ item, onOpen }: { item: Attraction; onOpen: (a: Attrac
         <h3 className="font-semibold mb-1">{item.name}</h3>
         <div className="flex items-center gap-2 text-xs text-ink-faint mb-2">
           <MapPin className="h-3 w-3" /> {item.city}
-          <Badge tone="brand">{typeLabels[item.type] || item.type}</Badge>
+          <Badge tone="brand">{attractionTypeLabelsSnapshot()[item.type] || item.type}</Badge>
         </div>
         <p className="text-sm text-ink-secondary line-clamp-2 mb-2">{item.description}</p>
         <div className="flex items-center gap-3 text-xs">
@@ -127,7 +123,7 @@ function AttractionDetailDialog({
           <h2 className="text-xl font-bold mb-1 pr-8">{detail.name}</h2>
           <div className="flex items-center gap-2 text-xs text-ink-faint mb-3">
             <MapPin className="h-3 w-3" /> {detail.city}
-            <Badge tone="brand">{typeLabels[detail.type] || detail.type}</Badge>
+            <Badge tone="brand">{attractionTypeLabelsSnapshot()[detail.type] || detail.type}</Badge>
             <span className="flex items-center gap-0.5">
               <Star className="h-3 w-3 text-yellow-400" /> {detail.rating}
             </span>
@@ -160,6 +156,7 @@ function AttractionDetailDialog({
 }
 
 export default function AttractionsPage() {
+  useMetaOptions();
   const [query, setQuery] = useState('');
   const [ragType, setRagType] = useState('auto');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -423,7 +420,7 @@ export default function AttractionsPage() {
             </div>
             <div className="max-w-[12rem]">
               <PagedSingleSelect
-                options={Object.entries(typeLabels).map(([value, label]) => ({ value, label }))}
+                options={Object.entries(attractionTypeLabelsSnapshot()).map(([value, label]) => ({ value, label }))}
                 value={typeFilter}
                 onChange={onTypeChange}
                 placeholder="全部类型"

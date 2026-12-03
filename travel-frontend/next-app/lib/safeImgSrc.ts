@@ -23,10 +23,13 @@ export function safeImgSrc(src: string | undefined | null): string | null {
   if (!src) return null;
   const trimmed = src.trim();
   if (!trimmed) return null;
+  // CW-S1：反斜杠先行归一为 /，拒绝 //host 与 /\host 协议相对逃逸面
+  const normalized = trimmed.replace(/\\/g, '/');
+  if (normalized.startsWith('//')) return null;
   // CR-B3：data: → 仅 data:image/ 前缀放行（data:text/html 等脚本载体面闭合）；
-  // 相对路径（/ 开头）放行不变
+  // 相对路径（单 / 开头）放行不变
   if (/^data:image\//i.test(trimmed)) return trimmed;
-  if (/^\//.test(trimmed)) return trimmed;
+  if (/^\/(?!\/)/.test(normalized)) return normalized;
   // 域白名单：MinIO 图床
   for (const host of minioHosts()) {
     if (trimmed.toLowerCase().startsWith(`${host.toLowerCase()}/`)) return trimmed;

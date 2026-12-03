@@ -38,7 +38,7 @@ import com.travel.planning.workflow.ItineraryTaskSnapshotPort;
 import com.travel.planning.workflow.TravelWorkflowBuilder;
 import com.agentic.framework.gateway.core.GatewayException;
 import com.agentic.framework.gateway.core.ModelRegistry;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.UserMessage;

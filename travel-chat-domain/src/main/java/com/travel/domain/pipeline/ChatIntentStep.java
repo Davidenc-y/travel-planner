@@ -30,13 +30,20 @@ public class ChatIntentStep implements ChatPipelineStep {
      */
     public ChatIntent classify(String sessionId, Long userId, String message) {
         ChatIntent intent = chatIntentClassifier.classify(message);
+        fillTraceIdentity(userId, sessionId, intent);
+        return intent;
+    }
+
+    /** CW-F3（#137）：在追溯上下文激活时回填 user/session/意图路径（供分类步与断点恢复分支共用）。 */
+    public static void fillTraceIdentity(Long userId, String sessionId, ChatIntent intent) {
         if (TraceContext.active()) {
             TraceContext.Holder h = TraceContext.current();
             h.trace.setUserId(userId);
             h.trace.setSessionId(sessionId);
-            h.addPath(intent.name().toLowerCase());
+            if (intent != null) {
+                h.addPath(intent.name().toLowerCase());
+            }
         }
-        return intent;
     }
 
     /** CJ-B3 试点：管线统一入口——委托 classify（CJ-B4 收编锚：原方法保持 public 不降级），

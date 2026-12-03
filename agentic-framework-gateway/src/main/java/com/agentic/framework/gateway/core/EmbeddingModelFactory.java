@@ -1,15 +1,12 @@
 package com.agentic.framework.gateway.core;
 
-import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
-import com.alibaba.cloud.ai.dashscope.embedding.DashScopeEmbeddingModel;
-import com.alibaba.cloud.ai.dashscope.embedding.DashScopeEmbeddingOptions;
-import org.springframework.ai.document.MetadataMode;
+import com.agentic.framework.gateway.spi.EmbeddingModelProvider;
 import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.openai.OpenAiEmbeddingModel;
-import org.springframework.ai.openai.OpenAiEmbeddingOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.core.env.Environment;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.ServiceLoader;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -37,29 +34,85 @@ public class EmbeddingModelFactory {
         return cache.computeIfAbsent(descriptor, d -> build(d, environment));
     }
 
+    /** CW-H4 + CW 审计修复：清理不在活跃集合中的陈旧 EmbeddingModel 缓存条目，并对 AutoCloseable 调 close。 */
+    public int evictStale(java.util.Set<ModelDescriptor> activeDescriptors) {
+        if (activeDescriptors == null || activeDescriptors.isEmpty()) {
+            int n = cache.size();
+            for (EmbeddingModel m : cache.values()) {
+                closeQuietly(m);
+            }
+            cache.clear();
+            return n;
+        }
+        int evicted = 0;
+        for (ModelDescriptor key : cache.keySet()) {
+            if (!activeDescriptors.contains(key)) {
+                EmbeddingModel removed = cache.remove(key);
+                if (removed != null) {
+                    closeQuietly(removed);
+                    evicted++;
+                }
+            }
+        }
+        return evicted;
+    }
+
+    private static void closeQuietly(EmbeddingModel m) {
+        if (m instanceof AutoCloseable c) {
+            try {
+                c.close();
+            } catch (Exception ignored) {
+                // fail-open
+            }
+        }
+    }
+
+    private static volatile List<EmbeddingModelProvider> spiProviders;
+
+    /** CW 审计修复：使用类自身 ClassLoader + 单 Provider 容错 + 禁缓存空表。 */
+    private static List<EmbeddingModelProvider> loadSpiProviders() {
+        List<EmbeddingModelProvider> cached = spiProviders;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (EmbeddingModelFactory.class) {
+            if (spiProviders != null) {
+                return spiProviders;
+            }
+            List<EmbeddingModelProvider> list = new ArrayList<>();
+            java.util.Iterator<EmbeddingModelProvider> it =
+                    ServiceLoader.load(EmbeddingModelProvider.class,
+                            EmbeddingModelFactory.class.getClassLoader()).iterator();
+            while (true) {
+                try {
+                    if (!it.hasNext()) {
+                        break;
+                    }
+                    list.add(it.next());
+                } catch (java.util.ServiceConfigurationError | LinkageError ignored) {
+                    // 单一可选厂商 SDK 缺失时跳过，不击穿其余 Provider
+                }
+            }
+            if (!list.isEmpty()) {
+                spiProviders = List.copyOf(list);
+                return spiProviders;
+            }
+            return List.of();
+        }
+    }
+
     private EmbeddingModel build(ModelDescriptor descriptor, Environment environment) {
         String apiKey = resolveKey(descriptor, environment);
         if (apiKey == null) {
             return null; // fail-closed：key 解析空=不构建（computeIfAbsent null=不落映射，obtain 返 null）
         }
-        Integer dims = descriptor.dimensions() == null ? 1536 : descriptor.dimensions();
-        if (descriptor.provider() == ModelProviderType.OPENAI_COMPATIBLE) {
-            OpenAiApi api = OpenAiApi.builder()
-                    .baseUrl(ChatModelFactory.normalizeOpenAiBaseUrl(descriptor.baseUrl()))
-                    .apiKey(apiKey)
-                    .build();
-            OpenAiEmbeddingOptions opts = OpenAiEmbeddingOptions.builder()
-                    .model(descriptor.key())
-                    .dimensions(dims)
-                    .build();
-            return new OpenAiEmbeddingModel(api, MetadataMode.EMBED, opts);
+        String pType = descriptor.provider() == null ? null : descriptor.provider().name();
+        for (EmbeddingModelProvider p : loadSpiProviders()) {
+            if ((pType != null && pType.equals(p.type())) && p.supports(descriptor)) {
+                return p.create(descriptor, apiKey);
+            }
         }
-        DashScopeApi api = DashScopeApi.builder().apiKey(apiKey).build();
-        DashScopeEmbeddingOptions opts = DashScopeEmbeddingOptions.builder()
-                .model(descriptor.key())
-                .dimensions(dims)
-                .build();
-        return new DashScopeEmbeddingModel(api, MetadataMode.EMBED, opts);
+        throw new IllegalStateException("No EmbeddingModelProvider SPI found for provider: " + descriptor.provider());
     }
 
     /** key 解析（env property 优先→系统环境；双双缺失=null=fail-closed 由调用方定策略）。 */

@@ -25,6 +25,11 @@ public class EtlTaskServiceImpl implements EtlTaskService {
 
     @Override
     public EtlTask create(String taskType, int total, Long operatorId) {
+        return create(taskType, total, operatorId, null, null);
+    }
+
+    @Override
+    public EtlTask create(String taskType, int total, Long operatorId, String targetType, Long targetId) {
         EtlTask task = new EtlTask();
         task.setTaskId(UUID.randomUUID().toString());
         task.setTaskType(taskType);
@@ -33,10 +38,24 @@ public class EtlTaskServiceImpl implements EtlTaskService {
         task.setDone(0);
         task.setFailed(0);
         task.setOperatorId(operatorId);
+        // CW-D2a：任务中心目标面
+        task.setTargetType(targetType);
+        task.setTargetId(targetId);
         task.setCreatedAt(LocalDateTime.now());
         task.setUpdatedAt(LocalDateTime.now());
         taskMapper.insert(task);
         return task;
+    }
+
+    @Override
+    public com.travel.knowledge.dto.TaskPage page(com.travel.knowledge.dto.TaskQuery q) {
+        long current = Math.max(1, q.getPage());
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<java.util.Map<String, Object>> p =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(current, q.getSize());
+        com.baomidou.mybatisplus.core.metadata.IPage<java.util.Map<String, Object>> result =
+                taskMapper.selectTaskPage(p, q);
+        return new com.travel.knowledge.dto.TaskPage(
+                result.getTotal(), current, q.getSize(), result.getRecords());
     }
 
     @Override
@@ -52,7 +71,11 @@ public class EtlTaskServiceImpl implements EtlTaskService {
         EtlTask task = require(taskId);
         task.setDone(safe(task.getDone()) + 1);
         if (settled(task)) {
-            task.setStatus(EtlTask.STATUS_SUCCESS);
+            // CW-F2（#144）：曾有失败时到位终态为 PARTIAL（原无条件 SUCCESS 覆盖失败记录）
+            task.setStatus(safe(task.getFailed()) > 0
+                    ? EtlTask.STATUS_PARTIAL : EtlTask.STATUS_SUCCESS);
+            // CW-D3：到位写终态时间
+            task.setFinishedAt(LocalDateTime.now());
         }
         task.setUpdatedAt(LocalDateTime.now());
         taskMapper.updateById(task);
@@ -62,10 +85,16 @@ public class EtlTaskServiceImpl implements EtlTaskService {
     public void recordFailure(String taskId, String error) {
         EtlTask task = require(taskId);
         task.setFailed(safe(task.getFailed()) + 1);
+        // CW-D3：稳定机器码 + 用户文案（技术细节留在 error 原文）
+        com.travel.common.enums.TaskErrorCode tec =
+                com.travel.common.enums.TaskErrorCode.classify(error);
+        task.setErrorCode(tec.code());
+        task.setUserMessage(tec.getUserMessage());
         if (settled(task)) {
             // 到位判定：failed>0 → PARTIAL；done==0 → FAILED
             task.setStatus(safe(task.getDone()) > 0
                     ? EtlTask.STATUS_PARTIAL : EtlTask.STATUS_FAILED);
+            task.setFinishedAt(LocalDateTime.now());
         }
         task.setError(truncate(error));
         task.setUpdatedAt(LocalDateTime.now());

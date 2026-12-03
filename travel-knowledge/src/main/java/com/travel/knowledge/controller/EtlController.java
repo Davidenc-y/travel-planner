@@ -153,11 +153,24 @@ public class EtlController {
     public R<EtlTaskView> getTask(@org.springframework.web.bind.annotation.PathVariable String taskId) {
         com.travel.knowledge.entity.EtlTask task = etlTaskService.get(taskId);
         if (task == null) {
-            return R.fail(40404, "任务不存在: " + taskId);
+            // CW-D3：不存在的码位归位 TASK_NOT_FOUND(40405)
+            return R.fail(com.travel.common.exception.ErrorCode.TASK_NOT_FOUND.getCode(),
+                    "任务不存在: " + taskId);
         }
         return R.ok(new EtlTaskView(task.getTaskId(), task.getTaskType(), task.getStatus(),
                 task.getTotal(), task.getDone(), task.getFailed(), task.getError(),
-                task.getCreatedAt(), task.getUpdatedAt()));
+                task.getErrorCode(), task.getUserMessage(), task.getStage(),
+                task.getTargetType(), task.getTargetId(),
+                task.getCreatedAt(), task.getUpdatedAt(), task.getFinishedAt()));
+    }
+
+    /**
+     * CW-D2b：任务中心列表（internal-token 保护前缀 /api/v1/etl/** 内；分页+过滤）。
+     */
+    @org.springframework.web.bind.annotation.GetMapping("/tasks")
+    public R<com.travel.knowledge.dto.TaskPage> listTasks(
+            @org.springframework.web.bind.annotation.ModelAttribute com.travel.knowledge.dto.TaskQuery q) {
+        return R.ok(etlTaskService.page(q));
     }
 
     /**
@@ -225,10 +238,13 @@ public class EtlController {
         }
     }
 
-    /** CV-B3：任务进度视图（端点出参形状；record 面最小）。 */
+    /** CV-B3 / CW-D3：任务进度视图（端点出参形状；新增任务中心六面）。 */
     public record EtlTaskView(String taskId, String taskType, String status, Integer total,
                               Integer done, Integer failed, String error,
-                              java.time.LocalDateTime createdAt, java.time.LocalDateTime updatedAt) {
+                              String errorCode, String userMessage, String stage,
+                              String targetType, Long targetId,
+                              java.time.LocalDateTime createdAt, java.time.LocalDateTime updatedAt,
+                              java.time.LocalDateTime finishedAt) {
     }
 
     @PostMapping("/unindexed")
@@ -362,8 +378,7 @@ public class EtlController {
      */
     private void requireImportPathAllowed(String filePath) {
         if (importBaseDir == null || importBaseDir.isBlank()) {
-            throw new com.travel.common.exception.BusinessException(
-                    40302, "数据导入目录未配置，导入功能已关闭");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.ETL_IMPORT_DIR_NOT_CONFIGURED);
         }
         try {
             java.nio.file.Path base = java.nio.file.Paths.get(importBaseDir).toRealPath();
@@ -374,11 +389,25 @@ public class EtlController {
                 requested = requested.toRealPath();
             }
             if (!requested.startsWith(base)) {
-                throw new com.travel.common.exception.BusinessException(
-                        40302, "数据文件必须位于配置的导入目录内");
+                throw new com.travel.common.exception.BusinessException(ErrorCode.ETL_FILE_OUT_OF_BASE);
             }
         } catch (java.io.IOException e) {
-            throw new com.travel.common.exception.BusinessException(ErrorCode.MODEL_UNAVAILABLE, "导入目录不可用");
+            throw new com.travel.common.exception.BusinessException(ErrorCode.ETL_DIR_UNAVAILABLE);
         }
+    }
+
+    /** CW-B5（#43）：导入链就绪探针（内部令牌保护；不回显路径）。configured=白名单已配置；dirAvailable=目录可解析。 */
+    @org.springframework.web.bind.annotation.GetMapping("/import/readiness")
+    public com.travel.common.result.R<java.util.Map<String, Object>> importReadiness() {
+        boolean configured = importBaseDir != null && !importBaseDir.isBlank();
+        boolean available = false;
+        if (configured) {
+            try {
+                available = java.nio.file.Files.isDirectory(java.nio.file.Paths.get(importBaseDir).toRealPath());
+            } catch (java.io.IOException ignored) {
+                available = false;
+            }
+        }
+        return com.travel.common.result.R.ok(java.util.Map.of("configured", configured, "dirAvailable", available));
     }
 }

@@ -30,7 +30,7 @@ import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
 import com.agentic.framework.core.guard.CircuitBreaker;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import com.travel.domain.service.support.NodeOutputDegradeFilter;
 import com.travel.domain.agent.support.DestinationContext;
 import com.travel.domain.memory.SupervisorResultLedger;
@@ -232,18 +232,22 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             // NodeOutput 首事件仅回退层有效。
             boolean deterministicHit = false;
             if (graphExecutor != null) {
-                // CR-A8 后半：seed 同构透传——resumeSeed 非空轮经既有字段通路注入（阻塞面同构：
-                // invokeParallel CM-A8 短路读取 resumeBinding.seed()）；clientMessageId 无独立形参
-                // =sessionId 键面（T-5c 语义：seed 键匹配即短路，clientMessageId 仅审计溯源面）。
-                // 并发暴露注：共享字段通道=阻塞面既有设计（CM-A7），审计面知悉。
-                // CV-A8a（#71 参数化）：请求域 scope 直传——种子非空=重试轮绑定种子；种子空=
-                // 非重试轮绑定 null（无残留短路面，共享字段通道已删）
+                // CW-A1（#138 根因①②⑤）：台账接线——binding 在 cmid 非空时恒建（seed 取空 Map=
+                // 非重试轮零短路面，invokeParallel 的 seed 过滤对空 Map 与 null 等价）；
+                // clientMessageId 取 cancel.clientMessageId()（与 StreamOrchestrationCoordinator.loadAll
+                // 及本类 clear 同键——此前误填 sessionId）；ledger 仅在开关开且实例在场时下发。
+                String turnCmid = cancel == null ? null : cancel.clientMessageId();
+                boolean hasCmid = turnCmid != null && !turnCmid.isBlank();
+                boolean hasSeed = resumeSeed != null && !resumeSeed.isEmpty();
+                boolean ledgerOn = resumeLedgerEnabled && resultLedger != null;
                 com.travel.domain.memory.ResumeBinding turnBinding =
-                        (resumeSeed != null && !resumeSeed.isEmpty())
-                                ? new com.travel.domain.memory.ResumeBinding(sessionId, sessionId, resumeSeed)
+                        (hasCmid || hasSeed)
+                                ? new com.travel.domain.memory.ResumeBinding(sessionId,
+                                        hasCmid ? turnCmid : sessionId,
+                                        hasSeed ? resumeSeed : java.util.Map.of())
                                 : null;
                 SupervisorGraphExecutor.TurnScope turnScope =
-                        new SupervisorGraphExecutor.TurnScope(turnBinding, null);
+                        new SupervisorGraphExecutor.TurnScope(turnBinding, ledgerOn ? resultLedger : null);
                 try {
                     Optional<OverAllState> deterministic = graphExecutor.dispatchGraph(
                             supervisor, userInput, config,
@@ -256,9 +260,10 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                         deterministicHit = true;
                     }
                 } catch (Exception deterministicFailure) {
-                    // CV-A8a（op4）：中断不回退——TIE 直抛（回退 vendor Flux=中断轮继续烧预算）；
+                    // CV-A8a（op4）/ CW-A4：中断不回退——按根因解包 TIE 直抛（回退 vendor Flux=中断轮继续烧预算）；
                     // 其余异常保持回退旧行为
-                    if (deterministicFailure instanceof com.agentic.framework.stream.cancellation.TurnInterruptedException tie) {
+                    if (com.agentic.framework.workflow.supervisor.ReactiveBlockSupport.findRootCause(deterministicFailure)
+                            instanceof com.agentic.framework.stream.cancellation.TurnInterruptedException tie) {
                         throw tie;
                     }
                     log.warn("[StreamDeterministic] 确定性相失败回退 vendor Flux: {}",

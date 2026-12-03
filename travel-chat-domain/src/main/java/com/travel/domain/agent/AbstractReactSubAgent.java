@@ -55,7 +55,7 @@ public abstract class AbstractReactSubAgent {
                     .name(name())
                     .model(model())
                     .description(description())
-                    .systemPrompt(systemPrompt())
+                    .systemPrompt(systemPrompt() + "\n" + com.agentic.framework.core.content.UserFence.systemNote())
                     .instruction(instruction())
                     .outputKey(outputKey());
             List<ToolCallback> tools = tools();

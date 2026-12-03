@@ -68,6 +68,15 @@ public class ItineraryWritebackProperties {
     @Min(1) private int cityNameMinLen = 2;
     @Min(1) private int cityNameMaxLen = 4;
 
+    /** CW-B3（#139）：写回证据模式（legacy=仅显式行程/修改词；additive-delta=地点名词×增量词且候选有新增）。 */
+    private String writebackEvidenceMode = "legacy";
+    /** CW-B3：写回证据地点名词表（普通业务词，非守卫词表）。 */
+    private List<String> writebackEvidencePlaceWords = List.of(
+            "景点", "地方", "附近", "周边", "公园", "博物馆", "寺", "湖", "山", "街", "路", "区", "广场", "园");
+    /** CW-B3：写回证据增量推荐词表（普通业务词，非守卫词表）。 */
+    private List<String> writebackEvidenceAdditiveWords = List.of(
+            "再", "多", "推荐", "补充", "几个", "一些", "还", "其他", "适合", "好玩");
+
     // ---------------- 解析器（M18-2：词表与算法同处，供回写/天气注入共用） ----------------
 
     private transient java.util.regex.Pattern pDaysDigit;

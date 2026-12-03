@@ -61,12 +61,6 @@
             "name": "agentic.ai.legacy.multimodal-model-prefixes",
             "type": "java.util.List<java.lang.String>",
             "description": "CV-H1①：multimodal 端点前缀族（框架缺省空=业务 yml 承载 qwen3.8）"
-        },
-        {
-            "name": "agentic.ai.legacy.api-key-env-name",
-            "type": "java.lang.String",
-            "description": "CV-H1①：键链环境变量名（缺省 DASHSCOPE_API_KEY=现值等价）",
-            "defaultValue": "DASHSCOPE_API_KEY"
         }
     ]
 }

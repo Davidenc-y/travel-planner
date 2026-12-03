@@ -139,3 +139,42 @@ export const adminAttractionApi = {
   consistency: () =>
     planningApi.get<R<Record<string, unknown>>>('/api/v1/admin/attractions/consistency'),
 };
+
+/** CW-D5a：任务中心视图（camelCase；后端 AdminTaskController/EtlTaskView 对齐）。 */
+export interface TaskView {
+  taskId: string;
+  taskType?: string;
+  status?: string;
+  total?: number;
+  done?: number;
+  failed?: number;
+  error?: string;
+  errorCode?: string;
+  userMessage?: string;
+  stage?: string;
+  targetType?: string;
+  targetId?: number;
+  targetName?: string;
+  operatorId?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  finishedAt?: string;
+}
+
+/** CW-D5a：任务中心 API（list/get/tasksByIds/retry；代理 planning /api/v1/admin/tasks）。 */
+export const adminTaskApi = {
+  list: (params: { status?: string; type?: string; page?: number; size?: number }) =>
+    planningApi.get<R<{ total: number; page: number; size: number; rows: TaskView[] }>>(
+      '/api/v1/admin/tasks',
+      { params },
+    ),
+  get: (taskId: string) =>
+    planningApi.get<R<TaskView>>(`/api/v1/admin/tasks/${encodeURIComponent(taskId)}`),
+  tasksByIds: (ids: string[]) =>
+    planningApi.post<R<{ total: number; page: number; size: number; rows: TaskView[] }>>(
+      '/api/v1/admin/tasks/batch',
+      { ids },
+    ),
+  retry: (taskId: string) =>
+    planningApi.post<R<{ taskId: string }>>(`/api/v1/admin/tasks/${encodeURIComponent(taskId)}/retry`),
+};

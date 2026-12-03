@@ -45,4 +45,8 @@ public interface KnowledgeClient extends KnowledgeServiceContract {
      */
     @PostMapping("/api/v1/structquery/query")
     R<Map<String, Object>> structQueryQuery(@RequestBody Map<String, Object> body);
+
+    /** CW-C5a + 审计修复：确定性 StructQuerySpec 直入执行端点（跳过 NL，内部令牌拦截面已覆盖 /api/v1/structquery/**）。 */
+    @PostMapping("/api/v1/structquery/execute")
+    R<Map<String, Object>> structQueryExecute(@RequestBody Map<String, Object> body);
 }

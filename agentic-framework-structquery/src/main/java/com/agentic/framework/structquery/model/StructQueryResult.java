@@ -3,14 +3,14 @@ package com.agentic.framework.structquery.model;
 import java.util.List;
 import java.util.Map;
 
-/** CN-D4b：结构化查询结果（02 §五 D4b 骨架逐字誊写；before/after/unknown=审计三计数）。 */
+/** CN-D4b / CW-C3：结构化查询结果（before/after/unknown=审计三计数；新增 complete/truncated/ordering）。 */
 public record StructQueryResult(List<Row> rows, int beforeCount, int afterCount, int unknownCount,
-                                String compiler) {
+                                String compiler, boolean complete, boolean truncated, String ordering) {
+
+    /** 兼容既有 5 参构造（缺省 complete=true, truncated=false, ordering=""）。 */
+    public StructQueryResult(List<Row> rows, int beforeCount, int afterCount, int unknownCount, String compiler) {
+        this(rows, beforeCount, afterCount, unknownCount, compiler, true, false, "");
+    }
 
     public record Row(String id, Map<String, Object> fields) {}
-
-    /** CN-D6：超时面空结果（审计落点用；rows 空+unknown=-1=非正常计数语义）。 */
-    public static StructQueryResult timeoutFace() {
-        return new StructQueryResult(List.of(), 0, 0, -1, "timeout");
-    }
 }

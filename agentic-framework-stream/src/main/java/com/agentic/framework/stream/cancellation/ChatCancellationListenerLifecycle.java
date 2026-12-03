@@ -26,10 +26,16 @@ public class ChatCancellationListenerLifecycle implements SmartLifecycle, Runnab
 
     private final RedisMessageListenerContainer container;
     private final long retryMillis;
-    private final ScheduledExecutorService scheduler =
-            AgenticExecutors.createScheduled("workflow-chatcancel-pubsub", 1);
+    private volatile ScheduledExecutorService scheduler;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean connected = new AtomicBoolean(false);
+
+    private synchronized ScheduledExecutorService ensureScheduler() {
+        if (scheduler == null || scheduler.isShutdown()) {
+            scheduler = AgenticExecutors.createScheduled("stream-chatcancel-pubsub", 1);
+        }
+        return scheduler;
+    }
 
     public ChatCancellationListenerLifecycle(RedisMessageListenerContainer container) {
         this(container, DEFAULT_RETRY_MILLIS);
@@ -43,7 +49,8 @@ public class ChatCancellationListenerLifecycle implements SmartLifecycle, Runnab
     @Override
     public void start() {
         if (running.compareAndSet(false, true)) {
-            scheduler.execute(this);
+            connected.set(false);
+            ensureScheduler().execute(this);
         }
     }
 
@@ -66,14 +73,23 @@ public class ChatCancellationListenerLifecycle implements SmartLifecycle, Runnab
             } catch (Exception stopErr) {
                 log.warn("[CancellationPub] 停止未就绪订阅容器失败: {}", stopErr.getMessage());
             }
-            scheduler.schedule(this, retryMillis, TimeUnit.MILLISECONDS);
+            ScheduledExecutorService s = this.scheduler;
+            if (running.get() && s != null && !s.isShutdown()) {
+                s.schedule(this, retryMillis, TimeUnit.MILLISECONDS);
+            }
         }
     }
 
     @Override
     public void stop() {
         running.set(false);
-        scheduler.shutdownNow();
+        connected.set(false);
+        ScheduledExecutorService s = this.scheduler;
+        this.scheduler = null;
+        if (s != null) {
+            s.shutdownNow();
+        }
+        com.agentic.framework.core.exec.ExecutorRegistry.unregister("stream-chatcancel-pubsub");
         if (container.isRunning()) {
             try {
                 container.stop();

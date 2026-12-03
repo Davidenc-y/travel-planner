@@ -49,6 +49,8 @@ travel:
     # CJ-audit2：357→371（HK/MO 并入终态）；city-adcodes 映射由
     # generate_city_adcodes.py 按本清单生成=审计段实弹）
     amap:
+      # CW-G1b：无 profile 运行时爬虫主源可达（通过 env 注入，不硬编码）
+      web-api-key: ${AMAP_WEB_API_KEY:}
       # CQ-E2：兜底类型/标签 committed 载体（AmapTextSource:349/:325/:330 字面平移值等价；
       # 缺键=使用面 ISE 显性失败同面）+types 缺省上移 committed（CrawlProperties:129 码内
       # 缺省保留=删键回退码内同值）
@@ -100,7 +102,11 @@ springdoc:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
 
-# CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
+# CR-C1 + CW 审计修复（V5）：补齐点分基线键
 agentic:
   common:
     prod-required-keys: CRAWL_REDIS_HOST
+    prod-required:
+      base: NACOS_ADDR
+      dev-defaults: localhost,127.0.0.1
+      forbidden-prefixes: "192.168."

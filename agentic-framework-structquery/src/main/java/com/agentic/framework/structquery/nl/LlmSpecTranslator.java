@@ -325,6 +325,15 @@ public class LlmSpecTranslator implements SpecTranslator {
                 if (fs.range() != null) {
                     sb.append(" range=").append(fs.range());
                 }
+                if (fs.aggOps() != null && !fs.aggOps().isEmpty()) {
+                    sb.append(" aggOps=").append(fs.aggOps());
+                }
+                if (fs.valueContract() != null && !fs.valueContract().isBlank()) {
+                    sb.append(" contract=").append(fs.valueContract());
+                }
+                if (fs.dictionary() != null && !fs.dictionary().isBlank()) {
+                    sb.append(" dict=").append(fs.dictionary());
+                }
                 if (desc != null) {
                     sb.append(" // ").append(desc);
                 }
@@ -343,10 +352,38 @@ public class LlmSpecTranslator implements SpecTranslator {
         }
         String note = repairNote == null || repairNote.isBlank() ? ""
                 : "Previous attempt rejected: " + repairNote + ". Fix it.\n";
+        String notesBlock = formatPromptNotes(promptNotes);
+        String fencedQuestion = questionFence == null ? question : questionFence.apply(question);
         return tpl.replace("{{schemaBlock}}", schemaBlock)
-                .replace("{{question}}", question)
+                .replace("{{question}}", fencedQuestion == null ? "" : fencedQuestion)
                 .replace("{{hints}}", String.valueOf(hints))
-                .replace("{{repairNote}}", note);
+                .replace("{{repairNote}}", note)
+                .replace("{{promptNotes}}", notesBlock);
+    }
+
+    /** CW-C6：业务规则外置（promptNotes）与问句围栏（questionFence），缺省空/恒等。 */
+    private List<String> promptNotes = List.of();
+    private java.util.function.UnaryOperator<String> questionFence = java.util.function.UnaryOperator.identity();
+
+    public void setPromptNotes(List<String> promptNotes) {
+        this.promptNotes = promptNotes == null ? List.of() : List.copyOf(promptNotes);
+    }
+
+    public void setQuestionFence(java.util.function.UnaryOperator<String> questionFence) {
+        this.questionFence = questionFence == null ? java.util.function.UnaryOperator.identity() : questionFence;
+    }
+
+    private static String formatPromptNotes(List<String> notes) {
+        if (notes == null || notes.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String line : notes) {
+            if (line != null && !line.isBlank()) {
+                sb.append("- ").append(line.trim()).append('\n');
+            }
+        }
+        return sb.toString();
     }
 
     // ===== 工具面 =====

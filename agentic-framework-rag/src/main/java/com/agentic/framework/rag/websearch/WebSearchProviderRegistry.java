@@ -89,14 +89,6 @@ public class WebSearchProviderRegistry {
             return Optional.empty();
         }
         var providers = properties.enabledProviders();
-        if (providers.isEmpty() && (properties.getProviders() == null
-                || properties.getProviders().isEmpty())) {
-            WebSearchPort legacy = available.get("duckduckgo");
-            if (legacy != null && properties.isProviderEnabled("duckduckgo")) {
-                return legacy.search(query);
-            }
-            return Optional.empty();
-        }
         if (providers.isEmpty()) {
             log.warn("[WebSearch] 总开关开启但无 enabled 搜索源，返回 empty");
             return Optional.empty();

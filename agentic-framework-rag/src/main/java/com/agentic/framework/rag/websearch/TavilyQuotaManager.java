@@ -152,7 +152,7 @@ public class TavilyQuotaManager {
                     used, monthlyCreditLimit);
         }
         if (used == monthlyWarnThreshold) {
-            log.warn("[TavilyQuota] 月度预警线: 已用 {}/{} credits, 降级生效: 暂停description批量补全",
+            log.warn("[TavilyQuota] 月度预警线: 已用 {}/{} credits, 降级生效: 暂停批量补全",
                     used, monthlyCreditLimit);
         }
         if (used >= monthlyCreditLimit) {

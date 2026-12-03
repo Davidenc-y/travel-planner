@@ -4,7 +4,7 @@ import com.alibaba.cloud.ai.graph.agent.interceptor.ModelCallHandler;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelInterceptor;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelRequest;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelResponse;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import com.agentic.framework.trace.core.TraceGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,9 +59,13 @@ public class ModelRouteInterceptor extends ModelInterceptor {
         if (!(modelValue instanceof String model) || model.isBlank()) {
             return handler.call(request);
         }
-        // M8-9k：优先把请求级模型写入请求 options（随请求对象传递，与线程/懒执行无关）；
-        // options 可能为 null（如无工具的主 Agent），失败也不阻断，由下方 ThreadLocal 通道兜底。
-        applyModelToOptions(request, model);
+        // CW-H6：每请求覆盖只作用 main——路由角色为 light/mid 时不写入 options（保留 metadata/ThreadLocal 记录）
+        Object roleVal = context.get("role");
+        boolean isAuxRole = roleVal instanceof String rs
+                && ("light".equalsIgnoreCase(rs) || "mid".equalsIgnoreCase(rs));
+        if (!isAuxRole) {
+            applyModelToOptions(request, model);
+        }
         AtomicReference<String> routedRef = new AtomicReference<>();
         ModelResponse response = ModelRoutingContext.runWith(model, () -> {
             // 同步/阻塞路径：模型调用发生在 handler.call 内，runWith 直接覆盖

@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import com.travel.planning.util.auth.RequirePermission;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -41,6 +42,7 @@ public class AdminCacheController {
         return RedisKeyRegistry.expand(e.pattern(), RedisKeyRegistry.resolveNamespace(environment));
     }
 
+    @RequirePermission("cache:view")
     @GetMapping("/caches")
     public Map<String, Object> listCaches() {
         Long userId = AuthUtils.resolveUserId();
@@ -81,6 +83,7 @@ public class AdminCacheController {
         return result;
     }
 
+    @RequirePermission("cache:purge")
     @DeleteMapping("/caches/{index}/evict")
     public Map<String, Object> evictByIndex(@PathVariable int index) {
         Long userId = AuthUtils.resolveUserId();

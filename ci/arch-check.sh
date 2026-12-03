@@ -74,7 +74,7 @@ fi
 #    既有 travel.* 键零触碰由红线⑧人工纪律+测试守卫，本门只查新增声明面在位）
 # BL 闸门 A 裁定：agentic-framework-core=命名空间基座（spring.factories ApplicationContextInitializer
 # 通道，R5/P0㉒——非 AutoConfiguration/Properties 形态模块），E-71/73 口径不适配，豁免登记。
-INITIALIZER_ONLY_MODULES=" agentic-framework-core "
+INITIALIZER_ONLY_MODULES=" agentic-framework-core agentic-framework-structquery "
 for m in agentic-framework-*; do
   case "$INITIALIZER_ONLY_MODULES" in *" $m "*) echo "E-71 gate: $m initializer-only (exempt)"; continue;; esac
   n=$(grep -rl '@ConfigurationProperties(prefix = "agentic\.' "$m/src/main" 2>/dev/null | wc -l || true)
@@ -179,7 +179,7 @@ PYEOF
 # ⑪ E-89 库模块根包纯净（BJ-9 落：小四 cache/lock/async/etl；BJ-10 扩大四）：
 #   根包只容 Marker（或空=AutoConfig.imports 通道无锚形态，空态合规）；
 #   装配面归 config/、域类归域子包。BK-9 收紧：trace/gateway 入域（trace 根 3 类迁 core/、gateway Properties 迁 config/）。
-for m in cache lock async etl stream rag workflow memory trace gateway; do
+for m in cache lock etl stream rag workflow memory trace gateway; do
   roots=$(find agentic-framework-$m/src/main/java/com/agentic/framework/$m -maxdepth 1 -name "*.java" 2>/dev/null)
   n=$(printf '%s' "$roots" | grep -c . || true)
   nonmarker=$(printf '%s\n' "$roots" | grep -v "Marker.java" | grep -c . || true)
@@ -192,7 +192,7 @@ echo "E-89 gate: ten-module root purity=marker-only-or-empty (BK-9 tightened)"
 #   Boot ObjectMapper（R22 裁决，crawl 不入豁免）。守卫口径=非 static final 行的
 #   new ObjectMapper() 必须为 0（static final 行=①定义点/③单例/豁免 RedisResultCache 的
 #   合法形态面）；测试树豁免。
-e86_violations=$(grep -rn "new ObjectMapper()" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v "static final" || true)
+e86_violations=$(grep -rn "new ObjectMapper()" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -v "static final" | grep -vE ':[0-9]+:[[:space:]]*(\*|//)' || true)
 e86_n=$(printf '%s' "$e86_violations" | grep -c . || true)
 [ "$e86_n" -eq 0 ] || { echo "E-86 ObjectMapper violation: $e86_n"; printf '%s\n' "$e86_violations"; FAIL=1; }
 echo "E-86 gate: non-static-final new ObjectMapper()=0 (R22 four-form)"
@@ -288,12 +288,12 @@ echo "E-101 gate: metadata live travel entries=0 + replacement targets resolvabl
 #   （反射/SPI 注册面扫描盲区）+ Marker/Application/Bridge/package-info + AgenticTraceProperties
 #   双轨（BL-audit1）。白名单外候选>0=闸门 FAIL（P0㉝ 终局五件套第五件）。
 python - <<'PYEOF' || FAIL=1
-import re, glob, sys
+import os, re, glob, sys
 def norm(p): return p.replace(chr(92), '/')
 main = [norm(p) for p in glob.glob('*/src/main/**/*.java', recursive=True)]
 test = [norm(p) for p in glob.glob('*/src/test/**/*.java', recursive=True)]
-res = [norm(p) for p in glob.glob('*/src/main/resources/**/*.*', recursive=True)]
-res = [p for p in res if p.endswith(('.factories', '.imports', '.xml', '.json', '.yml', '.yaml', '.properties'))]
+res = [norm(p) for p in glob.glob('*/src/main/resources/**/*', recursive=True)]
+res = [p for p in res if os.path.isfile(p) and (p.endswith(('.factories', '.imports', '.xml', '.json', '.yml', '.yaml', '.properties')) or '/META-INF/services/' in p)]
 wordset = {}
 for p in main + test:
     wordset[p] = set(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', open(p, encoding='utf-8', errors='replace').read()))
@@ -398,7 +398,7 @@ exempt = {'AgenticLockAspect', 'JsonOps', 'ModelRouteInterceptor', 'DedupSubAgen
           'RagQuery'}
 violations = []
 for line in subprocess.run(['grep','-rna','public.*Object ','agentic-framework-gateway/src/main',
-    'agentic-framework-lock/src/main','agentic-framework-cache/src/main','agentic-framework-async/src/main',
+    'agentic-framework-lock/src/main','agentic-framework-cache/src/main',
     'agentic-framework-stream/src/main','agentic-framework-rag/src/main','agentic-framework-etl/src/main',
     'agentic-framework-workflow/src/main','agentic-framework-memory/src/main','agentic-framework-trace/src/main',
     'agentic-framework-core/src/main','--include=*.java'], capture_output=True,
@@ -467,7 +467,7 @@ echo "E-145 gate: business agentic.* @Value whitelist=9 frozen files, violations
 #   白名单豁免测试树）；锚定正则=private (String|List<String>) 字段初始化含业务词。
 python - <<'PYEOF2' || FAIL=1
 import glob, os, re, sys
-pat = re.compile(r'^\s*private\s+(String|List<String>)\s+\w+\s*=\s*".*(travel|attraction|itinerary|knowledge|-knowledge|city)', re.I)
+pat = re.compile(r'^\s*private\s+(String|List<String>)\s+\w+\s*=\s*".*(?<![A-Za-z])(travel|attraction|itinerary|knowledge|-knowledge|city)(?![A-Za-z])', re.I)
 LEGACY = {'AgenticRagProperties.java'}  # C6 门=增量门：BW-10⑪ 既有 cityAttrKey 豁免（禁追改存量）
 violations = []
 for f in glob.glob('agentic-framework-*/src/main/**/*.java', recursive=True):

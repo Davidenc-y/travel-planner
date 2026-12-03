@@ -74,6 +74,8 @@ export const attractionPatchSchema = z
     ),
     openHours: nullableText(100, 'openHours ≤100 字符'),
     recommendedDuration: nullableText(50, 'recommendedDuration ≤50 字符'),
+    // CW-D8（#106）：显式清空字段集（提交侧；白名单与后端 CLEARABLE_FIELDS 对齐）
+    clearFields: z.array(z.string()).optional(),
   })
   .refine((d) => (d.lat == null) === (d.lng == null), {
     message: 'lat/lng 须成对（同填或同空）',
@@ -81,3 +83,9 @@ export const attractionPatchSchema = z
   });
 
 export type AttractionPatchForm = z.infer<typeof attractionPatchSchema>;
+
+/** CW-D8：clearFields 允许集（前端镜像后端 CLEARABLE_FIELDS；lat/lng 由 refine 成对约束）。 */
+export const CLEARABLE_FIELDS = [
+  'name', 'city', 'district', 'type', 'description', 'address', 'imageUrl',
+  'recommendedDuration', 'tags', 'lat', 'lng', 'openHoursNorm',
+] as const;

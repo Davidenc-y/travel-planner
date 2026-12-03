@@ -25,6 +25,7 @@ import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -49,13 +50,19 @@ public class AttractionAdminService {
     private final com.travel.knowledge.etl.EtlOutboxService etlOutboxService;
     private final AdminProperties adminProperties;
 
-    /** 编辑面（全部可空=部分更新；expectedUpdatedAt 非空时乐观并发校验）。 */
+    /** 编辑面（全部可空=部分更新；expectedUpdatedAt 非空时乐观并发校验；CW-D8：clearFields 显式清空）。 */
     @lombok.Builder
     public record AttractionPatch(String name, String city, String district, String type,
                                   String description, Double lat, Double lng, String address,
                                   List<String> tags, String imageUrl, BigDecimal rating,
                                   BigDecimal ticketPrice, Integer freeEntry, String openHours,
-                                  String recommendedDuration, LocalDateTime expectedUpdatedAt) {
+                                  String recommendedDuration, LocalDateTime expectedUpdatedAt,
+                                  java.util.Set<String> clearFields) {
+
+        /** CW-D8：clearFields 允许的显式清空白名单（主表文本/数值/经纬度 + 指标 openHoursNorm）。 */
+        public static final java.util.Set<String> CLEARABLE_FIELDS = java.util.Set.of(
+                "name", "city", "district", "type", "description", "address", "imageUrl",
+                "recommendedDuration", "tags", "lat", "lng", "openHoursNorm");
     }
 
     /** @return taskId（供进度轮询） */
@@ -63,7 +70,7 @@ public class AttractionAdminService {
     public String update(Long id, AttractionPatch patch, Long operatorId) {
         Attraction row = attractionMapper.selectById(id);
         if (row == null) {
-            throw new BusinessException(ErrorCode.SESSION_NOT_FOUND, "景点不存在: " + id);
+            throw new BusinessException(ErrorCode.ATTRACTION_NOT_FOUND, "景点不存在: " + id);
         }
         // 乐观并发：expectedUpdatedAt 非空且与行值不符 → 40908
         if (patch.expectedUpdatedAt() != null && row.getUpdatedAt() != null
@@ -72,10 +79,13 @@ public class AttractionAdminService {
                     ErrorCode.ADMIN_EDIT_CONFLICT.message());
         }
 
-        validate(patch);
+        // CW-D8：imageUrl 与现值相等时跳过白名单校验（现值保留=语义"不修改"而非"换值"）
+        validate(patch, row);
         applyPatch(row, patch);
         row.setUpdatedAt(LocalDateTime.now());
         attractionMapper.updateById(row);
+        // CW 审计修复：主表 clearFields 必须在 updateById(row) 之后执行（避免 row 内存旧值立即覆盖 NULL）
+        applyMainClearFields(id, patch);
 
         // metric 面：indexed=0（重索引入队）+ openHours 族回写（norm 不可识别=NULL=DG-1b 语义）
         AttractionMetric metric = metricMapper.selectOne(new LambdaQueryWrapper<AttractionMetric>()
@@ -120,9 +130,11 @@ public class AttractionAdminService {
                         .set(AttractionMetric::getOpenHoursNorm, null));
             }
         }
+        // CW 审计修复：metric clearFields 在 metricMapper insert/updateById 之后显式置 NULL
+        applyMetricClearFields(id, patch);
 
-        // 任务进度链（B3 设施）：taskId → outbox 行（同事务）
-        String taskId = etlTaskService.create("SINGLE", 1, operatorId).getTaskId();
+        // 任务进度链（B3 设施）：taskId → outbox 行（同事务）；CW-D2a：带目标
+        String taskId = etlTaskService.create("SINGLE", 1, operatorId, "ATTRACTION", id).getTaskId();
         etlOutboxService.writeEvent(id, "UPDATE", taskId);
         return taskId;
     }
@@ -132,9 +144,9 @@ public class AttractionAdminService {
     public String reindex(Long id, Long operatorId) {
         Attraction row = attractionMapper.selectById(id);
         if (row == null) {
-            throw new BusinessException(ErrorCode.SESSION_NOT_FOUND, "景点不存在: " + id);
+            throw new BusinessException(ErrorCode.ATTRACTION_NOT_FOUND, "景点不存在: " + id);
         }
-        String taskId = etlTaskService.create("SINGLE", 1, operatorId).getTaskId();
+        String taskId = etlTaskService.create("SINGLE", 1, operatorId, "ATTRACTION", id).getTaskId();
         etlOutboxService.writeEvent(id, "UPDATE", taskId);
         return taskId;
     }
@@ -142,7 +154,44 @@ public class AttractionAdminService {
     // ==================== 校验表（CV-B4 白名单 14 面） ====================
 
     private void validate(AttractionPatch p) {
+        validate(p, null);
+    }
+
+    /** CW-D8：validate 带 row 面——imageUrl 与现值相等时跳过白名单校验。 */
+    private void validate(AttractionPatch p, Attraction row) {
         List<String> violations = new java.util.ArrayList<>();
+        // CW-D8：clearFields 冲突/成对/白名单校验（先于既有字段面）
+        java.util.Set<String> clearing = p.clearFields() == null ? java.util.Set.of() : p.clearFields();
+        if (!clearing.isEmpty()) {
+            for (String f : clearing) {
+                if (!AttractionPatch.CLEARABLE_FIELDS.contains(f)) {
+                    violations.add("clearFields." + f);
+                }
+            }
+            if (clearing.contains("lat") != clearing.contains("lng")) {
+                violations.add("clearFields.lat/lng");
+            }
+            // 同字段在本次请求中既有入参值又在 clearFields=语义冲突（40010）
+            for (String f : clearing) {
+                Object incoming = switch (f) {
+                    case "name" -> p.name();
+                    case "city" -> p.city();
+                    case "district" -> p.district();
+                    case "type" -> p.type();
+                    case "description" -> p.description();
+                    case "address" -> p.address();
+                    case "imageUrl" -> p.imageUrl();
+                    case "recommendedDuration" -> p.recommendedDuration();
+                    case "tags" -> p.tags();
+                    case "lat" -> p.lat();
+                    case "lng" -> p.lng();
+                    default -> null;
+                };
+                if (incoming != null) {
+                    violations.add("clearFields.conflict." + f);
+                }
+            }
+        }
         if (p.name() != null && (p.name().isBlank() || p.name().length() > 200)) {
             violations.add("name");
         }
@@ -172,7 +221,8 @@ public class AttractionAdminService {
                 violations.add("tags");
             }
         }
-        if (p.imageUrl() != null && !imageHostAllowed(p.imageUrl())) {
+        if (p.imageUrl() != null && !p.imageUrl().equals(row == null ? null : row.getImageUrl())
+                && !imageHostAllowed(p.imageUrl())) {
             violations.add("imageUrl");
         }
         if (p.rating() != null
@@ -193,9 +243,42 @@ public class AttractionAdminService {
             violations.add("recommendedDuration");
         }
         if (!violations.isEmpty()) {
+            // CW-D3：违规字段中文化（FIELD_LABELS 单源）
             throw new BusinessException(ErrorCode.ADMIN_PATCH_INVALID.code(),
-                    "修改内容不合法: " + String.join(",", violations));
+                    "修改内容不合法: " + translateFields(violations));
         }
+    }
+
+    /** CW-D3：违规字段中文名单源（AttractionPatch 全字段）。 */
+    private static final java.util.Map<String, String> FIELD_LABELS = java.util.Map.ofEntries(
+            Map.entry("name", "名称"),
+            Map.entry("city", "城市"),
+            Map.entry("district", "区县"),
+            Map.entry("type", "类型"),
+            Map.entry("description", "描述"),
+            Map.entry("imageUrl", "图片链接"),
+            Map.entry("rating", "评分"),
+            Map.entry("ticketPrice", "门票价格"),
+            Map.entry("freeEntry", "免费标识"),
+            Map.entry("openHours", "开放时间"),
+            Map.entry("openHoursNorm", "开放时间"),
+            Map.entry("recommendedDuration", "建议游玩时长"),
+            Map.entry("lat", "纬度"),
+            Map.entry("lng", "经度"),
+            Map.entry("address", "地址"),
+            Map.entry("phone", "联系电话"),
+            Map.entry("source", "来源"),
+            Map.entry("tags", "标签"));
+
+    private static String translateFields(java.util.List<String> fields) {
+        StringBuilder sb = new StringBuilder();
+        for (String f : fields) {
+            if (sb.length() > 0) {
+                sb.append(",");
+            }
+            sb.append(FIELD_LABELS.getOrDefault(f, f));
+        }
+        return sb.toString();
     }
 
     /** CV-B4：识别态判定——以规范化器的**输出形态**为准（整串=规范段/"全天"/"暂无"）。
@@ -208,6 +291,61 @@ public class AttractionAdminService {
     private static boolean recognized(String norm) {
         return norm != null && (CANONICAL_OPEN_HOURS.matcher(norm).matches()
                 || "全天".equals(norm) || "暂无".equals(norm));
+    }
+
+    /**
+     * CW-D8 + CW 审计修复：主表显式清空 clearFields。
+     * 1) 仅在至少命中一个主表列时才执行 update（避免仅清 metric 列生成空 SET 非法 SQL）；
+     * 2) 补齐 tags 置 NULL（与 CLEARABLE_FIELDS 白名单及 applyPatch 对齐）。
+     */
+    private void applyMainClearFields(Long id, AttractionPatch p) {
+        java.util.Set<String> clearing = p.clearFields() == null ? java.util.Set.of() : p.clearFields();
+        if (clearing.isEmpty()) {
+            return;
+        }
+        LambdaUpdateWrapper<Attraction> uw = new LambdaUpdateWrapper<Attraction>()
+                .eq(Attraction::getId, id);
+        boolean hasMain = false;
+        for (String f : clearing) {
+            switch (f) {
+                case "name" -> { uw.set(Attraction::getName, null); hasMain = true; }
+                case "city" -> { uw.set(Attraction::getCity, null); hasMain = true; }
+                case "district" -> { uw.set(Attraction::getDistrict, null); hasMain = true; }
+                case "type" -> { uw.set(Attraction::getType, null); hasMain = true; }
+                case "description" -> { uw.set(Attraction::getDescription, null); hasMain = true; }
+                case "address" -> { uw.set(Attraction::getAddress, null); hasMain = true; }
+                case "imageUrl" -> { uw.set(Attraction::getImageUrl, null); hasMain = true; }
+                case "tags" -> { uw.set(Attraction::getTags, null); hasMain = true; }
+                case "lat" -> { uw.set(Attraction::getLat, null); hasMain = true; }
+                case "lng" -> { uw.set(Attraction::getLng, null); hasMain = true; }
+                default -> {
+                    // recommendedDuration / openHoursNorm 归 metric 表（见 applyMetricClearFields）
+                }
+            }
+        }
+        if (hasMain) {
+            attractionMapper.update(null, uw);
+        }
+    }
+
+    /** CW-D8 + CW 审计修复：metric 表显式清空（openHoursNorm / recommendedDuration）。 */
+    private void applyMetricClearFields(Long id, AttractionPatch p) {
+        java.util.Set<String> clearing = p.clearFields() == null ? java.util.Set.of() : p.clearFields();
+        if (clearing.isEmpty()) {
+            return;
+        }
+        if (clearing.contains("openHoursNorm") || clearing.contains("recommendedDuration")) {
+            LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric> mw =
+                    new LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric>()
+                            .eq(com.travel.knowledge.entity.AttractionMetric::getAttractionId, id);
+            if (clearing.contains("openHoursNorm")) {
+                mw.set(com.travel.knowledge.entity.AttractionMetric::getOpenHoursNorm, null);
+            }
+            if (clearing.contains("recommendedDuration")) {
+                mw.set(com.travel.knowledge.entity.AttractionMetric::getRecommendedDuration, null);
+            }
+            metricMapper.update(null, mw);
+        }
     }
 
     /** imageUrl：仅 http/https 且主机 ∈ travel.admin.image-host-whitelist（空列表=拒绝一切外链）。 */

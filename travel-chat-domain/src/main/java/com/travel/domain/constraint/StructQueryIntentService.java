@@ -35,6 +35,10 @@ public class StructQueryIntentService {
     @Value("${travel.structquery.nl.mode:off}")
     private String mode;
 
+    /** CW-F1（#135）：enforce 回退后是否再打 shadowProbe（false=修复态不二次 NL；true=旧行为回退）。 */
+    @Value("${travel.structquery.shadow-after-fallback:false}")
+    private boolean shadowAfterFallback;
+
     private final KnowledgeClient knowledgeClient;
 
     private final int timeoutSeconds;
@@ -46,16 +50,16 @@ public class StructQueryIntentService {
 
     private final AtomicLong shadowFallbackTotal = new AtomicLong();
 
-    /** CV 审计修复（P0 启动阻断）：本类有两个构造器，Spring 无 @Autowired 标记时无法择一
-     *  （"No default constructor found"）——生产装配走本构造器；双参形态=测试直构面。 */
+    /** CW-F1（#147）：探针超时配置化（默认 5s；单构造器消除双构造器歧义）。 */
     @org.springframework.beans.factory.annotation.Autowired
-    public StructQueryIntentService(KnowledgeClient knowledgeClient) {
-        this(knowledgeClient, 5);
-    }
-
-    StructQueryIntentService(KnowledgeClient knowledgeClient, int timeoutSeconds) {
+    public StructQueryIntentService(KnowledgeClient knowledgeClient,
+                                    @Value("${travel.structquery.probe.timeout-seconds:5}") int timeoutSeconds) {
         this.knowledgeClient = knowledgeClient;
         this.timeoutSeconds = timeoutSeconds;
+    }
+
+    int timeoutSeconds() {
+        return timeoutSeconds;
     }
 
     /** 引擎形态（枚举容错：非法值=OFF 诚实缺省）。 */
@@ -76,16 +80,25 @@ public class StructQueryIntentService {
      */
     public Map<String, Object> shadowProbe(String question, Map<String, Object> hints,
                                            java.util.Collection<String> existingIds) {
+        return shadowProbe(question, hints, existingIds, "shadow",
+                "shadow-" + Long.toHexString(System.currentTimeMillis()));
+    }
+
+    /** CW-C1：shadow 探针（透传真实 userId/requestId）。 */
+    public Map<String, Object> shadowProbe(String question, Map<String, Object> hints,
+                                           java.util.Collection<String> existingIds,
+                                           String userId, String requestId) {
         Mode m = mode();
-        if (m == Mode.OFF) {
-            return null; // off=零调用零日志（四态之首）
+        if (m != Mode.SHADOW && !(shadowAfterFallback && m == Mode.ENFORCE)) {
+            return null; // CW-F1：仅 SHADOW 执行；ENFORCE 回退后默认不再二次 NL
         }
         long t0 = System.currentTimeMillis();
         Map<String, Object> body = new HashMap<>();
         body.put("question", question == null ? "" : question);
         body.put("hints", hints == null ? Map.of() : hints);
-        body.put("userId", "shadow");
-        body.put("requestId", "shadow-" + Long.toHexString(System.currentTimeMillis()));
+        body.put("userId", userId == null || userId.isBlank() ? "shadow" : userId);
+        body.put("requestId", requestId == null || requestId.isBlank()
+                ? "shadow-" + Long.toHexString(System.currentTimeMillis()) : requestId);
         Future<Map<String, Object>> f = pool.submit(() -> {
             com.travel.common.result.R<Map<String, Object>> resp = knowledgeClient.structQueryQuery(body);
             return resp != null && resp.getData() != null ? resp.getData() : null;
@@ -120,6 +133,8 @@ public class StructQueryIntentService {
             return null;
         }
         String status = String.valueOf(answer.get("status"));
+        String kind = classifyShadowKind(answer);
+        shadowByKind.computeIfAbsent(kind, k -> new AtomicLong()).incrementAndGet();
         Set<String> ids = extractIds(answer.get("rows"));
         long overlap = existingIds == null ? 0
                 : ids.stream().filter(existingIds::contains).count();
@@ -127,9 +142,32 @@ public class StructQueryIntentService {
                 : existingIds.size() + ids.size() - overlap;
         shadowTotal.incrementAndGet();
         recordTrace(status, String.valueOf(answer.get("entity")), t0);
-        log.info("[StructQueryShadow] translated={} idsOverlap={}/{} rows={} mode=shadow costMs={}",
-                status, overlap, union, ids.size(), System.currentTimeMillis() - t0);
+        log.info("[StructQueryShadow] kind={} translated={} idsOverlap={}/{} rows={} mode=shadow costMs={}",
+                kind, status, overlap, union, ids.size(), System.currentTimeMillis() - t0);
         return answer; // shadow=不改答案（返回值仅供测试断言）
+    }
+
+    /** CW-C5b：shadow 分 kind 计数（AGGREGATE / ORDERED_LIST / COMPLETE_LIST / TRUNCATED_LIST）。 */
+    private final java.util.concurrent.ConcurrentHashMap<String, AtomicLong> shadowByKind =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    static String classifyShadowKind(Map<String, Object> answer) {
+        Object agg = answer.get("aggregate");
+        if (agg instanceof List<?> list && !list.isEmpty()) {
+            return "AGGREGATE";
+        }
+        if (Boolean.TRUE.equals(answer.get("truncated"))) {
+            return "TRUNCATED_LIST";
+        }
+        if (Boolean.TRUE.equals(answer.get("ordered"))) {
+            return "ORDERED_LIST";
+        }
+        return "COMPLETE_LIST";
+    }
+
+    public long shadowCountForKind(String kind) {
+        AtomicLong c = shadowByKind.get(kind);
+        return c == null ? 0L : c.get();
     }
 
     /** shadow 观测计数（运维可见面；registry 指标挂接归审计段实弹）。 */
@@ -163,27 +201,24 @@ public class StructQueryIntentService {
                         + (System.currentTimeMillis() - t0));
     }
 
-    /**
-     * CV-C9b：形态分派入口（off/shadow=shadow 面；enforce=enforce 面——OK 列表=候选替换
-     * 载体、OK 聚合=事实段+routeHint=DIRECT；非 OK/fail 体/异常=fallback 计数+null=回退
-     * 既有 PreciseConstraintParser 链〔对运维可见：日志+计数〕）。
-     */
-    public Map<String, Object> probe(String question, Map<String, Object> hints,
-                                     java.util.Collection<String> existingIds) {
-        return mode() == Mode.ENFORCE
-                ? enforceProbe(question, hints, existingIds)
-                : shadowProbe(question, hints, existingIds);
-    }
-
     /** enforce 探针（C9b 面；返回 null=回退既有链）。 */
     public Map<String, Object> enforceProbe(String question, Map<String, Object> hints,
                                             java.util.Collection<String> existingIds) {
+        return enforceProbe(question, hints, existingIds, "structquery",
+                "sq-" + Long.toHexString(System.currentTimeMillis()));
+    }
+
+    /** CW-C1：enforce 探针（透传真实 userId/requestId）。 */
+    public Map<String, Object> enforceProbe(String question, Map<String, Object> hints,
+                                            java.util.Collection<String> existingIds,
+                                            String userId, String requestId) {
         long t0 = System.currentTimeMillis();
         Map<String, Object> body = new HashMap<>();
         body.put("question", question == null ? "" : question);
         body.put("hints", hints == null ? Map.of() : hints);
-        body.put("userId", "structquery");
-        body.put("requestId", "sq-" + Long.toHexString(System.currentTimeMillis()));
+        body.put("userId", userId == null || userId.isBlank() ? "structquery" : userId);
+        body.put("requestId", requestId == null || requestId.isBlank()
+                ? "sq-" + Long.toHexString(System.currentTimeMillis()) : requestId);
         Future<Map<String, Object>> f = pool.submit(() -> {
             com.travel.common.result.R<Map<String, Object>> resp = knowledgeClient.structQueryQuery(body);
             return resp != null && resp.getData() != null ? resp.getData() : null;

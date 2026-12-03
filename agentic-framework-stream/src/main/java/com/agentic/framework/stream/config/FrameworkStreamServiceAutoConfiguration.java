@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Bean;
  */
 @AutoConfiguration
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.stream", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2③：可配置关闭（缺省恒开语义保持）
+@org.springframework.boot.context.properties.EnableConfigurationProperties(AgenticStreamProperties.class)
 @ConditionalOnBean(ChatStreamExecutor.class)
 @AutoConfigureAfter(com.agentic.framework.stream.config.FrameworkCancellationAutoConfiguration.class)
 public class FrameworkStreamServiceAutoConfiguration {
@@ -63,5 +64,17 @@ public class FrameworkStreamServiceAutoConfiguration {
             com.agentic.framework.stream.cancellation.registry.TurnCancellationRegistry registry,
             com.agentic.framework.stream.config.AgenticStreamProperties properties) {
         return new StreamableHttpChannel(registry, properties);
+    }
+
+    /** CW-H4 + CW 审计修复：框架缺省 Micrometer 流式指标（需同时存在 MeterRegistry bean，防窄测试上下文装配失败）。 */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
+            name = "io.micrometer.core.instrument.MeterRegistry")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            io.micrometer.core.instrument.MeterRegistry.class)
+    @ConditionalOnMissingBean(com.agentic.framework.stream.core.StreamMetrics.class)
+    public com.agentic.framework.stream.core.StreamMetrics micrometerStreamMetrics(
+            io.micrometer.core.instrument.MeterRegistry registry) {
+        return new com.agentic.framework.stream.core.MicrometerStreamMetrics(registry);
     }
 }

@@ -78,6 +78,14 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
     @Value("${travel.rag.city-precheck.enabled:false}")
     private boolean cityPrecheckEnabled = false;
 
+    /** CW-F5（#132）：全低置信拒答短路开关（默认 false=旧行为；开启时拒答分支零 supervisor/零 LLM 直出）。 */
+    @Value("${travel.chat.knowledge-lowconf-abstain-shortcircuit:false}")
+    private boolean lowConfAbstainShortcircuit = false;
+
+    /** CW-F10（#45 定案方案 A）：已锚定会话的 PLANNING 回合也记录 REFINE 保留率；false=旧行为。 */
+    @Value("${travel.chat.retention.record-anchored-planning:false}")
+    private boolean retentionRecordAnchoredPlanning = false;
+
     private RagQualityCounters ragQualityCounters;
 
     private ArtifactConflictPort itineraryConflictPort;
@@ -255,6 +263,44 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         return !(port1Present && port2Present);
     }
 
+    /** CW-F10（#45 方案 A）：保留率记录意图门——REFINE 恒记；开关开且已锚定会话的 PLANNING 也记。 */
+    private boolean shouldRecordRetention(ChatIntent intent, String sessionId) {
+        if (intent == ChatIntent.REFINE) {
+            return true;
+        }
+        if (!retentionRecordAnchoredPlanning || intent != ChatIntent.PLANNING) {
+            return false;
+        }
+        try {
+            return refineAnchorStore != null
+                    && !refineAnchorStore.getAnchors(sessionId).isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** CW-F10：测试直读面（开关与锚定门组合判定）。 */
+    boolean retentionRecordableForTest(ChatIntent intent, String sessionId) {
+        return shouldRecordRetention(intent, sessionId);
+    }
+
+    /** CW-F5（#132）：全低置信拒答短路判定（开关开 + TraceContext 活跃且 degradedReason=rag_all_low_confidence + 含拒答模板原文）。 */
+    private boolean shouldShortcircuitLowConfAbstain(String composed) {
+        if (!lowConfAbstainShortcircuit || composed == null || composed.isBlank()) {
+            return false;
+        }
+        if (!com.agentic.framework.trace.core.TraceContext.active()) {
+            return false;
+        }
+        String reason = com.agentic.framework.trace.core.TraceContext.current().degradedReason;
+        if (!com.travel.domain.memory.KnowledgeDegradationPolicy.FALLBACK.degradedReason().equals(reason)) {
+            return false;
+        }
+        String abstainNote = com.travel.domain.memory.KnowledgeDegradationPolicy.FALLBACK.abstainNote();
+        return com.travel.domain.memory.KnowledgeDegradationPolicy.isAbstainText(composed)
+                || composed.contains(abstainNote);
+    }
+
     @Override
     public String name() {
         return "supervisor";
@@ -278,6 +324,12 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             log.info("[ChatRouting][refine-gate] REFINE 无有效目标，降级提示: sessionId={}", sessionId);
             return new ChatRoutingStep.RouteResult(
                     "您提到的行程已删除或不存在，请重新规划或从行程中心选择", 0L, false, null);
+        }
+        // CW-F5（#132）：全低置信拒答短路（默认关；开启时拒答分支零 supervisor/零 LLM 直出）
+        if (shouldShortcircuitLowConfAbstain(composed)) {
+            String abstain = com.travel.domain.memory.KnowledgeDegradationPolicy.FALLBACK.abstainNote();
+            log.info("[ChatRouting][lowconf-abstain] 全低置信拒答短路直出（零 LLM 零图流）: sessionId={}", sessionId);
+            return new ChatRoutingStep.RouteResult(abstain, 0L, false, null);
         }
         // AL-2：零/薄语料城市前置止损（默认关；开启=消息命中薄语料城市时跳过整图，
         // 模板话术直出+推荐有语料城市；fail-open=缓存不可达即放行原图流）
@@ -321,49 +373,19 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             response = result.answer();
             // F27：assistant 消息 tokens = 本次全部 LLM 调用的真实 totalTokens 之和
             aiTokens = result.totalTokens();
-            // M8-2 引用校验 + S-D1 未命中标注 + S-D2 幻觉计数（AA-7：共用段收敛
-            // StreamRouteSupport，方法体逐字搬运）
-            response = com.travel.domain.agent.executors.StreamRouteSupport.annotateGroundingWithCount(
-                    groundingChecker, composed, response, ragQualityCounters);
-            // M8-6：REFINE 保留性观测（原行程 vs 新输出静默丢失率写 trace）
-            if (intent == ChatIntent.REFINE) {
-                com.travel.domain.agent.render.SupervisorResponseSupport.recordRetention(
-                        groundingChecker, sessionHits, response);
-            }
-            // M8-9：行程生成后写入 itinerary_day 切片（REFINE 覆盖旧版本）
-            // CI-B4：消费返回值——disclose=true 时最终响应尾部追加冲突软提示（false=原样）
-            response = observeConflictIfEnabled(composed, response, result.routePlanJson());
-            // CN-B4b：质量门软提示前置——拒绝=追加文案+零写回零切片（L-1 退化入库面同律）
-            String qualityNotice = com.travel.domain.agent.executors.StreamRouteSupport.writebackQualityGateNotice(
-                    result.routePlanJson(), placeholderWords(), qualityGateProperties);
-            // CN-B4c：ERROR 冲突硬阻断（P1-03 裁决；errorConflictBlock 默认 true）
-            String conflictNotice = qualityNotice == null
-                    ? com.travel.domain.agent.executors.StreamRouteSupport.conflictBlockNotice(
-                            itineraryConflictPort, result.routePlanJson(), composed, qualityGateProperties)
-                    : null;
-            String blockingNotice = qualityNotice != null ? qualityNotice : conflictNotice;
-            if (blockingNotice != null) {
-                log.info("[ChatRouting][writeback-block] 跳过写回并软提示: sessionId={}, kind={}",
-                        sessionId, qualityNotice != null ? "quality" : "conflict");
-                response = response + "\n" + blockingNotice;
-            } else {
-                // CP-A1（E-178 候选·写回终检律）：写回前最后取消检查（Redis 外查随既有实例；
-                // null→NOOP 归一=route() 入口同款先例，测试直构 ctx 无取消令牌零影响）
-                // ——graph 返回后取消信号迟到的最后一道闸（F-1 幽灵建程根除；TIE 上抛走既有中断收尾）
-                (cancellation == null ? com.agentic.framework.stream.cancellation.TurnCancellation.NOOP
-                        : cancellation).throwIfCancelled();
-                writeItineraryChunks(sessionId, result.routePlanJson());
-                writtenItineraryId = writebackIfEnabled(intent, userId, sessionId, composed,
-                        result.routePlanJson(), result.budgetJson());
-            }
-            // CR-A2：写回事件发射（仅行程产物在场的轮次——direct/无产物轮无写回语义不发射）
-            if (result.routePlanJson() != null) {
-                think.accept("writeback", writtenItineraryId == null
-                        ? "行程未写回（质量门/无行程产物）" : "行程已保存（#" + writtenItineraryId + "）");
-            }
-            // CR-A4：景点名超链接标注（grounding/冲突/质量门拼接后、scanOutput 前；三面强制①）
-            response = attractionLinkAnnotator.annotate(response,
-                    com.travel.domain.render.AttractionLinkAnnotator.candidateNamesOf(composed));
+            // CW-K1：合并 answer()/answerStream() 同构后处理链至 SupervisorPostProcessor
+            SupervisorPostProcessor postProcessor = new SupervisorPostProcessor(
+                    groundingChecker, ragQualityCounters, itineraryConflictPort,
+                    qualityGateProperties, attractionLinkAnnotator);
+            SupervisorPostProcessor.PostResult post = postProcessor.process(
+                    response, composed, sessionId, sessionHits, result.routePlanJson(),
+                    placeholderWords(), shouldRecordRetention(intent, sessionId), cancellation, think,
+                    ans -> observeConflictIfEnabled(composed, ans, result.routePlanJson()),
+                    () -> writeItineraryChunks(sessionId, result.routePlanJson()),
+                    () -> writebackIfEnabled(intent, userId, sessionId, composed,
+                            result.routePlanJson(), result.budgetJson()));
+            response = post.answer();
+            writtenItineraryId = post.writtenItineraryId();
         }
         response = scanOutput(response, "compose-exit"); // CL-B1：最终响应组装后单点扫描（CO-C7：redact 态返回脱敏文本）
         return new ChatRoutingStep.RouteResult(response, aiTokens, false, writtenItineraryId);
@@ -387,6 +409,13 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         } : ctx.tokenSink();
         BiConsumer<String, String> think = ctx.thinkingSink() == null ? (s, m) -> {
         } : ctx.thinkingSink();
+        // CW-F5（#132）：全低置信拒答短路（流式镜像——单段发射后完成，零 supervisor/零 LLM）
+        if (shouldShortcircuitLowConfAbstain(composed)) {
+            String abstain = com.travel.domain.memory.KnowledgeDegradationPolicy.FALLBACK.abstainNote();
+            log.info("[ChatRouting][lowconf-abstain] 全低置信拒答短路直出（零 LLM 零图流，stream 路径）: sessionId={}", sessionId);
+            sink.accept(abstain);
+            return new ChatRoutingStep.StreamRouteResult(abstain, 0, true, false);
+        }
         // AR-6（2026-09-30 审计实弹修复）：流式生产路径不经 route() 的 AL-2 前置闸门
         // （graph-stream 开启时本分支早于阻塞降级返回）——闸门镜像至 routeStream，
         // 语义与 route() 逐字对齐：薄语料城市命中=模板直出零 LLM 零图流。
@@ -423,51 +452,20 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 // 此前仅 recordGrounding 观测，"（非知识库来源，请核实）"标注在
                 // 流式默认路径缺失，与阻塞 route() default 分支不对齐）。
                 // 仅改最终全文/落库文本（SSE 已发出 token 无法追溯），实弹归待审计
-                // AA-7：引用校验+标注+计数共用段收敛 StreamRouteSupport（逐字搬运）
-                String annotatedAnswer = com.travel.domain.agent.executors.StreamRouteSupport.annotateGroundingWithCount(
-                        groundingChecker, composed, r.answer(), ragQualityCounters);
-                // M8-6 流式镜像：REFINE 保留性观测（原行程 vs 新输出静默丢失率写 trace）
-                if (intent == ChatIntent.REFINE) {
-                    com.travel.domain.agent.render.SupervisorResponseSupport.recordRetention(
-                            groundingChecker, sessionHits, annotatedAnswer);
-                }
-                // CI-B4：消费返回值——disclose=true 时最终全文尾部追加冲突软提示（false=原样）
-                annotatedAnswer = observeConflictIfEnabled(composed, annotatedAnswer, r.routePlanJson());
-                // CN-B4b：流式镜像（阻塞面同口径——notice 拒绝=追加+零写回零切片）
-                String qualityNotice = com.travel.domain.agent.executors.StreamRouteSupport.writebackQualityGateNotice(
-                        r.routePlanJson(), placeholderWords(), qualityGateProperties);
-                Long writtenId;
-                // CN-B4c：流式镜像（notice 链扩展——ERROR 冲突阻断同律）
-                String conflictNotice = qualityNotice == null
-                        ? com.travel.domain.agent.executors.StreamRouteSupport.conflictBlockNotice(
-                                itineraryConflictPort, r.routePlanJson(), composed, qualityGateProperties)
-                        : null;
-                String blockingNotice = qualityNotice != null ? qualityNotice : conflictNotice;
-                if (blockingNotice != null) {
-                    log.info("[ChatRouting][writeback-block] 跳过写回并软提示: sessionId={}, kind={}",
-                            sessionId, qualityNotice != null ? "quality" : "conflict");
-                    annotatedAnswer = annotatedAnswer + "\n" + blockingNotice;
-                    writtenId = null;
-                } else {
-                    // CP-A1（E-178 候选·写回终检律）：流式镜像同闸（answer 面逐字对齐；null→NOOP
-                    // 归一同 answer 面；TIE 经既有 catch(TurnInterruptedException) 上抛，禁降级阻塞重跑）
-                    (cancellation == null ? com.agentic.framework.stream.cancellation.TurnCancellation.NOOP
-                            : cancellation).throwIfCancelled();
-                    writeItineraryChunks(sessionId, r.routePlanJson());
-                    writtenId = writebackIfEnabled(intent, userId, sessionId, composed,
-                            r.routePlanJson(), r.budgetJson());
-                }
-                // CR-A2：写回事件发射（仅行程产物在场的轮次——无产物轮无写回语义不发射）
-                if (r.routePlanJson() != null) {
-                    think.accept("writeback", writtenId == null
-                            ? "行程未写回（质量门/无行程产物）" : "行程已保存（#" + writtenId + "）");
-                }
-                // CR-A4：景点名超链接标注（三面强制②——grounding/冲突/质量门拼接后、scanOutput 前）
-                annotatedAnswer = attractionLinkAnnotator.annotate(annotatedAnswer,
-                        com.travel.domain.render.AttractionLinkAnnotator.candidateNamesOf(composed));
-                annotatedAnswer = scanOutput(annotatedAnswer, "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（CO-C7：redact 态返回脱敏文本）
+                // CW-K1：合并 answer()/answerStream() 同构后处理链至 SupervisorPostProcessor
+                SupervisorPostProcessor postProcessor = new SupervisorPostProcessor(
+                        groundingChecker, ragQualityCounters, itineraryConflictPort,
+                        qualityGateProperties, attractionLinkAnnotator);
+                SupervisorPostProcessor.PostResult post = postProcessor.process(
+                        r.answer(), composed, sessionId, sessionHits, r.routePlanJson(),
+                        placeholderWords(), shouldRecordRetention(intent, sessionId), cancellation, think,
+                        ans -> observeConflictIfEnabled(composed, ans, r.routePlanJson()),
+                        () -> writeItineraryChunks(sessionId, r.routePlanJson()),
+                        () -> writebackIfEnabled(intent, userId, sessionId, composed,
+                                r.routePlanJson(), r.budgetJson()));
+                String annotatedAnswer = scanOutput(post.answer(), "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（CO-C7：redact 态返回脱敏文本）
                 return new ChatRoutingStep.StreamRouteResult(annotatedAnswer, r.totalTokens(),
-                        r.fallback(), true, writtenId);
+                        r.fallback(), true, post.writtenItineraryId());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new TurnInterruptedException("轮次已中断");

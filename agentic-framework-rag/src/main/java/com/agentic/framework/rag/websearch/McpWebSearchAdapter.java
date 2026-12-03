@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.agentic.framework.core.exec.AgenticExecutors;
-import com.agentic.framework.async.runner.LlmCallRunner;
+import com.agentic.framework.core.exec.LlmCallRunner;
 
 /**
  * M8-4：MCP 联网搜索适配器（spring-ai-starter-mcp-client，web-search.enabled=true 时装配）。
@@ -46,7 +46,6 @@ import com.agentic.framework.async.runner.LlmCallRunner;
  * </ul>
  */
 @Slf4j
-@ConditionalOnProperty(prefix = "agentic.rag.web-search", name = "enabled", havingValue = "true")
 public class McpWebSearchAdapter implements WebSearchPort {
 
     /** BW-7②：静态池→实例池（命名池形态不变；@Component 单例下行为等价，静态全局可变面收敛）。 */
@@ -97,7 +96,32 @@ public class McpWebSearchAdapter implements WebSearchPort {
         return com.agentic.framework.core.AgenticNamespace.resolve(environment) + hostSuffix;
     }
 
-    /** MCP 同步客户端构建：Windows 必须 cmd /c 包装 npx；超时按冷启动放宽 */
+    /** CW-B4（S-02）：敏感形态环境变量名正则（只计数，禁打键名与值）。 */
+    private static final java.util.regex.Pattern SENSITIVE_ENV_NAME =
+            java.util.regex.Pattern.compile("(?i).*(SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY).*");
+
+    /** CW-B4（S-02）：统计并告警子进程将继承的敏感环境变量数量（只打计数，禁输出键名与值）。 */
+    static int warnSensitiveEnvInheritance(java.util.Map<String, String> env) {
+        if (env == null || env.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (String key : env.keySet()) {
+            if (key != null && SENSITIVE_ENV_NAME.matcher(key).matches()) {
+                count++;
+            }
+        }
+        if (count > 0) {
+            log.warn("[McpWebSearchAdapter] mcp 子进程将继承 {} 个敏感形态环境变量（SDK 合并语义）；生产请在净化环境的容器内运行", count);
+        }
+        return count;
+    }
+
+    /**
+     * MCP 同步客户端构建：Windows 必须 cmd /c 包装 npx；超时按冷启动放宽。
+     * <p>CW-B4（S-02 限制声明）：SDK {@code ServerParameters} 以 putAll 合并进程环境，代码层无法剥夺继承；
+     * 生产请在净化环境的容器内运行，并在 Nacos payload 中固定 npm 包版本与 integrity。</p>
+     */
     private static McpSyncClient buildClient(AgenticRagProperties.WebSearch properties, String clientInfo) throws Exception {
         List<String> cmd = properties.getMcpCommand();
         // CV-H1④：业务缺省命令退役（cmd /c npx duckduckgo 形态值=业务 yml 承载）——启用面空命令 fail-fast
@@ -105,6 +129,7 @@ public class McpWebSearchAdapter implements WebSearchPort {
             throw new IllegalStateException(
                     "agentic.rag.web-search.mcp-command 未配置（CV-H1④ 业务缺省命令退役——业务 yml 须显式命令列表）");
         }
+        warnSensitiveEnvInheritance(System.getenv());
         ServerParameters params = ServerParameters.builder(cmd.get(0))
                 .args(cmd.size() > 1 ? cmd.subList(1, cmd.size()) : List.of())
                 .build();

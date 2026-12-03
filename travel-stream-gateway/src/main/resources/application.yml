@@ -103,10 +103,14 @@ springdoc:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:false}
 
-# CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
+# CR-C1 + CW 审计修复（V5）：补齐点分基线键
 agentic:
   common:
     prod-required-keys: REDIS_HOST
+    prod-required:
+      base: NACOS_ADDR
+      dev-defaults: localhost,127.0.0.1
+      forbidden-prefixes: "192.168."
 
 ---
 # CN-K7：本机开发 profile——local origins 附加开启（生产 profile 不含此文档=关闭）

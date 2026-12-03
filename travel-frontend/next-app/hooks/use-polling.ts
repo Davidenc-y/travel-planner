@@ -23,10 +23,13 @@ export function usePolling<T>(
 
   const stoppedRef = useRef(false);
   const failRef = useRef(0);
+  const inFlightRef = useRef(false); // CW-D5a：在途守卫（上一请求未返回不发新请求）
 
   const run = useCallback(async () => {
     if (stoppedRef.current) return;
+    if (inFlightRef.current) return; // CW-D5a：在途守卫
     if (typeof document !== 'undefined' && document.hidden) return; // 隐藏暂停（下轮 interval 再试）
+    inFlightRef.current = true;
     try {
       const d = await fetcherRef.current();
       if (stoppedRef.current) return;
@@ -42,6 +45,8 @@ export function usePolling<T>(
         stoppedRef.current = true;
         setError(e instanceof Error ? e.message : 'polling_failed');
       }
+    } finally {
+      inFlightRef.current = false;
     }
   }, []);
 

@@ -10,6 +10,7 @@ import com.travel.planning.service.AdminAccessService;
 import com.travel.planning.util.auth.AuthUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import com.travel.planning.util.auth.RequirePermission;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,6 +58,7 @@ public class AdminLatencySpansController {
                 com.agentic.framework.cache.core.RedisKeyRegistry.resolveNamespace(environment) + ":cache:");
     }
 
+    @RequirePermission("latency:view")
     @GetMapping("/api/v1/admin/latency-spans")
     public R<Map<String, Object>> latencySpans(@RequestParam(defaultValue = "7") Integer days) {
         Long userId = AuthUtils.resolveUserId();

@@ -34,10 +34,6 @@
             <groupId>com.agentic</groupId>
             <artifactId>agentic-framework-core</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
         <!-- 纯 Java 共享内核（熔断/限流/城市名归一化/合并策略），不引入 JDBC 自动配置 -->
 
         <!-- Spring Boot Web（测试接口 /api/v1/crawl/* 用） -->

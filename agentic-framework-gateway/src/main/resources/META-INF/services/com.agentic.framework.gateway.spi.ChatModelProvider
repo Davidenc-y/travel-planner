@@ -1,0 +1,2 @@
+com.agentic.framework.gateway.provider.dashscope.DashScopeChatModelProvider
+com.agentic.framework.gateway.provider.openai.OpenAiCompatibleChatModelProvider

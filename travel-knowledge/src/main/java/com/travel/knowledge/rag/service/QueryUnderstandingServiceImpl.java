@@ -57,6 +57,10 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.travel.common.geo.CityCatalog cityCatalogRobust;
 
+    /** CW-E3（#130）：POI 归属城市索引（optional；null/空=旧行为=丢弃信号） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.rag.support.PoiCityIndex poiCityIndex;
+
     /** CV-G3：通用词碰撞黑名单（travel.geo.city-match-blocklist，默认空=关闭） */
     @org.springframework.beans.factory.annotation.Value("${travel.geo.city-match-blocklist:}")
     private java.util.List<String> cityMatchBlocklistRaw;
@@ -312,9 +316,11 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
         // CV-G3：robust 开关开=CityCatalog.resolve 健壮面单源（归一前置/单字别名禁用/
         // 块名单/POI 抑制钩子）；开关关=既有 G2b 并集最长匹配逐字保留
         if (cityCatalogRobust != null && cityCatalogRobust.isEnabled()) {
+            // CW-E3（#130）：第二参传 POI 归属城市索引（命中更长 POI 名且归属唯一时改判归属城市）
             return cityCatalogRobust.resolve(query,
                     com.travel.common.geo.CityCatalog.ResolveOptions.of(
-                            cityMatchBlocklist, null, properties.cityAliasMap()));
+                            cityMatchBlocklist, null, properties.cityAliasMap(),
+                            poiCityIndex == null ? java.util.Map.of() : poiCityIndex.get()));
         }
         String aliasBest = null;
         for (java.util.Map.Entry<String, String> e : properties.cityAliasMap().entrySet()) {
@@ -466,15 +472,9 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
         return false;
     }
 
-    /** CL-C9/E-169：后缀清单 yml 单源（travel.rag.query-understanding.city-suffixes）——
-     *  代码清单已删；消费经 suffixes() 读取（Properties 缺省=同值兜底，yml 显式空表=ISE）。 */
+    /** CW-E2：后缀清单单入口迁移 GeoProperties（travel.geo.city-suffixes，长在前）；yml 键退役。 */
     private java.util.List<String> suffixes() {
-        java.util.List<String> configured = properties.getCitySuffixes();
-        if (configured == null || configured.isEmpty()) {
-            throw new IllegalStateException(
-                    "travel.rag.query-understanding.city-suffixes 未配置或为空（E-148 fail-fast：拒绝空后缀集）");
-        }
-        return configured;
+        return com.travel.common.util.CityNames.suffixes();
     }
 
     private String normalizeType(String type) {

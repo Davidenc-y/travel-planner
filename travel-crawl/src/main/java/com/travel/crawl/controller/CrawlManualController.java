@@ -23,7 +23,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/crawl")
 @RequiredArgsConstructor
-@Profile({"local", "test"})
 @ConditionalOnProperty(name = "travel.crawl.manual-endpoint-enabled", havingValue = "true")
 public class CrawlManualController {
 

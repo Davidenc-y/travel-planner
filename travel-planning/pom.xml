@@ -63,10 +63,6 @@
             <artifactId>agentic-framework-etl</artifactId>
         </dependency>
         <!-- BE-3：异步件平移至 agentic-framework-async（E-61 中性包同包平移，import 零改动） -->
-        <dependency>
-            <groupId>com.agentic</groupId>
-            <artifactId>agentic-framework-async</artifactId>
-        </dependency>
         <!-- M6-6-R1 Step 0：聊天流中立模块（StreamingPipeline/端口/payload 映射） -->
         <dependency>
             <groupId>com.agentic</groupId>

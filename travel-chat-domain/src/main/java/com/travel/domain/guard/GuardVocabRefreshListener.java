@@ -25,6 +25,9 @@ public class GuardVocabRefreshListener {
     // CV-H8b①：活 GuardProperties（GuardDomainConfig rules 与 GuardService 共用的同一 bean）+输出扫描 Port
     private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.GuardProperties> liveProps;
     private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.core.content.OutputSanitizerPort> sanitizerPort;
+    /** CW-E5a + 审计修复：热更时同步刷新 GuardVariantFolder 激活链。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private java.util.List<com.agentic.framework.core.content.GuardVariantFolder> variantFolders = java.util.List.of();
 
     public GuardVocabRefreshListener(org.springframework.core.env.Environment environment,
                                      java.util.List<com.agentic.framework.core.content.GuardRule> rules,
@@ -77,6 +80,7 @@ public class GuardVocabRefreshListener {
                 if (live != null) {
                     live.applySwitchesFrom(fresh);
                 }
+                GuardDomainConfig.applyVariantFolders(fresh, variantFolders);
                 // CV 审计修复（H8b① 规格缺陷）：两类各读自身的构造键——
                 // obfuscation-decode 规则 ← travel.guard.obfuscation-decode.enabled，
                 // 输出扫描 Sanitizer ← travel.guard.output-scan.enabled。

@@ -11,6 +11,15 @@
   --ink-secondary: #64748b;
   --ink-faint: #94a3b8;
   --line: #e2e8f0;
+  /* CW-D1：层次令牌（surface-rgb 三元组供 tailwind alpha 修饰符） */
+  --surface-rgb: 255 255 255;
+  --surface-1-rgb: 255 255 255;
+  --surface-2-rgb: 248 250 252;
+  --surface-3-rgb: 241 245 249;
+  --surface-raised: #ffffff;
+  --surface-overlay: #ffffff;
+  --scrim: rgba(15, 23, 42, 0.45);
+  --glass-alpha: 0.92;
 
   --success: #16a34a;
   --success-soft: #dcfce7;
@@ -33,12 +42,20 @@
 
 .dark {
   --surface: #0b1220;
-  --surface-1: rgba(15, 23, 42, 0.6);
+  --surface-1: #111c33;
   --surface-2: #1e293b;
   --ink: #f1f5f9;
   --ink-secondary: #94a3b8;
   --ink-faint: #64748b;
   --line: #334155;
+  /* CW-D1：层次令牌（dark 面） */
+  --surface-rgb: 11 18 32;
+  --surface-1-rgb: 17 28 51;
+  --surface-2-rgb: 30 41 59;
+  --surface-3-rgb: 51 65 85;
+  --surface-raised: #111c33;
+  --surface-overlay: #0f172a;
+  --scrim: rgba(0, 0, 0, 0.64);
 
   --success: #22c55e;
   --success-soft: rgba(34, 197, 94, 0.15);
@@ -76,14 +93,37 @@ body {
 
 /* 悬浮层专用：导航/下拉/弹窗面板（保留玻璃拟态） */
 .glass {
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(20px) saturate(180%);
+  background: rgba(255, 255, 255, var(--glass-alpha));
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--line);
 }
 
 .dark .glass {
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, var(--glass-alpha));
   border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* CW-D1：层次令牌——浮层/弹窗用不透明面 + 阴影/边框分层，不再依赖 alpha */
+.surface-raised {
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.surface-overlay {
+  background: var(--surface-overlay);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-3);
+}
+.bg-scrim {
+  background: var(--scrim);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .magnetic {

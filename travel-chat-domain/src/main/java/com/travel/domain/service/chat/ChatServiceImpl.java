@@ -20,7 +20,7 @@ import com.travel.common.exception.ErrorCode;
 import com.travel.common.enums.SessionStatus;
 import com.agentic.framework.stream.cancellation.TurnGate;
 import com.agentic.framework.gateway.core.ModelRegistry;
-import com.agentic.framework.gateway.spi.ModelRoutingContext;
+import com.agentic.framework.core.context.ModelRoutingContext;
 import com.agentic.framework.stream.cancellation.TurnCancellationBroadcaster;
 import com.agentic.framework.stream.cancellation.CancellationState;
 import com.agentic.framework.stream.cancellation.CancellationTurnStateMachine;

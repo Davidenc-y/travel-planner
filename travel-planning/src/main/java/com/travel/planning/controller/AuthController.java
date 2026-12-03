@@ -46,14 +46,12 @@ public class AuthController {
     private static final String REFRESH_COOKIE = "refresh_token";
 
     /**
-     * 注册
+     * 注册（CW-B4 S-03：RegisterRequest @Valid 校验）
      */
     @PostMapping("/register")
-    public R<Map<String, Object>> register(@RequestBody Map<String, String> body) {
-        String username = body.get("username");
-        String password = body.get("password");
-        String email = body.get("email");
-        return R.ok(userService.register(username, password, email));
+    public R<Map<String, Object>> register(@jakarta.validation.Valid @RequestBody com.travel.planning.dto.RegisterRequest req) {
+        String email = (req.getEmail() == null || req.getEmail().isBlank()) ? null : req.getEmail();
+        return R.ok(userService.register(req.getUsername(), req.getPassword(), email));
     }
 
     /**

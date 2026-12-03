@@ -165,6 +165,15 @@ public class RagController {
      * @param topK    返回结果数（默认 10）
      * @return 检索结果列表
      */
+    /** 兼容既有 10 参直调测试（ids 缺省 null=无白名单过滤）。 */
+    public R<List<SearchResult>> search(String ragType, String query, int topK,
+                                        String ticketPriceMax, String ratingMin,
+                                        String openHoursAfter, String openHoursBefore,
+                                        String constraintTopN, String sortBy, Boolean freeOnly) {
+        return search(ragType, query, topK, ticketPriceMax, ratingMin,
+                openHoursAfter, openHoursBefore, constraintTopN, sortBy, freeOnly, null);
+    }
+
     @GetMapping("/search")
     public R<List<SearchResult>> search(
             @RequestParam(required = false) String ragType,
@@ -176,7 +185,8 @@ public class RagController {
             @RequestParam(required = false) String openHoursBefore,
             @RequestParam(required = false) String constraintTopN,
             @RequestParam(required = false) String sortBy,
-            @RequestParam(required = false) Boolean freeOnly) { // CO-D1：传输落点（缺省 null=旧行为）
+            @RequestParam(required = false) Boolean freeOnly,
+            @RequestParam(required = false) String ids) { // CW-C5b：FILTER_THEN_RANK 可选 id 白名单（逗号分隔，缺省 null=旧行为）
         // G-2：输入护栏——空/超长/控制字符统一友好拒绝（不暴露内部细节，与前端 input-guard 对齐）
         if (query == null || query.isBlank()) {
             return R.fail(40001, "查询内容为空");
@@ -248,6 +258,28 @@ public class RagController {
                 // 无 servlet 面（单测/直构）=头承载跳过（字段面已承载）
             }
         }
+        if (ids != null && !ids.isBlank()) {
+            results = filterByIds(results, ids);
+        }
         return R.ok(results);
+    }
+
+    /** CW-C5b：按逗号分隔 id 集合过滤候选并保持既有语义序（FILTER_THEN_RANK 面）。 */
+    static List<SearchResult> filterByIds(List<SearchResult> results, String idsCsv) {
+        if (results == null || results.isEmpty() || idsCsv == null || idsCsv.isBlank()) {
+            return results;
+        }
+        java.util.Set<String> allowed = new java.util.HashSet<>();
+        for (String s : idsCsv.split(",")) {
+            if (!s.isBlank()) {
+                allowed.add(s.trim());
+            }
+        }
+        if (allowed.isEmpty()) {
+            return results;
+        }
+        return results.stream()
+                .filter(r -> r.getDocId() != null && allowed.contains(r.getDocId()))
+                .toList();
     }
 }

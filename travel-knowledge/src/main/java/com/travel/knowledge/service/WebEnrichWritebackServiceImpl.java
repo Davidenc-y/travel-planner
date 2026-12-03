@@ -146,12 +146,14 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
             // 逐条随迁；description 为主表 J-2b 原始字段回写（独立主表条件写）。
             com.travel.knowledge.entity.AttractionMetric mupdate = new com.travel.knowledge.entity.AttractionMetric();
             mupdate.setAttractionId(attractionId);
+            String openHoursNorm = null;
             if (FieldMergePolicy.shouldOverwrite("openHours", null, openHours,
                     null, SourceConfidence.ofSource("web_enrich"))) {
                 mupdate.setOpenHours(openHours.trim());
-                // DG-1b：回填处同样规范化（norm 列随源列写入）
-                mupdate.setOpenHoursNorm(
-                        AttractionFieldNormalizer.normalizeOpenHours(openHours.trim()));
+                // DG-1b / CW-D8（#109）：可识别规范化（normalizeOpenHoursRecognized 不可识别=null
+                // → 显式 set(null)（updateById 跳 null=改 UpdateWrapper 面））
+                openHoursNorm = AttractionFieldNormalizer.normalizeOpenHoursRecognized(openHours.trim());
+                mupdate.setOpenHoursNorm(openHoursNorm);
             }
             if (FieldMergePolicy.shouldOverwrite("ticketPrice", null, ticketPrice,
                     null, SourceConfidence.ofSource("web_enrich"))) {
@@ -173,15 +175,23 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
                         .isNull(Attraction::getDescription));
             }
             // BV-3：统一锁序 t_attraction -> t_attraction_metric（主表描述写先行）。
-            int rows = metricMapper.update(mupdate, new LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric>()
-                    .eq(com.travel.knowledge.entity.AttractionMetric::getAttractionId, attractionId)
-                    // 空字段保护：仅当至少一个目标字段仍为 null 时允许写入
-                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getOpenHours)
-                            .or().isNull(com.travel.knowledge.entity.AttractionMetric::getTicketPrice))
-                    // 7 天防抖：未补充过，或上次补充已超 7 天
-                    .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getEnrichSource)
-                            .or().lt(com.travel.knowledge.entity.AttractionMetric::getEnrichUpdatedAt,
-                                    LocalDateTime.now().minusDays(DEBOUNCE_DAYS))));
+            // CW-D8（#109）：norm 不可识别=null 时 update(entity) 会跳过 null——
+            // 经 LambdaUpdateWrapper 显式 set(..., null) 落 NULL。
+            LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric> mwrapper =
+                    new LambdaUpdateWrapper<com.travel.knowledge.entity.AttractionMetric>()
+                            .eq(com.travel.knowledge.entity.AttractionMetric::getAttractionId, attractionId)
+                            // 空字段保护：仅当至少一个目标字段仍为 null 时允许写入
+                            .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getOpenHours)
+                                    .or().isNull(com.travel.knowledge.entity.AttractionMetric::getTicketPrice))
+                            // 7 天防抖：未补充过，或上次补充已超 7 天
+                            .and(w -> w.isNull(com.travel.knowledge.entity.AttractionMetric::getEnrichSource)
+                                    .or().lt(com.travel.knowledge.entity.AttractionMetric::getEnrichUpdatedAt,
+                                            LocalDateTime.now().minusDays(DEBOUNCE_DAYS)));
+            if (mupdate.getOpenHours() != null) {
+                final String normToSet = openHoursNorm; // effectively-final 捕获面
+                mwrapper.set(com.travel.knowledge.entity.AttractionMetric::getOpenHoursNorm, normToSet);
+            }
+            int rows = metricMapper.update(mupdate, mwrapper);
             // E-136（CC-1a/R3-1 双条件）：任一表有实际变更（descRows>0 或 rows>0）都走成功路径
             // 必发事件——desc 首填落库但 metric 防抖命中时不再静默断链；两表均零变更才跳过。
             if (rows == 0 && descRows == 0) {

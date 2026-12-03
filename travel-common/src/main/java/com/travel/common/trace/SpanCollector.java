@@ -89,11 +89,6 @@ public class SpanCollector {
         currentRequest.remove();
     }
 
-    /** 当前关联 requestId（未绑定为 null——挂点空安全跳过）。 */
-    public String currentRequestId() {
-        return currentRequest.get();
-    }
-
     /** 便捷对：用当前绑定 requestId 开 span（未绑定返回 null，挂点空安全）。 */
     public Span start(String name, String type) {
         String rid = currentRequest.get();
@@ -125,6 +120,57 @@ public class SpanCollector {
     /** 开启一个 span（调用线程持有返回值，endSpan 时回传）。 */
     public Span startSpan(String requestId, String name, String type) {
         return new Span(name, type, System.currentTimeMillis());
+    }
+
+    /**
+     * CW-J2 + CW 审计修复：在步骤 8（ChatRoutingStep / AttractionFilterAgent）结束后，将工具检索命中的
+     * docId 合并进同一 requestId 已完成的 budget span 的 {@code candidateDocIds}（保序去重追加），
+     * 修正此前在步骤 7（ChatBudgetStep）先 drain、步骤 8 后 append 导致的时序倒置与空集合缺陷。
+     * 若未找到 budget span（如极简路径），则追加一个 {@code tool_doc_ids} span 留痕。
+     */
+    public void mergeBudgetToolDocIds(String requestId, List<String> toolDocIds) {
+        if (requestId == null || requestId.isBlank() || toolDocIds == null || toolDocIds.isEmpty()) {
+            return;
+        }
+        List<Span> list = finished.get(requestId);
+        if (list != null) {
+            for (int i = list.size() - 1; i >= 0; i--) {
+                Span s = list.get(i);
+                if ("budget".equals(s.name)) {
+                    Map<String, Object> next = s.attrs == null
+                            ? new LinkedHashMap<>() : new LinkedHashMap<>(s.attrs);
+                    java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>();
+                    Object existing = next.get("candidateDocIds");
+                    if (existing instanceof List<?> prev) {
+                        for (Object o : prev) {
+                            if (o != null && !String.valueOf(o).isBlank()) {
+                                merged.add(String.valueOf(o));
+                            }
+                        }
+                    }
+                    int before = merged.size();
+                    for (String id : toolDocIds) {
+                        if (id != null && !id.isBlank()) {
+                            merged.add(id.trim());
+                        }
+                    }
+                    List<String> finalList = List.copyOf(merged);
+                    next.put("candidateDocIds", finalList);
+                    next.put("candidateCount", finalList.size());
+                    Object prevToolCnt = next.get("toolDocIdCount");
+                    int baseTool = prevToolCnt instanceof Number n ? n.intValue() : 0;
+                    next.put("toolDocIdCount", baseTool + Math.max(0, merged.size() - before));
+                    s.attrs = next;
+                    return;
+                }
+            }
+        }
+        Map<String, Object> attrs = new LinkedHashMap<>();
+        List<String> dedup = List.copyOf(new java.util.LinkedHashSet<>(toolDocIds));
+        attrs.put("candidateDocIds", dedup);
+        attrs.put("candidateCount", dedup.size());
+        attrs.put("toolDocIdCount", dedup.size());
+        endSpan(requestId, new Span("tool_doc_ids", "pipeline", System.currentTimeMillis()), "ok", attrs);
     }
 
     /** 结束一个 span（status：ok/error/timeout/skip 等；attrs 可空）。 */
