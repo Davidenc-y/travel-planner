@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { authApi, setSuppressAuthRedirect } from './api';
 import { setAccessTokenMemory, getAccessTokenMemory, silentRefresh } from './api/http';
@@ -8,6 +8,7 @@ import { userApi } from './api';
 import { toast } from 'sonner';
 import { isTokenExpired } from './token';
 import { sweepExpired, watchLogout } from './storage-hygiene';
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, LOGOUT_SENTINEL_KEY } from './storage-keys';
 
 // F91：cookie 与 localStorage 双写，供 middleware.ts 路由守卫读取
 function setAuthCookie(token: string) {
@@ -19,8 +20,8 @@ function clearAuthCookie() {
 }
 
 function clearLocalAuth() {
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem('userId');
   localStorage.removeItem('username');
   // CK-E6：登出清 cookie 通道模式标记（HttpOnly cookie 本体由后端 Set-Cookie Max-Age=0 清除）
@@ -105,8 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const savedUserId = localStorage.getItem('userId');
     const savedUsername = localStorage.getItem('username');
-    localStorage.removeItem('accessToken'); // CN-K6a：旧会话遗留清理（降级面 cookie 缺时=未登录）
-    localStorage.removeItem('refreshToken'); // CN-K6a：legacy refreshToken 存储退役清理
+    localStorage.removeItem(ACCESS_TOKEN_KEY); // CN-K6a：旧会话遗留清理（降级面 cookie 缺时=未登录）
+    localStorage.removeItem(REFRESH_TOKEN_KEY); // CN-K6a：legacy refreshToken 存储退役清理
     if (!savedToken && typeof window !== 'undefined' && localStorage.getItem('refreshViaCookie') === 'true') {
       // CN-K6b：静默刷新——内存/cookie 均无 access 且 refresh cookie 通道在场（CK-E6 标记）
       // →复用 tryRefresh 单飞静默拉新（成功=cookie 同步+userId/username 落盘恢复登录态；
@@ -160,13 +161,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = (token: string, refreshToken: string, userId: number, username: string) => {
+  // CX-D1（审计补做）：三函数 useCallback 化——原为普通箭头函数，下方 useMemo 的依赖每次渲染都是新引用，
+  // Provider value 每渲染必变；它们只依赖稳定的 setter 与模块函数，空依赖成立。
+  const login = useCallback((token: string, refreshToken: string, userId: number, username: string) => {
     setAccessTokenMemory(token); // CN-K6a：内存单源（localStorage accessToken 写退役——XSS 窃取面闭合）
     // CK-E6：cookie 通道（applyAuthResponseMode 抹空 refreshToken）→跳过持久化（HttpOnly 承载）；
     // HF-1：cookie 通道下后端以字面 "via-cookie" 占位——truthy 守卫会把它当真 refreshToken
     // 写入 localStorage（垃圾值：refreshViaCookie 标记一旦丢失即误导 body 通道刷新面），加排除。
     if (refreshToken && refreshToken !== 'via-cookie') {
-      localStorage.setItem('refreshToken', refreshToken);
+      localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     }
     localStorage.setItem('userId', String(userId));
     localStorage.setItem('username', username);
@@ -177,12 +180,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsAdmin(false);
       setRoleLoaded(false);
       setAvatar(null);
-    applyMe();
-  };
+      applyMe();
+    }, []);
 
   // RK-18/E-11：三处 userApi.me() 收敛单源（mount/login/refreshUser 共用；
   // refreshUser 收敛后 setIsAdmin 随之刷新——原仅 avatar/username，属收敛一致化 R31）
-  const applyMe = async () => {
+  const applyMe = useCallback(async () => {
     try {
       const res = await userApi.me();
       const d = res.data.data;
@@ -199,13 +202,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 成功/失败都置真：守卫据此判定（失败时 isAdmin 保持现状），不永久停在骨架
       setRoleLoaded(true);
     }
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     await applyMe();
-  };
+  }, [applyMe]);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     // M5-1：登出期间抑制 401 拦截器跳登录，避免登出请求/在途请求的 401 覆盖首页跳转
     setSuppressAuthRedirect(true);
     // F87：通知后端注销 Redis refreshToken（best-effort，失败仅清本地）
@@ -219,8 +222,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // CN-K6a：跨标签登出广播（盲审补）——sentinel 键 storage 事件=各标签 watchLogout 收敛
     // 内存态（refreshToken 键在 cookie 通道本就不写=旧广播面失效）；登出后立即清 sentinel
     // 防下次 storage 事件误触发
-    localStorage.setItem('logout-sentinel', String(Date.now()));
-    localStorage.removeItem('logout-sentinel');
+    localStorage.setItem(LOGOUT_SENTINEL_KEY, String(Date.now()));
+    localStorage.removeItem(LOGOUT_SENTINEL_KEY);
     setAccessTokenMemory(null);
     setToken(null);
     setUserId(null);
@@ -231,14 +234,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRoleLoaded(false);
     // M5-1：主动登出整页跳转默认首页，避免与页面守卫 router.push('/login') 竞态
     window.location.assign('/');
-  };
+  }, []);
 
   // PE-02（F-23）白闪修复：挂载前不再 return null（原实现使根布局 children 在
   // SSR 与首次客户端渲染中均为空 → 硬刷新整站白屏一帧）。始终渲染 children，
   // 未挂载时 isAuthenticated=false（与"未登录"初始态一致，页面守卫逻辑不受影响，
   // 服务端 middleware 守卫不受影响——R2）；消费方用 mounted 渲染占位。
   return (
-    <AuthContext.Provider value={{
+    <AuthContext.Provider value={useMemo(() => ({
       userId,
       username,
       avatar,
@@ -252,7 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       refreshUser,
       logout,
-    }}>
+    }), [userId, username, avatar, isAdmin, roleLoaded, permissions, token, authLoading, mounted, login, refreshUser, logout])}>
       {children}
     </AuthContext.Provider>
   );

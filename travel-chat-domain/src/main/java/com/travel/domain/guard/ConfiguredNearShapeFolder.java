@@ -24,7 +24,7 @@ public class ConfiguredNearShapeFolder implements GuardVariantFolder {
 
     @Override
     public String fold(String lower) {
-        Map<String, String> pairs = properties.getNearShapePairs();
+        Map<String, String> pairs = properties.nearShapeMap(); // CX-F4b：k=v 列表派生（live 实例逐 fold 读）
         if (pairs == null || pairs.isEmpty() || lower == null || lower.isEmpty()) {
             return lower;
         }

@@ -79,7 +79,9 @@ function isDedupeEligible(config: InternalAxiosRequestConfig): boolean {
 /** M5-1：显式登出期间抑制 401 自动跳登录——登出统一回首页，避免被在途 401 覆盖 */
 // CK-E6：HttpOnly refresh cookie 通道模式标记（键定义于 http 层=auth→http 既有依赖方向，
 // 禁 auth 反向 import 成环；auth.ts re-export 同键常量）
-export const REFRESH_VIA_COOKIE_KEY = 'refreshViaCookie';
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, REFRESH_VIA_COOKIE_KEY } from '../storage-keys';
+
+export { REFRESH_VIA_COOKIE_KEY }; // CX-D6a：单源转 storage-keys
 
 function refreshViaCookieActive(): boolean {
   if (typeof window === 'undefined') return false;
@@ -95,8 +97,8 @@ export function setSuppressAuthRedirect(value: boolean): void {
 function clearAuth(): void {
   if (typeof window === 'undefined') return;
   setAccessTokenMemory(null); // CN-K6a：内存清态
-  localStorage.removeItem('accessToken'); // CN-K6a：旧会话遗留清理
-  localStorage.removeItem('refreshToken');
+  localStorage.removeItem(ACCESS_TOKEN_KEY); // CN-K6a：旧会话遗留清理
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem('userId');
   localStorage.removeItem('username');
   // F94：401 清凭据时同步清理 cookie（否则 middleware 仍放行，页面与守卫状态分裂）
@@ -141,7 +143,7 @@ export async function silentRefresh(): Promise<string | null> {
 async function tryRefresh(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
   const viaCookie = refreshViaCookieActive();
-  const refreshToken = viaCookie ? 'cookie-channel' : localStorage.getItem('refreshToken');
+  const refreshToken = viaCookie ? 'cookie-channel' : localStorage.getItem(REFRESH_TOKEN_KEY);
   if (!refreshToken) return null;
   try {
     const res = await axios.post<R<AuthResponse>>(
@@ -155,7 +157,7 @@ async function tryRefresh(): Promise<string | null> {
     // =兼容面仍携带 body refreshToken（非"已抹空"），cookie 模式下同样禁持久化
     // （否则 XSS 目标复燃——登录面已抹空、刷新面回写=半实现）
     if (data.refreshToken && !viaCookie) {
-      localStorage.setItem('refreshToken', data.refreshToken);
+      localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken);
     }
     localStorage.setItem('userId', String(data.userId));
     localStorage.setItem('username', data.username);

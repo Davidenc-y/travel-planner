@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 
-const MODEL_PREF_KEY = 'travel.model';
+import { MODEL_PREF_KEY } from '@/lib/storage-keys';
+import { useStorageStore } from './use-storage-store';
 
 /**
  * M7 Batch 3：用户模型偏好（localStorage 持久化，仿 next-themes 模式）。
@@ -12,29 +13,17 @@ const MODEL_PREF_KEY = 'travel.model';
  * mount 后从 localStorage 水合，避免 hydration 不一致。</p>
  */
 export function useModelPreference() {
-  const [model, setModel] = useState('');
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(MODEL_PREF_KEY);
-      if (saved) setModel(saved);
-    } catch {
-      // localStorage 不可用时保持默认
-    }
-  }, []);
+  // CX-D6b：挂载回读+写时持久化收编 useStorageStore（裸串形态：parse/stringify 恒等）
+  const [model, setModel, removeModel] = useStorageStore<string>(MODEL_PREF_KEY, '', {
+    parse: (raw) => raw,
+    stringify: (v) => v,
+  });
 
   const select = useCallback((key: string) => {
-    setModel(key);
-    try {
-      if (key) {
-        localStorage.setItem(MODEL_PREF_KEY, key);
-      } else {
-        localStorage.removeItem(MODEL_PREF_KEY);
-      }
-    } catch {
-      // 忽略持久化失败（仅本次会话生效）
-    }
-  }, []);
+    // 清除走 remove（状态回 ''+同步删键，无空串残留）；选型走 set（写时持久化）
+    if (key) setModel(key);
+    else removeModel();
+  }, [setModel, removeModel]);
 
   return { model, select };
 }

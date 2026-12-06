@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { chatApi, getErrorMessage, httpErrorCode, isAbortError } from '@/lib/api';
 import { ERROR_CODE } from '@/lib/constants';
 import type { ThinkingLine } from '@/types';
+import { prefersReducedMotion } from '@/lib/prefers-reduced-motion';
 
 // M6-5：逐字揭示节奏——后端可能一次性爆发式发送全部分块，
 // 前端按固定节奏消费待展示队列，保证“逐字直到完全展示”。
@@ -114,7 +115,10 @@ function getServerStoreSnapshot(): Record<string, StreamState> {
 }
 
 function mSetStreamState(sid: string, updater: (prev: StreamState) => StreamState) {
-  commitStates({ ...store.states, [sid]: updater(store.states[sid] ?? idleState()) });
+  const prev = store.states[sid] ?? idleState();
+  const next = updater(prev);
+  if (next === prev) return;   // CX-D1：等值短路（同引用不触发 listeners）
+  commitStates({ ...store.states, [sid]: next });
 }
 
 function mClearStreamState(sid: string) {
@@ -152,8 +156,7 @@ function flushPendingStream(fallback: () => string | null) {
 // M6-5：启动逐字揭示；reduced-motion 用户直接整体展示
 function startRevealTimer(fallback: () => string | null) {
   if (store.revealTimer !== null) return;
-  if (typeof window !== 'undefined'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (prefersReducedMotion()) {
     flushPendingStream(fallback);
     return;
   }
@@ -310,7 +313,9 @@ export function useChatStream(
             if (sidsNow(getCurrentSid) === sid) {
               // 当前可见会话：进待展示队列逐字揭示
               store.pending += p.text;
-              mSetStreamState(sid, (s) => ({ ...s, phase: 'streaming' }));
+              // CX-D1（审计补做）：逐 token 热路径——phase 已是 streaming 时返回同引用，
+              // 让 mSetStreamState 的等值短路真正生效（原先无条件展开新对象，短路永不命中）
+              mSetStreamState(sid, (s) => (s.phase === 'streaming' ? s : { ...s, phase: 'streaming' }));
               startRevealTimer(getCurrentSid);
             } else {
               // 后台会话：直接累积，切回时整体可见（不逐字揭示）

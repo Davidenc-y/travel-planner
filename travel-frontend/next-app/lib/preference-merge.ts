@@ -28,7 +28,12 @@ export function mergePreferenceSync(
 ): PreferenceTags {
   const merged: PreferenceTags = { ...current };
   if (sync.anchorCleared && !sync.destination) {
+    // CX-B1（F-4）：锚定消失=行程派生四键清空（destination/days/budget/startDate）；
+    // party/interests 为用户在偏好面板手选，非行程派生，保留
     merged.destination = '';
+    merged.days = undefined;
+    merged.budget = undefined;
+    merged.startDate = undefined;
   }
   if (sync.destination) merged.destination = sync.destination;
   if (sync.days != null) merged.days = sync.days;

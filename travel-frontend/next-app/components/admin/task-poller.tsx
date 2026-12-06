@@ -1,6 +1,7 @@
 'use client';
 
-// CW-D5a：全站唯一任务轮询点（有活动任务 1s、空闲 5s；隐藏暂停由 usePolling 承担）。
+// CW-D5a：全站唯一任务轮询点（有活动任务 1s 轮询；无活动任务不轮询——enabled=false，
+// "空闲 5s"档不可达；隐藏暂停由 usePolling 承担）。CX-D7b 注释与实现对齐。
 import { useEffect, useMemo, useRef } from 'react';
 import { adminTaskApi } from '@/lib/api/admin';
 import { usePolling } from '@/hooks/use-polling';

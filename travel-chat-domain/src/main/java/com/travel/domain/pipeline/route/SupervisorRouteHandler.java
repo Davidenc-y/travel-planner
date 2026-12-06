@@ -62,7 +62,8 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
      * ChatStreamProperties 的唯一用途即此开关（M6-18），迁后零 Properties 注入；
      * 双读缺省 false=原缺省；三面现值 false（chat yml/local/Nacos 键未开），开启须专页实弹。
      */
-    @Value("${agentic.chat.planning-graph-stream:false}")
+    // CX-A2：直读业务键（原读 bridge 投影出的 agentic 形态=伪框架键）
+    @Value("${travel.chat.planning-graph-stream:false}")
     private boolean planningGraphStreamEnabled = false;
 
     @Value("${travel.chat.supervisor.conflict-observe.enabled:true}")

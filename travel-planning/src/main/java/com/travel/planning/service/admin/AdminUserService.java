@@ -36,13 +36,18 @@ public class AdminUserService {
 
     private final com.travel.planning.service.AdminAccessService adminAccessService;
 
+    /** CX-A4：口令策略单源（重置入口校验，与注册同源）。 */
+    private final com.travel.common.auth.PasswordPolicy passwordPolicy;
+
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public AdminUserService(UserMapper userMapper, AdminOperationLogMapper adminOperationLogMapper,
-                            com.travel.planning.service.AdminAccessService adminAccessService) {
+                            com.travel.planning.service.AdminAccessService adminAccessService,
+                            com.travel.common.auth.PasswordPolicy passwordPolicy) {
         this.userMapper = userMapper;
         this.adminOperationLogMapper = adminOperationLogMapper;
         this.adminAccessService = adminAccessService;
+        this.passwordPolicy = passwordPolicy;
     }
 
     /** 分页行视图（email 脱敏面）。 */
@@ -124,13 +129,13 @@ public class AdminUserService {
         audit("STATUS_CHANGE", operatorId, targetId, Map.of("status", status), ip);
     }
 
-    /** 重置密码（强度 8~64 含字母与数字；BCrypt + token_version+1；detail 不含密码）。 */
+    /** 重置密码（CX-A4 口令策略单源：8~64/字母数字/弱口令表/含用户名；BCrypt + token_version+1；detail 不含密码）。 */
     public void resetPassword(Long operatorId, Long targetId, String newPassword, String ip) {
         User target = requireUser(targetId);
-        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 64
-                || !newPassword.matches(".*[A-Za-z].*") || !newPassword.matches(".*\\d.*")) {
+        // CX-A4（S-4）：内联强度判断退役 → 与注册同源单点；文案固定串，不含口令片段
+        if (passwordPolicy.rejectReason(newPassword, target.getUsername()) != null) {
             throw new com.travel.common.exception.BusinessException(ErrorCode.PASSWORD_TOO_WEAK,
-                    "密码强度不足（8~64 位且需含字母与数字）");
+                    "密码强度不足（8~64 位、需含字母与数字、不可为常见弱口令或包含用户名）");
         }
         target.setPassword(passwordEncoder.encode(newPassword));
         bumpTokenVersion(target);

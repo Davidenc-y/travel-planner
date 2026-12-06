@@ -3,7 +3,10 @@ package com.agentic.framework.workflow.supervisor.task;
 import java.util.ArrayList;
 import java.util.List;
 
-/** CW-A2b：组合面遍历端口（构造期校验/统计用；零 Spring 注解）。 */
+/**
+ * CW-A2b：组合面遍历端口（构造期校验/统计用；零 Spring 注解）。
+ * CX-H8 注记：静态 {@link #leaves(TaskComponent)} 为实际使用面；实例方法 {@link #visit} 预留。
+ */
 @FunctionalInterface
 public interface TaskVisitor {
 

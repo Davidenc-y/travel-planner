@@ -98,6 +98,9 @@ public class NamespaceBridgePostProcessor implements BeanDefinitionRegistryPostP
         Map<String, Object> fixedOverrides = new LinkedHashMap<>();
         if (!hasExplicit) {
             fixedOverrides.put(AgenticNamespace.NAMESPACE_KEY, ns);
+            fixedOverrides.put(AgenticNamespace.DERIVED_KEY, "true"); // CX-H2：派生只读标记
+        } else {
+            fixedOverrides.put(AgenticNamespace.DERIVED_KEY, "false");
         }
         String legacyPrefix = ns + ".";
         for (PropertySource<?> source : sources) {

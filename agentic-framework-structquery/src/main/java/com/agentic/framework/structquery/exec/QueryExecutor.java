@@ -30,7 +30,7 @@ public class QueryExecutor {
     /** SQL 面执行函数（D8/D9 只读源 JdbcTemplate 供给）。 */
     public interface SqlExecFn {
 
-        List<StructQueryResult.Row> exec(String sql, List<Object> bindings) throws Exception;
+        List<StructQueryResult.Row> exec(SchemaCatalog catalog, String sql, List<Object> bindings) throws Exception;
     }
 
     /** 内存面执行函数（D7 InMemoryCompiler 自含过滤面供给）。 */
@@ -40,6 +40,8 @@ public class QueryExecutor {
     }
 
     private final SpecValidator validator;
+    /** CX-C4：按 catalog 的校验器工厂（null=沿用单校验器）。 */
+    private final java.util.function.Function<SchemaCatalog, com.agentic.framework.structquery.validate.SpecValidator> validatorFactory;
 
     private final List<SpecCompiler> compilers;
 
@@ -73,6 +75,34 @@ public class QueryExecutor {
                 false, null, null, null, null, null);
     }
 
+    /** CX-C4：per-catalog 工厂重载（多实体各自校验器）。 */
+    public QueryExecutor(java.util.function.Function<SchemaCatalog, com.agentic.framework.structquery.validate.SpecValidator> validatorFactory,
+                         List<SpecCompiler> compilers,
+                         QueryAuditPort auditPort, ExecutorService queryPool,
+                         Predicate<String> ratePermit,
+                         InMemoryExecFn inMemoryFn, SqlExecFn sqlFn,
+                         boolean planEnabled,
+                         com.agentic.framework.structquery.plan.PlanBuilder planBuilder,
+                         com.agentic.framework.structquery.plan.PlanValidator planValidator,
+                         com.agentic.framework.structquery.plan.PlanOptimizer planOptimizer,
+                         com.agentic.framework.structquery.plan.PhysicalPlanCompiler planCompiler,
+                         OperatorRegistry operatorRegistry) {
+        this.validator = null;
+        this.validatorFactory = validatorFactory;
+        this.compilers = compilers;
+        this.auditPort = auditPort;
+        this.queryPool = queryPool;
+        this.ratePermit = ratePermit;
+        this.inMemoryFn = inMemoryFn;
+        this.sqlFn = sqlFn;
+        this.planEnabled = planEnabled;
+        this.planBuilder = planBuilder;
+        this.planValidator = planValidator;
+        this.planOptimizer = planOptimizer;
+        this.planCompiler = planCompiler;
+        this.operatorRegistry = operatorRegistry;
+    }
+
     public QueryExecutor(SpecValidator validator, List<SpecCompiler> compilers,
                          QueryAuditPort auditPort, ExecutorService queryPool,
                          Predicate<String> ratePermit,
@@ -84,6 +114,7 @@ public class QueryExecutor {
                          com.agentic.framework.structquery.plan.PhysicalPlanCompiler planCompiler,
                          OperatorRegistry operatorRegistry) {
         this.validator = validator;
+        this.validatorFactory = null;
         this.compilers = compilers;
         this.auditPort = auditPort;
         this.queryPool = queryPool;
@@ -106,23 +137,43 @@ public class QueryExecutor {
      */
     public StructQueryResult execute(SchemaCatalog catalog, StructQuerySpec spec,
                                      String rateKey) throws Exception {
-        // ①校验（D5b 8 类+CV-C4a v2 面）——拒绝路径审计
+        return execute(catalog, spec, new QueryContext(rateKey, catalog.entityName(), null, null));
+    }
+
+    /** CX-C4：QueryContext 重载（审计主体 + 按 catalog 校验器工厂）。 */
+    public StructQueryResult execute(SchemaCatalog catalog, StructQuerySpec spec,
+                                     QueryContext ctx) throws Exception {
+        // CX-C4 审计修正：审计主体作为参数贯穿（原为单例可变字段，并发执行互相覆盖）
+        final QueryContext qc = ctx;
+        String rateKey = ctx.rateKey();
+        // ①校验（D5b 8 类+CX-C4 按 catalog 工厂=多实体各自校验器；单校验器=向后兼容）
+        com.agentic.framework.structquery.validate.SpecValidator effectiveValidator =
+                validatorFactory != null ? validatorFactory.apply(catalog) : validator;
         try {
-            validator.validate(spec);
+            effectiveValidator.validate(spec);
         } catch (com.agentic.framework.structquery.validate.DefaultSpecValidator.SpecRejectException e) {
-            auditSafely(record("REJECTED", spec, null, null, 0L, 0, 0, 0, e.reason));
+            auditSafely(record(qc, "REJECTED", spec, null, null, 0L, 0, 0, 0, e.reason));
             throw e;
         }
         // ②限流（ratePermit 装配面=core RateLimiter::tryAcquire 适配，按 key 独立桶；
         // rateKey 形态=structquery:<entity>:<主体>，CV-C5 op3 调用方契约）
         if (ratePermit != null && !ratePermit.test(rateKey)) {
-            auditSafely(record("RATE_LIMITED", spec, null, null, 0L, 0, 0, 0, "rate_limited"));
+            auditSafely(record(qc, "RATE_LIMITED", spec, null, null, 0L, 0, 0, 0, "rate_limited"));
             throw new RejectException("rate_limited", "structquery 查询限流（按面独立桶）");
         }
         // CW-C2b/C3 + CW 审计修复：计划驱动通道（agentic.structquery.plan.enabled=true 时走
         // PlanBuilder → PlanValidator → PlanOptimizer → PhysicalPlanCompiler → SQL → PostFilter）
         if (planEnabled && planBuilder != null && planOptimizer != null && planCompiler != null) {
-            return executeWithPlan(catalog, spec);
+            try {
+                return executeWithPlan(catalog, spec, qc);
+            } catch (IllegalStateException e) {
+                // CX-C3（E5/E6）：聚合+残余谓词 fail-closed → unsupported_plan（上层回退既有链）
+                if ("aggregate_with_residual_predicate".equals(e.getMessage())) {
+                    auditSafely(record(qc, "REJECTED", spec, null, null, 0L, 0, 0, 0, e.getMessage()));
+                    throw new RejectException("unsupported_plan", e.getMessage());
+                }
+                throw e;
+            }
         }
         // ③编译器择优：supports 命中者取列表末位（InMemory<SQL 优先级面）
         SpecCompiler chosen = null;
@@ -132,19 +183,19 @@ public class QueryExecutor {
             }
         }
         if (chosen == null) {
-            auditSafely(record("NO_COMPILER", spec, null, null, 0L, 0, 0, 0, "no_compiler"));
+            auditSafely(record(qc, "NO_COMPILER", spec, null, null, 0L, 0, 0, 0, "no_compiler"));
             throw new RejectException("no_compiler", "无支持该规格的编译器");
         }
         long t0 = System.currentTimeMillis();
         var compiled = chosen.compile(catalog, spec);
         // CV-C5（op2）：执行函数缺位=静默空集退役（fail-closed RejectException+审计）
         if (compiled.inMemoryFace() && inMemoryFn == null) {
-            auditSafely(record("EXECUTOR_MISSING", spec, null, null, 0L, 0, 0, 0,
+            auditSafely(record(qc, "EXECUTOR_MISSING", spec, null, null, 0L, 0, 0, 0,
                     "executor_missing:inMemoryFn"));
             throw new RejectException("executor_missing", "inMemoryFn 缺位（静默空集退役=fail-closed）");
         }
         if (!compiled.inMemoryFace() && sqlFn == null) {
-            auditSafely(record("EXECUTOR_MISSING", spec, null, null, 0L, 0, 0, 0,
+            auditSafely(record(qc, "EXECUTOR_MISSING", spec, null, null, 0L, 0, 0, 0,
                     "executor_missing:sqlFn"));
             throw new RejectException("executor_missing", "sqlFn 缺位（静默空集退役=fail-closed）");
         }
@@ -159,20 +210,20 @@ public class QueryExecutor {
         {
             Callable<List<StructQueryResult.Row>> task = compiled.inMemoryFace()
                     ? () -> inMemoryFn.exec(spec, catalog)
-                    : () -> sqlFn.exec(compiled.sql(), compiled.bindings());
+                    : () -> sqlFn.exec(catalog, compiled.sql(), compiled.bindings());   // CX-C4
             Future<List<StructQueryResult.Row>> f = single.submit(task);
             try {
                 all = f.get(timeoutMs, TimeUnit.MILLISECONDS);
             } catch (TimeoutException te) {
                 f.cancel(true);
                 long cost = System.currentTimeMillis() - t0;
-                auditSafely(record("TIMEOUT", spec, compiled.inMemoryFace() ? null : compiled.sql(),
+                auditSafely(record(qc, "TIMEOUT", spec, compiled.inMemoryFace() ? null : compiled.sql(),
                         compiled.inMemoryFace() ? null : compiled.bindings(), cost, 0, 0, 0, "timeout"));
                 throw new RejectException("timeout", "structquery 查询超时（" + timeoutMs + "ms）");
             } catch (ExecutionException ee) {
                 long cost = System.currentTimeMillis() - t0;
                 Throwable cause = ee.getCause() == null ? ee : ee.getCause();
-                auditSafely(record("EXEC_ERROR", spec,
+                auditSafely(record(qc, "EXEC_ERROR", spec,
                         compiled.inMemoryFace() ? null : compiled.sql(),
                         compiled.inMemoryFace() ? null : compiled.bindings(), cost, 0, 0, 0,
                         cause.getClass().getSimpleName() + ":" + String.valueOf(cause.getMessage())));
@@ -183,49 +234,61 @@ public class QueryExecutor {
             }
         }
         long costMs = System.currentTimeMillis() - t0;
+        // CX-C3 审计修正：SQL 面哨兵行——编译器以 limitN+1 取数，多出的一行只用于判定截断
+        // （原先 SQL LIMIT=limitN，取满时也报"完整"，截断永不可见；内存面按既有口径不判）
+        int limitN = spec.topN() != null && spec.topN() > 0
+                ? Math.min(spec.topN(), catalog.maxTopN()) : Math.min(10, catalog.maxTopN());
+        boolean sentinel = !compiled.inMemoryFace() && all.size() > limitN;
         int unknown = Math.max(0, all.size() - maxRows);
-        List<StructQueryResult.Row> rows = all.size() > maxRows ? all.subList(0, maxRows) : all;
+        List<StructQueryResult.Row> capped = all.size() > maxRows ? all.subList(0, maxRows) : all;
+        List<StructQueryResult.Row> rows = sentinel
+                ? capped.subList(0, Math.min(limitN, capped.size())) : capped;
         var result = new StructQueryResult(rows, all.size(), rows.size(), unknown,
-                chosen.getClass().getSimpleName());
-        auditSafely(record("SUCCESS", spec, compiled.inMemoryFace() ? null : compiled.sql(),
+                chosen.getClass().getSimpleName(),
+                compiled.inMemoryFace() || (!sentinel && unknown == 0),
+                !compiled.inMemoryFace() && (sentinel || unknown > 0), "");
+        auditSafely(record(qc, "SUCCESS", spec, compiled.inMemoryFace() ? null : compiled.sql(),
                 compiled.inMemoryFace() ? null : compiled.bindings(), costMs,
                 all.size(), rows.size(), unknown, null));
         return result;
     }
 
     /** CW-C2b/C3 + CW 审计修复：计划驱动物理执行 + 内存 PostFilter 残余过滤。 */
-    private StructQueryResult executeWithPlan(SchemaCatalog catalog, StructQuerySpec spec) throws Exception {
+    private StructQueryResult executeWithPlan(SchemaCatalog catalog, StructQuerySpec spec, QueryContext qc)
+            throws Exception {
         long t0 = System.currentTimeMillis();
         var plan = planBuilder.build(catalog, spec);
-        if (planValidator != null) {
-            planValidator.validate(catalog, plan);
-        }
         var optimized = planOptimizer.optimize(catalog, plan);
+        // CX-C3 审计修正：校验优化后的计划——残余谓词（PostFilter 节点）只在这一形态出现；
+        // 原先校验在优化之前，"聚合+残余谓词"门禁永不触发，聚合+COVERS 会静默返回空集
+        if (planValidator != null) {
+            planValidator.validate(catalog, optimized);
+        }
         if (!planCompiler.supports(catalog, optimized)) {
-            auditSafely(record("NO_COMPILER", spec, null, null, 0L, 0, 0, 0, "no_compiler"));
+            auditSafely(record(qc, "NO_COMPILER", spec, null, null, 0L, 0, 0, 0, "no_compiler"));
             throw new RejectException("no_compiler", "无支持该逻辑计划的物理编译器");
         }
         var phys = planCompiler.compile(catalog, optimized);
         if (sqlFn == null) {
-            auditSafely(record("EXECUTOR_MISSING", spec, null, null, 0L, 0, 0, 0, "executor_missing:sqlFn"));
+            auditSafely(record(qc, "EXECUTOR_MISSING", spec, null, null, 0L, 0, 0, 0, "executor_missing:sqlFn"));
             throw new RejectException("executor_missing", "sqlFn 缺位（fail-closed）");
         }
         long timeoutMs = catalog.queryTimeoutMs();
         int maxRows = catalog.maxRows();
         List<StructQueryResult.Row> all;
         Future<List<StructQueryResult.Row>> f = queryPool.submit(
-                () -> sqlFn.exec(phys.sqlStage(), phys.bindings()));
+                () -> sqlFn.exec(catalog, phys.sqlStage(), phys.bindings()));   // CX-C4
         try {
             all = f.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException te) {
             f.cancel(true);
             long cost = System.currentTimeMillis() - t0;
-            auditSafely(record("TIMEOUT", spec, phys.sqlStage(), phys.bindings(), cost, 0, 0, 0, "timeout"));
+            auditSafely(record(qc, "TIMEOUT", spec, phys.sqlStage(), phys.bindings(), cost, 0, 0, 0, "timeout"));
             throw new RejectException("timeout", "structquery 查询超时（" + timeoutMs + "ms）");
         } catch (ExecutionException ee) {
             long cost = System.currentTimeMillis() - t0;
             Throwable cause = ee.getCause() == null ? ee : ee.getCause();
-            auditSafely(record("EXEC_ERROR", spec, phys.sqlStage(), phys.bindings(), cost, 0, 0, 0,
+            auditSafely(record(qc, "EXEC_ERROR", spec, phys.sqlStage(), phys.bindings(), cost, 0, 0, 0,
                     cause.getClass().getSimpleName() + ":" + String.valueOf(cause.getMessage())));
             if (cause instanceof Exception e) {
                 throw e;
@@ -234,8 +297,17 @@ public class QueryExecutor {
         }
         boolean complete = all.size() <= maxRows;
         List<StructQueryResult.Row> working = all.size() > maxRows ? all.subList(0, maxRows) : all;
+        boolean hasPostFilter = phys.postStage() != null && !phys.postStage().isEmpty() && operatorRegistry != null;
+        int limitN = spec.topN() != null && spec.topN() > 0
+                ? Math.min(spec.topN(), catalog.maxTopN()) : Math.min(10, catalog.maxTopN());
+        boolean truncated = false;
+        if (!hasPostFilter && all.size() > limitN) {
+            // CX-C3（E6）：无后过滤路径 SQL 以 topN+1 取哨兵行=可能还有（保守置 true）
+            working = all.subList(0, limitN);
+            truncated = true;
+        }
         // 内存后过滤阶段（如时间段覆盖等不可下推算子）
-        if (phys.postStage() != null && !phys.postStage().isEmpty() && operatorRegistry != null) {
+        if (hasPostFilter) {
             List<java.util.Map<String, Object>> maps = new java.util.ArrayList<>(working.size());
             java.util.IdentityHashMap<java.util.Map<String, Object>, StructQueryResult.Row> rowByMap =
                     new java.util.IdentityHashMap<>();
@@ -245,13 +317,16 @@ public class QueryExecutor {
                 rowByMap.put(m, r);
             }
             for (var pred : phys.postStage()) {
-                PostFilter pf = operatorRegistry.resolve(pred.op().name());
+                PostFilter pf = operatorRegistry.resolve(catalog.field(pred.field()), pred.op());   // CX-C2：按字段分发
                 if (pf == null) {
-                    auditSafely(record("NO_COMPILER", spec, phys.sqlStage(), phys.bindings(),
+                    pf = operatorRegistry.resolve(pred.op().name());   // CX-C2：按 op 名回退=向后兼容面
+                }
+                if (pf == null) {
+                    auditSafely(record(qc, "NO_COMPILER", spec, phys.sqlStage(), phys.bindings(),
                             System.currentTimeMillis() - t0, working.size(), 0, 0, "missing_post_filter:" + pred.op()));
                     throw new RejectException("no_compiler", "缺失后过滤算子: " + pred.op());
                 }
-                maps = pf.apply(maps, pred);
+                maps = pf.apply(maps, pred, catalog.field(pred.field()));   // CX-C1：声明随 schema 传入
             }
             List<StructQueryResult.Row> filtered = new java.util.ArrayList<>(maps.size());
             for (var m : maps) {
@@ -260,27 +335,36 @@ public class QueryExecutor {
                     filtered.add(r);
                 }
             }
-            int limitN = spec.topN() != null && spec.topN() > 0
-                    ? Math.min(spec.topN(), catalog.maxTopN()) : Math.min(10, catalog.maxTopN());
             working = filtered.size() > limitN ? filtered.subList(0, limitN) : filtered;
+            if (filtered.size() > limitN) {
+                truncated = true;   // CX-C3：后过滤截断提示
+            }
         }
         long costMs = System.currentTimeMillis() - t0;
         int unknown = Math.max(0, all.size() - maxRows);
         var result = new StructQueryResult(List.copyOf(working), all.size(), working.size(), unknown,
-                planCompiler.getClass().getSimpleName(), complete, !complete,
+                planCompiler.getClass().getSimpleName(), complete && !truncated, truncated,
+                // complete=没有任何行被丢弃（maxRows 溢出/topN 截断/后过滤截断任一发生即 false；
+                // CX-C3 审计修正：原先 complete 只看 maxRows 溢出，取满 topN 时会同时报 complete=true+truncated=true）
                 phys.ordering() == null ? "" : phys.ordering());
-        auditSafely(record("SUCCESS", spec, phys.sqlStage(), phys.bindings(), costMs,
+        auditSafely(record(qc, "SUCCESS", spec, phys.sqlStage(), phys.bindings(), costMs,
                 all.size(), working.size(), unknown, null));
         return result;
     }
 
     /** CV-C5（op2）：全路径审计记录组装（entity/userId/requestId=调用方上下文面 null 透传——
      *  单实体面由业务适配提供宿主主实体名；sql/bindings 仅 SQL 面携带）。 */
-    private QueryAuditRecord record(String status, StructQuerySpec spec, String sql,
+    /** CX-C4：ctx 审计主体透传（null 旧调用面=entity/userId/requestId 三 null 旧行为）。 */
+
+    private QueryAuditRecord record(QueryContext qc, String status, StructQuerySpec spec, String sql,
                                     List<Object> bindings, long costMs, Integer before, Integer after,
                                     Integer unknown, String rejectReason) {
-        return new QueryAuditRecord(status, null, QueryAuditRecord.summarize(spec), sql, bindings,
-                costMs, before, after, unknown, rejectReason, null, null);
+        return new QueryAuditRecord(status,
+                qc == null ? null : qc.entity(),
+                QueryAuditRecord.summarize(spec), sql, bindings,
+                costMs, before, after, unknown, rejectReason,
+                qc == null ? null : qc.userId(),
+                qc == null ? null : qc.requestId());
     }
 
     private void auditSafely(QueryAuditRecord r) {

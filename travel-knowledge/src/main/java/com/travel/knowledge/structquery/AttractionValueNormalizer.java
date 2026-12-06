@@ -100,14 +100,9 @@ public class AttractionValueNormalizer implements ValueNormalizer {
         return trimmed;
     }
 
-    /** CW-E2：后缀剥离单入口迁移 CityNames.suffixes()（GeoProperties 单源）。 */
+    /** CW-E2/CX-F7a：后缀剥离单入口 CityNames.normalize（≥2 字余量+盟保留；
+     *  迁移语义差=1 字余量不再剥——清单内无此形态，登记）。 */
     private String stripSuffix(String trimmed) {
-        for (String suffix : com.travel.common.util.CityNames.suffixes()) {
-            if (suffix != null && !suffix.isBlank() && trimmed.endsWith(suffix)
-                    && trimmed.length() > suffix.length()) {
-                return trimmed.substring(0, trimmed.length() - suffix.length());
-            }
-        }
-        return trimmed;
+        return com.travel.common.util.CityNames.normalize(trimmed);
     }
 }

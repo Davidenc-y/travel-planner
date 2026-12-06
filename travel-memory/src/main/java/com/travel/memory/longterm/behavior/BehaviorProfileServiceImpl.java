@@ -192,6 +192,13 @@ public class BehaviorProfileServiceImpl implements BehaviorProfileService {
      * 读取行为画像（compute-enabled=false 时恒为 empty；新鲜行复用；过期懒重算）。
      * 重算失败时降级返回过期行（若有），否则 empty。
      */
+    /** CX-F6（V-4）：删除同 userId 行为画像行（幂等）。 */
+    @Override
+    public void deleteByUserId(Long userId) {
+        behaviorMapper.delete(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<
+                UserBehaviorProfile>().eq(UserBehaviorProfile::getUserId, userId));
+    }
+
     public java.util.Optional<UserBehaviorProfile> getBehavior(Long userId) {
         if (userId == null || userId <= 0 || !props.isComputeEnabled()) {
             return java.util.Optional.empty();

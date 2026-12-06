@@ -6,7 +6,9 @@ import com.travel.domain.client.KnowledgeSearchPort;
 import com.travel.domain.client.dto.SearchResultDTO;
 import com.agentic.framework.core.content.ContentSanitizerPort;
 import com.agentic.framework.trace.core.TraceContext;
+import com.travel.domain.constraint.EnforcePolicy;
 import com.travel.domain.constraint.StructQueryIntentService;
+import com.travel.domain.constraint.StructQueryGate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -99,98 +101,91 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             // 非 OK/fail 体/超时=enforceProbe 返 null=回退既有链〔fallback 计数+日志在服务面〕）
             // CV 审计修复（C9 实弹抓出）：首版直接调 enforceProbe **无模式判断**——off/shadow 也替换候选；
             // 此前"off 看起来是关的"只因内部令牌漏配令每次调用回退（令牌修复后 off 即强制生效）。
-            // CW-C1：意图门——enforceIntentGateEnabled=true 时仅当约束 spec 非空才调 enforceProbe
-            boolean intentAllowed = !enforceIntentGateEnabled || spec != null;
-            if (structQueryIntentService != null
-                    && structQueryIntentService.mode() == StructQueryIntentService.Mode.ENFORCE
-                    && intentAllowed) {
-                String uid = null;
-                String rid = null;
-                if (com.agentic.framework.trace.core.TraceContext.active()) {
-                    var h = com.agentic.framework.trace.core.TraceContext.current();
-                    uid = h.trace.getUserId() == null ? null : String.valueOf(h.trace.getUserId());
-                    rid = h.requestId;
-                }
-                Map<String, Object> enforced = null;
-                // CW-C5a/C5b + 审计修复：当任一分策略开关（aggregate/listOrdered/listCompleteFilter）开启时，
-                // 接入 StructQueryGate.decide——支持确定性 Spec 直入 /api/v1/structquery/execute（零 NL LLM）与分策略分流；
-                // 三开关全关（默认）维持既有 enforceProbe 路径零行为变化。
-                if (structQueryProps != null && (structQueryProps.getEnforce().isAggregate()
-                        || structQueryProps.getEnforce().isListOrdered()
-                        || structQueryProps.getEnforce().isListCompleteFilter())) {
-                    var policy = new com.travel.domain.constraint.EnforcePolicy(
-                            structQueryProps.getEnforce().isAggregate(),
-                            structQueryProps.getEnforce().isListOrdered(),
-                            structQueryProps.getEnforce().isListCompleteFilter());
-                    var gate = new com.travel.domain.constraint.StructQueryGate(structQueryIntentService, policy);
-                    Map<String, Object> cMap = spec == null ? Map.of() : toConstraintMap(spec);
-                    var decision = gate.decide(query, Map.of(), cMap, structQueryIntentService.mode());
-                    if (decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.DIRECT_SPEC
-                            && decision.spec() != null && directKnowledgeClient != null) {
-                        try {
-                            Map<String, Object> body = new LinkedHashMap<>();
-                            body.put("entity", "attraction");
-                            body.put("spec", decision.spec());
-                            body.put("userId", uid != null ? uid : "anonymous");
-                            var execResp = directKnowledgeClient.structQueryExecute(body);
-                            if (execResp != null && execResp.getCode() == 200 && execResp.getData() != null
-                                    && "OK".equals(execResp.getData().get("status"))) {
-                                enforced = execResp.getData();
+            // CX-C7（审计修正 2026-12-06）：两阶段门真正接入消费点。
+            // 阶段一 decide=取数路径（DIRECT_SPEC 直入 / NL_PROBE 探针 / FALLBACK）；阶段二 settle=拿到应答后按
+            // kind × 策略决定消费方式：FACTS=聚合事实段注入；REPLACE=SQL 行替换候选；FILTER_THEN_RANK=先走既有 RAG
+            // 再以 SQL 命中 id 集硬过滤（交集为空回退 REPLACE，结构化字段以 SQL 值覆盖）；VERIFY=本批不实现，按
+            // FALLBACK 处理并计数；FALLBACK=回既有链并记 structquery_fallback。
+            // 原实现判断的 FACTS/REPLACE 是 settle 才会返回的决策，而 settle 全仓无调用方——四个策略开关端到端零行为。
+            // 三开关全关（默认）维持既有 enforceProbe 路径零行为变化（非空即替换，不经结算）。
+            java.util.Set<String> hardFilterIds = null;
+            Map<String, Map<String, Object>> sqlRowsById = null;
+            Map<String, Object> fallbackReplace = null;
+            int[] hardFilterKept = new int[1];
+            if (structQueryIntentService != null) {
+                EnforcePolicy enforcePolicy = structQueryProps == null ? null : new EnforcePolicy(
+                        structQueryProps.getEnforce().isAggregate(),
+                        structQueryProps.getEnforce().isListOrdered(),
+                        structQueryProps.getEnforce().isListCompleteFilter(),
+                        structQueryProps.getEnforce().isVerifyOnTruncated());
+                boolean policyActive = enforcePolicy != null && (enforcePolicy.aggregate()
+                        || enforcePolicy.listOrdered() || enforcePolicy.listCompleteFilter());
+                boolean aggregateIntent = hasAggregateTrigger(query);
+                // 意图门：enforceIntentGateEnabled=true 时，有约束 spec、或聚合策略开且命中触发词，才进 enforce 面
+                boolean intentAllowed = !enforceIntentGateEnabled || spec != null
+                        || (policyActive && enforcePolicy.aggregate() && aggregateIntent);
+                if (structQueryIntentService.mode() == StructQueryIntentService.Mode.ENFORCE && intentAllowed) {
+                    String uid = null;
+                    String rid = null;
+                    if (com.agentic.framework.trace.core.TraceContext.active()) {
+                        var h = com.agentic.framework.trace.core.TraceContext.current();
+                        uid = h.trace.getUserId() == null ? null : String.valueOf(h.trace.getUserId());
+                        rid = h.requestId;
+                    }
+                    StructQueryGate gate = policyActive ? new StructQueryGate(enforcePolicy) : null;
+                    var decision = StructQueryGate.Decision.FALLBACK;
+                    Map<String, Object> enforced = null;
+                    if (gate != null) {
+                        Map<String, Object> cMap = spec == null ? Map.of() : toConstraintMap(spec);
+                        var d = gate.decide(query, Map.of(), cMap, structQueryIntentService.mode(), aggregateIntent);
+                        decision = d.decision();
+                        if (decision == StructQueryGate.Decision.DIRECT_SPEC
+                                && d.spec() != null && directKnowledgeClient != null) {
+                            try {
+                                Map<String, Object> body = new LinkedHashMap<>();
+                                body.put("entity", "attraction");
+                                body.put("spec", d.spec());
+                                body.put("userId", uid != null ? uid : "anonymous");
+                                var execResp = directKnowledgeClient.structQueryExecute(body);
+                                if (execResp != null && execResp.getCode() == 200 && execResp.getData() != null
+                                        && "OK".equals(execResp.getData().get("status"))) {
+                                    enforced = execResp.getData();
+                                }
+                            } catch (Exception ex) {
+                                log.warn("[StructQueryGate] DIRECT_SPEC execute 降级回落: {}", ex.getMessage());
                             }
-                        } catch (Exception ex) {
-                            log.warn("[StructQueryGate] DIRECT_SPEC execute 降级回落: {}", ex.getMessage());
+                        } else if (decision == StructQueryGate.Decision.NL_PROBE) {
+                            enforced = (uid != null || rid != null)
+                                    ? structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of(), uid, rid)
+                                    : structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
                         }
-                    } else if (decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.FACTS
-                            || decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.REPLACE
-                            || decision.decision() == com.travel.domain.constraint.StructQueryGate.Decision.FILTER_THEN_RANK) {
+                    } else {
                         enforced = (uid != null || rid != null)
                                 ? structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of(), uid, rid)
                                 : structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
                     }
-                } else {
-                    enforced = (uid != null || rid != null)
-                            ? structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of(), uid, rid)
-                            : structQueryIntentService.enforceProbe(query, Map.of(), java.util.Set.of());
-                }
-                if (enforced != null) {
-                    List<Map<String, Object>> facts = new ArrayList<>();
-                    Object rows = enforced.get("rows");
-                    if (rows instanceof List<?> list) {
-                        for (Object o : list) {
-                            if (o instanceof Map<?, ?> row) {
-                                Map<String, Object> card = new LinkedHashMap<>();
-                                putIfNotNull(card, "docId", row.get("id"));
-                                putIfNotNull(card, "name", row.get("name"));
-                                putIfNotNull(card, "city", row.get("city"));
-                                putIfNotNull(card, "type", row.get("type"));
-                                putIfNotNull(card, "rating", row.get("rating"));
-                                // freeEntry=true 显式计 0 元（M8 同族语义）
-                                if (Boolean.TRUE.equals(row.get("freeEntry"))) {
-                                    card.put("ticketPrice", 0);
-                                } else {
-                                    putIfNotNull(card, "ticketPrice", row.get("ticketPrice"));
-                                }
-                                putIfNotNull(card, "openHours", row.get("openHours"));
-                                card.put("dataSource", "structquery");
-                                facts.add(card);
-                            }
+                    if (enforced != null) {
+                        var settle = gate == null ? null : gate.settle(enforced);
+                        var use = settle == null ? StructQueryGate.Decision.REPLACE : settle.decision();
+                        if (use == StructQueryGate.Decision.VERIFY) {
+                            use = StructQueryGate.Decision.FALLBACK;
+                            DegradationRecorder.shared().record("structquery_verify_fallback");
                         }
-                    }
-                    Object aggregate = enforced.get("aggregate");
-                    if (aggregate instanceof List<?> agg && !agg.isEmpty()) {
-                        // 聚合事实段（struct_query_facts）：{key,value,count} 直出面
-                        for (Object o : agg) {
-                            if (o instanceof Map<?, ?> a) {
-                                Map<String, Object> fact = new LinkedHashMap<>();
-                                fact.put("key", a.get("key"));
-                                fact.put("value", a.get("value"));
-                                fact.put("count", a.get("count"));
-                                facts.add(fact);
-                            }
+                        if (use == StructQueryGate.Decision.FALLBACK) {
+                            DegradationRecorder.shared().record("structquery_fallback");
+                            log.info("[StructQueryGate] 结算回退既有链: kind={} reason={}", settle.kind(), settle.reason());
+                        } else if (use == StructQueryGate.Decision.FILTER_THEN_RANK) {
+                            sqlRowsById = indexRows(enforced.get("rows"));
+                            hardFilterIds = new java.util.HashSet<>(sqlRowsById.keySet());
+                            fallbackReplace = enforced;
+                            log.info("[StructQueryGate] FILTER_THEN_RANK：既有 RAG 序上硬过滤 sqlIds={}", hardFilterIds.size());
+                        } else {
+                            return renderEnforced(enforced);
                         }
+                    } else if (gate != null) {
+                        DegradationRecorder.shared().record("structquery_fallback");
+                        log.info("[StructQueryGate] 取数未得可用应答，回退既有链: decision={}", decision);
                     }
-                    log.info("[StructQueryEnforce] 候选/事实替换生效 entries={} (跳过 rag/search 约束调用)", facts.size());
-                    return SOURCE_NOTE + "\n" + JsonUtils.toJson(facts);
                 }
             }
             // H-1：聊天/行程规划链路改走 auto 自主路由（原先硬编码 hybrid 旁路了三层路由系统）
@@ -207,7 +202,11 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                             spec.freeOnly()) // CO-D1：传输落点接通（supersede CN-D1b QU 面承接裁定）
                     : knowledgeClient.search("auto", query, Math.max(1, Math.min(topK, 10)));
             if (resp == null || resp.getData() == null || resp.getData().isEmpty()) {
-                log.warn("[KnowledgeRetrieval] 检索为空: query={}", query);
+                if (fallbackReplace != null) {
+                    log.info("[StructQueryGate] filter_then_rank_empty（既有链无候选）→ 回退 REPLACE");
+                    return renderEnforced(fallbackReplace);
+                }
+                log.warn("[KnowledgeRetrieval] 检索为空: query={}", com.travel.common.util.LogHash.of(query));   // CX-B6（S-15）
                 // AK-4b：降级字面量/话术收口至策略对象（reason/模板逐字等价，P0⑲ 挂接层）
                 markDegraded(KnowledgeDegradationPolicy.EMPTY.degradedReason(), query);
                 // AF 审计 AR-4（2026-09-28 实弹命中）：空结果原先裸返回 "[]"——auto 路由对离域查询
@@ -223,6 +222,10 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             // CE-C1：被滤项单次遍历暂存（side list，非二次调用）——keep-top 兜底的数据源
             List<SearchResultDTO> filteredOut = new ArrayList<>();
             for (SearchResultDTO item : resp.getData()) {
+                if (hardFilterIds != null && (item.docId() == null || !hardFilterIds.contains(item.docId()))) {
+                    continue;   // FILTER_THEN_RANK：SQL 命中 id 集硬过滤，保留 RAG 语义序
+                }
+                hardFilterKept[0]++;
                 // RK-1：filter 策略丢弃 RerankGate 标记的低置信候选（keep=旧全量注入行为）
                 // AF-1a：两级阈值解耦——hard-filter=只丢 hard 级（soft 级保留注入）；filter=现状丢全部 lowConfidence
                 boolean drop;
@@ -269,7 +272,14 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 String snippet = contentSanitizer.sanitize(item.snippet() == null ? "" : item.snippet());
                 c.put("description", snippet.length() > SNIPPET_MAX
                         ? snippet.substring(0, SNIPPET_MAX) + "…" : snippet);
+                if (sqlRowsById != null && item.docId() != null && sqlRowsById.containsKey(item.docId())) {
+                    overrideStructured(c, sqlRowsById.get(item.docId()));   // FILTER_THEN_RANK：精确值优先
+                }
                 compact.add(c);
+            }
+            if (hardFilterIds != null && hardFilterKept[0] == 0 && fallbackReplace != null) {
+                log.info("[StructQueryGate] filter_then_rank_empty（交集为空）→ 回退 REPLACE");
+                return renderEnforced(fallbackReplace);
             }
             // CV-C9a：structquery shadow 探针（mode=off 零行为；shadow=一行观测+计数不改答案；
             // 锚点=低置信过滤后的 kept 候选集=既有约束链候选面；观测面异常不阻断主链）
@@ -321,7 +331,7 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                     return KnowledgeDegradationPolicy.FALLBACK.abstainNote();
                 }
             }
-            log.info("[KnowledgeRetrieval] 候选景点 {} 条: query={}", compact.size(), query);
+            log.info("[KnowledgeRetrieval] 候选景点 {} 条: query={}", compact.size(), com.travel.common.util.LogHash.of(query));   // CX-B6（S-15）
             // M8-2：候选 JSON 前追加数据来源说明（一次改动同时覆盖聊天与行程图注入路径）
             String json = JsonUtils.toJson(compact);
             // M8-4：含 web_enrich 时追加低置信度提示（仅动态拼接，无则零开销）
@@ -352,12 +362,102 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         }
     }
 
+    /** CX-C6：enforce 应答 → 注入文本（truncated/不完整 → 追加提示行，N 取列表行数而非含聚合行的总数）。 */
+    private String renderEnforced(Map<String, Object> enforced) {
+        List<Map<String, Object>> facts = enforceFacts(enforced);
+        log.info("[StructQueryEnforce] 候选/事实替换生效 entries={} (跳过 rag/search 约束调用)", facts.size());
+        String sqNote = SOURCE_NOTE;
+        if (Boolean.TRUE.equals(enforced.get("truncated")) || Boolean.FALSE.equals(enforced.get("complete"))) {
+            sqNote += "\n（结构化查询结果不完整：仅返回前 " + rowsOf(enforced.get("rows")).size()
+                    + " 条或候选集被截断，请提示用户缩小范围）";
+        }
+        return sqNote + "\n" + JsonUtils.toJson(facts);
+    }
+
+    /** CX-C6：SQL 行 → 卡片（与 RAG 卡片同键名：district/recommendedDuration/description 在位；description 消毒后截断）。 */
+    private List<Map<String, Object>> enforceFacts(Map<String, Object> enforced) {
+        List<Map<String, Object>> facts = new ArrayList<>();
+        for (Map<String, Object> row : rowsOf(enforced.get("rows"))) {
+            Map<String, Object> card = new LinkedHashMap<>();
+            putIfNotNull(card, "docId", row.get("id"));
+            putIfNotNull(card, "name", row.get("name"));
+            putIfNotNull(card, "city", row.get("city"));
+            putIfNotNull(card, "district", row.get("district"));
+            putIfNotNull(card, "type", row.get("type"));
+            putIfNotNull(card, "openHours", row.get("openHours"));
+            putIfNotNull(card, "recommendedDuration", row.get("recommendedDuration"));
+            // CS-B1（E-186）同口径：0 值=缺失不注入；freeEntry=true 显式计 0 元
+            if (Boolean.TRUE.equals(row.get("freeEntry"))) {
+                card.put("ticketPrice", 0);
+            } else {
+                putIfPositive(card, "ticketPrice", number(row.get("ticketPrice")));
+            }
+            putIfPositive(card, "rating", number(row.get("rating")));
+            Object desc = row.get("description");
+            if (desc != null) {
+                String d = contentSanitizer.sanitize(String.valueOf(desc));
+                card.put("description", d.length() > SNIPPET_MAX ? d.substring(0, SNIPPET_MAX) + "…" : d);
+            }
+            card.put("dataSource", "structquery");
+            facts.add(card);
+        }
+        for (Map<String, Object> a : rowsOf(enforced.get("aggregate"))) {
+            // 聚合事实段（struct_query_facts）：{key,value,count} 直出面
+            Map<String, Object> fact = new LinkedHashMap<>();
+            fact.put("key", a.get("key"));
+            fact.put("value", a.get("value"));
+            fact.put("count", a.get("count"));
+            facts.add(fact);
+        }
+        return facts;
+    }
+
+    private static Number number(Object v) {
+        return v instanceof Number n ? n : null;
+    }
+
+    private static List<Map<String, Object>> rowsOf(Object rows) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (rows instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    m.forEach((k, v) -> row.put(String.valueOf(k), v));
+                    out.add(row);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static Map<String, Map<String, Object>> indexRows(Object rows) {
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        for (Map<String, Object> row : rowsOf(rows)) {
+            if (row.get("id") != null) {
+                out.put(String.valueOf(row.get("id")), row);
+            }
+        }
+        return out;
+    }
+
+    /** FILTER_THEN_RANK：SQL 命中行带结构化字段 → 以 SQL 值覆盖卡片同名字段（精确优先）。 */
+    private static void overrideStructured(Map<String, Object> card, Map<String, Object> row) {
+        for (String k : List.of("ticketPrice", "rating", "openHours", "recommendedDuration")) {
+            if (row.get(k) != null) {
+                card.put(k, row.get(k));
+            }
+        }
+        if (Boolean.TRUE.equals(row.get("freeEntry"))) {
+            card.put("ticketPrice", 0);
+        }
+    }
+
     /** M8-2：检索降级可观测——chat-domain 侧以 t_agent_trace DEGRADED 状态标注（trace 开启时） */
     private static void markDegraded(String reason, String query) {
         if (TraceContext.active()) {
             TraceContext.current().degradedReason = reason;
         }
-        log.warn("[KnowledgeRetrieval] 检索降级事件: reason={}, query={}", reason, query);
+        log.warn("[KnowledgeRetrieval] 检索降级事件: reason={}, query={}", reason, com.travel.common.util.LogHash.of(query));   // CX-B6（S-15）
     }
 
     /** 值为 null 时不注入（null = 知识库暂无该数据，prompt 内已约定该语义） */
@@ -367,9 +467,29 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         }
     }
 
-    /** CW-C5a + 审计修复：ConstraintSpec → SpecFromConstraint 入参 Map（零 LLM 确定性映射用）。 */
+    /** CX-C7b：聚合意图触发判定——词表键 travel.structquery.enforce.aggregate-trigger-words（缺省空=不放宽）；
+     *  任一触发词出现在本轮 query 即视为聚合意图。 */
+    private boolean hasAggregateTrigger(String query) {
+        if (structQueryProps == null || query == null || query.isBlank()) {
+            return false;
+        }
+        for (String w : structQueryProps.getEnforce().getAggregateTriggerWords()) {
+            if (w != null && !w.isBlank() && query.contains(w.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** CW-C5a + 审计修复：ConstraintSpec → SpecFromConstraint 入参 Map（零 LLM 确定性映射用）。
+     *  说明：ConstraintSpec 不携带城市，故本映射不含 city——确定性 Spec 的 city EQ 仅在 spec 增城市字段后可得。 */
     private static Map<String, Object> toConstraintMap(com.travel.domain.constraint.ConstraintSpec spec) {
         Map<String, Object> m = new LinkedHashMap<>();
+        // CX-C7：请求级目的地（DestinationContext 为 ThreadLocal，仅生产者线程内有效；未设置=不带 city 谓词）
+        String routedCity = com.travel.domain.agent.support.DestinationContext.routed();
+        if (routedCity != null && !routedCity.isBlank()) {
+            m.put("city", routedCity);
+        }
         if (spec.ticketPriceMax() != null) {
             m.put("ticketPriceMax", spec.ticketPriceMax());
         }
@@ -384,6 +504,13 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         }
         if (spec.sortBy() != null && !spec.sortBy().isBlank()) {
             m.put("sortBy", spec.sortBy());
+        }
+        // CX-C7（B6 补全）：openHours 双条件透传（SpecFromConstraint 自身映射）
+        if (spec.openHoursAfter() != null && !spec.openHoursAfter().isBlank()) {
+            m.put("openHoursAfter", spec.openHoursAfter());
+        }
+        if (spec.openHoursBefore() != null && !spec.openHoursBefore().isBlank()) {
+            m.put("openHoursBefore", spec.openHoursBefore());
         }
         return m;
     }

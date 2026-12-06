@@ -1,5 +1,6 @@
 package com.travel.knowledge.controller;
 
+import com.agentic.framework.structquery.spring.StructQueryProperties;
 import com.agentic.framework.structquery.exec.QueryAuditPort;
 import com.travel.common.exception.BusinessException;
 import com.travel.common.exception.ErrorCode;
@@ -21,7 +22,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/v1/structquery")
-@ConditionalOnProperty(prefix = "agentic.structquery", name = "enabled",
+@ConditionalOnProperty(prefix = StructQueryProperties.PREFIX, name = "enabled",
         havingValue = "true", matchIfMissing = false)
 public class StructQueryQueryController {
 
@@ -48,6 +49,7 @@ public class StructQueryQueryController {
 
     /** CW-C5a：确定性 Spec 直入端点（跳过 NL；内部令牌拦截面自动覆盖）。 */
     public record ExecuteRequestBody(com.agentic.framework.structquery.model.StructQuerySpec spec,
+                                     String entity, String requestId,
                                      String userId) {
     }
 
@@ -56,6 +58,8 @@ public class StructQueryQueryController {
         if (body == null || body.spec() == null) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "spec 不能为空");
         }
-        return R.ok(facade.executeSpec(body.spec(), "attraction", body.userId()));
+        // CX-C5：entity 可指定（缺省 attraction；不再硬编码）
+        String entity = body.entity() == null || body.entity().isBlank() ? "attraction" : body.entity();
+        return R.ok(facade.executeSpec(body.spec(), entity, body.userId(), body.requestId()));
     }
 }

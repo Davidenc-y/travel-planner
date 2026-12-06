@@ -21,6 +21,7 @@ public final class DefaultSchemaRegistry {
     public static SchemaRegistry create(Map<String, YmlSchemaCatalog> entities) {
         Map<String, SchemaCatalog> byName = new LinkedHashMap<>();
         entities.forEach((name, cat) -> {
+            cat.setEntityName(name);   // CX-C4 审计修正：全仓无任何 setEntityName 调用，实体名恒为空
             validate(name, cat);
             byName.put(name, cat);
         });

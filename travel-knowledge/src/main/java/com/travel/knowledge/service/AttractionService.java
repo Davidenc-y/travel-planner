@@ -1,9 +1,10 @@
 package com.travel.knowledge.service;
+import com.travel.common.exception.ErrorCode;
+import com.travel.common.exception.BusinessException;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.agentic.framework.cache.core.RedisResultCache;
 import com.travel.common.entity.attraction.Attraction;
-import com.travel.common.exception.AttractionNotFoundException;
 import com.travel.common.result.PageResult;
 import com.travel.knowledge.rag.service.RagDispatcher;
 import com.travel.knowledge.rag.model.QueryIntent;
@@ -99,10 +100,18 @@ public class AttractionService {
     /**
      * 查询景点详情（BU-3b-ii：JOIN 视图形态，同 list()——缺指标行=全 NULL 视图）
      */
+    /** CX-F2 op1：批量 JOIN 视图（空集短路返回空列表；顺序按 a.id） */
+    public List<com.travel.knowledge.view.AttractionView> listViewsByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return attractionMapper.selectViewByIds(ids);
+    }
+
     public AttractionView getById(Long id) {
         AttractionView v = attractionMapper.selectViewById(id);
         if (v == null) {
-            throw new AttractionNotFoundException(id);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "景点不存在: " + id);
         }
         return v;
     }

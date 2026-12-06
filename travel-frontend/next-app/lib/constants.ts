@@ -11,17 +11,11 @@ export const ITINERARY_STATUS = {
   FAILED: 'FAILED',
 } as const;
 
-/** R2/A5：行程状态联合类型（由常量反向推导） */
-export type ItineraryStatus = (typeof ITINERARY_STATUS)[keyof typeof ITINERARY_STATUS];
-
 /** 聊天会话状态（t_chat_session.status；后端实际写入 ACTIVE/ARCHIVED 两态） */
 export const SESSION_STATUS = {
   ACTIVE: 'ACTIVE',
   ARCHIVED: 'ARCHIVED',
 } as const;
-
-/** R2/A5：会话状态联合类型 */
-export type SessionStatus = (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS];
 
 /** 高频业务错误码（struct/13 附录 B 口径） */
 export const ERROR_CODE = {
@@ -77,10 +71,27 @@ export const STREAM_FALLBACK_NOTICE_ENABLED = true;
 // （GET /api/v1/meta/attraction-types；快照面 lib/meta-options.ts）
 
 /** 聊天流式 Markdown 渲染开关的 localStorage key（09 C-02 守卫三） */
-export const STREAM_MARKDOWN_PREF_KEY = 'travel.chat.stream-markdown';
+import { STREAM_MARKDOWN_PREF_KEY } from './storage-keys';
+
+export { STREAM_MARKDOWN_PREF_KEY }; // CX-D6a：单源转 storage-keys
+
+// CX-D7a：任务中心筛选下拉全列单源（原 admin/tasks 页手写）
+export const TASK_STATUSES = ['PENDING', 'RUNNING', 'SUCCESS', 'PARTIAL', 'FAILED'] as const;
+export const TASK_TYPES = ['SINGLE', 'BATCH', 'SCAN'] as const;
 
 /** R3（02-11 §10.2-R4）：行程列表 GENERATING 轮询间隔（M6-54 语义：仅生成中轮询，完成即停） */
 export const ITINERARY_POLL_INTERVAL_MS = 3000;
+
+/** CX-D7a：轮询/刷新节拍单源（数值与原散写逐字一致；只换引用不改值） */
+export const POLL_MS = {
+  quotaBadge: 60_000,      // QuotaBadge 60s 兜底轮询（D2）
+  sessionClock: 30_000,    // SessionList useNow 会话时钟
+  adminList: 30_000,       // reliability 页 staleMs（RAG 质量/灰度/事件消费者/预算）
+  modelList: 600_000,      // 模型清单 staleMs（ModelSelector/ChatPage/景点城市）
+} as const;
+
+/** CX-D7a：管理列表默认页幅（users/attractions 两页 size:20 散写收敛） */
+export const DEFAULT_ADMIN_PAGE_SIZE = 20;
 
 /** RK-18/E-11：分页可选页幅（itinerary 页现状 [8,10,20,50] 具名化） */
 export const PAGE_SIZE_OPTIONS = [8, 10, 20, 50];

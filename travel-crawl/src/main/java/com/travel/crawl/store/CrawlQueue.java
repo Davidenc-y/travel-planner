@@ -18,6 +18,12 @@ public interface CrawlQueue {
     /** 确认消费成功（local=文件 0→1；redis=XACK） */
     void ack(String ref);
 
+    /** CX-F1 op2：导入失败记账（ref 为队列引用：local=文件路径、redis=stream 消息 id）。
+     *  redis 实现=计数键 {crawl:dlq:ref}（TTL 7d）≥阈值时 XADD 死信 stream 并 XDEL 原消息；
+     *  local 实现委托 fileStore.recordImportFailure。default 空=旧实现零改动。 */
+    default void recordImportFailure(String ref) {
+    }
+
     int pendingCount();
 
     record CrawlBatch(String ref, List<AttractionRaw> items) {

@@ -56,4 +56,12 @@ public class GatewayCorsConfig {
         config.setMaxAge(3600L);
         return config;
     }
+
+    /** CX-A5（S-6）：网关安全响应头（WebFilter，@Order(-200) 最低序先于业务面）。 */
+    @org.springframework.context.annotation.Bean
+    public com.travel.gateway.security.SecurityHeadersWebFilter securityHeadersWebFilter(
+            @org.springframework.beans.factory.annotation.Value("${travel.security.headers-enabled:true}") boolean headersEnabled,
+            @org.springframework.beans.factory.annotation.Value("${travel.security.hsts-enabled:false}") boolean hstsEnabled) {
+        return new com.travel.gateway.security.SecurityHeadersWebFilter(headersEnabled, hstsEnabled);
+    }
 }

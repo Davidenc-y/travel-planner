@@ -28,10 +28,18 @@ public class ConstraintRequestParams {
     private final String sortBy;
     /** CM-F1：freeOnly（免费入场硬过滤；null=无该约束）。 */
     private final Boolean freeOnly;
+    /** CX-C1：openHours 覆盖引擎（unified=TimeRanges 单源；legacy=OpenHoursParser 回退；null=unified）。 */
+    private final String openHoursEngine;
 
     private ConstraintRequestParams(BigDecimal ticketPriceMax, BigDecimal ratingMin,
                                     String openHoursAfter, String openHoursBefore,
                                     Integer topN, String sortBy, Boolean freeOnly) {
+        this(ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore, topN, sortBy, freeOnly, null);
+    }
+
+    private ConstraintRequestParams(BigDecimal ticketPriceMax, BigDecimal ratingMin,
+                                    String openHoursAfter, String openHoursBefore,
+                                    Integer topN, String sortBy, Boolean freeOnly, String openHoursEngine) {
         this.ticketPriceMax = ticketPriceMax;
         this.ratingMin = ratingMin;
         this.openHoursAfter = openHoursAfter;
@@ -39,6 +47,7 @@ public class ConstraintRequestParams {
         this.topN = topN;
         this.sortBy = sortBy;
         this.freeOnly = freeOnly;
+        this.openHoursEngine = openHoursEngine;
     }
 
     /** CM-F2：包可见 accessor（RagFilterBuilder 同包约束前置重载消费面；机械披露）。 */
@@ -58,6 +67,14 @@ public class ConstraintRequestParams {
     public static ConstraintRequestParams of(String ticketPriceMax, String ratingMin,
                                              String openHoursAfter, String openHoursBefore,
                                              String topN, String sortBy, Boolean freeOnly) {
+        return of(ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore, topN, sortBy, freeOnly, null);
+    }
+
+    /** CX-C1：openHoursEngine 注入形（OpenHoursEngineProperties 调用方传值；null=unified 缺省）。 */
+    public static ConstraintRequestParams of(String ticketPriceMax, String ratingMin,
+                                             String openHoursAfter, String openHoursBefore,
+                                             String topN, String sortBy, Boolean freeOnly,
+                                             String openHoursEngine) {
         try {
             BigDecimal tpm = isBlank(ticketPriceMax) ? null : new BigDecimal(ticketPriceMax.trim());
             BigDecimal rm = isBlank(ratingMin) ? null : new BigDecimal(ratingMin.trim());
@@ -67,10 +84,10 @@ public class ConstraintRequestParams {
             String sb = isBlank(sortBy) ? null
                     : ("rating".equals(sortBy.trim()) || "ticket_price".equals(sortBy.trim())
                     ? sortBy.trim() : null);
-            return new ConstraintRequestParams(tpm, rm, oha, ohb, tn, sb, freeOnly);
+            return new ConstraintRequestParams(tpm, rm, oha, ohb, tn, sb, freeOnly, openHoursEngine);
         } catch (Exception e) {
             log.info("[ConstraintParams] 参数解析失败（休眠面零行为）: {}", e.getMessage());
-            return new ConstraintRequestParams(null, null, null, null, null, null, null);
+            return new ConstraintRequestParams(null, null, null, null, null, null, null, openHoursEngine);
         }
     }
 
@@ -161,7 +178,8 @@ public class ConstraintRequestParams {
             LocalTime before = openHoursBefore == null ? null
                     : LocalTime.parse(openHoursBefore, DateTimeFormatter.ofPattern("HH:mm"));
             out = ConstraintFilterEngine.filterByOpenHours(out,
-                    (T c) -> wrapText(openHoursOf.apply(c)), after, before);
+                    (T c) -> wrapText(openHoursOf.apply(c)), after, before,
+                    openHoursEngine == null ? "unified" : openHoursEngine);   // CX-C1：unified=TimeRanges 单源；legacy=回退
         }
         if (freeOnly != null && freeOnly) {
             out = ConstraintFilterEngine.filterByFreeOnly(out, freeEntryOf);

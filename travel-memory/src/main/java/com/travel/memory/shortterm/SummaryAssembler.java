@@ -48,6 +48,10 @@ public class SummaryAssembler {
     // MM-3.2：token 工具单一同源点（替代 3.1 临时同源副本）
     private final WindowComposer windowComposer;
 
+    /** CX-B6：摘要保真校验失败日计数（可选依赖=零 ctor 涟漪；本类既有 required=false 字段先例同款）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.memory.knowledge.RagQualityCounters ragQualityCounters;
+
     // M24（E3）：DETOUR 摘要过滤（闸门 3）——可选依赖（测试直构时为 null=不过滤）
     // U-3b 审计实施（B 案）：原行内 FQN 双字段改经中立端口注入（DetourSessionFilterAdapter 委托）
     /** CK-E2：Provider 型收敛（原 @Autowired(required=false) 字段注入；bean 缺省/直构
@@ -270,6 +274,10 @@ public class SummaryAssembler {
                     unresolvedRepair());
             if (summary == null) {
                 log.warn("[SessionMemory] 摘要保真校验未通过，降级不保存: sessionId={}", sessionId);
+                com.agentic.framework.core.observe.DegradationRecorder.shared().record("summary_validate_fail");   // CX-B6：降级计数
+                if (ragQualityCounters != null) {
+                    ragQualityCounters.recordSummaryValidateFail();   // CX-B6：日计数（与 judgefallback 同构；RagQualityCounters 缺席=直构面跳过）
+                }
                 return; // 调用方本轮回退原文窗口
             }
             if (summary.isEmpty()) {
@@ -290,6 +298,7 @@ public class SummaryAssembler {
         } catch (Exception e) {
             log.warn("[SessionMemory] 摘要生成失败（降级为原文窗口）: sessionId={}, error={}",
                     sessionId, e.getMessage());
+            com.agentic.framework.core.observe.DegradationRecorder.shared().record("summary_error");   // CX-B6：降级计数
         }
     }
 

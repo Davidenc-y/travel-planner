@@ -41,7 +41,7 @@ public class MindmapGenerator {
      */
     public MindmapData generate(String title, String destination, Integer days,
                                  String budget, String contentJson) {
-        log.info("生成思维导图: title={}, destination={}", title, destination);
+        log.info("生成思维导图: title={}, destination={}", com.travel.common.util.LogHash.of(title), destination);   // CX-B6（S-15）
 
         List<Section> sections = new ArrayList<>();
 

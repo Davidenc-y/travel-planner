@@ -169,19 +169,9 @@ public class StreamOrchestrationCoordinator {
         }
     }
 
-    /** BW-15：中断因由判定（原 ChatServiceImpl 形态逐字）。 */
+    /** BW-15：中断因由判定——CX-B3（F-7）起委托 InterruptCauseSupport 单源（五形态全覆盖）。 */
     private static boolean isInterruptedCause(Throwable e) {
-        Throwable cur = e;
-        int depth = 0;
-        while (cur != null && depth < 16) {
-            if (cur instanceof InterruptedException
-                    || cur instanceof io.lettuce.core.RedisCommandInterruptedException) {
-                return true;
-            }
-            cur = cur.getCause();
-            depth++;
-        }
-        return false;
+        return com.travel.domain.agent.support.InterruptCauseSupport.isInterrupt(e);
     }
 
     /**
@@ -322,6 +312,13 @@ public class StreamOrchestrationCoordinator {
             Long assistantMessageId = persistOutcome(sessionId, clientMessageId, turnEpoch, userId, l, routed);
 
             // M25（E4 收尾）：conflict 于 gate 块内计算（见 preferenceConflictOf 赋值）
+            // CX-B1（F-4）：本轮动锚前的会话持久化锚定快照（anchorCleared 语义判定输入；
+            // facade=null=部分直构测试面，无锚定可读=空快照不发送）
+            java.util.List<Long> anchorsBefore = memoryFacade == null
+                    ? java.util.List.of() : memoryFacade.getAnchors(sessionId);
+            // 审计修正（2026-12-06）：行程删除与下一轮聊天不在同一请求——同轮两次读锚定永远读不出"曾有锚定"
+            // （删除联动当下就把持久化集合清空），下方同轮条件从未成立过。跨轮标记由删除联动打、本轮一次性消费。
+            boolean clearedByDelete = memoryFacade != null && memoryFacade.consumeAnchorCleared(sessionId);
             Long routedItineraryId = autoAnchorFirstItineraryIfEligible(userId, sessionId, anchorIds, routed);
             ChatServiceImpl.PreferenceSync preferenceSync = resolvePreferenceSync(userId, routedItineraryId);
             // M28-15：done 回写载荷取证（与"本轮偏好标签"日志成对——两行即可定位
@@ -332,8 +329,12 @@ public class StreamOrchestrationCoordinator {
             turnState = CancellationState.COMPLETED;
             java.util.Map<String, Object> doneExtras = assembleDoneExtras(preferenceConflict, preferenceSync,
                     routedItineraryId, response, routed);
-            // CW-F6（#141）：本轮锚定集为空且未写回 → done 帧标记 anchorCleared: true（供前端清会话级 destination 标签）
-            if (routedItineraryId == null && (anchorIds == null || anchorIds.isEmpty())) {
+            // CW-F6（#141）→ CX-B1（F-4 语义修正）：仅"本会话此前有锚定、本轮已无且未写回行程"才发
+            // anchorCleared（原条件把每个直答回合都判为 cleared，前端据此清掉用户手输 destination）。
+            // currentAnchorsEmpty = 请求未带锚定 且 持久化锚定集此刻读取已自愈为空（SessionAnchorStore 读侧）。
+            if (shouldEmitAnchorCleared(routedItineraryId, anchorsBefore, anchorIds,
+                    memoryFacade == null ? java.util.List.of() : memoryFacade.getAnchors(sessionId),
+                    clearedByDelete)) {
                 java.util.Map<String, Object> mutable = doneExtras == null
                         ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(doneExtras);
                 mutable.put("anchorCleared", true);
@@ -468,97 +469,32 @@ public class StreamOrchestrationCoordinator {
                     traceHolder.detourSkipped = true;
                 }
             }
-            // CK-B2b 二期：下游产物声明上提（双分支共享；旧分支原声明改赋值=语法适配披露）
+            // CK-B2b 二期：下游产物声明上提（CX-H10：旧串调分支已删，编排器为唯一路径）
             boolean summaryUsed;
             boolean summaryTriggered;
             int turns;
             int totalHistoryTokens;
             boolean anchorBasedConflict;
-            if (pipelineOrchestrator != null && pipelineOrchestrator.isEnabled()) {
-                // CK-B2b 二期：stream 相编排分支——3..7 相位化（步 8 路由流式面非 ctx
-                // 等价面=宿主串调，相界裁定见状态文件 R8）；detour 门/focus/锚段/偏好段
-                // 渲染等门面逻辑保持宿主侧逐字镜像（禁内联进 Step）；budget 经 ctx
-                // B2a 扩展字段（withAnchorSection/withAnchorIds/withPreferenceSection/
-                // withQuerySuffix）=与旧 compose 十参同面
-                com.travel.domain.pipeline.ChatPipelineContext sctx =
-                        new com.travel.domain.pipeline.ChatPipelineContext(userId, sessionId,
-                                clientMessageId, message, null, null, null, null, null, null,
-                                null, anchorIds, null, null, null);
-                if (!(detourSkip && detourIsolationProperties.isProfileSkip())) {
-                    sctx = pipelineOrchestrator.run(sctx, 3, 3);
-                }
-                l.onThinking("knowledge", "正在整理会话知识…");
-                if (!(detourSkip && detourIsolationProperties.isSliceSkip())) {
-                    sctx = pipelineOrchestrator.run(sctx, 4, 4);
-                }
-                l.onThinking("intent", "正在理解您的意图…");
-                sctx = pipelineOrchestrator.run(sctx, 5, 6);
-                intent = sctx.intent();
-                ChatMemoryStep.MemoryContext memory = sctx.memory();
-                profileContext = memory.profileContext();
-                historySection = memory.historySection();
-                summaryUsed = memory.summaryUsed();
-                summaryTriggered = memory.summaryTriggered();
-                turns = memory.turns();
-                totalHistoryTokens = memory.totalHistoryTokens();
-                l.onThinking("budget", "正在组装上下文…");
-                var focus = attentionFocusResolver.resolve(intent, message);
-                log.info("[ChatFocus] sessionId={}, intent={}, focus={}, anchorCount={}",
-                        sessionId, intent, focus, anchorIds.size());
-                com.agentic.framework.trace.core.TraceContext.Holder traceHolder =
-                        com.agentic.framework.trace.core.TraceContext.current();
-                if (traceHolder != null) {
-                    traceHolder.focusKind = focus.name();
-                }
-                if (!anchorIds.isEmpty()) {
-                    chatAnchorPolicy.persistAnchors(memoryFacade, userId, sessionId, anchorIds);
-                }
-                String anchorSection = memoryFacade.renderAnchorSection(userId, anchorIds);
-                com.travel.common.dto.PreferenceTagsDTO preferences =
-                        ChatTurnRequest.preferencesFromMap(prepared.preferences());
-                log.info("[ChatPreference] 本轮偏好标签: {}", chatPreferenceLogSupport.preferenceSummary(preferences));
-                String preferenceSection = preferenceSectionRenderer.render(
-                        preferences,
-                        anchorBriefsDestination(anchorSection));
-                if (preferences != null && Boolean.TRUE.equals(preferences.getRemember())) {
-                    chatPreferenceStep.saveStructuredTags(userId, preferences);
-                }
-                preferenceConflict = preferenceConflictOf(preferences, anchorSection);
-                anchorBasedConflict = preferenceConflict != null;
-                if (preferenceConflict == null && preferences != null
-                        && preferences.getDestination() != null
-                        && !preferences.getDestination().isBlank()) {
-                    preferenceConflict = conflictAgainstSessionItinerary(
-                            userId, sessionId, preferences.getDestination());
-                }
-                sctx = sctx.withAnchorSection(anchorSection).withAnchorIds(anchorIds)
-                        .withPreferenceSection(preferenceSection)
-                        .withQuerySuffix(preferenceSectionRenderer.querySuffix(preferences));
-                sctx = pipelineOrchestrator.run(sctx, 7, 7);
-                ChatBudgetStep.BudgetContext budget = sctx.budget();
-                composed = budget.composed();
-                inputTokens = budget.inputTokens();
-                profileContext = budget.profileContext();
-                historySection = budget.historySection();
-                candidates = budget.candidates();
-                sessionHits = budget.sessionHits();
-            } else {
-            // M3-12：步骤 3 偏好（确定性偏好保存；语义同 F71）
+            // CK-B2b 二期：stream 相编排分支——3..7 相位化（步 8 路由流式面非 ctx
+            // 等价面=宿主串调，相界裁定见状态文件 R8）；detour 门/focus/锚段/偏好段
+            // 渲染等门面逻辑保持宿主侧逐字镜像（禁内联进 Step）；budget 经 ctx
+            // B2a 扩展字段（withAnchorSection/withAnchorIds/withPreferenceSection/
+            // withQuerySuffix）=与旧 compose 十参同面
+            com.travel.domain.pipeline.ChatPipelineContext sctx =
+                    new com.travel.domain.pipeline.ChatPipelineContext(userId, sessionId,
+                            clientMessageId, message, null, null, null, null, null, null,
+                            null, anchorIds, null, null, null);
             if (!(detourSkip && detourIsolationProperties.isProfileSkip())) {
-                chatPreferenceStep.saveIfPreference(userId, message);
+                sctx = pipelineOrchestrator.run(sctx, 3, 3);
             }
             l.onThinking("knowledge", "正在整理会话知识…");
-            // M3-13：步骤 4 知识（切片+异步写入；语义同 Phase C/F78 C1）
             if (!(detourSkip && detourIsolationProperties.isSliceSkip())) {
-                chatKnowledgeStep.writeUserMessageAsync(sessionId, message);
+                sctx = pipelineOrchestrator.run(sctx, 4, 4);
             }
             l.onThinking("intent", "正在理解您的意图…");
-            // M3-14：步骤 5 意图（分类+追溯填充；语义同 F85/F89）
-            intent = chatIntentStep.classify(sessionId, userId, message);
-
-            l.onThinking("memory", "正在回顾会话记忆…");
-            // M3-15：步骤 6 记忆（画像+历史/摘要组装；语义同 F50/F55/F57/F60）
-            ChatMemoryStep.MemoryContext memory = chatMemoryStep.assemble(userId, sessionId);
+            sctx = pipelineOrchestrator.run(sctx, 5, 6);
+            intent = sctx.intent();
+            ChatMemoryStep.MemoryContext memory = sctx.memory();
             profileContext = memory.profileContext();
             historySection = memory.historySection();
             summaryUsed = memory.summaryUsed();
@@ -566,59 +502,46 @@ public class StreamOrchestrationCoordinator {
             turns = memory.turns();
             totalHistoryTokens = memory.totalHistoryTokens();
             l.onThinking("budget", "正在组装上下文…");
-            // M3-16：步骤 7 预算（检索注入+组装+四档预算兜底；语义同 F63/F66/F78/F83/F85）
-            // M23b（E3，P-F 第一阶段）：焦点判定（观测模式——仅结构化日志，三闸门隔离待观测期达标）
             var focus = attentionFocusResolver.resolve(intent, message);
             log.info("[ChatFocus] sessionId={}, intent={}, focus={}, anchorCount={}",
                     sessionId, intent, focus, anchorIds.size());
-            // M27（S5/E3 观测支撑）：焦点判定进 trace（callPath 编码，供达标检查脚本/看板量化）
             com.agentic.framework.trace.core.TraceContext.Holder traceHolder =
                     com.agentic.framework.trace.core.TraceContext.current();
             if (traceHolder != null) {
                 traceHolder.focusKind = focus.name();
             }
-            // M23（E1）：锚定段渲染（空集→空段不注入）；切片过滤在 BudgetStep 内按 anchorIds 执行
-            // M28-13：消息携带锚定（含新会话首条消息的预选草稿）→ 持久化为服务端锚定
-            // （用户显式选择=持续意图；幂等——与现值一致时无额外写放大）
             if (!anchorIds.isEmpty()) {
                 chatAnchorPolicy.persistAnchors(memoryFacade, userId, sessionId, anchorIds);
             }
             String anchorSection = memoryFacade.renderAnchorSection(userId, anchorIds);
-            // M23b（E4）：偏好段渲染（含与锚定目的地的冲突提示行）+ 检索 query 偏好拼接
             com.travel.common.dto.PreferenceTagsDTO preferences =
                     ChatTurnRequest.preferencesFromMap(prepared.preferences());
-            // M28-14：偏好标签到达性观测（一条 INFO 即可判定前端是否携带——
-            // 2026-09-08 19:49/19:52 实测"无偏好段"取证曾需反复排查）
             log.info("[ChatPreference] 本轮偏好标签: {}", chatPreferenceLogSupport.preferenceSummary(preferences));
             String preferenceSection = preferenceSectionRenderer.render(
                     preferences,
                     anchorBriefsDestination(anchorSection));
-            // M25（E4 收尾）："记住为长期偏好"——用户显式勾选才落画像（合并语义）
             if (preferences != null && Boolean.TRUE.equals(preferences.getRemember())) {
                 chatPreferenceStep.saveStructuredTags(userId, preferences);
             }
-            // M25（E4 收尾）：目的地冲突确定性信号（渲染器已附提示行；此处结构化供前端卡片）
             preferenceConflict = preferenceConflictOf(preferences, anchorSection);
             anchorBasedConflict = preferenceConflict != null;
-            // M28-4：无锚定时的回退比对——偏好目的地 vs 会话最新行程目的地
-            // （用户手动改城市后的可见性；仅卡片信号，不注入口径 guidance——
-            //  无锚定场景本轮实际沿用会话行程，"按偏好处理"口径不成立）
             if (preferenceConflict == null && preferences != null
                     && preferences.getDestination() != null
                     && !preferences.getDestination().isBlank()) {
                 preferenceConflict = conflictAgainstSessionItinerary(
                         userId, sessionId, preferences.getDestination());
             }
-            ChatBudgetStep.BudgetContext budget = chatBudgetStep.compose(sessionId, userId, intent,
-                    message, profileContext, historySection, anchorSection, anchorIds,
-                    preferenceSection, preferenceSectionRenderer.querySuffix(preferences));
+            sctx = sctx.withAnchorSection(anchorSection).withAnchorIds(anchorIds)
+                    .withPreferenceSection(preferenceSection)
+                    .withQuerySuffix(preferenceSectionRenderer.querySuffix(preferences));
+            sctx = pipelineOrchestrator.run(sctx, 7, 7);
+            ChatBudgetStep.BudgetContext budget = sctx.budget();
             composed = budget.composed();
             inputTokens = budget.inputTokens();
             profileContext = budget.profileContext();
             historySection = budget.historySection();
             candidates = budget.candidates();
             sessionHits = budget.sessionHits();
-            } // CK-B2b 二期：旧串调分支闭合（冲突 guidance/log/snapshot=双分支共享原语句）
 
             // M28-2：偏好-锚定冲突的"回答可见性"——冲突且本轮是规划/改规划时，
             // 注入确定性口径说明指令，要求回答开头向用户解释锚定与偏好不一致及处理依据
@@ -700,6 +623,34 @@ public class StreamOrchestrationCoordinator {
             l.onResponse(response);
         }
         return assistantMessageId;
+    }
+
+    /** CX-B1（F-4）：anchorCleared 发出门——仅当未写回行程、本会话此前有锚定、本轮请求未带锚定、
+     *  且持久化锚定集此刻为空（行程已删）。任一不满足=不发（直答回合不得清前端手输标签）。 */
+    static boolean shouldEmitAnchorCleared(Long routedItineraryId, java.util.List<Long> anchorsBefore,
+                                           java.util.List<Long> requestAnchorIds,
+                                           java.util.List<Long> currentPersistentAnchors) {
+        return routedItineraryId == null
+                && anchorsBefore != null && !anchorsBefore.isEmpty()
+                && (requestAnchorIds == null || requestAnchorIds.isEmpty())
+                && (currentPersistentAnchors == null || currentPersistentAnchors.isEmpty());
+    }
+
+    /** 审计修正（2026-12-06）：跨轮形态——删除联动在更早一轮清空了锚定并打标记，本轮快照里
+     *  "此前锚定"已空（4 参门恒不发）；标记被本轮消费且本轮确实处于无锚定态 → 发。
+     *  请求自带锚定 / 持久化集合非空 / 本轮写回了行程 → 仍不发（用户已重新锚定，不得清其标签）。 */
+    static boolean shouldEmitAnchorCleared(Long routedItineraryId, java.util.List<Long> anchorsBefore,
+                                           java.util.List<Long> requestAnchorIds,
+                                           java.util.List<Long> currentPersistentAnchors, boolean clearedByDelete) {
+        if (routedItineraryId != null) {
+            return false;
+        }
+        boolean noAnchorNow = (requestAnchorIds == null || requestAnchorIds.isEmpty())
+                && (currentPersistentAnchors == null || currentPersistentAnchors.isEmpty());
+        if (!noAnchorNow) {
+            return false;
+        }
+        return (anchorsBefore != null && !anchorsBefore.isEmpty()) || clearedByDelete;
     }
 
     /** CV 审计（R-4 余面）：尾段提取——会话首个生成行程的自动锚定（原 562-579 行区间纯提取）。 */

@@ -21,6 +21,10 @@ travel:
   # CE-E2：回滚=显式关闭 model-registry 且必须提供 api-key（env 或 yml）——LegacyModelFallbackConfig
   # 已 fail-fast（厂商默认撤销，api-key 空白/模型名未配启动即断））
   ai:
+    # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    budget:
+      enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      redis-enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
     legacy:
       # CV-H1①：legacy 回退面业务回填（框架缺省退役=业务正源；multimodal 前缀族现值逐字）
       multimodal-model-prefixes: qwen3.8
@@ -102,6 +106,8 @@ travel:
       summary-max-chars: 20000
       summary-refresh-turns: 5
       summary-validate: true
+      # CX-E3（#143 闭环）：保真校验重试后仍缺失 → 追加【补充】后保存（strict=旧行为：丢弃新摘要、沿用旧摘要）
+      summary-validate-mode: append-missing
       summary-retry-times: 1
       input-max-tokens: 4000
       profile-max-tokens: 800
@@ -158,8 +164,8 @@ travel:
       enabled: true
   # CI-D6：travel.llm.background-max-concurrent/acquire-timeout-ms 删除（与框架 agentic.memory.llm.* 默认 2/5000 逐值相等，R5 实证；空块整删防 null 绑定）
   chat:
-    # CJ-B5/CK-B2c：编排器换位（false=旧串调分支逐字=回退面；true=相位编排——
-    # B2b 等价双跑两宿主绿后翻转；旧分支保留一版，删除与双路径收敛挂下一维护批）
+    # CJ-B5/CK-B2c：编排器相位执行。CX-H10：旧串调回退分支已删除——
+    # 显式 false 启动即拒（必须启用编排器），缺省 true
     pipeline-orchestrator:
       enabled: true
 
@@ -226,7 +232,7 @@ travel:
       # 目标=纯规划/信息问句不再被劫持（「帮我规划南京3日游，预算2000」→PLANNING），复合约束语才触发。
       # 保留「分以上」（覆盖"4.5分以上"自然说法；v1.2 拟改"评分以上"在"评分4.5分以上"中匹配不到，撤销）；
       # 「还开放的景点」=开放时段约束唯一复合触发；不收裸"还开放"（"故宫还开放吗"信息问句由 B1b info-query 先行截获）
-      constraint-trigger-words: [预算以内, 不超过, 不低于, 人均不超过, 门票不超过, 分以上, 星以上, 评分不低于, 按评分排序, 按价格排序, 从低到高, 从高到低, 只要免费, 免费景点, 还开放的景点]
+      constraint-trigger-words: [预算以内, 不超过, 不低于, 人均不超过, 门票不超过, 分以上, 星以上, 评分不低于, 按评分排序, 按价格排序, 从低到高, 从高到低, 只要免费, 免费景点, 还开放的景点, 低于, 高于, 大于, 小于, 之间, 筛选, 评分最高, 评分最低, 排序, A以上, 级以上]
       intents:
         # CG-B3③：裸"帮助"退役（误路由面——"帮助我规划北京"曾落 FUNCTIONAL）→ 复合词上位
         FUNCTIONAL: [你能做什么, 有什么功能, 你是谁, 怎么用, 能干嘛, 帮助文档, 使用帮助, 说明书]
@@ -248,7 +254,8 @@ travel:
       hard-routes:
         - name: name-query
           intent: FUNCTIONAL
-          words: [哪个区, 在哪里, 在哪, 位于, 地址, 什么地方, 哪个位置]
+          # CX-F7a：词表回灌=knowledge locate-words 13 词逐字（原 CK-A1 迁移 7 词=回灌缺陷面补齐）
+          words: [哪个区, 在哪里, 在哪, 位于, 地址, 位置, 什么地方, 哪个位置, 怎么去, 怎么到, 如何到达, 门牌, 靠近哪]
           guard-words: [行程, 几天, 规划, 安排, 路线, 攻略, 自由行]
         # CM-B1b：信息类问答去处（纯 yml 第二规则=开闭原则实证）——目的地单点信息
         # （美食/门票/开放时间/交通）确定性入直答组，免 LLM 掷骰与 AL-1"推荐"劫持；
@@ -258,6 +265,26 @@ travel:
           intent: FUNCTIONAL
           words: [美食, 小吃, 好吃, 必吃, 吃什么, 门票多少, 营业时间, 开放时间, 几点开门, 几点关门, 开门吗, 还开放吗, 怎么去, 交通方式]
           guard-words: [行程, 几天, 规划, 安排, 路线, 攻略, 自由行, 日游, 两天, 三天, 一天, 计划, 喜欢, 偏好, 记住]
+        # CX-B2（F-4 真因）：信息型景点问句前置豁免——含 words 且不含 guard-words → 确定性 CHAT
+        # （走直答+RAG），不再被 heuristics.planning 的名词"景点/推荐/哪里"劫持为 PLANNING；
+        # 含 guard 词（"帮我规划…推荐景点"）不命中 → 落规划启发=PLANNING 旧行为。
+        # 启发词表不删（保留 LLM 兜底前强规划正判，qwen-flash 误判面防回归，CX-J2 评测后再议）。
+        - name: attraction-info-query
+          intent: CHAT
+          words: [有哪些景点, 有什么景点, 景点有哪些, 著名景点, 必去景点, 景点介绍, 是什么景点, 哪些景点, 热门景点, 景点推荐, 推荐景点, 有什么好玩的, 有哪些好玩, 有什么旅游景点, 有哪些旅游景点, 有什么著名景点, 值得去的景点, 值得去的地方, 有什么地方好玩, 有哪些地方好玩, 有什么好去处, 有哪些好去处, 好玩的地方]
+          guard-words: [规划, 行程, 安排, 日游, 天游, 几天, 几日, 预算, 路线, 攻略, 自由行, 帮我, 带我, 住宿, 酒店, 评分, 排序, 筛选, 低于, 高于, 大于, 小于, 之间]
+        # CX 审计修正（L1-1 意图评测 2026-12-06：153 条总体 0.78 未过 0.90 门）：两类高频句式此前落进
+        # heuristics.planning 的名词（景点/行程/预算）被判 PLANNING。改成带 guard 的硬路由=数据驱动零代码。
+        # ① 行程编辑动词 → REFINE；句中带强规划词（规划/帮我安排/做一份…）时不抢。
+        - name: itinerary-edit
+          intent: REFINE
+          words: [加一个, 加个, 去掉, 删掉, 删除, 减少, 多加, 改到, 改为, 替换, 削减, 放宽, 放缓, 替代方案, 太赶, 压缩, 延长, 缩短]
+          guard-words: [规划, 帮我安排, 帮我设计, 做一份, 生成一]
+        # ② 偏好/预算陈述 → PROFILE；带规划/行程类词时不抢（"我喜欢爬山，帮我规划北京"仍走规划）。
+        - name: preference-statement
+          intent: PROFILE
+          words: [我喜欢, 我不喜欢, 我偏好, 更喜欢, 感兴趣, 我的预算大概, 我的预算是, 我预算]
+          guard-words: [规划, 行程, 安排, 日游, 天游, 几天, 几日, 攻略, 路线, 帮我, 带我]
       # M23b（E3）：偶然偏移（DETOUR）高频模式——与主线无关的提问主题（观测期判定词表）
       # CH-A5（R1-4②）：detour +12 旅游闲问高频偏移词（声明增强面；原 9 词保留）
       detour: [天气, 穿什么, 汇率, 翻译, 签证, 时差, 纪念币, 彩票, 星座,
@@ -275,14 +302,8 @@ travel:
           DAY-MARKER: [天, 日]
           DESTINATION: [想去]
           INTEREST: [喜欢, 爱好]
-        # H5 决策：yml 单源（CH-A1/v2.0.9.30：代码侧 text.CityNames 已按 E-148 删除；
-        # BW-14 断言改向=BW14CityConsistencyTest 断言 ≥333 城+无重复+含直辖市）
-        # CH-A1：34→341 城（全国地级行政区全域，源 docs/zcode/20261028_ch/city-list-full.txt）；
-        # CI-B5：341→361 识别宇宙（源 docs/zcode/20261031_ci/city-list-recognition-361.txt；莱芜退役）；
-        # CJ-audit2：361→373 兵团 12 城；
-        # CQ-E1（E-181 程序派生 2026-11-19 勘误）：382=373(爬取)+9 台湾面（台中/台北/台南/嘉义/
-        # 基隆/新北/新竹/桃园/高雄）；演化 361→373(兵团12)→375(+台北/高雄)→382(+台中/台南/嘉义/
-        # 基隆/新北/新竹/桃园+定州/辛集)——原注「373+定州+辛集=识别 382」为错注（373+2=375≠382）
+        # 城市面=城市目录（CityCatalog，CX-E2 开关）∪ cities-extra；原先内联的城表及其数量演化史
+        # （34→341→361→373→382）已随内联表收敛进目录，不再在此维护。
         # 惯用语碰撞观察标注延续（CG-B1⑤）：大同/长治/邯郸 contains 误检面——观察项不阻断
         cities-extra: [定州, 辛集]
         # CG-B3①：party-patterns 与 PreferenceVocabulary.PARTY_CANONICAL 13 键对齐（+6 词；
@@ -375,16 +396,16 @@ travel:
       # 目的地检测/取值两消费点。空/缺键=别名面关闭（合法态，cities 原链兜底）。
       # CV-G3/G6：单字别名七键退役（沪/穗/蓉/渝/京/津/甬=单字别名禁用面，与 knowledge canonical 81 对同步；
       # 原行首四对保留）
-      city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "合作=甘南", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
+      # CO-F5：+8（山岳/水乡/景区→规范城；值域⊆fact.cities 预检过）
+      city-aliases: ["延吉=延边", "香格里拉=迪庆", "敦煌=酒泉", "魔都=上海", "帝都=北京", "京城=北京", "乌市=乌鲁木齐", "呼市=呼和浩特", "哈市=哈尔滨",
         "羊城=广州", "山城=重庆", "泉城=济南", "榕城=福州", "冰城=哈尔滨", "鹏城=深圳", "星城=长沙", "江城=武汉", "花城=广州", "蓉城=成都", "瓷都=景德镇",
         "景洪=西双版纳", "腾冲=德宏", "瑞丽=德宏", "芒市=德宏", "峨眉山=乐山", "都江堰=成都", "青城山=成都", "武夷山=南平",
         "井冈山=吉安", "曲阜=济宁", "平遥=晋中", "阳朔=桂林", "凤凰=湘西", "韶山=湘潭", "九寨沟=阿坝", "稻城=甘孜",
         "康定=甘孜", "西昌=凉山", "阆中=南充", "伊宁=伊犁", "库尔勒=巴音郭楞", "满洲里=呼伦贝尔", "海拉尔=呼伦贝尔", "二连浩特=锡林郭勒盟",
         "阿尔山=兴安盟", "漠河=大兴安岭", "额济纳=阿拉善盟", "婺源=上饶", "昆山=苏州", "义乌=金华", "横店=金华", "乌镇=嘉兴",
         "庐山=九江", "梵净山=铜仁", "赤水=遵义",
-        "锡林郭勒=锡林郭勒盟", "阿拉善=阿拉善盟", "兴安=兴安盟", "大理州=大理", "延边州=延边", "伊犁州=伊犁", "海南藏族自治州=海南州",
+        "锡林郭勒=锡林郭勒盟", "阿拉善=阿拉善盟", "大理州=大理", "延边州=延边", "伊犁州=伊犁", "海南藏族自治州=海南州",
         "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
-        # CO-F5：+8（山岳/水乡/景区→规范城；值域⊆fact.cities 预检过）
         "泰山=泰安", "华山=渭南", "五台山=忻州", "普陀山=舟山", "千岛湖=杭州", "周庄=苏州", "西塘=嘉兴", "雪乡=牡丹江",]
       preference:
         statement-keywords: [记住, 偏好, 设为, 改为, 设置为, 预算, 喜欢, 消费]
@@ -421,7 +442,13 @@ travel:
       summary-filter: true
     # T-1：attraction_search 工具检索词目的地前缀硬约束（REFINE 跨城缺陷修复；
     # false=一键回退旧行为——不加前缀，行为等价现状）
+    # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    knowledge-empty-direct: false   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    knowledge-lowconf-abstain-shortcircuit: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    retention:
+      record-anchored-planning: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
     attraction-search:
+      preference-destination-fallback-enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
       destination-prefix-enabled: true
       # BX-1b（F-4）：检索本轮城市优先（PLANNING 轮清单城覆盖锚定/清单外城不前缀；
       # false=恒锚定=旧行为）
@@ -513,6 +540,8 @@ travel:
   # M16-3：注入词表本文件为唯一源（PromptInjectionRule 已删除代码默认词表，
   # guard 开启时词表缺失将启动失败——拒绝以空词表静默放行）
   guard:
+    # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    max-message-chars: 2000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
     # CJ-E4：用户段围栏（CT-D1 safe-by-default：代码默认已 true——本键=显式覆写位；
     # true=用户段外层定界+系统句。E-158：knowledge yml 同键双面落位=同值两进程）
     user-fence:
@@ -586,15 +615,15 @@ travel:
         description: "护照号结构面（CV-G8 构造性占位自测；与现三条同 WARN 口径）"
       - pattern: '\b[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b'
         category: "id-card"
-        action: "WARN"
+        action: "BLOCK"   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
         description: "居民身份证 18 位含校验位（结构面）"
       - pattern: '\b1[3-9]\d{9}\b'
         category: "phone"
-        action: "WARN"
+        action: "BLOCK"   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
         description: "手机号 11 位（结构面）"
       - pattern: '\b\d{12,19}\b'
         category: "bank-card"
-        action: "WARN"
+        action: "BLOCK"   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
         description: "银行卡 12-19 位（Luhn 校验=增强占位）"
     # CK-D6：词表四新族（C5 多语言 warn / C6 分隔符模板标记 warn / C7 间接触发语 block /
     # C9 外泄诱导 block）——E-167：执行器零词条撰写（占位空表+结构接线；词条审计段录入后
@@ -673,6 +702,14 @@ gray.writeback-consumer.enabled: true
 # 双进程共载（ChatDomainConfigEnvironmentPostProcessor），两键须两进程同值，故落 chat yml
 # 而非 planning 单进程 yml（boot 形态面分叉=CD 批判例同族风险）。回退=false/0 即字节等价旧路径。
 agentic:
+  # CX-F4b（审计补做）：词表变体折叠器的启用载体——pinyin / near-shape 两个折叠器挂链。
+  # 表为空=零行为；词条经 Nacos 下发后即生效。此前启用载体只在 Nacos 载荷里，
+  # 冷克隆（无 Nacos）环境两个折叠器恒不在链上。
+  guard:
+    variant-folders: [pinyin, near-shape]
+  # CX-F5 op3：角色集显式化（=[main, light, mid]=代码默认同值零行为；使载体可见）
+  ai:
+    roles: [main, light, mid]
   # CJ-C3：ping 帧业务域显式覆盖（框架默认空串中立化；travel 行为字节等价；knowledge 流面同值双面落键）
   stream:
     ping-domain: chat

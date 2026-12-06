@@ -155,6 +155,7 @@ public class OpenMeteoWeatherPort implements WeatherPort {
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() != 200) {
                 log.warn("[Weather] HTTP {}: url={}", resp.statusCode(), url);
+                com.agentic.framework.core.observe.DegradationRecorder.shared().record("weather_http_fail");   // CX-B6：降级计数（非 200）
                 return Optional.empty();
             }
             return Optional.of(resp.body());
@@ -163,17 +164,26 @@ public class OpenMeteoWeatherPort implements WeatherPort {
             return Optional.empty();
         } catch (Exception e) {
             log.warn("[Weather] 请求失败: {}", e.getMessage());
+            com.agentic.framework.core.observe.DegradationRecorder.shared().record("weather_error");   // CX-B6：降级计数（异常）
             return Optional.empty();
         }
     }
 
     private String geocodeUrl(String city) {
-        return props.getGeocodingBaseUrl() + "/search?name=" + encode(city)
+        return withV1Suffix(props.getGeocodingBaseUrl()) + "/search?name=" + encode(city)
                 + "&count=1&language=zh&format=json";
     }
 
+    /** CX-B3（F-1）：base 规范化——无 /v1 结尾则剥尾斜杠后补 /v1（缺省 yml 已带 /v1，容错历史配置）。 */
+    static String withV1Suffix(String base) {   // 包内可见=测试缝
+        if (base.endsWith("/v1")) {
+            return base;
+        }
+        return base.replaceAll("/+$", "") + "/v1";
+    }
+
     private String forecastUrl(GeoPoint p, LocalDate start, LocalDate end) {
-        return props.getForecastBaseUrl() + "/forecast?latitude="
+        return withV1Suffix(props.getForecastBaseUrl()) + "/forecast?latitude="
                 + String.format(Locale.ROOT, "%.5f", p.lat())
                 + "&longitude=" + String.format(Locale.ROOT, "%.5f", p.lng())
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min"

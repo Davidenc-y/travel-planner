@@ -176,7 +176,7 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             Consumer<String> tokenSink,
             TurnCancellation cancellation,
             Map<String, String> resumeSeed) throws Exception {
-        log.info("开始执行行程规划(图流): input={}, userId={}", userInput, userId);
+        log.info("开始执行行程规划(图流): input={}, userId={}", com.travel.common.util.LogHash.of(userInput), userId);   // CX-B6（S-15）
         long start = System.currentTimeMillis();
         // U-1b 分支A：thinking 回调首响等价打点（firstOutputAt 恒 0 时的 fallback 源）。
         // 包装空安全——nodeThinking 缺位时仍打点：TTFT 属内部进度度量，不依赖 SSE 消费者在否
@@ -202,9 +202,9 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                 log.info("[ModelRoute] 图流模型已注入 metadata: requestId={}, model={}",
                         requestId, model);
             } else {
-                // M8-9j：请求级模型缺失时图流将走注册表默认 main——
-                // 明确告警，避免“选了模型却没生效”被静默吞掉
-                log.warn("[ModelRoute] 图流请求级模型为空，将使用角色默认 main: requestId={}",
+                // M8-9j：请求级模型缺失时图流将走注册表默认 main——原 WARN 降噪为 DEBUG
+                // （CX-B3：请求级缺省=常态路径，告警面移除防噪声）
+                log.debug("[ModelRoute] 图流请求级模型为空，将使用角色默认 main: requestId={}",
                         requestId);
             }
             ReactiveBlockSupport.addCancellationMetadata(configBuilder, cancel);
@@ -452,7 +452,14 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                 }
             }
             if (tokenSink != null && result != null) {
-                tokenSink.accept(result);
+                // CX-F3a→审计补做：图流最终回答下发前经流式消毒（hold-back 窗口内替换命中词后才下发；
+                // observe 态/无 sanitizer=直通零变化）。committed 配置已是 redact 态，原实现先裸发全文、
+                // 事后只改落库文本=「命中即已下发」。
+                com.travel.domain.guard.sanitizer.StreamingRedactingSink redacting =
+                        new com.travel.domain.guard.sanitizer.StreamingRedactingSink(tokenSink,
+                                directAnswerExecutor == null ? null : directAnswerExecutor.outputSanitizer);
+                redacting.accept(result);
+                redacting.flush();
             }
             long cost = System.currentTimeMillis() - start;
             log.info("行程规划完成(图流), 耗时={}ms, 结果长度={}, tokens={}", cost,

@@ -27,6 +27,9 @@ public interface BehaviorProfileService {
     /** 行为画像查询（无则 Optional.empty）。 */
     Optional<UserBehaviorProfile> getBehavior(Long userId);
 
+    /** CX-F6（V-4）：删除同 userId 行为画像行（画像重置联动；幂等=0 行也成功）。 */
+    void deleteByUserId(Long userId);
+
     /** 开关控制的重算（关闭=零副作用）。同步重算本体仅实现类内部使用（CV-I1⑧/CV 审计：自接口退役）。 */
     void recomputeIfEnabled(Long userId);
 

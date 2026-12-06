@@ -5,7 +5,6 @@ import com.travel.common.auth.TokenAuthService;
 import com.agentic.framework.core.AgenticNamespace;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
-import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -44,9 +43,8 @@ public class ReactiveJwtAuthFilter implements WebFilter {
 
     private final TokenAuthService tokenAuthService;
     private final ReactiveStringRedisTemplate redisTemplate;
-    /** BU-14③：ns 拼接键域（与 Registry/宿主同 ns；缺省 travel 逐字节等价 planning 键形） */
-    @Value("${agentic.namespace}")
-    private String namespace = "travel";
+    /** BU-14③：ns 拼接键域（与 Registry/宿主同 ns；CX-A1：@Value 直读退役，注入框架 bean） */
+    private final AgenticNamespace agenticNamespace;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -98,7 +96,7 @@ public class ReactiveJwtAuthFilter implements WebFilter {
                         log.warn("[GatewayAuth] jti 解析异常: {}", e.getMessage());
                         return unauthorized(exchange, "token validation error");
                     }
-                    String blacklistKey = AgenticNamespace.of(namespace).prefix() + "jwt:blacklist:" + jti;
+                    String blacklistKey = agenticNamespace.prefix() + "jwt:blacklist:" + jti;
                     return redisTemplate.hasKey(blacklistKey)
                             .onErrorReturn(Boolean.TRUE)
                             .flatMap(revoked -> Boolean.TRUE.equals(revoked)

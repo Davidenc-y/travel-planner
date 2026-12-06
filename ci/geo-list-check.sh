@@ -62,10 +62,31 @@ else:
                 errors.append(f"G4: suffix order not descending at index {i}: {suffixes[i]} < {suffixes[i+1]}")
                 break
 
+# G5 (CX-F7): city match blocklist classpath resource — non-empty, no duplicate/blank entry lines,
+# every entry is a catalog shortName (single source shared by knowledge/chat/writeback faces)
+blocklist_path = Path("travel-common/src/main/resources/geo/city-match-blocklist.txt")
+blocklist = []
+try:
+    for raw in blocklist_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            blocklist.append(line)
+except FileNotFoundError:
+    errors.append("G5: city-match-blocklist.txt missing")
+if not blocklist:
+    errors.append("G5: empty city-match-blocklist.txt")
+bl_dups = sorted({e for e in blocklist if blocklist.count(e) > 1})
+if bl_dups:
+    errors.append(f"G5: duplicate blocklist entries: {len(bl_dups)} {bl_dups[:5]}")
+short_names = {c.get("shortName") for c in data.get("cities", [])}
+bl_unknown = [e for e in blocklist if e not in short_names]
+if bl_unknown:
+    errors.append(f"G5: blocklist entries not in catalog shortName: {len(bl_unknown)} {bl_unknown[:5]}")
+
 if errors:
     for e in errors:
         print("FAIL:", e, file=sys.stderr)
     sys.exit(1)
 
-print(f"GEO_LIST_CHECK = PASS (G1=OK G2=333/333 G4={len(suffixes)} suffixes)")
+print(f"GEO_LIST_CHECK = PASS (G1=OK G2=333/333 G4={len(suffixes)} suffixes G5={len(blocklist)} blocklist)")
 PY

@@ -169,6 +169,30 @@
         WHERE a.id = #{id}
     </select>
 
+    <!-- CX-F2 op1：批量 JOIN 视图（同 selectViewById 列；动态 foreach；空集由调用方短路） -->
+    <select id="selectViewByIds" resultType="com.travel.knowledge.view.AttractionView">
+        SELECT
+            a.id, a.name, a.city, a.district, a.type, a.description,
+            a.lat, a.lng, a.address, a.tags, a.image_url, a.poi_id, a.source,
+            a.created_at, a.updated_at,
+            m.rating,
+            m.rating_count AS ratingCount,
+            m.ticket_price AS ticketPrice,
+            m.free_entry AS freeEntry,
+            m.open_hours AS openHours,
+            m.open_hours_norm AS openHoursNorm,
+            m.recommended_duration AS recommendedDuration,
+            m.recommended_duration_min AS recommendedDurationMin,
+            m.enrich_source AS enrichSource,
+            m.enrich_updated_at AS enrichUpdatedAt,
+            m.indexed
+        FROM t_attraction a
+        LEFT JOIN t_attraction_metric m ON m.attraction_id = a.id
+        WHERE a.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY a.id
+    </select>
+
     <!-- BW-4c①：批量存在性预载（poi_id IN） -->
     <select id="selectByPoiIds" resultType="com.travel.common.entity.attraction.Attraction">
         SELECT * FROM t_attraction

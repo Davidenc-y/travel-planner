@@ -146,19 +146,19 @@ public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.St
         for (GuardProperties.PatternRuleSpec spec : specs) {
             if (spec == null || spec.getPattern() == null || spec.getPattern().isBlank()) {
                 throw new IllegalStateException(
-                        "travel.guard.pattern-rules 存在空 pattern 条目（CT-E2② fail-fast：禁静默跳过）");
+                        "agentic.guard.pattern-rules 存在空 pattern 条目（CT-E2② fail-fast：禁静默跳过）");
             }
             String action = spec.getAction() == null ? "BLOCK" : spec.getAction().trim().toUpperCase();
             if (!"BLOCK".equals(action) && !"WARN".equals(action)) {
                 throw new IllegalStateException(
-                        "travel.guard.pattern-rules 非法 action=" + action + "（CT-E2② fail-fast：仅 BLOCK/WARN）");
+                        "agentic.guard.pattern-rules 非法 action=" + action + "（CT-E2② fail-fast：仅 BLOCK/WARN）");
             }
             try {
                 staged.add(new CompiledPatternRule(
                         Pattern.compile(spec.getPattern()), spec.getCategory(), action));
             } catch (PatternSyntaxException e) {
                 throw new IllegalStateException(
-                        "travel.guard.pattern-rules 正则编译失败 category=" + spec.getCategory()
+                        "agentic.guard.pattern-rules 正则编译失败 category=" + spec.getCategory()
                                 + "（CT-E2② fail-fast：词表面同律，禁静默跳过坏规则）", e);
             }
         }

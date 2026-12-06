@@ -36,8 +36,8 @@ public final class LlmCallRunner {
      * 无超时形（CA-3c/R14-1）：宿主裸 {@code CompletableFuture.supplyAsync} 的语义
      * 真正等价替身——仅命名观测（入口 debug）+ 异常统一 warn 后原样重抛（禁包装，
      * E-91），零超时零取消。<b>禁以 {@link #supplyWithTimeout} 传 0 充当无超时：
-     * {@code orTimeout(0)}=立即超时灾难</b>。执行器由调用方显式给定（原 commonPool
-     * 调用点传 {@code ForkJoinPool.commonPool()} 保持执行器语义等价）。
+     * {@code orTimeout(0)}=立即超时灾难</b>。执行器由调用方显式给定（原缺省池
+     * 调用点传框架缺省执行器保持语义等价）。
      */
     public static <T> CompletableFuture<T> supplyAsync(String name, ExecutorService executor,
             Supplier<T> supplier) {

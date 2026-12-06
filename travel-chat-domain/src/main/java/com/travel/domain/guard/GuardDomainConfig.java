@@ -29,14 +29,15 @@ public class GuardDomainConfig {
     // 双保险=业务 Wiring 恢复即接管；程序化校验 ISE 文案逐字随迁）；本类保留业务实现面
     // （outputSanitizerPort+VocabFamily 规则族）。
     /** CL-B1：输出面外泄扫描 Port（业务实现复用 vocab-families exfiltration-block 词族；
-     *  键控 travel.guard.output-scan.enabled 默认 false=观察期零行为回滚面；
+     *  键控 travel.guard.output-scan.enabled 缺省 true（CX-F3b op7 safe-by-default；
+     *  回退显式 false=零行为回滚面；action 缺省保持 observe=下发行为不变）；
      *  CO-C7：+action 构造参（observe|redact——committed redact=决策 3；回退=observe 一键）。 */
     @Bean
     public com.agentic.framework.core.content.OutputSanitizerPort outputSanitizerPort(
             com.agentic.framework.core.content.GuardProperties guardProperties,
-            @Value("${travel.guard.output-scan.enabled:false}") boolean outputScanEnabled,
+            @Value("${travel.guard.output-scan.enabled:true}") boolean outputScanEnabled,
             @Value("${travel.guard.output-scan.action:observe}") String outputScanAction) {
-        return new com.travel.domain.guard.VocabFamilyOutputSanitizer(guardProperties, outputScanEnabled, outputScanAction);
+        return new com.travel.domain.guard.sanitizer.VocabFamilyOutputSanitizer(guardProperties, outputScanEnabled, outputScanAction);
     }
 
     /** BZ-1b（R3-1）+ CW-E5a 审计修复：GuardService 装配桥，同时按 GuardProperties.variantFolders

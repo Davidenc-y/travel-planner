@@ -98,18 +98,12 @@ public class StreamPreparer {
         }
         // M7 D6：请求级 model 必须在注册表且 selectable，否则入口快速失败
         chatGateSupport.validateModel(modelRegistry, req.model());
-        // F90：调用前安全防护（Prompt 注入检测）→ MessagePipeline 步骤 1（CK-B2b 双路径）
+        // F90：调用前安全防护（Prompt 注入检测）→ MessagePipeline 步骤 1
         com.travel.domain.pipeline.ChatPipelineContext pctx = new com.travel.domain.pipeline.ChatPipelineContext(
                 req.userId(), req.sessionId(), req.clientMessageId(), req.message(),
                 null, null, null, null, null, null, null,
                 req.anchorIds() == null ? null : req.anchorIds(), null, null, null);
-        if (pipelineOrchestrator != null && pipelineOrchestrator.isEnabled()) {
-            pctx = pipelineOrchestrator.run(pctx, 1, 1);
-        } else {
-            // CK-B2c：check 降包级私有后唯一面=execute（委托面；seed interruptSink=null=
-            // deny 行为逐字等价）
-            pctx = chatGuardStep.execute(pctx);
-        }
+        pctx = pipelineOrchestrator.run(pctx, 1, 1);// CX-H10：旧串调分支已删，编排器为唯一路径
         // M3-11：步骤 2 持久化（会话校验 + 用户消息落库）
         ChatSession session = requireOwnedSession(req.userId(), req.sessionId());
         // CS-C1：用户级轮次配额检查（修订①零副作用位=归属校验后/画像采集与幂等门前——
@@ -124,17 +118,10 @@ public class StreamPreparer {
             profileCollector.collectSlotUsage(req.userId());
         }
         // M4-3：幂等门禁（在用户消息落库之前；未命中时用户消息已在门禁事务内追加）
-        // M4-3 幂等门禁（CK-B2b 双路径）：orchestrator 分支 gate 自 attributes("turnGate") 回读
-        // （ChatPersistenceStep.execute 既有回写面，CJ-B4 落形）；旧分支原语句逐字保留
+        // M4-3 幂等门禁：gate 自 attributes("turnGate") 回读（ChatPersistenceStep.execute 既有回写面）
         TurnGate gate;
-        if (pipelineOrchestrator != null && pipelineOrchestrator.isEnabled()) {
-            pctx = pipelineOrchestrator.run(pctx, 2, 2);
-            gate = (TurnGate) pctx.attributes().get("turnGate");
-        } else {
-            // CK-B2c：beginTurn 降包级私有后唯一面=execute（attrs("turnGate") 回读同编排分支）
-            pctx = chatPersistenceStep.execute(pctx);
-            gate = (TurnGate) pctx.attributes().get("turnGate");
-        }
+        pctx = pipelineOrchestrator.run(pctx, 2, 2);
+        gate = (TurnGate) pctx.attributes().get("turnGate");
         String updatedSessionTitle = null;
         if (gate.proceed()) {
             chatGateSupport.enforceTurnEntry(sessionGuardProps, session, gate,

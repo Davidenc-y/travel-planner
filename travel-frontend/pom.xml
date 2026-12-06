@@ -31,11 +31,5 @@
         Maven 不参与前端构建，仅保留模块结构一致性。
     -->
 
-    <dependencies>
-        <!-- 内部依赖：travel-common（前端可能需要复用 DTO 定义） -->
-        <dependency>
-            <groupId>com.travel.common</groupId>
-            <artifactId>travel-common</artifactId>
-        </dependency>
-    </dependencies>
+    <!-- CX-H4b：占位模块不再依赖任何后端模块（原 travel-common 依赖无消费面，只会在 reactor 中制造无谓的构建顺序约束） -->
 </project>

@@ -47,7 +47,7 @@ public final class DefaultPlanOptimizer implements PlanOptimizer {
                     new LogicalPlan.OrFilter(rewrite(catalog, or.in(), residual), or.groups());
             case LogicalPlan.Aggregate a ->
                     new LogicalPlan.Aggregate(rewrite(catalog, a.in(), residual),
-                            a.func(), a.field(), a.groupBy(), a.havingOp(), a.havingValue());
+                            a.func(), a.field(), a.groupBy(), a.havingOp(), a.havingValue(), a.sortDesc());
             case LogicalPlan.Sort s ->
                     new LogicalPlan.Sort(rewrite(catalog, s.in(), residual), s.keys());
             case LogicalPlan.Limit l ->

@@ -69,9 +69,8 @@ public class AttractionController {
      */
     @GetMapping("/cities")
     public R<com.travel.knowledge.dto.CityOptionsDTO> listCities() {
-        java.util.List<String> suffixes = queryUnderstandingProperties == null
-                ? java.util.List.of()
-                : queryUnderstandingProperties.getCitySuffixes();
+        // CX-E2b：城市后缀单源=CityNames（Nacos 残留键 query-understanding.city-suffixes 随 W0/DEPLOY 删除）
+        java.util.List<String> suffixes = com.travel.common.util.CityNames.suffixes();
         return R.ok(new com.travel.knowledge.dto.CityOptionsDTO(attractionService.listCities(), suffixes));
     }
 
@@ -125,7 +124,13 @@ public class AttractionController {
      */
     @PostMapping("/search")
     public R<List<SearchResult>> search(@RequestBody SearchRequest req) {
-        log.info("景点检索: query={}, ragType={}, topK={}", req.query(), req.ragType(), req.topK());
+        // CX-B3（F-10）：最小查询校验——过短或纯数字/符号/空白直接 400（gate-hard-per-item 不改，留审计 A/B）
+        String q = req.query() == null ? "" : req.query().trim();
+        if (q.length() < 2 || q.matches("[\\d\\s\\p{Punct}]+")) {
+            throw new com.travel.common.exception.BusinessException(
+                    com.travel.common.exception.ErrorCode.PARAM_INVALID, "检索词过短或无有效字符");
+        }
+        log.info("景点检索: query={}, ragType={}, topK={}", com.travel.common.util.LogHash.of(req.query()), req.ragType(), req.topK());   // CX-B6（S-15）
         return R.ok(attractionService.search(req.query(), req.ragType(), req.topK()));
     }
 

@@ -1,5 +1,6 @@
 package com.agentic.framework.cache.config;
 
+import com.agentic.framework.core.exec.HealthProbe;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,9 +21,11 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 public class AgenticCacheHealthIndicator implements HealthIndicator {
 
     private final ObjectProvider<StringRedisTemplate> templateProvider;
+    private final long probeTimeoutMs;
 
-    public AgenticCacheHealthIndicator(ObjectProvider<StringRedisTemplate> templateProvider) {
+    public AgenticCacheHealthIndicator(ObjectProvider<StringRedisTemplate> templateProvider, long probeTimeoutMs) {
         this.templateProvider = templateProvider;
+        this.probeTimeoutMs = probeTimeoutMs;
     }
 
     @Override
@@ -35,6 +38,11 @@ public class AgenticCacheHealthIndicator implements HealthIndicator {
         if (factory == null) {
             return Health.unknown().withDetail("reason", "no RedisConnectionFactory on template").build();
         }
+        // CX-H5：真探针限时——Redis 不可达时 ping 会阻塞到连接超时，拖垮 /actuator/health 的响应
+        return HealthProbe.withTimeout(() -> ping(factory), probeTimeoutMs, "redis");
+    }
+
+    private Health ping(RedisConnectionFactory factory) {
         try (RedisConnection connection = factory.getConnection()) {
             String response = connection.ping();
             return Health.up().withDetail("response", response).build();

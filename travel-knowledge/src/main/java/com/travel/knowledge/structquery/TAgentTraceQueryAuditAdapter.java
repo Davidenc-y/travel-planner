@@ -35,12 +35,19 @@ public class TAgentTraceQueryAuditAdapter implements QueryAuditPort {
             return; // optional 注入缺位=审计面静默（不阻断检索主流程）
         }
         try {
-            String entity = record.entity() == null ? "attraction" : record.entity();
-            String threadId = "structquery:" + entity + ":"
+            // CX-C5：entity 不兜底 attraction（空时=unknown）
+            String entity = record.entity() == null || record.entity().isBlank()
+                    ? "unknown" : record.entity();
+            // CX-C5：sessionId/requestId=record.requestId()（空时回退旧 hash 形态）
+            String threadId = record.requestId() != null && !record.requestId().isBlank()
+                    ? record.requestId()
+                    : "structquery:" + entity + ":"
                     + Integer.toHexString(java.util.Objects.hash(record.specSummary(), record.status()));
             AgentTrace t = new AgentTrace();
             t.setSessionId(threadId);
             t.setRequestId(threadId);
+            // CX-C5 审计修正：userId 落 AgentTrace.userId 列（原只拼进 inputSummary 文本，按用户检索审计不可行）
+            t.setUserId(parseUserId(record.userId()));
             t.setTraceType("structquery");
             t.setEndpoint("structquery");
             t.setCallPath("structquery");
@@ -61,6 +68,17 @@ public class TAgentTraceQueryAuditAdapter implements QueryAuditPort {
             agentTraceMapper.insert(t); // 泛型 insert(T)（修订⑤② BaseMapper 面实证）
         } catch (Exception e) {
             log.warn("[StructQueryAudit] t_agent_trace 落库失败（best-effort 降级）: error={}", e.getMessage());
+        }
+    }
+    /** 审计主体 userId：可解析为 Long 才落列（匿名/非数字标识=留空，不臆造）。 */
+    static Long parseUserId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(userId.trim());
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 }

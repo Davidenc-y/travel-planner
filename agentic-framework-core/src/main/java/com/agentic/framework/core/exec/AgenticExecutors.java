@@ -71,6 +71,33 @@ public final class AgenticExecutors {
         return pool;
     }
 
+    /**
+     * CX-H6：按名共享的虚拟线程执行器——同一 JVM 内同名复用；被 {@link ExecutorRegistry#shutdownAll()}
+     * 关停后（上下文收尾、同一 JVM 内多上下文）按需重建。调用方每次取用即可，不持有跨上下文生命周期的执行器引用
+     * （替代 {@code ForkJoinPool.commonPool()} 与无执行器的 {@code CompletableFuture.*Async}：公共池不可观测、
+     * 不受纳管、无关任务互相挤占）。
+     *
+     * @param name 执行器名（线程名形态 {@code agentic-<name>-N}；注册表键须唯一）
+     * @return 当前可用的执行器
+     */
+    public static ExecutorService sharedVirtual(String name) {
+        ExecutorService pool = SHARED.get(name);
+        if (pool != null && !pool.isShutdown()) {
+            return pool;
+        }
+        synchronized (SHARED) {
+            pool = SHARED.get(name);
+            if (pool == null || pool.isShutdown()) {
+                pool = createVirtual(name);
+                SHARED.put(name, pool);
+            }
+            return pool;
+        }
+    }
+
+    private static final java.util.concurrent.ConcurrentMap<String, ExecutorService> SHARED =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private AgenticExecutors() {
     }
 }

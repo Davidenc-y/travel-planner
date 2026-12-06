@@ -225,29 +225,15 @@ public class CityCatalog {
             return null;
         }
         String n = normalizeBasic(text);
-        // 候选键=cities 匹配键 ∪ 别名键（robust：单字别名键禁用）
-        String best = null;
-        for (String key : matchKeys) {
-            if (n.contains(key) && (best == null || key.length() > best.length())) {
-                best = key;
-            }
-        }
-        String bestAlias = null;
-        if (o != null && o.aliases != null) {
-            for (String k : o.aliases.keySet()) {
-                if (k.length() >= 2 && n.contains(k)
-                        && (bestAlias == null || k.length() > bestAlias.length())) {
-                    bestAlias = k;
-                }
-            }
-        }
-        String winner;
-        if (best != null && (bestAlias == null || best.length() >= bestAlias.length())) {
-            winner = canonical(best);
-        } else if (bestAlias != null && o != null) {
-            winner = o.aliases.get(bestAlias);
-        } else {
+        // CX-F7b：候选段=单原语委托（原语内部归一；键集=cities 匹配键 ∪ 别名键
+        //（robust：单字别名键禁用语义保持——原语对别名键 ≥2 过滤））；canonical 映射不变。
+        String winner = com.travel.common.util.CityNames.resolveCity(
+                text, o == null ? null : o.aliases, matchKeys, null);
+        if (winner == null) {
             return null;
+        }
+        if (matchKeys.contains(winner)) {
+            winner = canonical(winner); // 城市键→规范名；别名目标保持（旧行为逐字）
         }
         // POI 名抑制：胜出城市串被更长的已知 POI 名完整包含 →
         // CW-E3（#130）+ CW 审计修复：当调用方仅传 poiIndex 未显式传 poiNames 时，直接以 poiIndex.keySet()

@@ -1,5 +1,6 @@
 package com.travel.knowledge.rag.compile;
 
+import com.agentic.framework.structquery.spring.StructQueryProperties;
 import com.agentic.framework.core.guard.RateLimiter;
 import com.agentic.framework.structquery.compile.SpecCompiler;
 import com.agentic.framework.structquery.compile.SqlTemplateCompiler;
@@ -29,7 +30,7 @@ import java.util.List;
  */
 @Slf4j
 @Configuration
-@ConditionalOnProperty(prefix = "agentic.structquery", name = "enabled",
+@ConditionalOnProperty(prefix = StructQueryProperties.PREFIX, name = "enabled",
         havingValue = "true", matchIfMissing = false)
 public class StructQueryWiring {
 
@@ -39,18 +40,9 @@ public class StructQueryWiring {
         return new SqlTemplateCompiler(provider.getIfAvailable());
     }
 
-    /** CW-C2b + 审计修复：计划驱动 SQL 物理编译器（plan.enabled=true 时由 QueryExecutor 消费）。 */
-    @Bean
-    public com.agentic.framework.structquery.compile.SqlJdbcCompiler sqlJdbcCompiler(
-            ObjectProvider<ReadOnlyDataSourceProvider> provider) {
-        return new com.agentic.framework.structquery.compile.SqlJdbcCompiler(provider.getIfAvailable());
-    }
-
-    /** CW-C3 + 审计修复：后过滤算子注册表（内置 COVERS → CoversPostFilter）。 */
-    @Bean
-    public com.agentic.framework.structquery.exec.OperatorRegistry structQueryOperatorRegistry() {
-        return new com.agentic.framework.structquery.exec.DefaultOperatorRegistry();
-    }
+    // CX-F5/SUPER2 门禁面：sqlJdbcCompiler / structQueryOperatorRegistry 两 bean 上移
+    // 框架 StructQuerySpringAutoConfiguration（@ConditionalOnMissingBean 宿主可覆写；
+    // 本 Wiring 内联 new=门禁 wiring_inline_new 违例面退役）。消费面构造注入不变。
 
     // CO-C3c：Es/Milvus @Bean 注册移除（E-176：expr 产物无执行通道——EsSpecCompiler/
     // MilvusSpecCompiler 类保留，待 CP 批执行适配器接线后再注册；InMemory 框架 bean
@@ -61,14 +53,16 @@ public class StructQueryWiring {
             com.agentic.framework.structquery.schema.SchemaRegistry registry,
             com.agentic.framework.structquery.spring.StructQueryProperties properties,
             SqlTemplateCompiler sqlTemplateCompiler,
+            com.agentic.framework.structquery.compile.SqlJdbcCompiler sqlJdbcCompiler,
+            com.agentic.framework.structquery.exec.OperatorRegistry structQueryOperatorRegistry,
             @org.springframework.beans.factory.annotation.Qualifier("structQueryExecutorPool")
             java.util.concurrent.ExecutorService structQueryExecutorPool,
             ObjectProvider<RateLimiter> rateLimiter,
             ObjectProvider<ReadOnlyDataSourceProvider> readOnlyProvider,
             ObjectProvider<QueryAuditPort> auditPort) {
+        // CX-C5：注入既有 bean（删重复构造）
         return createExecutor(registry, properties, sqlTemplateCompiler,
-                new com.agentic.framework.structquery.compile.SqlJdbcCompiler(readOnlyProvider.getIfAvailable()),
-                new com.agentic.framework.structquery.exec.DefaultOperatorRegistry(),
+                sqlJdbcCompiler, structQueryOperatorRegistry,
                 structQueryExecutorPool, rateLimiter, readOnlyProvider, auditPort);
     }
 
@@ -92,9 +86,10 @@ public class StructQueryWiring {
                 rateLimiterRef == null ? null : rateLimiterRef::tryAcquire;
         // D8/D9a：SQL 面=只读源 JdbcTemplate 有序绑定执行（缺源时 SqlTemplateCompiler
         // supports=false → 择优空集 → RejectException("no_compiler")=fail-closed 链）
-        DefaultSpecValidator specValidator = new DefaultSpecValidator(registry.require("attraction"), true);
+        // CX-C5：per-catalog 校验器工厂（多实体各自校验器）
+        var specValidatorFactory = com.agentic.framework.structquery.validate.SpecValidators.perCatalog(true);
         return new QueryExecutor(
-                specValidator, // SQL face 在场=allowSqlOnly true（CV-C3：实体面 registry.require）
+                specValidatorFactory, // CX-C5：per-catalog 工厂（SQL face allowSqlOnly true）
                 // CO-C3c：单编译器注册（Sql）——E-176 全链闭合=supports=true 的产物必有执行通道
                 List.of(sqlTemplateCompiler),
                 auditPort.getIfAvailable(),
@@ -105,8 +100,8 @@ public class StructQueryWiring {
                     // 编译器自含过滤逻辑 serves 等价锁与无外部源面——行源披露 javadoc 面）
                     return java.util.List.of();
                 },
-                (sql, bindings) -> {
-                    // CV-C5（op4）：每查询解析只读源+新建 JdbcTemplate（bean 期预建模板退役）
+                (cat, sql, bindings) -> {
+                    // CV-C5（op4）→ CX-C5：cat=传入 catalog（删硬编码 registry.require）
                     var ds = readOnlyProvider.stream()
                             .findFirst()
                             .map(p -> p.readonlyDataSource())
@@ -115,7 +110,7 @@ public class StructQueryWiring {
                         throw new IllegalStateException(
                                 "SQL face unreachable (readonly source missing = fail-closed)");
                     }
-                    var jt = newJdbcTemplate(ds, registry.require("attraction"));
+                    var jt = newJdbcTemplate(ds, cat);   // CX-C5：用传入 catalog
                     List<java.util.Map<String, Object>> mapRows = jt.queryForList(sql,
                             bindings.toArray());
                     return mapRows.stream()
@@ -125,7 +120,7 @@ public class StructQueryWiring {
                 },
                 properties.isPlanEnabled(),
                 new com.agentic.framework.structquery.plan.DefaultPlanBuilder(),
-                new com.agentic.framework.structquery.plan.DefaultPlanValidator(specValidator),
+                new com.agentic.framework.structquery.plan.DefaultPlanValidator(),   // CX-C5：工厂形态
                 new com.agentic.framework.structquery.plan.DefaultPlanOptimizer(),
                 sqlJdbcCompiler,
                 operatorRegistry);

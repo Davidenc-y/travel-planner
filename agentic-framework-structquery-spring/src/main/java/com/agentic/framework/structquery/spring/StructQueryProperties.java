@@ -8,8 +8,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>enabled 默认 false（matchIfMissing=false 同向）=骨架休眠态（E-175 深度嵌套禁启律
  * 与 D 系闸面一致；开启须专页实弹）。后续 D4b+ 单元在此扩字段（每键三件套 E-164）。</p>
  */
+// 注解保持字面量形态（E-71/E-109 门禁的识别锚）；须与下方 PREFIX 常量相等（E-145b 门禁）
 @ConfigurationProperties(prefix = "agentic.structquery")
 public class StructQueryProperties {
+
+    /** 绑定前缀（框架键面单源：宿主经本常量引用，不在业务码里直写 agentic.* 键——E-145）。 */
+    public static final String PREFIX = "agentic.structquery";
 
     /** 装配总开关（默认 false=休眠；true=装配面激活，D 系开闸前置） */
     private boolean enabled = false;

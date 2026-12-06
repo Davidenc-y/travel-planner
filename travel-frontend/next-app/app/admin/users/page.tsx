@@ -9,6 +9,11 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/lib/auth-context';
 import { invalidateSwr, useApiQuery } from '@/lib/use-api-query';
 import { Can } from '@/components/admin/can';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { Dialog } from '@/components/ui/dialog';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { roleLabel, statusLabel } from '@/lib/admin-user-presentation';
+import { DEFAULT_ADMIN_PAGE_SIZE } from '@/lib/constants';
 
 /**
  * CV-D7a：用户管理页（DataTable+筛选+分页+行操作）。行操作均二次确认（useConfirm）；
@@ -18,7 +23,9 @@ import { Can } from '@/components/admin/can';
 export default function AdminUsersPage() {
   const { userId: meId } = useAuth();
   const confirm = useConfirm();
-  const [keyword, setKeyword] = useState('');
+  // CX-D2：关键字 300ms 防抖（输入即时回显，查询按防抖值发起，筛选语义不变）
+  const [keywordInput, setKeywordInput] = useState('');
+  const keyword = useDebouncedValue(keywordInput, 300);
   const [role, setRole] = useState('');
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -28,7 +35,7 @@ export default function AdminUsersPage() {
   const users = useApiQuery(
     () =>
       adminUserApi
-        .list({ keyword: keyword || undefined, role: role || undefined, page, size: 20 })
+        .list({ keyword: keyword || undefined, role: role || undefined, page, size: DEFAULT_ADMIN_PAGE_SIZE })
         .then((res) => res.data.data),
     [keyword, role, page],
     { cacheKey: `admin:users:${keyword}:${role}:${page}` }
@@ -57,7 +64,7 @@ export default function AdminUsersPage() {
 
   const onChangeRole = async (row: AdminUserRow) => {
     const next = row.role === 'ADMIN' ? 'USER' : 'ADMIN';
-    const label = next === 'ADMIN' ? '管理员' : '普通用户';
+    const label = roleLabel(next);
     if (
       !(await confirm({
         title: `确认将「${row.username}」角色改为${label}？`,
@@ -101,8 +108,8 @@ export default function AdminUsersPage() {
   const columns: DataTableColumn<AdminUserRow>[] = [
     { key: 'username', header: '用户名' },
     { key: 'email', header: '邮箱' },
-    { key: 'role', header: '角色', render: (r) => (r.role === 'ADMIN' ? '管理员' : '普通用户') },
-    { key: 'status', header: '状态', render: (r) => (r.status === 1 ? '正常' : '已禁用') },
+    { key: 'role', header: '角色', render: (r) => roleLabel(r.role) },
+    { key: 'status', header: '状态', render: (r) => statusLabel(r.status) },
     {
       key: 'createdAt',
       header: '注册时间',
@@ -154,11 +161,12 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-4" data-testid="admin-users-page">
-      <div className="flex items-center gap-3">
+      {/* CX-D5b：筛选栏外壳收敛 FilterBar（容器+计数展示；setPage(1) 联动留页内） */}
+      <FilterBar total={users.data?.total ?? 0} unit="人">
         <input
-          value={keyword}
+          value={keywordInput}
           onChange={(e) => {
-            setKeyword(e.target.value);
+            setKeywordInput(e.target.value);
             setPage(1);
           }}
           placeholder="用户名/邮箱前缀"
@@ -176,8 +184,7 @@ export default function AdminUsersPage() {
           <option value="USER">普通用户</option>
           <option value="ADMIN">管理员</option>
         </select>
-        <span className="text-sm text-ink-faint">共 {users.data?.total ?? 0} 人</span>
-      </div>
+      </FilterBar>
 
       <DataTable
         columns={columns}
@@ -192,9 +199,17 @@ export default function AdminUsersPage() {
         onPageChange={setPage}
       />
 
-      {resetTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" data-testid="reset-dialog">
-          <div className="surface-overlay w-80 rounded-xl border border-line p-4 space-y-3">
+      {/* CX-D4：手写遮罩并入共享 Dialog；口令已输入=未保存态，Esc/遮罩拒关 */}
+      <Dialog
+        open={!!resetTarget}
+        onClose={() => setResetTarget(null)}
+        hideClose
+        ariaLabel="重置口令"
+        beforeClose={() => !newPassword.trim()}
+        className="surface-overlay w-80 max-w-none rounded-xl p-4"
+      >
+        {resetTarget ? (
+          <div className="space-y-3" data-testid="reset-dialog">
             <p className="text-sm font-medium">为「{resetTarget.username}」设置新密码</p>
             <input
               value={newPassword}
@@ -219,8 +234,8 @@ export default function AdminUsersPage() {
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </Dialog>
     </div>
   );
 }

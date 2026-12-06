@@ -4,7 +4,6 @@ import com.agentic.framework.core.exception.AgenticCodedException;
 import com.agentic.framework.lock.core.LockFailureException;
 import com.agentic.framework.stream.cancellation.AgenticTurnInterruptSignal;
 import com.travel.common.exception.BusinessException;
-import com.travel.common.exception.ControlFlowException;
 import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ExternalApiException;
 import com.travel.common.result.R;
@@ -95,7 +94,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public R<Void> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
-        String msg = "参数类型错误: " + e.getName() + " 期望 " + e.getRequiredType();
+        // CX-A5（S-9）：整体文案不含类型类名（java.lang.Long 等内部形态不外泄；getRequiredType 弃用）
+        String msg = "参数类型错误: " + e.getName() + " 格式不正确";
         log.warn("参数类型错误: {}", msg);
         return R.fail(40002, msg);
     }
@@ -200,16 +200,12 @@ public class GlobalExceptionHandler {
         // flush、Content-Type 仍 JSON，预期轮次中断此前落入 ERROR+50000）。
         // 序位于 SSE 检查之后：SSE 已建立路径保持 M7-8 DEBUG 降噪不回归。
         // BR-1（R2）：TurnInterruptedException 改挂框架 AgenticTurnInterruptSignal
-        // （ControlFlowException implements 删）——根因分支增补框架族，log/响应与
-        // 原标记分支逐字节等价（log.info+40906+「轮次已中断」）；业务侧标记分支保留。
+        // （CX-H10：宿主公共层的控制流标记接口及其分支已删——BR-1 后全仓零实现者），
+        // log/响应与原标记分支逐字节等价（log.info+40906+「轮次已中断」）。
         Throwable rootCause = findRootCause(e);
         if (rootCause instanceof AgenticTurnInterruptSignal signal) {
             log.info("控制流中断: {}", e.getMessage());
             return R.fail(signal.getCode(), "轮次已中断");
-        }
-        if (rootCause instanceof ControlFlowException) {
-            log.info("控制流中断: {}", e.getMessage());
-            return R.fail(40906, "轮次已中断");
         }
         // BR-1（R1 接口形态·语法实锚修正）：编码异常 passthrough 协议位——纯接口不可作
         // @ExceptionHandler 参数（仅收 Throwable 子型，编译实锚），映射分支落位本处根因

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# CX-A7b：本地推送闸门——启用方式（本地动作，审计段执行）：git config core.hooksPath .githooks
+# 触发于每次 push 前：arch-check 全绿 + geo 清单核对全绿才放行；任一失败=非零退出阻断 push。
+set -euo pipefail
+
+bash ci/arch-check.sh
+bash ci/geo-list-check.sh

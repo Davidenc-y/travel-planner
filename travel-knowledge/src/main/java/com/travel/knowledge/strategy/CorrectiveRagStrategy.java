@@ -60,7 +60,7 @@ public class CorrectiveRagStrategy implements com.agentic.framework.rag.strategy
 
     /** CJ-E5 轮二：业务意图面（装饰器内部既有调用语义保留；@Override 移交 Port 面）。 */
     public List<SearchResult> retrieve(QueryIntent intent, int topK) {
-        log.info("[CorrectiveRAG] query={}, intent={}", intent.rawQuery(), intent);
+        log.info("[CorrectiveRAG] query={}, intent={}", com.travel.common.util.LogHash.of(intent.rawQuery()), intent);   // CX-B6（S-15）
 
         // Step 1: 原始 query 检索
         List<SearchResult> initialResults = (List<SearchResult>) baseStrategy.retrieve(new com.agentic.framework.rag.model.RagQuery(intent.rawQuery(),

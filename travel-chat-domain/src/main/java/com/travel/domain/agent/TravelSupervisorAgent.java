@@ -138,11 +138,12 @@ public class TravelSupervisorAgent {
             "${travel.chat.supervisor.budget-retry-feedback}")
     private String budgetRetryFeedbackTemplate;
 
-    /** CR-B2：扇出帽（chat yml parallel-max-fanout，默认 8=CO-E4 同值；下传 new 构造的
-     *  graphExecutor——AR-1 同款：Agent=bean 真 @Value 注入面）。 */
+    /** CR-B2：扇出帽（下传 new 构造的 graphExecutor——AR-1 同款：Agent=bean 真 @Value 注入面）。
+     *  CX-H8：缺省 -1=业务键未显式配置——执行器侧改取框架键 agentic.workflow.task.max-fanout（扇出单源）；
+     *  显式配置业务键仍优先（回退面）。 */
     @org.springframework.beans.factory.annotation.Value(
-            "${travel.chat.supervisor.parallel-max-fanout:8}")
-    private int parallelMaxFanout = 8;
+            "${travel.chat.supervisor.parallel-max-fanout:-1}")
+    private int parallelMaxFanout = -1;
 
     /** CM-audit3：用户段围栏开关真值（chat yml:440 声明 true；下传 new 构造的直答执行器——
      *  家族静默模式修复面，此前 @Value 默认 false 静默吞声明）。 */
@@ -300,7 +301,7 @@ public class TravelSupervisorAgent {
     @PostConstruct
     void wireExecutorYmlFaces() {
         this.graphExecutor.setBudgetRetryFeedbackTemplate(budgetRetryFeedbackTemplate);
-        this.graphExecutor.setParallelMaxFanout(parallelMaxFanout); // CR-B2：扇出帽下传（AR-1 同款）
+        this.graphExecutor.setParallelMaxFanout(parallelMaxFanout); // CR-B2：扇出帽下传（AR-1 同款；-1=未配置，执行器取框架键）
         this.directAnswerExecutor.setUserFenceEnabled(userFenceEnabled);
     }
 

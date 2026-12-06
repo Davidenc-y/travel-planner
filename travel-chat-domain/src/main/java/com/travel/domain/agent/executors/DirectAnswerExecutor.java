@@ -262,11 +262,15 @@ public final class DirectAnswerExecutor {
         Consumer<String> sink = tokenSink == null ? t -> { } : tokenSink;
         long t0 = System.currentTimeMillis();
         long[] firstTokenAt = {0}; // S-B7：首个真实增量打点（兜底文本不计 TTFT）
+        // CX-F3a：流式消毒前置——token 经 hold-back 窗口（observe 态/无 sanitizer=直通零变化；
+        // redact 态命中词在窗口内替换后才下发）；聚合面 sb 仍收原始文本（scanOutput 语义不变）
+        com.travel.domain.guard.sanitizer.StreamingRedactingSink redactingSink =
+                new com.travel.domain.guard.sanitizer.StreamingRedactingSink(sink, outputSanitizer);
         Consumer<String> ttftSink = t -> {
             if (firstTokenAt[0] == 0) {
                 firstTokenAt[0] = System.currentTimeMillis();
             }
-            sink.accept(t);
+            redactingSink.accept(t);
         };
         StringBuilder sb = new StringBuilder();
         long[] tokens = {0};
@@ -284,6 +288,7 @@ public final class DirectAnswerExecutor {
                 tokens[0] = resp.getMetadata().getUsage().getTotalTokens();
             }
         }, cancel, TravelSupervisorAgent.MAX_EXECUTION_SECONDS);
+        redactingSink.flush(); // CX-F3a：流末补发窗口残尾
         String text = sb.toString().trim();
         if (lastResponse[0] != null) {
             applyDirectTokens(lastResponse[0]);
@@ -298,7 +303,8 @@ public final class DirectAnswerExecutor {
             }
         }
         if (text.isBlank()) {
-            sink.accept(blankFallback);
+            redactingSink.accept(blankFallback);
+            redactingSink.flush(); // 审计补做：上方已 flush 过一次，兜底文本会滞留窗口——不补发则尾字符永不下发
             log.info("[{}] 流式输出为空，返回兜底: len={}, tokens={}",
                     label, blankFallback.length(), tokens[0]);
             return new TravelSupervisorAgent.PlanningResult(blankFallback, tokens[0]);

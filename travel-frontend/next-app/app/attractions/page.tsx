@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { attractionTypeLabelsSnapshot, useMetaOptions } from '@/lib/meta-options';
+import { POLL_MS } from '@/lib/constants';
 
 const ragTypes = [
   { value: 'auto', label: '智能路由（自动选择最优策略）' },
@@ -166,7 +167,7 @@ export default function AttractionsPage() {
   const { data: fetchedCities } = useApiQuery<string[]>(
     useCallback(() => attractionApi.listCities().then((res) => res.data.data?.cities || []), []),
     [],
-    { cacheKey: 'attractions:cities', staleMs: 600_000 }
+    { cacheKey: 'attractions:cities', staleMs: POLL_MS.modelList }
   );
   const cityOptions = fetchedCities && fetchedCities.length > 0 ? fetchedCities : [];
   const [allSelected, setAllSelected] = useState(false);
@@ -260,7 +261,7 @@ export default function AttractionsPage() {
       // 静默失败保持旧列表；仅首次无缓存走骨架。分页/筛选/模式切换静默换数据的
       // 语义统一与现状骨架差异已披露（审计日志第 8 轮，待二次审批）。
       cacheKey: `attractions:browse:${browseRef.current.page}:${PAGE_SIZE}`,
-      staleMs: 24 * 60 * 60_000,
+      staleMs: 24 * 60 * POLL_MS.modelList,
     }
   );
   const list = browseData?.list || [];

@@ -103,8 +103,6 @@ export const registerSchema = z.object({
     .or(z.literal('')),
 });
 
-export type RegisterInput = z.infer<typeof registerSchema>;
-
 /**
  * M28-6：标题是否需要保存——trim 后与新值不同且非空才发请求
  * （会话标题与行程标题双击编辑共用；同值零请求）。

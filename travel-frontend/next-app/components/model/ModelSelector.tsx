@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { PagedSingleSelect } from '@/components/ui/paged-options';
 import { modelApi } from '@/lib/api';
 import { useApiQuery } from '@/lib/use-api-query';
+import { POLL_MS } from '@/lib/constants';
 import type { ModelOption } from '@/types';
 
 const SMART_OPTION = { value: '', label: '智能默认' };
@@ -28,7 +29,7 @@ export function ModelSelector({ value, onChange, dropUp = false, compact = false
   const { data: models } = useApiQuery<ModelOption[]>(
     useCallback(() => modelApi.list().then((res) => res.data.data || []), []),
     [],
-    { cacheKey: 'chat:models', staleMs: 600_000 }
+    { cacheKey: 'chat:models', staleMs: POLL_MS.modelList }
   );
   // BX-4b（R1-6）：存量偏好对账——localStorage 旧模型名（qwen3.7-max/qwen-turbo/
   // qwen3.7-plus）不在当前注册表 → 回智能默认（一处修，聊天/规划共用；否则旧值每发必 40005）

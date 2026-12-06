@@ -16,7 +16,7 @@
     <packaging>jar</packaging>
 
     <name>agentic-framework-gateway</name>
-    <description>M7 模型调度模块：模型注册表（单一事实源）+ ChatModel 工厂（Provider 差异吸收）
+    <description>框架模型调度件：模型注册表（单一事实源）+ ChatModel 工厂（Provider 差异吸收）
         + RoleRoutingChatModel 路由代理（@Primary/lightModel 语义兼容）；零 Web 栈，
         不引任何 starter 自动配置激活（openai 用核心库手工构建）</description>
 

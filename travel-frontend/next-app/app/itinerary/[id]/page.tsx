@@ -6,15 +6,14 @@ import { Share2 , Users, Heart} from 'lucide-react';
 import { toast } from 'sonner';
 import { ArrowLeft, MapPin, Calendar, DollarSign, Clock, Maximize2, Copy, History } from 'lucide-react';
 import { decodeItineraryId } from '@/lib/url-guard';
+import { setPrefetch } from '@/lib/prefetch';
+import { itineraryMapRoutesKey } from '@/lib/prefetch-map';
 import { itineraryApi, getErrorMessage, shareApi } from '@/lib/api';
 import { invalidateSwr } from '@/lib/use-api-query';
 import { EditableItinerarySection } from '@/components/feature/editable-itinerary-section';
-import { syncPreferenceToSession } from '@/lib/itinerary-pref-sync';
-import { describeEditSaveError } from '@/lib/itinerary-edit-save';
-import { useConfirm } from '@/components/ui/confirm-dialog';
-import { titleNeedsSave } from '@/lib/schemas';
 import { ExportIcsButton } from '@/components/feature/ExportIcsButton';
 import { useAuth } from '@/lib/auth-context';
+import { useItineraryRuntime } from '@/hooks/use-itinerary-runtime';
 import type { ItineraryResponse } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { MarkmapView } from '@/components/markmap-view';
@@ -74,13 +73,14 @@ function ItineraryDetailContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { isAuthenticated } = useAuth();
-  const [data, setData] = useState<ItineraryResponse | null>(null);
+  // CX-D10：行程运行态单源（标题状态机/版本抽屉/编辑冲突确认收敛 hook）
+  const {
+    data, setData, reload,
+    titleEditing, setTitleEditing, titleDraft, setTitleDraft, titleSaving,
+    versionsOpen, setVersionsOpen, editConfirmedOverlap,
+    saveTitle, handleEditSaved, handleEditError,
+  } = useItineraryRuntime({ onError: (msg) => toast.error('加载失败: ' + msg) });
   const [loading, setLoading] = useState(true);
-  const [versionsOpen, setVersionsOpen] = useState(false);
-  // M28-6：标题双击编辑（同会话列表交互语义；同值零请求）
-  const [titleEditing, setTitleEditing] = useState(false);
-  const [titleDraft, setTitleDraft] = useState('');
-  const [titleSaving, setTitleSaving] = useState(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   // B3（04 §4.5）：思维导图全屏查看
   const [mindmapFull, setMindmapFull] = useState(false);
@@ -89,27 +89,6 @@ function ItineraryDetailContent() {
   useEffect(() => {
     if (titleEditing) titleInputRef.current?.select();
   }, [titleEditing]);
-
-  /** M28-6：保存标题——trim 后与原标题一致直接退出（零请求）；不同才 PATCH。 */
-  const saveTitle = async () => {
-    if (!data || titleSaving) return;
-    const next = titleDraft.trim();
-    setTitleEditing(false);
-    if (!titleNeedsSave(data.title, next)) return;
-    setTitleSaving(true);
-    try {
-      await itineraryApi.renameItinerary(data.id, next);
-      setData({ ...data, title: next });
-      invalidateSwr('itinerary:'); // AW-9：改名后列表页/卡片缓存失效（标题同步）
-      toast.success('标题已更新');
-    } catch (err) {
-      toast.error('标题更新失败: ' + getErrorMessage(err));
-      setTitleEditing(true);
-      setTitleDraft(next);
-    } finally {
-      setTitleSaving(false);
-    }
-  };
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -124,46 +103,21 @@ function ItineraryDetailContent() {
     }
   }, [params.id, searchParams, isAuthenticated]);
 
-  // BX-3d：手动编辑保存流（分型提示/40910 二次确认/setData 本地更新/列表失效/会话偏好同步）
-  const editConfirm = useConfirm();
-  const [editConfirmedOverlap, setEditConfirmedOverlap] = useState(false);
-  const handleEditSaved = async (r: import('@/types').ItineraryContentEditResult) => {
-    if (!data) return;
-    if (!r.updated) {
-      toast.warning('内容未变化，未创建新版本');
-      return;
-    }
-    invalidateSwr('itinerary:'); // R6-2：列表缓存按前缀失效（顺带修复版本切换陈旧面）
-    void syncPreferenceToSession(data.id); // R3-5：锚定会话偏好 chip 同步
-    setEditConfirmedOverlap(false); // BY-3b②（B1）：保存成功复位重叠确认（下次重叠重新确认）
-    toast.success(`已保存新版本 v${r.version}`);
-    await loadData(); // 本地 setData 直接更新（map/markmap 随 props 引用变化自动重渲染）
-  };
-  const handleEditError = async (err: unknown) => {
-    const info = describeEditSaveError(err);
-    if (info.kind === 'overlap') {
-      const ok = await editConfirm({
-        title: '存在同日时间重叠',
-        description: '确认保留重叠安排将原样保存（后端已放行 confirmedOverlap）。',
-        confirmText: '确认重叠并保存',
-      });
-      if (ok) {
-        setEditConfirmedOverlap(true);
-        toast.info('已确认保留重叠，请再次点击「保存」生效');
-      }
-      return;
-    }
-    toast.error(info.message);
-  };
-
   const loadData = async () => {
+    const q2 = searchParams.get('itineraryId');
+    const rawId = q2 ? decodeItineraryId(q2) : (Array.isArray(params.id) ? params.id[0] : params.id);
+    const idNum = Number(rawId);
     try {
-      const q2 = searchParams.get('itineraryId');
-      const rawId = q2 ? decodeItineraryId(q2) : (Array.isArray(params.id) ? params.id[0] : params.id);
-      const res = await itineraryApi.getById(Number(rawId));
-      setData(res.data.data);
-    } catch (err) {
-      toast.error('加载失败: ' + getErrorMessage(err));
+      // CX-D8：地图路网与详情并行发起（路网结果入预取缓存，ItineraryMap 首帧命中
+      // 不再二次请求）；路网失败不阻断详情加载（组件自带 routeError 兜底态）
+      const routesP = itineraryApi.mapRoutes(idNum).catch(() => null);
+      const d = await reload(idNum); // CX-D10：取数走 hook 单源（失败经 onError toast）
+      if (d) {
+        const routesRes = await routesP;
+        if (routesRes?.data?.data) {
+          setPrefetch(itineraryMapRoutesKey(idNum), routesRes.data.data);
+        }
+      }
     } finally {
       setLoading(false);
     }

@@ -44,17 +44,34 @@ public class AdminReliabilityController {
 
     private final ReliabilityStatsService reliabilityStatsService;
     private final AdminAccessService adminAccessService;
+
+    /** CX-B4 审计补做：Redis 降级时预算分账三小项回读护栏的进程内计数器（optional；缺位=置 0）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.agentic.framework.gateway.guard.LLMBudgetGuard llmBudgetGuard;
+
+    /** CX-C8：shadow 日账本（optional 注入=null=空数据面）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.constraint.StructQueryShadowLedger ledger;
     /** MI-6：灰度开关只读快照（GrayReleaseManager 聚合 Environment；不含动态写）。 */
     private final GrayReleaseManager grayReleaseManager;
     /** E-5a：数据质量端点聚合（outbox 计数+writeback Stream 积压+对账标记）。 */
     private final DataQualityService dataQualityService;
     /** E-5b：慢轮次端点聚合（t_agent_trace 按模型百分位+Top 明细）。 */
     private final TurnLatencyService turnLatencyService;
-    /** RK-13/D-5：RAG 质量指标 Redis 读（BK-4a：前缀经配置键 agentic.memory.rag-quality.key-prefix 双上下文同值，缺省=chat-domain 写侧现值）。 */
-    @org.springframework.beans.factory.annotation.Value("${agentic.memory.rag-quality.key-prefix:travel:rag:metrics:}")
+    /** RK-13/D-5：RAG 质量指标 Redis 读（BK-4a：前缀经配置键 travel.rag.quality.metrics-key-prefix 双上下文同值；CX-A2：空=按命名空间派生，与写端共用 RagQualityCounters.resolveKeyPrefix 单源，杜绝读写口径分叉）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.quality.metrics-key-prefix:}")
     private String ragQualityKeyPrefix;
-    @org.springframework.beans.factory.annotation.Value("${agentic.namespace}")
-    private String namespace = "travel";
+    /** CX-A2：@PostConstruct 派生后的实际读前缀（resolveKeyPrefix 单源）。 */
+    private String ragQualityPrefix;
+
+    @jakarta.annotation.PostConstruct
+    void resolveRagQualityPrefix() {
+        this.ragQualityPrefix = com.travel.memory.knowledge.RagQualityCounters.resolveKeyPrefix(
+                ragQualityKeyPrefix, agenticNamespace);
+    }
+
+    /** CX-A1：命名空间中立取值（E-145 迁移：@Value 直读退役，注入框架 bean；rag-quality 键面留 CX-A2）。 */
+    private final AgenticNamespace agenticNamespace;
     private final StringRedisTemplate stringRedisTemplate;
     /** AL-3（GL-3）：事件消费者注册中心（AR-5 计数器的进程内读取面，travel-common @Component 既有装配）。 */
     private final EventConsumerRegistry eventConsumerRegistry;
@@ -75,6 +92,7 @@ public class AdminReliabilityController {
                                       GrayReleaseManager grayReleaseManager,
                                       DataQualityService dataQualityService,
                                       TurnLatencyService turnLatencyService,
+                                      AgenticNamespace agenticNamespace,
                                       StringRedisTemplate stringRedisTemplate,
                                       EventConsumerRegistry eventConsumerRegistry,
                                       com.agentic.framework.gateway.config.AgenticGatewayModelProperties gatewayModelProperties) {
@@ -83,6 +101,7 @@ public class AdminReliabilityController {
         this.grayReleaseManager = grayReleaseManager;
         this.dataQualityService = dataQualityService;
         this.turnLatencyService = turnLatencyService;
+        this.agenticNamespace = agenticNamespace;
         this.stringRedisTemplate = stringRedisTemplate;
         this.eventConsumerRegistry = eventConsumerRegistry;
         this.gatewayModelProperties = gatewayModelProperties;
@@ -117,7 +136,7 @@ public class AdminReliabilityController {
             days.add(day);
             for (Map.Entry<String, List<Long>> e : metrics.entrySet()) {
                 String v = stringRedisTemplate.opsForValue()
-                        .get(ragQualityKeyPrefix + day + ":" + e.getKey());
+                        .get(ragQualityPrefix + day + ":" + e.getKey());
                 e.getValue().add(parse0(v));
             }
         }
@@ -233,7 +252,7 @@ public class AdminReliabilityController {
         if (!adminAccessService.isAdmin(userId)) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问可靠性看板");
         }
-        String budgetPrefix = AgenticNamespace.of(namespace).prefix() + "ai:budget:";
+        String budgetPrefix = agenticNamespace.prefix() + "ai:budget:";
         String dayKey = budgetPrefix + "d:" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
         String hourKey = budgetPrefix + "h:" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
         Map<String, Object> body = new LinkedHashMap<>();
@@ -241,10 +260,26 @@ public class AdminReliabilityController {
         try {
             body.put("dailyUsed", parse0(stringRedisTemplate.opsForValue().get(dayKey)));
             body.put("hourlyUsed", parse0(stringRedisTemplate.opsForValue().get(hourKey)));
+            // CX-B4（B-2）：分账三小项（日/时各一组；键独立 {prefix}d:{date}:est/estn/cxl 与 h: 同构，主账本不动）
+            body.put("estimatedTokens", parse0(stringRedisTemplate.opsForValue().get(dayKey + ":est")));
+            body.put("estimatedTokensHour", parse0(stringRedisTemplate.opsForValue().get(hourKey + ":est")));
+            body.put("estimatedCalls", parse0(stringRedisTemplate.opsForValue().get(dayKey + ":estn")));
+            body.put("estimatedCallsHour", parse0(stringRedisTemplate.opsForValue().get(hourKey + ":estn")));
+            body.put("cancelledCalls", parse0(stringRedisTemplate.opsForValue().get(dayKey + ":cxl")));
+            body.put("cancelledCallsHour", parse0(stringRedisTemplate.opsForValue().get(hourKey + ":cxl")));
         } catch (Exception e) {
             degraded = true;
             body.put("dailyUsed", 0L);
             body.put("hourlyUsed", 0L);
+            // 审计补做：原降级分支不带分账三小项（前端按缺键显示 0）——回读护栏进程内计数器并标注口径
+            var guard = llmBudgetGuard;
+            body.put("estimatedTokens", guard != null ? guard.estimatedTokensDay() : 0L);
+            body.put("estimatedTokensHour", 0L);
+            body.put("estimatedCalls", guard != null ? guard.estimatedCallsDay() : 0L);
+            body.put("estimatedCallsHour", 0L);
+            body.put("cancelledCalls", guard != null ? guard.cancelledCallsDay() : 0L);
+            body.put("cancelledCallsHour", 0L);
+            body.put("subLedgerSource", "process-fallback（本实例口径，非全实例）");
         }
         com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget budget =
                 gatewayModelProperties.getBudget();
@@ -254,6 +289,25 @@ public class AdminReliabilityController {
         body.put("dayKey", dayKey);
         body.put("hourKey", hourKey);
         body.put("degraded", degraded);
+        // CX-B4（B-2）：口径注记——tokens=全部 ChatModel 喉道（含轻模型）；trace 只含主链，两者差=轻模型+估值+后台调用
+        body.put("scopeNote", "tokens=全部 ChatModel 喉道（含轻模型）；trace 只含主链——两者差=轻模型+估值+后台调用");
+        return R.ok(body);
+    }
+
+    /** CX-C8：shadow 量具只读端点——今日与近 7 日各 kind 的 total/ok/fallback/okRate/overlapRate/avgCostMs（含 ALL 与 ENFORCE）。 */
+    @RequirePermission("reliability:view")
+    @GetMapping("/structquery")
+    public R<Map<String, Object>> structquery() {
+        Long userId = AuthUtils.resolveUserId();
+        if (!adminAccessService.isAdmin(userId)) {
+            throw new BusinessException(com.travel.common.exception.ErrorCode.ADMIN_FORBIDDEN.code(), "无权访问可靠性看板");
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        var today = java.time.LocalDate.now();
+        // CX-C8 审计修正：原 "week" 是 6 天前那一天的快照；现 today=当日、week=近 7 日逐日求和
+        var empty = java.util.Collections.<String, Object>emptyMap();
+        body.put("today", ledger == null ? empty : ledger.view(today, today));
+        body.put("week", ledger == null ? empty : ledger.view(today.minusDays(6), today));
         return R.ok(body);
     }
 

@@ -65,7 +65,10 @@ public class AttractionResultAssembler implements EntityResultAssembler {
                     m != null ? m.getOpenHours() : null,
                     a != null ? a.getLat() : null,
                     a != null ? a.getLng() : null,
-                    f.get("distance_km") instanceof Number n ? n.doubleValue() : null));
+                    f.get("distance_km") instanceof Number n ? n.doubleValue() : null,
+                    a != null ? a.getDistrict() : null,
+                    m != null ? m.getRecommendedDuration() : null,   // 审计修正：字段在 AttractionMetric 上（原误记为不存在）
+                    truncateDescription(a != null ? a.getDescription() : null)));   // CX-C6：截 200 字
         }
         return rows;
     }
@@ -83,5 +86,11 @@ public class AttractionResultAssembler implements EntityResultAssembler {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** CX-C6: description truncate to 200 chars. */
+    private static String truncateDescription(String desc) {
+        if (desc == null) return null;
+        return desc.length() > 200 ? desc.substring(0, 200) : desc;
     }
 }

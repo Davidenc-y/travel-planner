@@ -5,6 +5,46 @@
       "type": "java.lang.Boolean",
       "defaultValue": "false",
       "description": "结构化查询装配总开关（默认休眠；D 系开闸前置）"
+    },
+    {
+      "name": "agentic.structquery.plan-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "计划驱动编译开关（平铺键；与嵌套 plan.enabled 任一为 true 即启用）；false=SQL 模板编译器路径"
+    },
+    {
+      "name": "agentic.structquery.plan.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "计划驱动编译开关（嵌套形态，与 plan-enabled 等价）"
+    },
+    {
+      "name": "agentic.structquery.prompt-notes",
+      "type": "java.util.List<java.lang.String>",
+      "description": "注入规格提示词模板 {{promptNotes}} 占位符的提示词规则行"
+    },
+    {
+      "name": "agentic.structquery.entities",
+      "type": "java.util.Map<java.lang.String,com.agentic.framework.structquery.schema.YmlSchemaCatalog>",
+      "description": "结构化查询实体 schema 注册表（键=实体名；按名绑定，无对应属性类字段，支持热刷新）"
+    },
+    {
+      "name": "agentic.structquery.nl.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "自然语言转结构化查询装配开关"
+    },
+    {
+      "name": "agentic.structquery.nl.timeout-ms",
+      "type": "java.lang.Long",
+      "defaultValue": 4000,
+      "description": "自然语言转结构化查询的单次调用超时（毫秒）"
+    },
+    {
+      "name": "agentic.structquery.nl.repair-rounds",
+      "type": "java.lang.Integer",
+      "defaultValue": 1,
+      "description": "自然语言转结构化查询失败后的修复重试轮数"
     }
   ]
 }

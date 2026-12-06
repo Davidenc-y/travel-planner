@@ -9,7 +9,7 @@ import lombok.Getter;
  * @since 1.0-SNAPSHOT
  */
 @Getter
-public class ExternalApiException extends TravelBusinessException {
+public class ExternalApiException extends BusinessException {
 
     private final String apiName;
 

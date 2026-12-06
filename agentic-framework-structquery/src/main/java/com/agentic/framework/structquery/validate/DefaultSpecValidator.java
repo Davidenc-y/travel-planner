@@ -136,12 +136,15 @@ public class DefaultSpecValidator implements SpecValidator {
         if (fs.ops() == null || p.op() == null || !fs.ops().contains(p.op())) {
             throw new SpecRejectException("op_not_allowed:" + p.field() + ":" + p.op());
         }
+        // CX 审计修正（L1-2 NL 评测实弹，2026-12-06）：值为 null 的谓词此前一路过闸，到执行期才抛
+        // NullPointerException（/execute 直打面=EXEC_ERROR）。现行算子全部带值——空值按 spec 面拒绝。
+        if (p.value() == null) {
+            throw new SpecRejectException("value_required:" + p.field() + ":" + p.op());
+        }
         // ⑤数值范围越界（range="min,max"；仅数值型字段且 spec 值为 Number 时比对）
         if (fs.range() != null && p.value() instanceof Number n) {
-            String[] parts = fs.range().split(",");
-            double min = Double.parseDouble(parts[0].trim());
-            double max = Double.parseDouble(parts[1].trim());
-            if (n.doubleValue() < min || n.doubleValue() > max) {
+            double[] bounds = rangeBounds(p.field(), fs.range());
+            if (n.doubleValue() < bounds[0] || n.doubleValue() > bounds[1]) {
                 throw new SpecRejectException(
                         "value_out_of_range:" + p.field() + ":" + n + " not in " + fs.range());
             }
@@ -158,12 +161,10 @@ public class DefaultSpecValidator implements SpecValidator {
                 throw new SpecRejectException("in_value_too_many:" + p.field() + ":" + coll.size());
             }
             if (fs.range() != null) {
-                String[] parts = fs.range().split(",");
-                double min = Double.parseDouble(parts[0].trim());
-                double max = Double.parseDouble(parts[1].trim());
+                double[] bounds = rangeBounds(p.field(), fs.range());
                 for (Object item : coll) {
                     if (item instanceof Number n) {
-                        if (n.doubleValue() < min || n.doubleValue() > max) {
+                        if (n.doubleValue() < bounds[0] || n.doubleValue() > bounds[1]) {
                             throw new SpecRejectException(
                                     "value_out_of_range:" + p.field() + ":" + n + " not in " + fs.range());
                         }
@@ -174,6 +175,22 @@ public class DefaultSpecValidator implements SpecValidator {
         // ⑦sqlOnly 字段但 SQL face 不可用（allowSqlOnly=false 时拒绝）
         if (fs.sqlOnly() && !allowSqlOnly) {
             throw new SpecRejectException("sql_only_field_without_sql_face:" + p.field());
+        }
+    }
+
+    /**
+     * range="min,max" 解析（单值与 IN/NIN 逐项两面同源）。CX-C2 审计修正：未经 yml 绑定面校验的目录
+     * （直构 FieldSpec）畸形 range=拒绝，而非抛裸 NumberFormatException / 数组越界。
+     */
+    private static double[] rangeBounds(String field, String range) {
+        String[] parts = range.split(",");
+        try {
+            if (parts.length != 2) {
+                throw new NumberFormatException("range must be 'min,max': " + range);
+            }
+            return new double[] {Double.parseDouble(parts[0].trim()), Double.parseDouble(parts[1].trim())};
+        } catch (NumberFormatException e) {
+            throw new SpecRejectException("range_invalid:" + field + ":" + range);
         }
     }
 

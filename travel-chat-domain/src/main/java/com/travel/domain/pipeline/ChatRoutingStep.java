@@ -217,7 +217,11 @@ public class ChatRoutingStep implements ChatPipelineStep {
         log.warn("[ChatRouting][quota-diag] 兜底前实测异常: class={}, chain={}, msg80={}",
                 e.getClass().getName(), chainPreview(e),
                 diagMsg.length() > 80 ? diagMsg.substring(0, 80) : diagMsg);
-        log.error("Agent 调用失败", e);
+        if (com.travel.domain.agent.support.InterruptCauseSupport.isInterrupt(e)) {
+            log.info("Agent 调用失败（中断因由=用户停止/取消路径，降噪）: {}", String.valueOf(e.getClass().getSimpleName()));
+        } else {
+            log.error("Agent 调用失败", e);
+        }
         // W-1a：错误详情补记进 span（TraceContext 未激活时空安全跳过）
         spanCollector.recordError(com.agentic.framework.trace.core.TraceContext.active()
                 ? com.agentic.framework.trace.core.TraceContext.current().requestId : null,
@@ -290,46 +294,50 @@ public class ChatRoutingStep implements ChatPipelineStep {
             log.warn("[ChatRouting][quota-diag] 兜底前实测异常: class={}, chain={}, msg80={}",
                     e.getClass().getName(), chainPreview(e),
                     diagMsg.length() > 80 ? diagMsg.substring(0, 80) : diagMsg);
-            log.error("Agent 流式调用失败", e);
-            // W-1a：SSE 兜底路径对齐补记（route() 同款）
-            spanCollector.recordError(com.agentic.framework.trace.core.TraceContext.active()
-                    ? com.agentic.framework.trace.core.TraceContext.current().requestId : null,
-                    "route.stream", diagMsg);
-            out = new StreamRouteResult(ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true, false, null, FallbackReason.classify(e).name());
-        }
-        log.info("[ChatRouting][stream] intent={}, router={}, elapsedMs={}, fallback={}",
-                intent, handler.name(), System.currentTimeMillis() - routeStart, out.fallback());
-        return out;
-        });
-    }
-
-    private static void logElapsed(ChatIntent intent, long start, boolean fallback) {
-        long elapsed = System.currentTimeMillis() - start;
-        log.info("[ChatRouting][stream] intent={}, router={}, elapsedMs={}, fallback={}",
-                intent, "supervisor", elapsed, fallback);
-    }
-
-    /** T-3b：异常 cause 链前 3 层预览（quota 诊断取证用；reactor 包装形态定位） */
-    private static String chainPreview(Throwable e) {
-        StringBuilder sb = new StringBuilder(e.getClass().getSimpleName());
-        Throwable cur = e.getCause();
-        for (int i = 0; i < 3 && cur != null && cur != e; i++) {
-            sb.append(" -> ").append(cur.getClass().getSimpleName());
-        }
-        return sb.toString();
-    }
-
-    /**
-     * T-1a：锚定目的地读取——锚定列表非空时取首锚行程目的地；依赖未装配/无锚定/
-     * 读取失败一律返回 null（runWith(null) 等价现状零行为变化）。读取链与
-     * ChatService 自动锚定/偏好回写同源（memoryFacade.getAnchors → briefOf）。
-     */
-    private String currentDestination(Long userId, String sessionId) {
-        try {
-            if (memoryFacade == null || itineraryBriefPort == null
-                    || userId == null || sessionId == null) {
-                return null;
+            if (com.travel.domain.agent.support.InterruptCauseSupport.isInterrupt(e)) {
+                log.info("Agent 流式调用失败（中断因由=用户停止/取消路径，降噪）: {}", String.valueOf(e.getClass().getSimpleName()));
+            } else {
+                log.error("Agent 流式调用失败", e);
             }
+                // W-1a：SSE 兜底路径对齐补记（route() 同款）
+                spanCollector.recordError(com.agentic.framework.trace.core.TraceContext.active()
+                        ? com.agentic.framework.trace.core.TraceContext.current().requestId : null,
+                        "route.stream", diagMsg);
+                out = new StreamRouteResult(ResponseTexts.GENERIC_ROUTE_FAILURE, 0, true, false, null, FallbackReason.classify(e).name());
+            }
+            log.info("[ChatRouting][stream] intent={}, router={}, elapsedMs={}, fallback={}",
+                    intent, handler.name(), System.currentTimeMillis() - routeStart, out.fallback());
+            return out;
+            });
+        }
+    
+        private static void logElapsed(ChatIntent intent, long start, boolean fallback) {
+            long elapsed = System.currentTimeMillis() - start;
+            log.info("[ChatRouting][stream] intent={}, router={}, elapsedMs={}, fallback={}",
+                    intent, "supervisor", elapsed, fallback);
+        }
+    
+        /** T-3b：异常 cause 链前 3 层预览（quota 诊断取证用；reactor 包装形态定位） */
+        private static String chainPreview(Throwable e) {
+            StringBuilder sb = new StringBuilder(e.getClass().getSimpleName());
+            Throwable cur = e.getCause();
+            for (int i = 0; i < 3 && cur != null && cur != e; i++) {
+                sb.append(" -> ").append(cur.getClass().getSimpleName());
+            }
+            return sb.toString();
+        }
+    
+        /**
+         * T-1a：锚定目的地读取——锚定列表非空时取首锚行程目的地；依赖未装配/无锚定/
+         * 读取失败一律返回 null（runWith(null) 等价现状零行为变化）。读取链与
+         * ChatService 自动锚定/偏好回写同源（memoryFacade.getAnchors → briefOf）。
+         */
+        private String currentDestination(Long userId, String sessionId) {
+            try {
+                if (memoryFacade == null || itineraryBriefPort == null
+                        || userId == null || sessionId == null) {
+                    return null;
+                }
             java.util.List<Long> anchors = memoryFacade.getAnchors(sessionId);
             if (anchors == null || anchors.isEmpty()) {
                 return null;
@@ -371,26 +379,13 @@ public class ChatRoutingStep implements ChatPipelineStep {
             return dest;
         }
         String turnInput = turnExplicitInput(composed);
-        // CN-G2b：别名∪清单城并集最长匹配（三面同款——G2a detectCity 联带修复同步）
-        String aliasBest = null;
-        for (Map.Entry<String, String> e : chatWordLists.cityAliasMap().entrySet()) {
-            if (turnInput != null && turnInput.contains(e.getKey())
-                    && (aliasBest == null || e.getKey().length() > aliasBest.length())) {
-                aliasBest = e.getKey();
-            }
-        }
-        String turnCity = null;
-        for (String c : chatWordLists.getFact().getCities()) {
-            if (turnInput != null && turnInput.contains(c)
-                    && (turnCity == null || c.length() > turnCity.length())) {
-                turnCity = c;
-            }
-        }
-        if (turnCity != null && (aliasBest == null || turnCity.length() >= aliasBest.length())) {
+        // CN-G2b/CX-F7b：别名∪清单城并集最长匹配=单原语（键集不变=各面 ChatWordLists；
+        // 归一+blocklist 为新增修复/扩展面，登记）；语义（城≥别名并列取城/别名映射直返）逐字
+        String turnCity = com.travel.common.util.CityNames.resolveCity(
+                turnInput, chatWordLists.cityAliasMap(),
+                chatWordLists.getFact().getCities(), com.travel.common.util.CityNames.blocklist());
+        if (turnCity != null) {
             return turnCity;
-        }
-        if (aliasBest != null) {
-            return chatWordLists.cityAliasMap().get(aliasBest);
         }
         if (dest != null && (turnInput == null || !turnInput.contains(dest))) {
             return null;

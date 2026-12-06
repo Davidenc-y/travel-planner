@@ -39,6 +39,23 @@ public class InternalTokenSupport {
         this(token, "", null);
     }
 
+    /** CX-H2 op2：内部令牌启动校验——travel.internal.required=true 且 token 空 → ISE；
+     *  required=false（缺省）且 token 空 → WARN（存在依赖内部令牌端点时提示配置）。 */
+    @jakarta.annotation.PostConstruct
+    void warnIfUnconfigured() {
+        boolean required = environment != null
+                && Boolean.parseBoolean(environment.getProperty("travel.internal.required", "false"));
+        if (token == null || token.isBlank()) {
+            if (required) {
+                throw new IllegalStateException(
+                        "travel.internal.required=true but travel.internal.token is blank");
+            }
+            org.slf4j.LoggerFactory.getLogger(InternalTokenSupport.class).warn(
+                    "[InternalToken] travel.internal.token 未配置（内部端点凭证校验将恒拒）——"
+                            + "如确无内部端点可忽略；required=true 会拒启");
+        }
+    }
+
     public void requireValid(String headerToken) {
         // CE-D4①：MessageDigest.isEqual 常量时间比较（等价性=匹配通过/缺失或不匹配 40101 逐字保持）
         boolean ok = matches(token, headerToken) || matches(derivedToken(), headerToken);

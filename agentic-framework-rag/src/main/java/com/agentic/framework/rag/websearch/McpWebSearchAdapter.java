@@ -200,13 +200,14 @@ public class McpWebSearchAdapter implements WebSearchPort {
         }
         if (!rateLimiter.tryAcquire("web_search")) {
             log.warn("[WebSearch] 限频拒绝（{} 次/分钟）: query={}",
-                    properties.getRateLimitPerMinute(), query);
+                    properties.getRateLimitPerMinute(), com.agentic.framework.core.util.LogHash.of(query));
             return Optional.empty();
         }
         McpSyncClient client = mcpClient;
         String toolName = searchToolName;
         if (client == null || toolName == null) {
-            log.warn("[WebSearch] 无可用搜索工具（MCP server 未连接/连接中）: query={}", query);
+            log.warn("[WebSearch] 无可用搜索工具（MCP server 未连接/连接中）: query={}",
+                    com.agentic.framework.core.util.LogHash.of(query));   // CX-B6 审计补做：原文不进日志
             return Optional.empty();
         }
         try {
@@ -217,13 +218,14 @@ public class McpWebSearchAdapter implements WebSearchPort {
                         () -> invokeTool(client, toolName, query));
                 String raw = future.join();
                 return parseResult(raw).map(r -> {
-                    log.info("[WebSearch] 搜索成功: query={}, title={}", query, r.title());
+                    log.info("[WebSearch] 搜索成功: query={}, title={}",
+                            com.agentic.framework.core.util.LogHash.of(query), com.agentic.framework.core.util.LogHash.of(r.title()));
                     return r;
                 });
             });
         } catch (Exception e) {
             log.warn("[WebSearch] 搜索失败/超时，静默降级 empty: query={}, err={}",
-                    query, e.getMessage());
+                    com.agentic.framework.core.util.LogHash.of(query), e.getMessage());
             return Optional.empty();
         }
     }

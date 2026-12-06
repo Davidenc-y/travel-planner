@@ -18,7 +18,8 @@ public interface TurnLifecycleService {
      * <p>断点快照由 runStream 在路由前写入；若中断发生时尚未写入（步骤 3~7），
      * 重试将按 FAILED 语义整体重跑。</p>
      */
-    void interruptTurn(Long userId, String sessionId, String clientMessageId);
+    /** CX-B3（F-6）：返回中断后终态（flipped=INTERRUPTED；行已终态=null 由前端回查兜底）。 */
+    String interruptTurn(Long userId, String sessionId, String clientMessageId);
 
     /**
      * M6-36：清除断点（用户发新消息时前端调用；prepareStream 侧另有双保险）。

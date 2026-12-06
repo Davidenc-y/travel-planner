@@ -33,12 +33,17 @@ public class AmapAroundSource implements CrawlSource {
     private final ExternalApiGuard apiGuard;
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
+    /** CX-F1 op4：主源 type 派生器（可选注入——text 源禁用时降级 fallbackType 字面量） */
+    private final AmapTextSource typeDeriver;
+    private boolean deriverWarned;
 
     public AmapAroundSource(ObjectMapper mapper, CrawlProperties props,
-            @org.springframework.beans.factory.annotation.Qualifier("amapExternalApiGuard") ExternalApiGuard apiGuard) {
+            @org.springframework.beans.factory.annotation.Qualifier("amapExternalApiGuard") ExternalApiGuard apiGuard,
+            org.springframework.beans.factory.ObjectProvider<AmapTextSource> textSource) {
         this.mapper = mapper;
         this.props = props;
         this.apiGuard = apiGuard;
+        this.typeDeriver = textSource.getIfAvailable();
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
@@ -142,14 +147,33 @@ public class AmapAroundSource implements CrawlSource {
             if (openHours.isBlank()) {
                 openHours = biz.path("opentime_today").asText("");
             }
+            // CX-F1 op4：type/tags 与主源同口径（deriveType/deriveTags 单源；text 源
+            // 缺位时降级 fallbackType/空 tags 并 WARN 一次）
+            String poiType = poi.path("type").asText("");
+            String type = typeDeriver != null
+                    ? typeDeriver.deriveType(poiType)
+                    : fallbackTypeOnce();
+            String tags = typeDeriver != null
+                    ? typeDeriver.deriveTags(type, poiType)
+                    : "[\"景点\"]";
             items.add(new AttractionRaw(
                     poi.path("id").asText(null),
                     name, city, poi.path("adname").asText(""),
-                    "CULTURE", "", lat, lng, poi.path("address").asText(""),
+                    type, "", lat, lng, poi.path("address").asText(""),
                     openHours, null, null, AmapTextSource.parseRating(biz.path("rating").asText("")),
-                    null, "[\"景点\"]", "",
+                    null, tags, "",
                     "", "amap"));
         }
         return items;
+    }
+
+    /** CX-F1 op4：typeDeriver 缺位时的降级类型（WARN 一次防日志刷屏） */
+    private String fallbackTypeOnce() {
+        if (!deriverWarned) {
+            deriverWarned = true;
+            log.warn("[Crawl] around 源缺主源派生器（text 源未启用），type 降级 fallbackType 字面量");
+        }
+        String fb = props.getAmap().getFallbackType();
+        return fb != null && !fb.isBlank() ? fb : "CULTURE";
     }
 }

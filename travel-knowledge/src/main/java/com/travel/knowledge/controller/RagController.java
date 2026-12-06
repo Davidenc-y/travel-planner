@@ -31,8 +31,14 @@ public class RagController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizerPort;
 
-    /** CT-F2：shadow 双跑开关（默认 false=零行为；E-33 观测纪律）。 */
-    @org.springframework.beans.factory.annotation.Value("${agentic.structquery.shadow-enabled:false}")
+    /** CX-C1：openHours 覆盖引擎开关（unified=TimeRanges 单源缺省；legacy=OpenHoursParser 回退）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.rag.config.OpenHoursEngineProperties openHoursEngineProperties;
+
+    /** CT-F2：shadow 双跑开关（默认 false=零行为；E-33 观测纪律）。CX-A2：读业务键，committed 载体
+     *  {@code travel.structquery.shadow-enabled: true}（审计修正：初稿把载体挂在 agentic.structquery 下=死键，
+     *  致开关静默变 false；现与迁移前生效值一致）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.structquery.shadow-enabled:false}")
     private boolean shadowEnabled;
 
     /** CT-F2：shadow 对照记录（business vs framework 编译器管线；仅观测不改返回面）。 */
@@ -202,13 +208,13 @@ public class RagController {
         if (topK < 1 || topK > 50) {
             topK = Math.max(1, Math.min(topK, 50));
         }
-        log.info("[RagController] ragType={}, query={}, topK={}", ragType, trimmed, topK);
+        log.info("[RagController] ragType={}, query={}, topK={}", ragType, com.travel.common.util.LogHash.of(trimmed), topK);   // CX-B6（S-15）
         // H-1：缺省走 auto 自主路由（三层递进：supervisor→llm→heuristic），不再硬编码 hybrid
         String type = (ragType == null || ragType.isBlank()) ? "auto" : ragType;
         // CM-F2：参数前置构建+约束 dispatch 重载（旁路缓存+前置过滤）；post-retrieval 链保留=兜底
-        var params = com.travel.knowledge.rag.support.ConstraintRequestParams.of(
+        var params = com.travel.knowledge.rag.support.ConstraintRequestParams.of( // CX-C1：引擎开关注入
                 ticketPriceMax, ratingMin, openHoursAfter, openHoursBefore, constraintTopN, sortBy,
-                freeOnly); // CO-D1：透传（删 of 内 null 硬编码）
+                freeOnly, openHoursEngineProperties == null ? null : openHoursEngineProperties.getOpenHoursEngine()); // CO-D1：透传
         List<SearchResult> results = sanitizeCards(
                 attractionService.search(trimmed, type, topK, params));
         java.util.function.Function<SearchResult, java.math.BigDecimal> priceOf =

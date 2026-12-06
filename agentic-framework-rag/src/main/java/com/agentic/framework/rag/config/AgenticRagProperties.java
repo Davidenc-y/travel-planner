@@ -25,8 +25,12 @@ import org.springframework.validation.annotation.Validated;
  * @since 1.0-SNAPSHOT
  */
 @Validated
+// 注解保持字面量形态（E-71/E-109 门禁的识别锚）；须与下方 PREFIX 常量相等（E-145b 门禁）
 @ConfigurationProperties(prefix = "agentic.rag")
 public class AgenticRagProperties {
+
+    /** 绑定前缀（框架键面单源：宿主经本常量引用，不在业务码里直写 agentic.* 键——E-145）。 */
+    public static final String PREFIX = "agentic.rag";
 
     /** 框架 RAG 装配总开关（缺省 true=现状开；复合注解 @ConditionalOnAgenticRag 同源消费）。 */
     private boolean enabled = true;

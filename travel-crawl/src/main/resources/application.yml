@@ -1,31 +1,67 @@
+server:
+  # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+  port: 8087   # CX-E2 下沉（值=Nacos 现值 2026-12-03）   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
 spring:
+  # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+  application:
+    name: travel-crawl   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   # X-1b：Nacos 配置中心接线（E-33：NACOS_ENABLED=false=整体关闭，禁用解析器跳过 import=零键值变化；
   # optional: 前缀容忍 dataId 缺席；dataId 灌配见 docs/zcode/20260924_review/Nacos部署与灌配手册.md）
   config:
     import: optional:nacos:travel-common.yaml,optional:nacos:travel-crawl.yaml
   # X-1b：配置中心接线（默认值=E-33 现状等价；server-addr 默认=VM 契约地址）
   cloud:
+    # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    compatibility-verifier:
+      enabled: false   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     nacos:
       config:
         enabled: ${NACOS_ENABLED:true}
         server-addr: ${NACOS_ADDR:192.168.253.129:8848}
         namespace: ${NACOS_NAMESPACE:dev}  # AR-1（X 审计修复）：配置在 dev 命名空间，缺省连 public 拉不到
         group: TRAVEL  # AR-2（X 审计修复）：灌配在 TRAVEL 组，缺省 DEFAULT_GROUP 拉空
+        username: ${NACOS_USERNAME:}   # CX-A7：Nacos 鉴权键（空=现状免密）
+        password: ${NACOS_PASSWORD:}
   # F110-B：Redis（执行队列/持久配额，queue-type/quota-type=redis 时使用）
   data:
     redis:
       host: ${CRAWL_REDIS_HOST:192.168.253.129}
       port: ${CRAWL_REDIS_PORT:6379}
+      # CX-A7：Redis 鉴权键（crawl 专用 env 名；空=现状无密码）
+      password: ${CRAWL_REDIS_PASSWORD:}
       timeout: 5000ms
 
 travel:
+  # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+  api:
+    http-status-aligned: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+  geo:
+    city-catalog:
+      enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）（行为变更=修复缺 21 城；回退=false）
+  rate-limit:
+    anonymous-per-ip: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    per-minute: 100   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
   # 唯一生效面=文件尾 agentic.common 块，值等价平移）；CK-E3 语义随新块承载。
   crawl:
+    # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    # CX-E3（建成未开闭环）：导入链启动期就绪探针（调 knowledge readiness；configured=false 时 WARN；回退=false）
+    import-chain-check:
+      enabled: true
+    # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    user-agents:
+      - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      - "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      - "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0 Safari/537.36"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     # CQ-E2：mock 记录 city 空兜底 committed 载体（MockSource:39 字面平移值等价；缺键=使用面 ISE
     # 显性失败，E-33 例外登记：值已 committed 删键即显性优于静默）
     sources:
       mock-default-city: 北京
+      # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      around-enabled: false   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      city-centers: [{"city": "北京", "location": "116.4074,39.9042"}, {"city": "上海", "location": "121.4737,31.2304"}, {"city": "广州", "location": "113.2644,23.1291"}, {"city": "深圳", "location": "114.0579,22.5431"}, {"city": "杭州", "location": "120.1551,30.2741"}, {"city": "成都", "location": "104.0665,30.5723"}, {"city": "西安", "location": "108.9398,34.3416"}, {"city": "厦门", "location": "118.0894,24.4798"}, {"city": "南京", "location": "118.7969,32.0603"}, {"city": "武汉", "location": "114.3054,30.5931"}, {"city": "长沙", "location": "112.9388,28.2282"}, {"city": "苏州", "location": "120.5853,31.2989"}, {"city": "桂林", "location": "110.2900,25.2736"}, {"city": "青岛", "location": "120.3826,36.0671"}, {"city": "大连", "location": "121.6147,38.9140"}, {"city": "三亚", "location": "109.5119,18.2528"}, {"city": "天津", "location": "117.2009,39.0842"}, {"city": "重庆", "location": "106.5516,29.5630"}]   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      mock-enabled: false   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     # CK-E7（04 键目录 34 行预置）：DNS rebinding 固定解析——解析一次 IP 绑定连接+SSRF 判定
     # 同源闭 TOCTOU 主窗；pinned 失败回退域名直连+WARN（回退面=BY-4d 在册残余窗）；false=回现行为
     image:
@@ -40,15 +76,68 @@ travel:
       # 闭合提前于 CM-C4 台账“实测后开”裁决；审计段实弹复核图片成功率计数；
       # BY-4d 先例：彻底修=自定义 DnsResolver 列为不做项）
       pin-fallback-fail-closed: true # 读者字段=pinFallbackFailClosed（CV-G1 键名对齐）
+      # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      max-bytes: 5242880   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      parallelism: 4   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      timeout-ms: 15000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      upload-enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     # M21-3（SEC-02-04）：knowledge 管理面共享密钥（空缺省=请求不带令牌，将被 knowledge 拒绝；
     # 生产用环境变量 TRAVEL_INTERNAL_TOKEN，本地在 application-local.yml 配置）
+    # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    batch-cities-per-round: 2   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    jitter-max-ms: 60000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    jitter-min-ms: 30000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    knowledge-base-url: "http://localhost:8082"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    manual-endpoint-enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    max-requests-per-round: 5   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    min-interval-ms: 660000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    monthly-quota: 5000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    monthly-warn-ratio: 0.85   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    page-limit-per-city: 3   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    queue-type: "local"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    quota-type: "local"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    schedule-cron: "0 0 * * * ?"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    test-endpoint-enabled: false   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     internal-token: ${TRAVEL_INTERNAL_TOKEN:}
     # CH-A1（v2.0.9.30）：爬虫城市清单 yml 单源（E-148：CrawlProperties 码内 8 城默认已删
     # 并 fail-fast；341 全国地级行政区=爬虫覆盖面配置先行；
     # CI-B5：341→357 爬取宇宙=识别宇宙∩Amap 覆盖域（源 city-list-crawl-357.txt）；
     # CJ-audit2：357→371（HK/MO 并入终态）；city-adcodes 映射由
     # generate_city_adcodes.py 按本清单生成=审计段实弹）
+    # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    circuit:
+      failure-threshold: 3   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      open-timeout-ms: 15000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      window-ms: 60000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    detail:
+      max-items-per-batch: 10   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      html:
+        enabled: false   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        min-interval-ms: 2000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        site-url: ""   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      wikidata:
+        base-url: https://www.wikidata.org   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        cache-enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        cache-max-size: 256   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        cache-ttl-days: 7   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        connect-timeout-ms: 20000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        curl-path: curl   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        curl-timeout-ms: 40000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        enabled: false   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        fallback-curl-enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        fetch-mode: curl   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        max-search-results: 3   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        min-interval-ms: 1200   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        timeout-ms: 30000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+        user-agent: "travel-planner-crawler/1.0 (contact: travel-planner@example.com)"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    import-cfg:
+      update-existing: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    retry:
+      max-retries: 2   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      retry-backoff-base-ms: 1000   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     amap:
+      # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      base-url: https://restapi.amap.com/v5/place/text   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
       # CW-G1b：无 profile 运行时爬虫主源可达（通过 env 注入，不硬编码）
       web-api-key: ${AMAP_WEB_API_KEY:}
       # CQ-E2：兜底类型/标签 committed 载体（AmapTextSource:349/:325/:330 字面平移值等价；
@@ -72,28 +161,9 @@ travel:
         - {type-code: "110100", tags: ["文化", "地标"]}
         - {type-code: "110200", tags: ["公园", "自然"]}
         - {type-code: "110300", tags: ["宗教", "文化"]}
-      cities: [北京, 上海, 天津, 重庆, 石家庄, 唐山, 秦皇岛, 邯郸, 邢台, 保定, 张家口, 承德, 沧州, 廊坊, 衡水, 定州, 辛集, 太原, 大同, 阳泉, 长治, 晋城, 朔州, 晋中, 运城,
-       忻州, 临汾, 吕梁, 呼和浩特, 包头, 乌海, 赤峰, 通辽, 鄂尔多斯, 呼伦贝尔, 巴彦淖尔, 乌兰察布, 兴安盟, 锡林郭勒盟, 阿拉善盟,
-       沈阳, 大连, 鞍山, 抚顺, 本溪, 丹东, 锦州, 营口, 阜新, 辽阳, 盘锦, 铁岭, 朝阳, 葫芦岛, 长春, 吉林, 四平, 辽源,
-       通化, 白山, 松原, 白城, 延边, 哈尔滨, 齐齐哈尔, 鸡西, 鹤岗, 双鸭山, 大庆, 伊春, 佳木斯, 七台河, 牡丹江, 黑河, 绥化,
-       大兴安岭, 南京, 无锡, 徐州, 常州, 苏州, 南通, 连云港, 淮安, 盐城, 扬州, 镇江, 泰州, 宿迁, 杭州, 宁波, 温州, 嘉兴,
-       湖州, 绍兴, 金华, 衢州, 舟山, 台州, 丽水, 合肥, 芜湖, 蚌埠, 淮南, 马鞍山, 淮北, 铜陵, 安庆, 黄山, 滁州, 阜阳,
-       宿州, 六安, 亳州, 池州, 宣城, 福州, 厦门, 莆田, 三明, 泉州, 漳州, 南平, 龙岩, 宁德, 南昌, 景德镇, 萍乡, 九江,
-       新余, 鹰潭, 赣州, 吉安, 宜春, 抚州, 上饶, 济南, 青岛, 淄博, 枣庄, 东营, 烟台, 潍坊, 济宁, 泰安, 威海, 日照,
-       临沂, 德州, 聊城, 滨州, 菏泽, 郑州, 开封, 洛阳, 平顶山, 安阳, 鹤壁, 新乡, 焦作, 濮阳, 许昌, 漯河, 三门峡, 南阳,
-       商丘, 信阳, 周口, 驻马店, 武汉, 黄石, 十堰, 宜昌, 襄阳, 鄂州, 荆门, 孝感, 荆州, 黄冈, 咸宁, 随州, 恩施, 仙桃,
-       潜江, 天门, 长沙, 株洲, 湘潭, 衡阳, 邵阳, 岳阳, 常德, 张家界, 益阳, 郴州, 永州, 怀化, 娄底, 湘西, 广州, 韶关,
-       深圳, 珠海, 汕头, 佛山, 江门, 湛江, 茂名, 肇庆, 惠州, 梅州, 汕尾, 河源, 阳江, 清远, 东莞, 中山, 潮州, 揭阳,
-       云浮, 南宁, 柳州, 桂林, 梧州, 北海, 防城港, 钦州, 贵港, 玉林, 百色, 贺州, 河池, 来宾, 崇左, 海口, 三亚, 三沙,
-       儋州, 成都, 自贡, 攀枝花, 泸州, 德阳, 绵阳, 广元, 遂宁, 内江, 乐山, 南充, 眉山, 宜宾, 广安, 达州, 雅安, 巴中,
-       资阳, 阿坝, 甘孜, 凉山, 贵阳, 六盘水, 遵义, 安顺, 毕节, 铜仁, 黔西南, 黔东南, 黔南, 昆明, 曲靖, 玉溪, 保山, 昭通,
-       丽江, 普洱, 临沧, 楚雄, 红河, 文山, 西双版纳, 大理, 德宏, 怒江, 迪庆, 拉萨, 日喀则, 昌都, 林芝, 山南, 那曲, 阿里,
-       西安, 铜川, 宝鸡, 咸阳, 渭南, 延安, 汉中, 榆林, 安康, 商洛, 兰州, 嘉峪关, 金昌, 白银, 天水, 武威, 张掖, 平凉,
-       酒泉, 庆阳, 定西, 陇南, 临夏, 甘南, 西宁, 海东, 海北, 黄南, 海南州, 果洛, 玉树, 海西, 银川, 石嘴山, 吴忠, 固原,
-       中卫, 乌鲁木齐, 克拉玛依, 吐鲁番, 哈密, 昌吉, 博尔塔拉, 巴音郭楞, 阿克苏, 克孜勒苏, 喀什, 和田, 伊犁, 塔城, 阿勒泰, 石河子, 阿拉尔, 图木舒克, 五家渠, 北屯, 铁门关, 双河, 可克达拉, 昆玉, 胡杨河, 新星, 白杨, 济源,
-       神农架, 五指山, 琼海, 文昌, 万宁, 东方, 澄迈, 陵水, 定安, 屯昌, 临高, 白沙, 昌江, 乐东, 保亭, 琼中, 香港, 澳门]  # CI-B5 起：爬取宇宙=识别宇宙∩Amap 覆盖域（源 city-list-crawl-373.txt）；CJ-audit2：L-7 探针实证 Amap v5 覆盖港澳（region=香港/澳门 各返 10 POI）→港澳入爬取面，台北/高雄维持不爬（Amap 无覆盖=防零数据空烧配额）
-
-# ============ OpenAPI 文档（BC-2）============
+      # CX-E2b：内联 373 城表退役（CX-E2 城市目录开关=true：cities=目录四级面 ∪ cities-extra；
+      #  回退=开关 false + git revert 本段恢复内联表；CI-B5/CJ-audit2 覆盖域注释随表退役）
+      cities-extra: [定州, 辛集]   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
 # P0-BC⑶：生产禁用开关——springdoc 默认 enabled:true，不显式关闭则 /v3/api-docs 匿名暴露
 springdoc:
   api-docs:
@@ -104,9 +174,19 @@ springdoc:
 
 # CR-C1 + CW 审计修复（V5）：补齐点分基线键
 agentic:
+  # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+  lock:
+    setnx:
+      enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   common:
     prod-required-keys: CRAWL_REDIS_HOST
     prod-required:
-      base: NACOS_ADDR
-      dev-defaults: localhost,127.0.0.1
+      base: NACOS_ADDR,TRAVEL_INTERNAL_TOKEN
+      dev-defaults: localhost,127.0.0.1,root,minioadmin   # CX 维护窗修正（L0-08 实弹）：MinIO 出厂密钥（access key 与 secret key 同值）此前不在表里，enforce 下可过闸
       forbidden-prefixes: "192.168."
+management:
+  endpoints:
+    web:
+      exposure:
+        # CX-A5（S-7）：暴露面收敛 health（§十五 矩阵在册；回退=health,info,metrics 旧暴露面）
+        include: health

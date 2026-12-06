@@ -39,6 +39,9 @@ public interface SchemaCatalog {
     /** CO-C3a：SQL 模板 SELECT 列清单声明（逐字列名；缺省空=SQL 面不可用）。 */
     default List<String> selectColumns() { return List.of(); }
 
+    /** CX-C4：实体名读回（QueryContext 审计主体面；缺省空=YmlSchemaCatalog 逐项 setName）。 */
+    default String entityName() { return ""; }
+
     /** CV-C1（op1）：坐标列声明（缺省 null=距离面不可编译 fail-closed；C1 框架中立化——
      *  坐标列来自业务 yml 声明而非框架硬编码）。 */
     default GeoSpec geo() { return null; }
@@ -55,7 +58,14 @@ public interface SchemaCatalog {
                      String sortDirection, String selectAlias,
                      Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps,
                      java.util.Map<String, OpCapability> capabilities,
-                     String valueContract, String freshness, String dictionary) {
+                     String valueContract, String freshness, String dictionary,
+                     PostFilterSpec postFilter) {
+
+        /** CX-C1：后过滤算子读取数据所需的全声明（框架零业务字面量；未声明=算子内置缺省）。 */
+        public record PostFilterSpec(String column, java.util.List<String> allDayValues,
+                                     java.util.List<String> segmentSeparators,
+                                     java.util.List<String> rangeSeparators) {
+        }
 
         /** CV-C4a（op4）/ CW-C3 / CW-C4：compact——aggOps null 按 type 派生缺省；capabilities null → 空 Map。 */
         public FieldSpec {
@@ -79,7 +89,18 @@ public interface SchemaCatalog {
                          Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps,
                          java.util.Map<String, OpCapability> capabilities) {
             this(column, type, ops, range, postFilterOnly, sqlOnly, sortDirection, selectAlias,
-                    aggOps, capabilities, null, null, null);
+                    aggOps, capabilities, null, null, null, null);
+        }
+
+        /** CX-C1：十三参兼容构造（postFilter 缺省 null=算子内置缺省）。 */
+        public FieldSpec(String column, String type, Set<com.agentic.framework.structquery.model.StructQuerySpec.Op> ops,
+                         String range, boolean postFilterOnly, boolean sqlOnly,
+                         String sortDirection, String selectAlias,
+                         Set<com.agentic.framework.structquery.model.StructQuerySpec.AggFunc> aggOps,
+                         java.util.Map<String, OpCapability> capabilities,
+                         String valueContract, String freshness, String dictionary) {
+            this(column, type, ops, range, postFilterOnly, sqlOnly, sortDirection, selectAlias,
+                    aggOps, capabilities, valueContract, freshness, dictionary, null);
         }
 
         /** CW-C3：九参兼容构造（capabilities=空 Map=全下推旧行为）。 */

@@ -35,7 +35,7 @@ public class MysqlTraceStore implements TraceStore {
     }
 
     /** BW-5③：span→实体映射（自 save 逐字下沉，行为零变）。 */
-    private AgentTrace toRow(TraceSpan span) {
+    AgentTrace toRow(TraceSpan span) {   // 包级=测试缝（CX-B5 MysqlTraceStoreMappingTest）
         AgentTrace t = new AgentTrace();
         t.setRequestId(span.getRequestId());
         t.setStartTime(span.getStartTime());
@@ -49,6 +49,10 @@ public class MysqlTraceStore implements TraceStore {
         t.setTokenTotal(safeInt(span.getTotalTokens()));
         t.setTokenPrompt(safeInt(span.getPromptTokens()));
         t.setTokenCompletion(safeInt(span.getCompletionTokens()));
+        // CX-B5：三字段落库（按列宽截断；null 原样=MyBatis-Plus NOT_NULL 策略不出现在 insert 列表）
+        t.setBudgetIntent(cut(span.getBudgetIntent(), 32));
+        t.setDegradedReason(cut(span.getDegradedReason(), 64));
+        t.setStructQueryShadow(cut(span.getStructQueryShadow(), 256));
         List<String> path = new ArrayList<>(span.getPath());
         // M9-4/M9-3：观测扩展字段编码进 callPath JSON（不新增 DB 列，后端日志/DB 可查）
         if (span.getChatConflictViolations() != null) {
@@ -105,6 +109,11 @@ public class MysqlTraceStore implements TraceStore {
         for (TraceSpan sp : spans) {
             save(sp);
         }
+    }
+
+    /** CX-B5：按列宽截断（超长会让整行 insert 失败=丢一整条 trace）。 */
+    private static String cut(String s, int max) {
+        return (s == null || s.length() <= max) ? s : s.substring(0, max);
     }
 
     private static int safeInt(long v) {

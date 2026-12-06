@@ -15,8 +15,8 @@ import java.util.List;
  * 但城市命中文档（如故宫博物院）的 BM25 召回缺口；
  * 步骤 2：PLANNING 类查询规则化扩展检索文本（零 LLM，同时作用于 BM25 与 KNN）。</p>
  *
- * <p>BF-9（E-68）：注册迁至 {@code FrameworkRagAutoConfiguration}
- * #EnableConfigurationProperties 通道（原 @Component 退役防双注册——E-63）。</p>
+ * <p>本类仍由 {@code @Component} 注册并绑定 {@code travel.rag.retrieval}（业务键；CX-A1 后框架侧
+ * 不再注册它，也就不存在双注册）。E-68 的注册通道迁移只针对框架自有属性类。</p>
  */
 @Data
 @Validated

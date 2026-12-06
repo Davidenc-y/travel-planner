@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from './prefers-reduced-motion';
 
 /**
  * B2（front_design 03 §4.5）：数字滚动（profile 行程数、详情费用）。
@@ -15,9 +16,7 @@ export function useCountUp(target: number | null | undefined, durationMs = 200):
       setDisplay(0);
       return undefined;
     }
-    const reduced =
-      typeof window !== 'undefined'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     if (reduced || durationMs <= 0) {
       fromRef.current = target;
       setDisplay(target);

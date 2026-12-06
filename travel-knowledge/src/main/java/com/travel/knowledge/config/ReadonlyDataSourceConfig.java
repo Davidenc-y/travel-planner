@@ -26,8 +26,8 @@ public class ReadonlyDataSourceConfig {
 
     private volatile HikariDataSource cached;
 
-    /** CW-C1：只读会话纵深开关（默认 true：连接初始化执行 SET SESSION TRANSACTION READ ONLY）。 */
-    @org.springframework.beans.factory.annotation.Value("${agentic.structquery.exec.readonly-session:true}")
+    /** CW-C1：只读会话纵深开关（默认 true：连接初始化执行 SET SESSION TRANSACTION READ ONLY）。CX-A2：业务键归位（宿主数据源面不入框架属性类——引擎关闭时 StructQueryProperties bean 不注册，硬注入会炸启动）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.structquery.exec-readonly-session:true}")
     private boolean readonlySession = true;
 
     @Bean

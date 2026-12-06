@@ -92,6 +92,9 @@ public class WebConfig implements WebMvcConfigurer {
                         // CP-A6（F-1 Fix6）：刷新场景 sendBeacon interrupt 匿名面（恰一新增端点=
                         // 02 白名单⑤授权候选；body accessToken 由 ChatController.requireBeaconIdentity
                         // 自校验，同 TokenAuthService+黑名单链）
+                        // CX-B2：内部意图直打端点（恰一新增端点=CX-B2；JWT 排除后由控制器内
+                        // InternalTokenSupport.requireValid fail-closed 校验，开关默认关）
+                        "/api/v1/internal/**",
                         "/api/v1/chat/turns/interrupt-beacon");
         // BY-4e：admin 面纵深第二层——校验 AdminAccessService.isAdmin（40307 拒绝；控制器逐方法
         // 校验保留=双校验幂等）。
@@ -100,5 +103,18 @@ public class WebConfig implements WebMvcConfigurer {
         // 用户上下文尚未注入=恒"匿名"→ 一切管理员被拒。显式 order(3)=JWT(1)、限流(2) 之后。
         registry.addInterceptor(adminAccessInterceptor).order(3)
                 .addPathPatterns("/api/v1/admin/**");
+    }
+
+    /** CX-A5（S-6）：安全响应头注册（HIGHEST_PRECEDENCE+10；开关默认 true，false=零头旧行为；HSTS 默认不发）。 */
+    @org.springframework.context.annotation.Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<com.travel.common.web.support.SecurityHeaderFilter> securityHeaderFilterRegistration(
+            @org.springframework.beans.factory.annotation.Value("${travel.security.headers-enabled:true}") boolean headersEnabled,
+            @org.springframework.beans.factory.annotation.Value("${travel.security.hsts-enabled:false}") boolean hstsEnabled) {
+        org.springframework.boot.web.servlet.FilterRegistrationBean<com.travel.common.web.support.SecurityHeaderFilter> reg =
+                new org.springframework.boot.web.servlet.FilterRegistrationBean<>(
+                        new com.travel.common.web.support.SecurityHeaderFilter(headersEnabled, hstsEnabled));
+        reg.addUrlPatterns("/*");
+        reg.setOrder(org.springframework.core.Ordered.HIGHEST_PRECEDENCE + 10);
+        return reg;
     }
 }

@@ -30,6 +30,25 @@ public class ItineraryPreferenceConstraintsService {
     private final ItineraryMapper itineraryMapper;
     private final ItineraryDtoAssembler dtoAssembler;
 
+    /** CX-F3b op5：可选注入内容守卫（party/interests 自由文本面；null 安全跳过） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.agentic.framework.core.content.GuardService guardService;
+
+    void setGuardService(com.agentic.framework.core.content.GuardService guardService) {
+        this.guardService = guardService;
+    }
+
+    private void denyIfBlocked(Long userId, String text) {
+        if (guardService == null || text == null || text.isBlank()) {
+            return;
+        }
+        var guard = guardService.check(String.valueOf(userId), text);
+        if (!guard.allowed()) {
+            throw new BusinessException(ErrorCode.CONTENT_BLOCKED,
+                    guard.reason() == null ? "内容包含不安全信息" : guard.reason());
+        }
+    }
+
     /** party/interests 定向更新（null=不改）；返回更新后 DTO 供详情页/标签回显。 */
     public com.travel.common.dto.ItineraryResponseDTO update(Long userId, Long id,
             String party, List<String> interests) {
@@ -39,6 +58,13 @@ public class ItineraryPreferenceConstraintsService {
         }
         if (!userId.equals(current.getUserId())) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.SESSION_ACCESS_DENIED.code(), "无权访问该行程");
+        }
+        // CX-F3b op5：party/interests 自由文本 deny（逐元素；命中 40305）
+        denyIfBlocked(userId, party);
+        if (interests != null) {
+            for (String tag : interests) {
+                denyIfBlocked(userId, tag);
+            }
         }
         boolean partyChanged = party != null && !party.isBlank() && !party.equals(current.getParty());
         String interestsJson = interests == null || interests.isEmpty()

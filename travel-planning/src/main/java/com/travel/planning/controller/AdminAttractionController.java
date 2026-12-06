@@ -66,6 +66,7 @@ public class AdminAttractionController {
         return R.ok(Map.of("taskId", taskId == null ? "" : taskId));
     }
 
+    @RequirePermission("attraction:view")   // CX-B3（v1.1 RBAC 一致性）：全控制器仅有的无注解只读端点补齐
     @GetMapping("/tasks/{taskId}")
     public R<Map<String, Object>> task(@PathVariable String taskId) {
         return R.ok(service.task(taskId));
@@ -78,6 +79,7 @@ public class AdminAttractionController {
         return R.ok(service.scan(operatorId(), limit, clientIp(request)));
     }
 
+    @RequirePermission("attraction:view")   // CX-B3（v1.1 RBAC 一致性）：全控制器仅有的无注解只读端点补齐
     @GetMapping("/consistency")
     public R<Map<String, Object>> consistency() {
         return R.ok(service.consistency());

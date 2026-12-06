@@ -133,7 +133,6 @@
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
-            <version>2.8.9</version>
         </dependency>
             <!-- BU-14③：jti 黑名单响应式直查（一方 starter 白名单追加，R13） -->
         <dependency>
@@ -143,6 +142,16 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <excludes>
+                    <!-- CX-A6（S-3 修正）：application-local.yml 不入 fat-jar（字面凭证面；本地运行经
+                         SPRING_CONFIG_ADDITIONAL_LOCATION 外挂，jar 内仅留 example 形态） -->
+                    <exclude>application-local.yml</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

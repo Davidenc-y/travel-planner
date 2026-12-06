@@ -39,10 +39,10 @@ public class AccessTokenBlacklistService {
 
     public AccessTokenBlacklistService(
             StringRedisTemplate redisTemplate,
-            @Value("${agentic.namespace}") String namespace,
+            AgenticNamespace agenticNamespace,
             @Value("${travel.auth.blacklist-fail-mode:strict}") String failMode) {
         this.redisTemplate = redisTemplate;
-        this.keyPrefix = AgenticNamespace.of(namespace).prefix() + "jwt:blacklist:";
+        this.keyPrefix = agenticNamespace.prefix() + "jwt:blacklist:";
         this.lenientMode = MODE_LENIENT.equalsIgnoreCase(failMode);
     }
 

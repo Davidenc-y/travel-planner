@@ -68,6 +68,7 @@ public class AmapGeocoder implements GeocodingPort {
                         System.currentTimeMillis() - startedAt);
             } else {
                 log.warn("[AmapGeocode] 无结果: city={} address={}", city, address);
+                com.agentic.framework.core.observe.DegradationRecorder.shared().record("map_geocode_empty");   // CX-B6：降级计数（无结果）
             }
             return point;
         } catch (InterruptedException e) {

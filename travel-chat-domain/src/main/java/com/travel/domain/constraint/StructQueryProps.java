@@ -25,6 +25,28 @@ public class StructQueryProps {
         /** LIST 且 complete → FILTER_THEN_RANK（默认 false）。 */
         private boolean listCompleteFilter = false;
 
+        /** CX-C7：LIST 截断 → VERIFY（默认 false=FALLBACK 回退面）。 */
+        private boolean verifyOnTruncated = false;
+
+        /** CX-C7：聚合意图触发词表（键 travel.structquery.enforce.aggregate-trigger-words；默认空=不放宽）。 */
+        private java.util.List<String> aggregateTriggerWords = java.util.List.of();
+
+        public java.util.List<String> getAggregateTriggerWords() {
+            return aggregateTriggerWords;
+        }
+
+        public void setAggregateTriggerWords(java.util.List<String> aggregateTriggerWords) {
+            this.aggregateTriggerWords = aggregateTriggerWords == null ? java.util.List.of() : aggregateTriggerWords;
+        }
+
+        public boolean isVerifyOnTruncated() {
+            return verifyOnTruncated;
+        }
+
+        public void setVerifyOnTruncated(boolean verifyOnTruncated) {
+            this.verifyOnTruncated = verifyOnTruncated;
+        }
+
         public boolean isAggregate() {
             return aggregate;
         }

@@ -1,5 +1,6 @@
 package com.travel.domain.pipeline;
 
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -7,12 +8,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /** CJ-B5（设计A阶段三）：按 order 升序 + enabled() 过滤执行八步。
- *  等价律：编排路径产物必须与旧串调逐字节等价（OrderEquivalenceTest 锁定）；异常（Guard deny 等）
+ *  等价律：编排路径产物与旧串调逐字节等价（OrderEquivalenceTest 锁定）；异常（Guard deny 等）
  *  即整轮中止。execute 返回新上下文（wither 链），编排器逐步传递；R4 落包=chat-domain（同八步实现类）。
- *  接线披露（CJ-B5）：默认关 travel.chat.pipeline-orchestrator.enabled: false=行为不变——
- *  键消费面=run() 门控（false=原 ctx 直通，构造保证）；生产串调点分散三处
- *  （ChatServiceImpl/StreamPreparer/StreamOrchestrationCoordinator），调用点翻转=审计段
- *  等价双跑后（待审计清单#6 B5+P），本单元不触碰三串调点。 */
+ *  CX-H10：旧串调回退分支已删除，编排器是唯一执行路径——
+ *  {@code travel.chat.pipeline-orchestrator.enabled} 缺省 true；显式 false 不再是可运行形态，启动即拒。 */
 @Component
 public class ChatPipelineOrchestrator {
 
@@ -20,17 +19,22 @@ public class ChatPipelineOrchestrator {
     private final boolean enabled;
 
     public ChatPipelineOrchestrator(List<ChatPipelineStep> steps,
-                                    @Value("${travel.chat.pipeline-orchestrator.enabled:false}") boolean enabled) {
+                                    @Value("${travel.chat.pipeline-orchestrator.enabled:true}") boolean enabled) {
         this.steps = steps.stream().sorted(Comparator.comparingInt(ChatPipelineStep::order)).toList();
         this.enabled = enabled;
     }
 
-    /** 编排执行：enabled=false（默认）=原 ctx 直通（行为不变）；开启后逐步传递
-     *  （每步 return ctx.withXxx(...) 或原 ctx〔中断/无产出〕），enabled() 关的步跳过。 */
-    public ChatPipelineContext run(ChatPipelineContext ctx) {
+    /** CX-H10：显式 false 拒启——旧分支已删除，必须启用编排器（缺省 true 不受影响）。 */
+    @PostConstruct
+    void requireEnabled() {
         if (!enabled) {
-            return ctx;
+            throw new IllegalStateException("travel.chat.pipeline-orchestrator.enabled=false 不再受支持："
+                    + "旧分支已删除，必须启用编排器（删除该键或置为 true）");
         }
+    }
+
+    /** 编排执行：逐步传递（每步 return ctx.withXxx(...) 或原 ctx〔中断/无产出〕），enabled() 关的步跳过。 */
+    public ChatPipelineContext run(ChatPipelineContext ctx) {
         ChatPipelineContext cur = ctx;
         for (ChatPipelineStep s : steps) {
             if (!s.enabled()) continue;
@@ -40,21 +44,13 @@ public class ChatPipelineOrchestrator {
     }
 
     /** CK-B2a：相位执行——prepare 相=order∈[fromOrder,toOrderInclusive]（现 1..2），
-     *  stream 相=其余（3..8）。enabled=false（默认）=直通原 ctx（行为不变）。
-     *  步过滤=order 区间交 enabled()；等价律引用同 run()（OrderEquivalenceTest）。 */
+     *  stream 相=其余（3..8）。步过滤=order 区间交 enabled()；等价律引用同 run()（OrderEquivalenceTest）。 */
     public ChatPipelineContext run(ChatPipelineContext ctx, int fromOrder, int toOrderInclusive) {
-        if (!enabled) return ctx;
         ChatPipelineContext cur = ctx;
         for (ChatPipelineStep s : steps) {
             if (s.order() < fromOrder || s.order() > toOrderInclusive || !s.enabled()) continue;
             cur = s.execute(cur);
         }
         return cur;
-    }
-
-    /** CK-B2b：编排器只读门面——双路径宿主分支判定（true=orchestrator 相位分支，
-     *  false=旧串调分支逐字保留）。 */
-    public boolean isEnabled() {
-        return enabled;
     }
 }

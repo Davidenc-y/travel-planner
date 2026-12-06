@@ -2,7 +2,6 @@ package com.travel.memory.pipeline;
 
 import com.agentic.framework.core.AgenticNamespace;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -27,12 +26,12 @@ public class SessionTurnGateStore {
 
     private static final Duration TTL = Duration.ofDays(7);
     private final StringRedisTemplate redis;
-    private final String keyPrefix; // AgenticNamespace.of(namespace).prefix() + "chat:turn:epoch:"（ChatBreakpointStore:125 同款）
+    private final String keyPrefix; // agenticNamespace.prefix() + "chat:turn:epoch:"（ChatBreakpointStore:125 同款）
 
     public SessionTurnGateStore(StringRedisTemplate redis,
-                                @Value("${agentic.namespace}") String namespace) {
+                                AgenticNamespace agenticNamespace) {
         this.redis = redis;
-        this.keyPrefix = AgenticNamespace.of(namespace).prefix() + "chat:turn:epoch:";
+        this.keyPrefix = agenticNamespace.prefix() + "chat:turn:epoch:";
     }
 
     /** 新轮领号；Redis 异常=-1（fail-open 信号）。 */

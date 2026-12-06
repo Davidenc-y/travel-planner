@@ -13,7 +13,7 @@ public interface SpecCompiler {
     CompiledQuery compile(SchemaCatalog catalog, StructQuerySpec spec);
 
     /** 编译产物（D9a SQL 文本+有序绑定参数表形态或内存过滤面）。 */
-    record CompiledQuery(String sql, List<Object> bindings) {
+    public record CompiledQuery(String sql, List<Object> bindings) {   // CX-C4：public=跨包测试/调用方可达
 
         public static CompiledQuery inMemory() {
             return new CompiledQuery(null, List.of());

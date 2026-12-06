@@ -1,7 +1,7 @@
 'use client';
 
 // CW-D5b：任务中心页（DataTable + status/type 筛选 + 服务端分页 + 重试/详情操作）。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/ui/page-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
@@ -13,12 +13,18 @@ import { statusLabel, stageLabel, errorMessage } from '@/lib/admin-task-presenta
 import { TaskDetailDrawer } from '@/components/admin/task-detail-drawer';
 import { Can } from '@/components/admin/can';
 import { formatDurationShort } from '@/lib/time-format';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { useApiQuery, invalidateApiQuery } from '@/lib/use-api-query';
+import { DEFAULT_ADMIN_PAGE_SIZE } from '@/lib/constants';
 
 interface TaskRow extends TaskView {
   id: string;
 }
 
-const TERMINAL = ['SUCCESS', 'PARTIAL', 'FAILED'];
+import { TERMINAL_TASK_STATUSES } from '@/lib/task-store';
+import { TASK_STATUSES, TASK_TYPES } from '@/lib/constants';
+
+const TERMINAL = TERMINAL_TASK_STATUSES;
 
 function durationText(t: TaskView): string {
   if (!t.createdAt || !t.finishedAt) return '—';
@@ -30,37 +36,25 @@ export default function AdminTasksPage() {
   const [status, setStatus] = useState('');
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
-  const pageSize = 20;
-  const [rows, setRows] = useState<TaskRow[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const pageSize = DEFAULT_ADMIN_PAGE_SIZE;
   const [busyId, setBusyId] = useState<string | null>(null);
   const { upsert } = useTaskStore();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await adminTaskApi.list({
-        status: status || undefined,
-        type: type || undefined,
-        page,
-        size: pageSize,
-      });
-      const data = res.data.data;
-      setRows((data?.rows ?? []).map((t) => ({ ...t, id: t.taskId })));
-      setTotal(data?.total ?? 0);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [status, type, page]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // CX-D7b：7 个手写 useState/load() 收敛 useApiQuery（deps=[status,type,page]；
+  // cacheKey 随参数后缀——静态键会跨筛选误用旧键数据，useApiQuery 契约明载）
+  const list = useApiQuery<{ rows?: TaskView[]; total?: number }>(
+    useCallback(
+      () =>
+        adminTaskApi
+          .list({ status: status || undefined, type: type || undefined, page, size: pageSize })
+          .then((res) => res.data.data ?? { rows: [], total: 0 }),
+      [status, type, page, pageSize],
+    ),
+    [status, type, page],
+    { cacheKey: `admin:tasks:${status}:${type}:${page}` },
+  );
+  const rows: TaskRow[] = (list.data?.rows ?? []).map((t) => ({ ...t, id: t.taskId }));
+  const total = list.data?.total ?? 0;
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -71,7 +65,7 @@ export default function AdminTasksPage() {
       const newId = res.data.data?.taskId ?? '';
       toast.success(`已重新发起：${newId || row.taskId}`);
       upsert({ ...row, taskId: newId || row.taskId, status: 'PENDING', done: 0, failed: 0, error: undefined });
-      void load();
+      invalidateApiQuery('admin:tasks'); // CX-D7b：retry→upsert→invalidate 时序（原 void load() 同效）
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -127,7 +121,12 @@ export default function AdminTasksPage() {
     <div className="space-y-4" data-testid="admin-tasks-page">
       <PageHeader title="任务中心" description="ETL / 重索引任务进度与重试" />
 
-      <div className="flex gap-2">
+      {/* CX-D5b：筛选栏外壳收敛 FilterBar（原壳 gap-2+计数 self-center text-xs，类面保持） */}
+      <FilterBar
+        total={total}
+        className="gap-2"
+        countClassName="self-center text-xs text-ink-faint"
+      >
         <select
           value={status}
           onChange={(e) => {
@@ -138,7 +137,7 @@ export default function AdminTasksPage() {
           className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm focus-ring"
         >
           <option value="">全部状态</option>
-          {['PENDING', 'RUNNING', 'SUCCESS', 'PARTIAL', 'FAILED'].map((s) => (
+          {TASK_STATUSES.map((s) => (
             <option key={s} value={s}>
               {statusLabel(s)}
             </option>
@@ -154,25 +153,24 @@ export default function AdminTasksPage() {
           className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm focus-ring"
         >
           <option value="">全部类型</option>
-          {['SINGLE', 'BATCH', 'SCAN'].map((t) => (
+          {TASK_TYPES.map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
           ))}
         </select>
-        <span className="self-center text-xs text-ink-faint">共 {total} 条</span>
-      </div>
+      </FilterBar>
 
-      {error ? (
-        <ErrorState message={error} />
+      {list.error ? (
+        <ErrorState message={list.error} />
       ) : (
         <DataTable
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
-          loading={loading}
-          error={error}
-          onRetry={load}
+          loading={list.loading}
+          error={list.error}
+          onRetry={list.refetch}
           emptyMessage="暂无任务"
           page={page}
           totalPages={totalPages}

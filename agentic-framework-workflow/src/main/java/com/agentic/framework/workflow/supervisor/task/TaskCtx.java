@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
  * R2：注册表经 ctx 流转）。中立纯 POJO 零 Spring 注解。
  * CJ-B1：收缩面——BudgetLease 占位（连同 tryAcquire）与 deadlineMs()/depth()/budgetLease()
  * 未用 getter 删除（全仓零外部消费实锚）；cancelAll()=宿主取消唯一入口。
+ * CX-H8：取消标记（全树共享）——等待并发预算的叶据此及时退出，不再在取消后照常执行单元。
  */
 public final class TaskCtx {
 
@@ -25,19 +26,23 @@ public final class TaskCtx {
     private final java.util.function.BiConsumer<String, Object> unitResultSink;
     /** CW-A5：全树共享并发预算信号量（null=不限=扁平旧行为）。 */
     private final java.util.concurrent.Semaphore concurrencyGate;
+    /** CX-H8：全树共享的取消标记（cancelAll() 置位；child()/with* 透传同一实例）。 */
+    private final java.util.concurrent.atomic.AtomicBoolean cancelled;
 
     public TaskCtx(String input, RunnableConfig parentConfig, long deadlineMs, int depth,
                    List<CompletableFuture<?>> cancelRegistry) {
         this(input, parentConfig, deadlineMs, depth, cancelRegistry,
-                new java.util.concurrent.CopyOnWriteArrayList<>(), null, null);
+                new java.util.concurrent.CopyOnWriteArrayList<>(), null, null,
+                new java.util.concurrent.atomic.AtomicBoolean());
     }
 
-    /** CV-A8b / CW-A2a / CW-A5：视图表、回调与并发预算注入构造（父子活共享同一实例）。 */
+    /** CV-A8b / CW-A2a / CW-A5 / CX-H8：视图表、回调、并发预算与取消标记注入构造（父子活共享同一实例）。 */
     private TaskCtx(String input, RunnableConfig parentConfig, long deadlineMs, int depth,
                     List<CompletableFuture<?>> cancelRegistry,
                     List<java.util.function.Supplier<Thread>> unitThreadViews,
                     java.util.function.BiConsumer<String, Object> unitResultSink,
-                    java.util.concurrent.Semaphore concurrencyGate) {
+                    java.util.concurrent.Semaphore concurrencyGate,
+                    java.util.concurrent.atomic.AtomicBoolean cancelled) {
         if (deadlineMs < 0) {
             throw new IllegalArgumentException("CI-E1: deadlineMs must be >= 0");
         }
@@ -52,6 +57,7 @@ public final class TaskCtx {
         this.unitThreadViews = unitThreadViews;
         this.unitResultSink = unitResultSink;
         this.concurrencyGate = concurrencyGate;
+        this.cancelled = cancelled;
     }
 
     public String input() {
@@ -82,19 +88,19 @@ public final class TaskCtx {
     /** E-155：子上下文（depth+1，同注册表同 deadline；CV-A8b：同单元线程视图表；CW-A2a/A5：透传 sink 与并发预算）。 */
     public TaskCtx child() {
         return new TaskCtx(input, parentConfig, deadlineMs, depth + 1, cancelRegistry,
-                unitThreadViews, unitResultSink, concurrencyGate);
+                unitThreadViews, unitResultSink, concurrencyGate, cancelled);
     }
 
     /** CW-A2a：注入叶完成点回调（返回新实例；注册表/视图/deadline/深度/并发预算共享）。 */
     public TaskCtx withUnitResultSink(java.util.function.BiConsumer<String, Object> sink) {
         return new TaskCtx(input, parentConfig, deadlineMs, depth, cancelRegistry,
-                unitThreadViews, sink, concurrencyGate);
+                unitThreadViews, sink, concurrencyGate, cancelled);
     }
 
     /** CW-A3：同上下文换输入（尾链/预算重试的"增强输入"演进面复用叶协议）。 */
     public TaskCtx withInput(String nextInput) {
         return new TaskCtx(java.util.Objects.requireNonNull(nextInput, "input"), parentConfig, deadlineMs, depth,
-                cancelRegistry, unitThreadViews, unitResultSink, concurrencyGate);
+                cancelRegistry, unitThreadViews, unitResultSink, concurrencyGate, cancelled);
     }
 
     /** CW-A5：注入全树共享并发预算（maxConcurrency<=0 返回 this=不限）。 */
@@ -103,7 +109,7 @@ public final class TaskCtx {
             return this;
         }
         return new TaskCtx(input, parentConfig, deadlineMs, depth, cancelRegistry,
-                unitThreadViews, unitResultSink, new java.util.concurrent.Semaphore(maxConcurrency, true));
+                unitThreadViews, unitResultSink, new java.util.concurrent.Semaphore(maxConcurrency, true), cancelled);
     }
 
     /** CW-A5：并发预算信号量读取面（可 null）。 */
@@ -121,9 +127,16 @@ public final class TaskCtx {
         return unitThreadViews;
     }
 
+    /** CX-H8：全树是否已被取消（cancelAll() 置位；child()/with* 共享同一标记）。 */
+    public boolean isCancelled() {
+        return cancelled.get();
+    }
+
     /** E3 cancel-on-interrupt 面：对注册表全量 cancel(true)（registry=null 时 no-op）。
-     *  CJ-B1：宿主取消唯一入口——SupervisorGraphExecutor 内联取消循环已收敛至此。 */
+     *  CJ-B1：宿主取消唯一入口——SupervisorGraphExecutor 内联取消循环已收敛至此。
+     *  CX-H8：先置取消标记——正在等待并发预算的叶据此退出（见 LeafTask）。 */
     public void cancelAll() {
+        cancelled.set(true);
         if (cancelRegistry != null) {
             for (CompletableFuture<?> f : new ArrayList<>(cancelRegistry)) {
                 f.cancel(true);

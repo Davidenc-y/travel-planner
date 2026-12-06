@@ -41,8 +41,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AttractionAdminService {
 
-    private static final Set<String> ALLOWED_TYPES =
-            Set.of("CULTURE", "NATURE", "FOOD", "SHOPPING", "FAMILY", "LEISURE");
+    /** CX-E2b：类型白名单单源退役硬编码 6 型 → TypeTaxonomy.loadDefault().codes()（新增型进 taxonomy 即放行，零代码）。 */
+    private final Set<String> ALLOWED_TYPES =
+            com.travel.common.geo.TypeTaxonomy.loadDefault().codes();
 
     private final AttractionMapper attractionMapper;
     private final AttractionMetricMapper metricMapper;
@@ -367,6 +368,29 @@ public class AttractionAdminService {
         }
     }
 
+    /** CX-F3b op6：字段消毒（null 直返；高危→40010 同 description 出码） */
+    private String requireClean(String value, String field, Attraction row) {
+        if (value == null) {
+            return row == null ? null : currentValueFor(row, field);
+        }
+        String sanitized = WebEnrichExtractor.checkExternalText(value);
+        if (sanitized == null) {
+            throw new BusinessException(ErrorCode.ADMIN_PATCH_INVALID.code(),
+                    "修改内容不合法: " + field + " 含高危内容");
+        }
+        return sanitized;
+    }
+
+    private String currentValueFor(Attraction row, String field) {
+        return switch (field) {
+            case "name" -> row.getName();
+            case "city" -> row.getCity();
+            case "district" -> row.getDistrict();
+            case "type" -> row.getType();
+            default -> null;
+        };
+    }
+
     /** 部分更新：null=不改；文本字段过 checkExternalText 消毒（高危→40010）。 */
     private void applyPatch(Attraction row, AttractionPatch p) {
         if (p.description() != null) {
@@ -377,10 +401,11 @@ public class AttractionAdminService {
             }
             row.setDescription(sanitized);
         }
-        if (p.name() != null) row.setName(p.name());
-        if (p.city() != null) row.setCity(p.city());
-        if (p.district() != null) row.setDistrict(p.district());
-        if (p.type() != null) row.setType(p.type());
+        // CX-F3b op6：管理端自由文本四字段同 description 判例消毒（高危→40010；空值跳过）
+        row.setName(requireClean(p.name(), "name", row));
+        row.setCity(requireClean(p.city(), "city", row));
+        row.setDistrict(requireClean(p.district(), "district", row));
+        row.setType(requireClean(p.type(), "type", row));
         if (p.lat() != null) row.setLat(p.lat());
         if (p.lng() != null) row.setLng(p.lng());
         if (p.address() != null) row.setAddress(p.address());

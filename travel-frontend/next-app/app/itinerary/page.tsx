@@ -9,6 +9,7 @@ import { itineraryApi, getErrorMessage } from '@/lib/api';
 import { ITINERARY_STATUS, ITINERARY_POLL_INTERVAL_MS, PAGE_SIZE_OPTIONS } from '@/lib/constants';
 import { useAuth } from '@/lib/auth-context';
 import { useApiQuery } from '@/lib/use-api-query';
+import { usePolling } from '@/hooks/use-polling';
 import type { DialogOriginRect } from '@/components/ui/dialog';
 import type { ItineraryResponse, PageResult } from '@/types';
 import { decodeItineraryQuery } from '@/lib/url-guard';
@@ -104,39 +105,22 @@ function ItineraryListContent() {
   }, [userId, isAuthenticated, mounted]);
 
   // M6-54：存在生成中（GENERATING）的行程时自动轮询刷新（3s），生成完成后停止；
-  // B3/PE-05（F-26）：页面不可见（切后台标签）时暂停轮询，回归可见时立即刷新一次
-  useEffect(() => {
-    if (!data) return undefined;
-    const hasGenerating =
-      data.list?.some((i) => i.status === ITINERARY_STATUS.GENERATING) ?? false;
-    if (!hasGenerating) return undefined;
-
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const schedule = () => {
-      timer = setTimeout(() => {
-        refetch();
-      }, ITINERARY_POLL_INTERVAL_MS);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      } else if (!timer) {
-        refetch();
-      }
-    };
-    if (document.visibilityState === 'visible') {
-      schedule();
-    }
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      if (timer) clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, page, pageSize]);
+  // B3/PE-05（F-26）：隐藏暂停/可见补一轮——CX-D7b 收编 usePolling（隐藏跳过口径同
+  // D2 QuotaBadge）；enabled=hasGenerating 翻假即 effect 清理停轮（原"完成即停"等价）。
+  // 登记：usePolling 启用时先跑一轮（原实现首查后等 3s 才首轮）——启用瞬间的即取
+  // 属 usePolling 标准语义（task-poller 同款），行为增强面。
+  const hasGenerating =
+    data?.list?.some((i) => i.status === ITINERARY_STATUS.GENERATING) ?? false;
+  const hasGeneratingRef = useRef(hasGenerating);
+  hasGeneratingRef.current = hasGenerating;
+  usePolling(
+    useCallback(async () => {
+      refetch(); // useApiQuery.refetch 内部自守卫（错误置 error 态不外抛）
+      return !hasGeneratingRef.current; // 供 until 形参面（此处以 enabled 翻假停轮为主）
+    }, [refetch]),
+    ITINERARY_POLL_INTERVAL_MS,
+    { enabled: hasGenerating },
+  );
 
   // B3（04 §4.4，F-08）：原生 confirm → useConfirm（文案保留原语义）
   const handleDelete = async (id: number) => {

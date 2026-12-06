@@ -54,7 +54,9 @@ import { SessionListSidebar } from '@/components/chat/panels/session-list-sideba
 // 写点=handleSelectSession/onEnterSelect/createSession 成功；清点=handleNewSession/
 // handleCloseSession 当前会话；恢复=初始化器直读（uid 已知且匹配）+loadSessions 后
 // 校验（sid∈sessions 否则清键）。uid 不符不恢复（会话 id 不入分享链接/history——裁决记录）。
-const ACTIVE_SESSION_KEY = 'travel.chat.activeSession';
+import { ACTIVE_SESSION_KEY, LAST_SENT_ANCHOR_KEY, LAST_SENT_MODEL_KEY } from '@/lib/storage-keys';
+import { POLL_MS } from '@/lib/constants';
+import { prefersReducedMotion } from '@/lib/prefers-reduced-motion';
 
 function readActiveSession(): { sid: string; uid: string | number | null } | null {
   if (typeof window === 'undefined') return null;
@@ -185,13 +187,13 @@ function ChatContent() {
   const { data: chatModels } = useApiQuery<ModelOption[]>(
     useCallback(() => modelApi.list().then((res) => res.data.data || []), []),
     [],
-    { cacheKey: 'chat:models', staleMs: 600_000 });
+    { cacheKey: 'chat:models', staleMs: POLL_MS.modelList });
   const [modelSwitchNotice, setModelSwitchNotice] = useState<{ from: string; to: string; sid: string } | null>(null);
   const modelSwitchTimerRef = useRef<number | undefined>(undefined);
   const lastSentModelRef = useRef<Record<string, string>>({});
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('travel.chat.lastSentModel');
+      const saved = localStorage.getItem(LAST_SENT_MODEL_KEY);
       if (saved) lastSentModelRef.current = JSON.parse(saved) as Record<string, string>;
     } catch {
       // localStorage 不可用=判据空（本轮不弹横幅，零行为差异）
@@ -203,7 +205,7 @@ function ChatContent() {
   const writeLastSentModel = useCallback((sid: string, model: string) => {
     lastSentModelRef.current = { ...lastSentModelRef.current, [sid]: model };
     try {
-      localStorage.setItem('travel.chat.lastSentModel', JSON.stringify(lastSentModelRef.current));
+      localStorage.setItem(LAST_SENT_MODEL_KEY, JSON.stringify(lastSentModelRef.current));
     } catch {
       // 持久化失败=仅内存判据（本轮内仍连续）
     }
@@ -273,7 +275,7 @@ function ChatContent() {
   const lastSentAnchorRef = useRef<Record<string, number[]>>({});
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('travel.chat.lastSentAnchor');
+      const saved = localStorage.getItem(LAST_SENT_ANCHOR_KEY);
       if (saved) lastSentAnchorRef.current = JSON.parse(saved) as Record<string, number[]>;
     } catch {
       // localStorage 不可用=判据空（发送时按空基线处理，首次成功发送静默登记）
@@ -282,7 +284,7 @@ function ChatContent() {
   const writeLastSentAnchor = useCallback((sid: string, ids: number[]) => {
     lastSentAnchorRef.current = { ...lastSentAnchorRef.current, [sid]: ids };
     try {
-      localStorage.setItem('travel.chat.lastSentAnchor', JSON.stringify(lastSentAnchorRef.current));
+      localStorage.setItem(LAST_SENT_ANCHOR_KEY, JSON.stringify(lastSentAnchorRef.current));
     } catch {
       // 仅内存判据
     }
@@ -406,8 +408,7 @@ function ChatContent() {
       return;
     }
     if (nearBottomRef.current) {
-      const reduced = typeof window !== 'undefined'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reduced = prefersReducedMotion();
       el.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
     }
   }, [messages, sending]);
@@ -509,7 +510,12 @@ function ChatContent() {
   const loadHistory = async (sid: string) => {
     historySidRef.current = sid;
     try {
-      const res = await chatApi.getHistory(sid);
+      // CX-D2：历史与中断首查并行发起（中断首查不再串行等待历史返回）；
+      // 消费顺序保持：先做 history 三重守卫与 setMessages，再处理 interrupted
+      // 结果（同样过守卫），兜底轮询启动条件在两者都到达后判定。
+      const histPromise = chatApi.getHistory(sid);
+      const turnPromise = chatApi.getLatestInterruptedTurn(sid);
+      const res = await histPromise;
       if (historySidRef.current !== sid || currentSessionRef.current !== sid) return;
       // M6-59：新建会话已乐观显示用户消息——消费标记并跳过覆盖（响应被本次消费）
       if (freshSessionRef.current === sid) {
@@ -520,7 +526,7 @@ function ChatContent() {
       setMessages(res.data.data || []);
       // M6-47：刷新/切会话后恢复重试入口——浏览器刷新不会触发 handleStop
       // （无本地 key），统一由后端按"INTERRUPTED + 断点存在"权威查询
-      chatApi.getLatestInterruptedTurn(sid)
+      turnPromise
         .then((statusRes) => {
           if (historySidRef.current !== sid || currentSessionRef.current !== sid) return;
           const d = statusRes.data.data;
@@ -866,6 +872,7 @@ function ChatContent() {
       if (code === ERROR_CODE.MODEL_NOT_FOUND) {
         toast.error('所选模型不可用，已切换回智能默认');
         setModelSwitchNotice(null); // CT-B1：防"已切换到 B"横幅与"B 不可用已回退"toast 并存
+        modelApi.invalidate(); // CX-D9：清单缓存先失效——TTL 内 list() 会取回含新注册表的最新清单
         modelPref.select('');
         return;
       }

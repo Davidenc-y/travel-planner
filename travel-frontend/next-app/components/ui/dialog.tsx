@@ -31,6 +31,10 @@ export interface DialogProps {
   className?: string;
   /** 无关闭按钮（如确认框用底部按钮组） */
   hideClose?: boolean;
+  /** CX-D4：关闭门槛（仅约束 Esc/遮罩点击/× 的 requestClose 路径；底部按钮直调
+   *  onClose 不受限）。返回 false=拒绝本次关闭（面板保持原样，无退出动画）——
+   *  用于"有未保存编辑时 Esc 不关"（原手写弹窗不支持 Esc/遮罩关闭的语义保持）。 */
+  beforeClose?: () => boolean;
   ariaLabel?: string;
   /** C5：Container Transform 起始矩形（触发元素 getBoundingClientRect）；不传走默认 pop-in */
   originRect?: DialogOriginRect | null;
@@ -45,7 +49,7 @@ function flipTransform(final: DOMRect, origin: DialogOriginRect): string {
   return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
 }
 
-export function Dialog({ open, onClose, children, className, hideClose, ariaLabel, originRect }: DialogProps) {
+export function Dialog({ open, onClose, children, className, hideClose, beforeClose, ariaLabel, originRect }: DialogProps) {
   const [render, setRender] = useState(open);
   const [closing, setClosing] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -57,6 +61,7 @@ export function Dialog({ open, onClose, children, className, hideClose, ariaLabe
 
   const requestClose = useCallback(() => {
     if (closing) return;
+    if (beforeClose && !beforeClose()) return; // CX-D4：门槛拒绝=面板保持，无动画
     const useCTNow = !!originRect && !!panelRef.current && !closing;
     setClosing(true);
     if (useCTNow && originRect) {
@@ -84,7 +89,7 @@ export function Dialog({ open, onClose, children, className, hideClose, ariaLabe
       setClosing(false);
       onClose();
     }, EXIT_MS);
-  }, [closing, onClose, originRect]);
+  }, [closing, onClose, originRect, beforeClose]);
 
   // open 状态同步 DOM 存在；打开时锁滚动并记录/聚焦
   useEffect(() => {

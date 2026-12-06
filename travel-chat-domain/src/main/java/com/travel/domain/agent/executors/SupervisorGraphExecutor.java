@@ -207,7 +207,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             java.util.function.BiConsumer<String, String> thinkingSink,
             TurnScope scope) throws Exception {
         java.util.function.BiConsumer<String, String> sink = thinkingSink == null ? NOOP_SINK : thinkingSink;
-        log.info("开始执行行程规划: input={}, userId={}", userInput, userId);
+        log.info("开始执行行程规划: input={}, userId={}", com.travel.common.util.LogHash.of(userInput), userId);   // CX-B6（S-15）：原文收敛 len/hash
         long start = System.currentTimeMillis();
         CompletableFuture<Optional<OverAllState>> future = null;
         // M6-42：阻塞路径取消令牌（null 兼容；入口先检查，取消后不再发起新调用）
@@ -223,7 +223,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         if (model != null && !model.isBlank()) {
             log.info("[ModelRoute] 阻塞图请求级模型: requestId={}, model={}", requestId, model);
         } else {
-            log.warn("[ModelRoute] 阻塞图请求级模型为空，将使用角色默认 main: requestId={}",
+            // CX-B3：请求级缺省=常态路径，原 WARN 降噪为 DEBUG
+            log.debug("[ModelRoute] 阻塞图请求级模型为空，将使用角色默认 main: requestId={}",
                     requestId);
         }
         // M8-9m：短路作用域优先轮次 key（图流重试复用），缺失回退 requestId（Z-4d 2/2：推导单点化基类）
@@ -608,7 +609,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                                 1,
                                 workflowProperties != null
                                         ? workflowProperties.getTask().getMaxDepth() : 2,
-                                parallelMaxFanout,
+                                resolveFanout(), // CX-H8：扇出单源（业务键显式配置优先，否则框架键）
                                 workflowProperties != null
                                         ? workflowProperties.getTask().getMaxTotalLeaves()
                                         : com.agentic.framework.workflow.config.AgenticWorkflowProperties.Task.defaultMaxTotalLeaves())
@@ -882,16 +883,26 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         this.budgetRetryFeedbackTemplate = template;
     }
 
-    /** CR-B2：扇出帽（ParallelTask 4 参构造守卫用；Agent=bean 真 @Value 下传=AR-1 同款；
-     *  字段默认 8=CO-E4 框架常量同值，生产扇出 2<帽=守卫零触发零行为；本类 new 构造
-     *  @Value 永不注入=注解仅作文档（CM-audit3 判例）。 */
-    @org.springframework.beans.factory.annotation.Value(
-            "${travel.chat.supervisor.parallel-max-fanout:8}")
-    private volatile int parallelMaxFanout = 8;
+    /** CR-B2：扇出帽（ParallelTask 构造守卫用；Agent=bean 经 setter 下传=AR-1 同款；本类 new 构造，
+     *  不加 @Value（注入永不发生——CM-audit3 判例））。
+     *  CX-H8：缺省 -1=未显式配置——取框架键 agentic.workflow.task.max-fanout（见 {@link #resolveFanout()}）。 */
+    private volatile int parallelMaxFanout = -1;
 
     /** CR-B2：扇出帽真接线面（AR-1 同款）。 */
     public void setParallelMaxFanout(int maxFanout) {
         this.parallelMaxFanout = maxFanout;
+    }
+
+    /** CX-H8：扇出单源——业务键显式配置（>0）优先；未配置（-1）取框架键
+     *  {@code agentic.workflow.task.max-fanout}（缺省 8）。两键现网均无载体 → 解析为框架缺省 8 = 历史值。
+     *  公开读取面（管理端/测试可观测当前生效的扇出帽）。 */
+    public int resolveFanout() {
+        if (parallelMaxFanout > 0) {
+            return parallelMaxFanout;
+        }
+        return workflowProperties != null
+                ? workflowProperties.getTask().getMaxFanout()
+                : com.agentic.framework.workflow.config.AgenticWorkflowProperties.Task.defaultMaxFanout();
     }
 
     /**

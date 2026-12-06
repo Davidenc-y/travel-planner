@@ -21,6 +21,11 @@ public class ItineraryPromptGuard {
     @Value("${travel.planning.prompt-guard.enabled:true}")
     private boolean enabled;
 
+    /** CX-F3b op8：围栏开关联通闸（原硬编码 true；与其它守卫入口同闸键形态。
+     *  初值 true=与 @Value 缺省一致——直构测试无 Spring 注入时保持围栏开启原语义） */
+    @Value("${travel.guard.user-fence.enabled:true}")
+    private boolean userFenceEnabled = true;
+
     public ItineraryPromptGuard(com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer) {
         this.contentSanitizer = contentSanitizer;
     }
@@ -38,6 +43,6 @@ public class ItineraryPromptGuard {
             log.warn("[ItineraryPromptGuard] 消毒收缩超 10%: before={}, after={}",
                     composed.length(), sanitized.length());
         }
-        return UserFence.wrap(true, sanitized);
+        return UserFence.wrap(userFenceEnabled, sanitized);
     }
 }

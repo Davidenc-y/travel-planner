@@ -134,6 +134,11 @@ import os, sys, collections
 fail = 0
 EXEMPT_DENSITY = set()  # BK-9：com.travel.common.entity 条目删（BH-11 拆 7 子包后根空=过期）
 EXEMPT_DENSITY.add('com.travel.domain.pipeline')  # CJ-gateA：15(批前)+4(CJ-B3/B5 方案白名单①授权新建 ChatPipelineStep/Context/RouteOutcome/Orchestrator)=19 超限——在册豁免机制启用（entity=16 先例同族），拆包裁决=审计段
+EXEMPT_DENSITY.add('com.agentic.framework.core.content')  # CX-A1 在册豁免（拆包无行为收益）
+EXEMPT_DENSITY.add('com.travel.planning.controller')  # CX-A1 在册豁免（拆包无行为收益）
+EXEMPT_DENSITY.add('com.travel.planning.service.itinerary')  # CX-A1 在册豁免（拆包无行为收益）
+EXEMPT_DEPTH = set()
+EXEMPT_DEPTH.add('com.travel.knowledge.rag.service.route')  # CX-A1 在册豁免（拆包无行为收益）
 for m in sorted(os.listdir('.')):
     j = os.path.join(m, 'src', 'main', 'java')
     if not os.path.isdir(j):
@@ -156,7 +161,7 @@ for m in sorted(os.listdir('.')):
         if not root_len:
             continue
         depth = len(segs) - root_len
-        if depth > (3 if framework else 2):
+        if depth > (3 if framework else 2) and rel.replace('/', '.') not in EXEMPT_DEPTH:
             print('E-76 depth violation in %s: %s (%d levels)' % (m, rel, depth)); fail = 1
         if n > 15 and rel.replace('/', '.') not in EXEMPT_DENSITY:
             print('E-78 density violation in %s: %s=%d' % (m, rel, n)); fail = 1
@@ -206,6 +211,15 @@ e87_violations=$(grep -rnE "Executors\.new|new ScheduledThreadPoolExecutor|new T
 e87_n=$(printf '%s' "$e87_violations" | grep -c . || true)
 [ "$e87_n" -eq 0 ] || { echo "E-87 executor violation: $e87_n"; printf '%s\n' "$e87_violations"; FAIL=1; }
 echo "E-87 gate: main-code executor construction outside AgenticExecutors=0"
+
+# CX-H6（D11）：公共池逃逸精确守卫——主代码（框架+业务）禁用 ForkJoinPool.commonPool() 与 parallelStream()
+#   （公共池不可观测、不受 ExecutorRegistry 纳管、无关任务互相挤占；命名执行器一律经 AgenticExecutors）。
+#   只收精确字面模式，注释行不计；"无 executor 的 *Async(" 这类启发式不入库（跨行/尾参必误报），
+#   改由线程名行为锁测试承担（ChatBudgetStepExecutorTest 等四类）。
+e87b_violations=$(grep -rnE "ForkJoinPool\.commonPool\(\)|\.parallelStream\(\)" --include="*.java" agentic-framework-*/src/main travel-*/src/main 2>/dev/null | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
+e87b_n=$(printf '%s' "$e87b_violations" | grep -c . || true)
+[ "$e87b_n" -eq 0 ] || { echo "E-87 common-pool violation: $e87b_n"; printf '%s\n' "$e87b_violations"; FAIL=1; }
+echo "E-87 gate: commonPool/parallelStream in main code=0 (CX-H6)"
 
 # E-94（BK-7）：com.agentic.* 禁业务前缀类名（Itinerary/Attraction/Trip/Travel/Destination；Chat* 按 Spring AI 官方词表豁免）。
 e94_violations=$(find agentic-framework-*/src/main -name "*.java" 2>/dev/null | grep -E "/(Itinerary|Attraction|Trip|Travel|Destination)[A-Za-z]*\.java$" || true)
@@ -258,15 +272,18 @@ echo "E-100 gate: framework main-code travel literals outside whitelist=0 (BM-1;
 # ⑬ E-101 metadata 中性守卫（BM-2 2026-10-12）：additional-spring-configuration-metadata.json
 #   禁 travel 键"活描述"条目——旧键条目仅存 deprecation 形态（reason 必备，replacement 可选
 #   但声明则须指向 json 内在案的 agentic 键）；叠键（rag.rag 等）零容忍。python 单进程。
+#   CX-H9（2026-12-06）：活 travel 条目规则只管框架模块——业务模块的元数据天然就是 travel.* 键
+#   （travel-common 承载批新增业务键）；replacement/叠键两项仍对全部模块生效。
 python - <<'PYEOF' || FAIL=1
 import json, sys, glob
 bad = []
 for path in sorted(glob.glob('*/src/main/resources/META-INF/additional-spring-configuration-metadata.json')):
     d = json.load(open(path, encoding='utf-8'))
     names = {x.get('name') for x in d.get('properties', [])}
+    framework_file = path.replace(chr(92), '/').split('/')[0].startswith('agentic-framework-')
     for x in d.get('properties', []):
         n = x.get('name', '')
-        if 'travel' in n and 'deprecation' not in x:
+        if framework_file and 'travel' in n and 'deprecation' not in x:
             bad.append(f'{path}: live travel entry {n}')
         dep = x.get('deprecation') or {}
         repl = dep.get('replacement')
@@ -279,6 +296,319 @@ for b in bad:
 sys.exit(1 if bad else 0)
 PYEOF
 echo "E-101 gate: metadata live travel entries=0 + replacement targets resolvable + no doubled keys (BM-2)"
+
+# ⑬b E-146 元数据 parity 门禁（CX-H9 2026-12-06）：additional-spring-configuration-metadata.json 的每个条目
+#   必须对应真实配置面——① 命中某 @ConfigurationProperties 前缀的条目：相对路径须能在该属性类
+#   （含嵌套静态类/List 元素/Map 值/同模块父类）上按松散命名解析到字段，且声明了 type 时须与字段类型一致；
+#   ② 其余条目=手工键（@Value/Environment/Binder 读）：键名须以字面量出现在模块 main 代码里。
+#   带 deprecation 的旧键条目放行。框架模块只在本模块内解析；业务模块（元数据集中在 travel-common）
+#   在全部业务模块内解析。量具自检不过=本门 FAIL（量具坏了不许报绿）。
+python - <<'PYEOF' || FAIL=1
+import glob, io, json, os, re, sys
+
+CLASS_OPEN = re.compile(r'\b(?:class|record)\s+(\w+)[^{;]*\{')
+TOKEN = re.compile(r'\b(?:class|record)\s+(\w+)[^{;]*\{|\{|\}')
+FIELD = re.compile(r'(?:private|protected|public)\s+(?!static)(final\s+)?([\w.<>\[\],?\s]+?)\s+(\w+)\s*(?:=[^;]*)?;')
+PROP_PREFIX = re.compile(r'@ConfigurationProperties\(\s*(?:prefix\s*=\s*)?"([^"]+)"')
+EXTENDS = re.compile(r'\bclass\s+(\w+)[^{]*?\bextends\s+(\w+)')
+# 手工绑定点：Binder.bind(\"前缀\", Bindable.of(类.class)) / bind(\"前缀\", 类.class)——无注解的纯载体类（如 GuardProperties）
+BIND_SITE = re.compile(r'\.bind\(\s*\"([\w.\-]+)\"\s*,\s*(?:Bindable\.of\(\s*)?([\w.]+)\.class')
+SIMPLE = {'String': 'java.lang.String', 'Boolean': 'java.lang.Boolean', 'Integer': 'java.lang.Integer',
+          'Long': 'java.lang.Long', 'Double': 'java.lang.Double', 'Float': 'java.lang.Float',
+          'Short': 'java.lang.Short', 'boolean': 'java.lang.Boolean', 'int': 'java.lang.Integer',
+          'long': 'java.lang.Long', 'double': 'java.lang.Double', 'float': 'java.lang.Float'}
+
+
+def lex(src):
+    """单遍字符串感知分词 → (plain: 注释抹空、字面量保留；skel: 注释与字面量都抹空)。两视图等长逐位对齐。"""
+    plain, skel, i, n = [], [], 0, len(src)
+    while i < n:
+        if src.startswith('"""', i) or src.startswith("'''", i):
+            q = src[i:i + 3]
+            j = src.find(q, i + 3)
+            j = n if j < 0 else j + 3
+            seg = src[i:j]
+            plain.append(seg)
+            skel.append(re.sub(r'[^\n]', ' ', seg))
+            i = j
+        elif src[i] in ('"', "'"):
+            c, j = src[i], i + 1
+            while j < n and src[j] != c and src[j] != '\n':
+                j += 2 if src[j] == '\\' else 1
+            j = min(j + 1, n)
+            seg = src[i:j]
+            plain.append(seg)
+            skel.append(re.sub(r'[^\n]', ' ', seg))
+            i = j
+        elif src.startswith('//', i):
+            j = src.find('\n', i)
+            j = n if j < 0 else j
+            blank = ' ' * (j - i)
+            plain.append(blank)
+            skel.append(blank)
+            i = j
+        elif src.startswith('/*', i):
+            j = src.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            blank = re.sub(r'[^\n]', ' ', src[i:j])
+            plain.append(blank)
+            skel.append(blank)
+            i = j
+        else:
+            plain.append(src[i])
+            skel.append(src[i])
+            i += 1
+    return ''.join(plain), ''.join(skel)   # 不折叠空白：两视图须逐位对齐
+
+
+def camel(seg):
+    parts = re.split(r'[-_]', seg)
+    return parts[0] + ''.join(p[:1].upper() + p[1:] for p in parts[1:])
+
+
+def head(t):
+    return t.split('<')[0].split('.')[-1] if t else None
+
+
+def norm(t):
+    t = head(t or '')
+    return SIMPLE.get(t, t)
+
+
+COND_ANNOT = re.compile(r'@ConditionalOnProperty\(([^)]*)\)')
+
+
+def conditional_keys(plain):
+    """@ConditionalOnProperty(prefix="p", name="a" / name={"a","b"}) 合成的键=prefix+name（仅字面量属性可合成）。
+    条件注解里的键既非属性类字段也非整串键面字面量，须单独认可（如 agentic.lock.redisson.enabled）。"""
+    keys = []
+    for m in COND_ANNOT.finditer(plain):
+        args = m.group(1)
+        pm = re.search(r'prefix\s*=\s*"([^"]*)"', args)
+        nm = re.search(r'name\s*=\s*(\{[^}]*\}|"[^"]*")', args)
+        if not nm:
+            continue
+        names = re.findall(r'"([^"]*)"', nm.group(1))
+        for n in names:
+            keys.append((pm.group(1) + '.' + n) if pm and pm.group(1) else n)
+    return keys
+
+
+def parse(plain, skel):
+    """→ (props: 前缀→{类名}, classes: 类名→{字段:类型}, parents: 子类→父类)。
+    前缀取自 plain（字面量保留）；类与字段取自 skel（两视图等长逐位对齐）。
+    字段按出现位置归属到当时栈顶最近的具名类（单遍：字段登记先于其后的下一个花括号记号）。"""
+    props, classes, parents = {}, {}, {}
+    for m in PROP_PREFIX.finditer(plain):
+        cm = CLASS_OPEN.search(skel, m.end(), m.end() + 300)
+        if cm:
+            props.setdefault(m.group(1), set()).add(cm.group(1))
+    stack, fields = [], FIELD.finditer(skel)
+    pending = next(fields, None)
+    for tok in TOKEN.finditer(skel):
+        while pending is not None and pending.start() < tok.start():
+            cur = next((c for c, _ in reversed(stack) if c), None)
+            if cur:
+                classes.setdefault(cur, {})[pending.group(3)] = pending.group(2).strip()
+            pending = next(fields, None)
+        if tok.group(0) == '}':
+            if stack:
+                stack.pop()
+            continue
+        stack.append((tok.group(1), tok.end()))         # 具名类/记录带名；其余花括号占位
+    for em in EXTENDS.finditer(skel):
+        parents[em.group(1)] = em.group(2)
+    for bm in BIND_SITE.finditer(plain):                  # 手工绑定的前缀同样按属性路径解析
+        cls = bm.group(2).split('.')[-1]
+        if cls in classes:
+            props.setdefault(bm.group(1), set()).add(cls)
+    return props, classes, parents
+
+
+def field_of(cls, name, classes, parents):
+    """在本类及同模块父类链上按名找字段。"""
+    seen = set()
+    while cls and cls not in seen:
+        seen.add(cls)
+        if name in classes.get(cls, {}):
+            return classes[cls][name]
+        cls = parents.get(cls)
+    return None
+
+
+def resolve(name, prefix, cls, classes, parents):
+    """沿相对路径在属性类上下钻；返回 (末段字段类型, 错误)。
+    段形态：kebab 名 / 名后缀 [*]（List 元素）/ 独立 [*] 段 / Map 之后的任意键名。"""
+    rel = name[len(prefix):].lstrip('.').split('.')
+    cur, typ = cls, None
+    for idx, raw in enumerate(rel):
+        last = idx == len(rel) - 1
+        if raw.startswith('['):                 # 独立 [*] 段：上一段已是容器
+            m = re.match(r'[^<]*<\s*([\w.]+)', typ or '')
+            if head(typ) not in ('List', 'Collection', 'Set') or not m:
+                return None, '%s on non-collection %s' % (raw, typ)
+            if last:
+                return None, None               # 容器本身，类型不校验
+            cur, typ = m.group(1).split('.')[-1], None
+            if cur not in classes:
+                return None, 'element type %s is not a nested class in this module' % cur
+            continue
+        seg, elem = raw, False
+        em = re.search(r'\[[^\]]*\]$', raw)      # 名后缀 [*]：先取字段，再下钻元素
+        if em:
+            seg, elem = raw[:em.start()], True
+        if head(typ) == 'Map':                  # Map：本段=键名（任意），下钻值类型
+            m = re.match(r'[^<]*<[^,]+,\s*([\w.]+)', typ or '')
+            val = m.group(1).split('.')[-1] if m else None
+            if last:
+                return None, None
+            if val not in classes:
+                return None, 'map value type %s has no sub path' % val
+            cur, typ = val, None
+            continue
+        f = field_of(cur, camel(seg), classes, parents) if cur else None
+        if f is None:
+            return None, 'no property %r on %s' % (seg, cur)
+        typ = f
+        if elem:
+            m = re.match(r'[^<]*<\s*([\w.]+)', typ or '')
+            if head(typ) not in ('List', 'Collection', 'Set') or not m:
+                return None, '%s on non-collection %s' % (raw, typ)
+            if last:
+                return None, None
+            cur, typ = m.group(1).split('.')[-1], None
+            if cur not in classes:
+                return None, 'element type %s is not a nested class in this module' % cur
+            continue
+        if not last:
+            cur = head(typ)
+            if cur not in classes and cur not in ('List', 'Map'):
+                return None, 'property %r is scalar %s but has a sub path' % (seg, typ)
+    return typ, None
+
+
+def check_entry(entry, props, classes, parents, plain):
+    """返回 None=通过；否则违例说明。"""
+    name = entry.get('name', '')
+    prefix = next((p for p in sorted(props, key=len, reverse=True)
+                   if name == p or name.startswith(p + '.')), None)
+    if prefix is None:                              # 手工键：须以字面量出现在 main 代码
+        key = name.replace('[*]', '')
+        if ('"${%s' % key) in plain or ('"%s"' % key) in plain:
+            return None
+        return 'neither a property path nor a key literal in main code'
+    errs = []
+    for cls in sorted(props[prefix]):
+        typ, err = resolve(name, prefix, cls, classes, parents)
+        declared = entry.get('type')
+        if err is None and declared and typ is not None and norm(declared) != norm(typ):
+            err = 'type %s but field is %s' % (declared, typ)
+        if err is None:
+            return None
+        errs.append(err)
+    key = name.replace('[*]', '')                         # 属性前缀之下但不走属性类：按手工键兜底
+    if ('"${%s' % key) in plain or ('"%s"' % key) in plain:
+        return None
+    return errs[0] + '; and no key literal in main code'
+
+
+# ---- 量具自检 ----
+SAMPLE_PLAIN, SAMPLE_SKEL = lex('''
+@ConfigurationProperties(prefix = "x.y")
+public class P extends Base {
+    private boolean on = true;
+    private int limit = 3;
+    private Nested nested = new Nested();
+    private java.util.List<Nested> items = new ArrayList<>();
+    private java.util.Map<String, Nested> byName = new LinkedHashMap<>();
+    private java.util.Map<String, String> tags = new LinkedHashMap<>();
+    private String tricky = "} { \\" { ";   // 字面量里的花括号与 // 不得干扰
+    public long getLimit() { return limit; }
+    public static class Nested { private String name = ""; private long timeoutMs = 5; }
+    interface Inner { int X = 1; }
+}
+class Base { protected long inheritedMs = 9; }
+@ConditionalOnProperty(prefix = "x.c", name = {"on", "off"}) class C { void f() { System.getProperty("${x.z.manual:1}"); String k = "x.z.whole"; /* x.z.inComment */ } }
+''')
+SAMPLES = [
+    ({'name': 'x.y.on', 'type': 'java.lang.Boolean'}, None),
+    ({'name': 'x.y.limit', 'type': 'java.lang.String'}, 'type'),
+    ({'name': 'x.y.nested.name', 'type': 'java.lang.String'}, None),
+    ({'name': 'x.y.items[*].timeout-ms', 'type': 'java.lang.Long'}, None),
+    ({'name': 'x.y.by-name.foo.timeout-ms', 'type': 'java.lang.Long'}, None),
+    ({'name': 'x.y.tags.anything', 'type': 'java.lang.String'}, None),
+    ({'name': 'x.y.inherited-ms', 'type': 'java.lang.Long'}, None),
+    ({'name': 'x.y.missing'}, 'no property'),
+    ({'name': 'x.y.nested.missing'}, 'no property'),
+    ({'name': 'x.y.on.child'}, 'sub path'),
+    ({'name': 'x.y.nested.items'}, 'no property'),
+    ({'name': 'x.z.manual'}, None),
+    ({'name': 'x.z.whole'}, None),
+    ({'name': 'x.z.absent'}, 'neither'),
+    ({'name': 'x.z.inComment'}, 'neither'),
+    ({'name': 'x.c.on'}, None),                   # 条件注解合成键
+    ({'name': 'x.c.missing'}, 'neither'),
+]
+SAMPLE_PLAIN = SAMPLE_PLAIN + ' ' + ' '.join('"%s"' % k for k in conditional_keys(SAMPLE_PLAIN))
+props, classes, parents = parse(SAMPLE_PLAIN, SAMPLE_SKEL)
+bad = []
+for entry, want in SAMPLES:
+    got = check_entry(entry, props, classes, parents, SAMPLE_PLAIN)
+    if (got is None) != (want is None) or (want and want not in (got or '')):
+        bad.append('%s -> %r (want %r)' % (entry['name'], got, want))
+for b in bad:
+    print('E-146 self-check mismatch:', b)
+print('E-146 self-check: samples=%d mismatch=%d' % (len(SAMPLES), len(bad)))
+if bad:
+    sys.exit(1)
+
+# ---- 实扫 ----
+def modules(pattern):
+    return sorted(d for d in glob.glob(pattern) if os.path.isdir(os.path.join(d, 'src', 'main', 'java')))
+
+
+framework, business = modules('agentic-framework-*'), modules('travel-*')
+
+
+def read(d):
+    plain, skel = [], []
+    for p in glob.glob(os.path.join(d, 'src', 'main', 'java', '**', '*.java'), recursive=True):
+        a, b = lex(io.open(p, encoding='utf-8', errors='replace').read())
+        plain.append(a)
+        skel.append(b)
+    plain_text = ' '.join(plain) + ' ' + ' '.join('"%s"' % k for k in conditional_keys(' '.join(plain)))
+    return plain_text, ' '.join(skel)
+
+texts = {d: read(d) for d in framework + business}
+parsed = {d: parse(*texts[d]) for d in texts}
+merged_business = (
+    {k: v for d in business for k, v in parsed[d][0].items()},
+    {k: v for d in business for k, v in parsed[d][1].items()},
+    {k: v for d in business for k, v in parsed[d][2].items()},
+    ' '.join(texts[d][0] for d in business))
+viol, checked = [], 0
+for path in sorted(glob.glob('*/src/main/resources/META-INF/additional-spring-configuration-metadata.json')):
+    mod = path.split(os.sep)[0]
+    if mod not in parsed:
+        continue
+    if mod.startswith('travel-'):
+        props, classes, parents, plain = merged_business
+    else:
+        props, classes, parents = parsed[mod]
+        plain = texts[mod][0]
+    for entry in json.load(io.open(path, encoding='utf-8')).get('properties', []):
+        if entry.get('deprecation'):
+            continue
+        checked += 1
+        err = check_entry(entry, props, classes, parents, plain)
+        if err:
+            viol.append('%s: %s (%s)' % (path, entry.get('name'), err))
+for v in viol:
+    print('E-146 metadata parity violation:', v)
+print('E-146 gate: metadata entries checked=%d viol=%d (framework modules=%d business modules=%d)'
+      % (checked, len(viol), len(framework), len(business)))
+sys.exit(1 if (viol or checked < 50) else 0)
+PYEOF
 
 # ⑭ BM-6 死类双零扫描（BN 闸门 R4 硬门化 2026-10-13：report-only→FAIL-gate）：
 #   R7 双零=Java 引用+资源 FQCN 联查；字符串注册面（spring.factories/AutoConfiguration.imports/
@@ -442,32 +772,156 @@ print(f"E-111 gate: isQuotaLike method-body 429-literal check={len(violations)} 
 sys.exit(1 if violations else 0)
 PYEOF
 
-# E-145（CF-D4）：业务 main 树 @Value agentic.* 读取白名单冻结（九文件，R3-3 复核嵌入）——
-#   新增未登记=FAIL；agentic.namespace 读属白名单内正当面（文件级白名单覆盖）；
-#   框架侧零变化。扫描面=八业务模块 src/main 显式路径（junction 复制面不入，repo 根递归判例）。
-E145_ALLOW="GuardDomainConfig:SupervisorResultLedger:SupervisorRouteHandler:HydeQueryRewriter:LlmQueryExpander:ChatBreakpointStore:UserServiceImpl:AccessTokenBlacklistService:ReactiveJwtAuthFilter"
-e145_violations=""
-for m in travel-chat-domain travel-knowledge travel-memory travel-planning travel-stream-gateway travel-crawl travel-common; do
-  while IFS= read -r f; do
-    base=$(basename "$f" .java)
-    case ":$E145_ALLOW:" in
-      *":$base:"*) ;;  # 白名单在册
-      *) e145_violations="$e145_violations$f"$'
-' ;;
-    esac
-  done < <(grep -rlE '@Value\([^)]*agentic\.' "$m/src/main" --include="*.java" 2>/dev/null || true)
-done
-e145_n=$(printf '%s' "$e145_violations" | grep -c . || true)
-[ "$e145_n" -eq 0 ] || { echo "E-145 business agentic.* @Value outside nine-file whitelist: $e145_n"; printf '%s
-' "$e145_violations"; FAIL=1; }
-echo "E-145 gate: business agentic.* @Value whitelist=9 frozen files, violations=$e145_n (CF-D4 FAIL-gate)"
+# E-145（CF-D4 → CX-A1 扫描引擎重写 / CX-A2 白名单清零冻结 / CX 审计加固 2026-12-06）：业务 main 树禁止引用任何 agentic.* 键。
+#   CX-A1：① 兼容全限定 annotation.Value 写法（全限定写法亦计入） ② @Value( 与占位符跨行可匹配 ③ 先剥块注释/行注释再匹配。
+#   CX 审计加固（A 组审查盲区）：④ 字符串感知剥注释——原按 "//" 截行会把字面量里的 //、/* 当注释（URL/正则），
+#   同一行其后的真代码被吞；注释里的引号又会被当成字符串起点。⑤ 检测面从 @Value 扩到"整串即键"的 agentic.* 字面量
+#   （getProperty/bind/@ConditionalOnProperty/startsWith 等任意读取通道；提示文案=键名+空格说明，不受影响）。
+#   ⑥ 嵌套占位符（${travel.x:${agentic.y:1}}）原正则在首个 } 截断。⑦ 扫描面不再硬编码七模块，按文件系统取
+#   travel-*/src/main/java。⑧ 量具自检：内嵌样例的检出/放行须逐条符合预期，否则本门 FAIL（量具坏了不许报绿）。
+python - <<'PYEOF' || FAIL=1
+import glob, io, os, re, sys
+ALLOW = []   # CX-A2：白名单冻结为空——非空即 FAIL；重新加入任何文件=设计回退，须先改本注释并过评审
+# @Value 面：占位符内（含嵌套占位符）出现 agentic. 即命中
+VALUE = re.compile(r'@\s*(?:org\.springframework\.beans\.factory\.annotation\.)?Value\s*\(\s*(?:value\s*=\s*)?"\$\{([^"]*)"\s*\)')
+# 整串即键的字面量（任意读取通道）
+WHOLE_KEY = re.compile(r'"(agentic\.[A-Za-z0-9_.\-]+)"')
+
+
+def strip_comments(src):
+    """字符串感知地抹掉注释：注释换成等长空白（保留换行），字符串/字符/文本块原样保留。"""
+    out, i, n = [], 0, len(src)
+    while i < n:
+        if src.startswith('"""', i) or src.startswith("'''", i):
+            q = src[i:i + 3]
+            j = src.find(q, i + 3)
+            j = n if j < 0 else j + 3
+            out.append(src[i:j]); i = j
+        elif src[i] in ('"', "'"):
+            c, j = src[i], i + 1
+            while j < n and src[j] != c and src[j] != '\n':
+                j += 2 if src[j] == '\\' else 1
+            j = min(j + 1, n)
+            out.append(src[i:j]); i = j
+        elif src.startswith('//', i):
+            j = src.find('\n', i)
+            j = n if j < 0 else j
+            out.append(' ' * (j - i)); i = j
+        elif src.startswith('/*', i):
+            j = src.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            out.append(re.sub(r'[^\n]', ' ', src[i:j])); i = j
+        else:
+            out.append(src[i]); i += 1
+    return ''.join(out)
+
+
+def violations(code):
+    """返回 (是否 @Value 读 agentic 键, 整串即键字面量的行号列表)。"""
+    code = strip_comments(code)
+    by_value = any('agentic.' in m.group(1) for m in VALUE.finditer(code))
+    whole = []
+    for m in WHOLE_KEY.finditer(code):
+        whole.append(code.count('\n', 0, m.start()) + 1)
+    return by_value, whole
+
+
+# 量具自检：(样例, 期望 @Value 命中, 期望整串键命中数)
+SAMPLES = [
+    ('@Value("${agentic.x:1}") int a;', True, 0),
+    ('@org.springframework.beans.factory.annotation.Value(value = "${agentic.a.b:c}") int a;', True, 0),
+    ('@Value(\n    "${agentic.x}")\nint a;', True, 0),                                   # 占位符跨行
+    ('@Value("${travel.x:${agentic.y:1}}") int a;', True, 0),                            # 嵌套占位符
+    ('// @Value("${agentic.x}")\nint a;', False, 0),                                     # 行注释
+    ('/* @Value("${agentic.x}") */ int a;', False, 0),                                   # 块注释
+    ('String u = "http://x/y"; @Value("${agentic.a}") int a;', True, 0),                 # 字面量里的 // 不截行
+    ('String s = "/* not a comment */ @Value(\\"${agentic.b}\\")";', False, 0),          # 字面量里的 /* 不是注释
+    ("char q = '\"'; @Value(\"${agentic.c}\") int a;", True, 0),                         # 字符字面量含引号
+    ("// don't @Value(\"${agentic.d}\")\n@Value(\"${travel.ok}\") int b;", False, 0),     # 注释里的撇号不吞下一行
+    ('env.getProperty("agentic.rag.x");', False, 1),                                     # getProperty 直读
+    ('Binder.get(env).bind("agentic.guard", X.class);', False, 1),                      # Binder 直读
+    ('@ConditionalOnProperty(prefix = "agentic.structquery", name = "enabled")', False, 1),
+    ('k.startsWith("agentic.guard." + x)', False, 1),                                    # 前缀拼接
+    ('@ConfigurationProperties(prefix = "agentic.rag")', False, 1),
+    ('throw new IllegalStateException("agentic.guard.pattern-rules 非法 action=" + a);', False, 0),   # 提示文案放行
+    ('log.warn("agentic.structquery.nl.enabled=false");', False, 0),                     # 提示文案放行
+    ('@Value("${travel.x:1}") int a; env.getProperty("travel.auth.x");', False, 0),      # 业务键放行
+]
+bad = []
+for sample, want_value, want_whole in SAMPLES:
+    got_value, got_whole = violations(sample)
+    if got_value != want_value or len(got_whole) != want_whole:
+        bad.append('%r -> value=%s whole=%d (want %s/%d)' % (sample[:60], got_value, len(got_whole), want_value, want_whole))
+for b in bad:
+    print('E-145 self-check mismatch:', b)
+print('E-145 self-check: samples=%d mismatch=%d' % (len(SAMPLES), len(bad)))
+if bad:
+    sys.exit(1)
+
+# 扫描面=文件系统上带 src/main/java 的 travel-* 模块（新增业务模块自动纳入）
+hits, viol, detail = [], [], []
+for d in sorted(glob.glob('travel-*')):
+    if not os.path.isdir(os.path.join(d, 'src', 'main', 'java')):
+        continue
+    for p in glob.glob(os.path.join(d, 'src', 'main', 'java', '**', '*.java'), recursive=True):
+        by_value, whole = violations(io.open(p, encoding='utf-8', errors='replace').read())
+        if by_value:
+            hits.append(p)
+        if (by_value or whole) and os.path.basename(p)[:-5] not in ALLOW:
+            viol.append(p)
+            detail.append('%s @Value=%s key_literals_at=%s' % (p, by_value, whole[:8]))
+for v in detail:
+    print('E-145 violation:', v)
+print('E-145 gate: business agentic.* @Value files=%d allow=%d viol=%d (CX-A2 target 0)' % (len(hits), len(ALLOW), len(viol)))
+sys.exit(1 if (viol or ALLOW) else 0)
+PYEOF
+
+
+# E-145b（CX 审计加固 2026-12-06）：框架属性类的 PREFIX 常量须与其真实绑定前缀逐字相等。
+#   宿主经常量引用框架键面（E-145 禁业务码直写 agentic.* 键）；带 @ConfigurationProperties 的类注解保持
+#   字面量形态（E-71/E-109 门禁的识别锚）——两处并存，任一漂移=宿主静默读错键，故设门。
+#   纯载体类（零 Spring 注解，由框架装配类以 Binder.bind 手工绑定，如 GuardProperties）没有注解可对：
+#   要求常量值在框架 main 的其它代码里以整串字面量出现（即绑定点），否则 FAIL。
+#   扫到的常量数少于在册的 4 个也 FAIL（防扫描面悄悄变空报绿）。
+python - <<'PYEOF' || FAIL=1
+import glob, io, os, re, sys
+ANN = re.compile(r'@ConfigurationProperties\(\s*prefix\s*=\s*"([^"]+)"')
+CONST = re.compile(r'public\s+static\s+final\s+String\s+PREFIX\s*=\s*"([^"]+)"')
+LITERAL = re.compile(r'"([^"\n]+)"')
+files = sorted(glob.glob('agentic-framework-*/src/main/java/**/*.java', recursive=True))
+sources = {p: io.open(p, encoding='utf-8', errors='replace').read() for p in files}
+# 框架 main 里除 PREFIX 常量定义行以外的整串字面量全集（手工绑定点须落在其中）
+bound_literals = set()
+for p, s in sources.items():
+    for line in s.splitlines():
+        if CONST.search(line):
+            continue
+        bound_literals.update(LITERAL.findall(line))
+bad, checked = [], 0
+for p, s in sources.items():
+    const = CONST.search(s)
+    if not const:
+        continue
+    checked += 1
+    ann = ANN.search(s)
+    if ann:
+        if ann.group(1) != const.group(1):
+            bad.append('%s: annotation prefix %s != PREFIX %s' % (p, ann.group(1), const.group(1)))
+    elif const.group(1) not in bound_literals:
+        bad.append('%s: PREFIX %s has neither a literal-prefix @ConfigurationProperties nor a literal binding site'
+                   % (p, const.group(1)))
+for b in bad:
+    print('E-145b violation:', b)
+print('E-145b gate: framework PREFIX constants checked=%d viol=%d (must equal the real binding prefix)' % (checked, len(bad)))
+sys.exit(1 if (bad or checked < 4) else 0)
+PYEOF
 
 
 # CK-C6（K-6 增量面）：属性默认值业务词扫描——仅锚定字段初始化行（禁扫 javadoc/注释行，
 #   白名单豁免测试树）；锚定正则=private (String|List<String>) 字段初始化含业务词。
 python - <<'PYEOF2' || FAIL=1
 import glob, os, re, sys
-pat = re.compile(r'^\s*private\s+(String|List<String>)\s+\w+\s*=\s*".*(?<![A-Za-z])(travel|attraction|itinerary|knowledge|-knowledge|city)(?![A-Za-z])', re.I)
+pat = re.compile(r'^\s*private\s+(String|List<String>)\s+\w+\s*=\s*".*(?<![A-Za-z])(travel|attraction|itinerary|knowledge|-knowledge|city|price|rating|planner|scenic|poi|hotel|trip)(?![A-Za-z])', re.I)
 LEGACY = {'AgenticRagProperties.java'}  # C6 门=增量门：BW-10⑪ 既有 cityAttrKey 豁免（禁追改存量）
 violations = []
 for f in glob.glob('agentic-framework-*/src/main/**/*.java', recursive=True):
@@ -481,6 +935,23 @@ for v in violations:
     print('  ', v)
 sys.exit(1 if violations else 0)
 PYEOF2
+
+# CK-C6 gate1b（CX-H3）：框架 prompts/*.st 中文业务词扫描（V1 判例面——st 模板禁业务词面）
+python - <<'PYEOF3' || FAIL=1
+import glob, os, re, sys
+pat = re.compile('旅游|攻略|出行|开放时间|门票价格|游客')
+violations = []
+for f in glob.glob('agentic-framework-*/src/main/resources/prompts/*.st', recursive=True):
+    if os.path.getsize(f) == 0:
+        continue
+    for i, line in enumerate(open(f, encoding='utf-8', errors='replace'), 1):
+        if pat.search(line):
+            violations.append(f'{f}:{i}:{line.strip()[:90]}')
+print(f"CK-C6 gate1b: prompts .st business-word scan violations={len(violations)}")
+for v in violations:
+    print('  ', v)
+sys.exit(1 if violations else 0)
+PYEOF3
 
 # CK-C6 门②：重复错误码扫描（ErrorCode values 无重复 code——反射面=源码正则提取）
 python - <<'PYEOF2' || FAIL=1

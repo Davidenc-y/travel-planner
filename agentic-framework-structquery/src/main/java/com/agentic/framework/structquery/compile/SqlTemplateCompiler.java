@@ -153,8 +153,9 @@ public class SqlTemplateCompiler implements SpecCompiler {
                     : spec.sortDesc();
             body.append(" ORDER BY ").append(fs.column()).append(desc ? " DESC" : " ASC");
         }
-        int limit = spec.topN() != null ? spec.topN()
-                : Math.min(DEFAULT_TOP_N, catalog.maxTopN());
+        int limit = 1 + (spec.topN() != null ? spec.topN()
+                : Math.min(DEFAULT_TOP_N, catalog.maxTopN()));
+        // CX-C3 审计修正：多取一行哨兵——执行器据此判定截断（与 SqlJdbcCompiler 无后过滤面同形）
         String sql;
         if (dist == null) {
             sql = body + " LIMIT ?";
@@ -281,8 +282,9 @@ public class SqlTemplateCompiler implements SpecCompiler {
             boolean desc = spec.sortDesc() == null || spec.sortDesc();
             body.append(" ORDER BY agg_value ").append(desc ? "DESC" : "ASC");
         }
-        int limit = spec.topN() != null ? spec.topN()
-                : Math.min(DEFAULT_TOP_N, catalog.maxTopN());
+        int limit = 1 + (spec.topN() != null ? spec.topN()
+                : Math.min(DEFAULT_TOP_N, catalog.maxTopN()));
+        // CX-C3 审计修正：多取一行哨兵——执行器据此判定截断（与 SqlJdbcCompiler 无后过滤面同形）
         String sql = body + " LIMIT ?";
         bindings.add(limit);
         return new CompiledQuery(sql, List.copyOf(bindings));

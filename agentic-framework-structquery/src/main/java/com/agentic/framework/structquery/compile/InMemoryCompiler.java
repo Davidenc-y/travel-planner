@@ -3,6 +3,7 @@ package com.agentic.framework.structquery.compile;
 import com.agentic.framework.structquery.model.StructQueryResult;
 import com.agentic.framework.structquery.model.StructQuerySpec;
 import com.agentic.framework.structquery.schema.SchemaCatalog;
+import com.agentic.framework.structquery.exec.TimeRanges;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -117,7 +118,7 @@ public class InMemoryCompiler implements SpecCompiler {
             for (StructQuerySpec.Predicate p : predicates) {
                 var fs = catalog == null ? null : catalog.field(p.field());
                 String column = fs != null && fs.column() != null ? fs.column() : p.field();
-                out = applyPredicate(out, column, p.op(), p.value());
+                out = applyPredicate(out, column, p.op(), p.value(), fs == null ? null : fs.postFilter());
             }
         }
         if (spec.sortBy() != null && !"distance_km".equals(spec.sortBy())) {
@@ -164,7 +165,8 @@ public class InMemoryCompiler implements SpecCompiler {
 
     private List<StructQueryResult.Row> applyPredicate(List<StructQueryResult.Row> rows,
                                                        String column, StructQuerySpec.Op op,
-                                                       Object value) {
+                                                       Object value,
+                                                       SchemaCatalog.FieldSpec.PostFilterSpec pf) {
         List<StructQueryResult.Row> out = new ArrayList<>();
         for (StructQueryResult.Row r : rows) {
             Object v = r.fields() == null ? null : r.fields().get(column);
@@ -177,7 +179,7 @@ public class InMemoryCompiler implements SpecCompiler {
                 case LTE -> lteKeep(v, value);
                 case IN -> inKeep(v, value, true);
                 case NIN -> inKeep(v, value, false);
-                case COVERS -> coversKeep(v, value);
+                case COVERS -> coversKeep(v, value, pf);   // CX-C1：单源委托
                 case SORT_KEY -> true; // 非过滤算子（排序面走 sortBy）
             };
             if (keep) {
@@ -257,7 +259,7 @@ public class InMemoryCompiler implements SpecCompiler {
                 case LTE -> lteKeep(v, p.value());
                 case IN -> inKeep(v, p.value(), true);
                 case NIN -> inKeep(v, p.value(), false);
-                case COVERS -> coversKeep(v, p.value());
+                case COVERS -> coversKeep(v, p.value(), fs == null ? null : fs.postFilter());   // CX-C1：单源委托
                 case SORT_KEY -> true;
             };
             if (!keep) {
@@ -267,6 +269,19 @@ public class InMemoryCompiler implements SpecCompiler {
         return true;
     }
 
+    private boolean matchesAllPredicates(List<StructQuerySpec.Predicate> preds, StructQueryResult.Row r,
+                                         SchemaCatalog catalog) {
+        for (StructQuerySpec.Predicate p : preds) {
+            var fs = catalog == null ? null : catalog.field(p.field());
+            String column = fs != null && fs.column() != null ? fs.column() : p.field();
+            List<StructQueryResult.Row> one = new ArrayList<>();
+            one.add(r);
+            if (applyPredicate(one, column, p.op(), p.value(), fs == null ? null : fs.postFilter()).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
     /** CV-C4b：聚合面（groupBy 分组累计+having+ORDER BY agg_value〔缺省 DESC，恒带方向〕+
      *  LIMIT；无 groupBy=纯聚合单行不排序。语义与 SQL 模板同源：COUNT(col)=非空计数/
      *  SUM·AVG·MIN·MAX=非空值累计〔全空=SQL NULL 同构 null〕/COUNT(*)=组行数；
@@ -278,10 +293,24 @@ public class InMemoryCompiler implements SpecCompiler {
         List<StructQueryResult.Row> filtered = new ArrayList<>(rows);
         List<StructQuerySpec.Predicate> predicates = spec.predicates() == null
                 ? List.of() : spec.predicates();
-        for (StructQuerySpec.Predicate p : predicates) {
-            var fs = catalog == null ? null : catalog.field(p.field());
-            String column = fs != null && fs.column() != null ? fs.column() : p.field();
-            filtered = applyPredicate(filtered, column, p.op(), p.value());
+        List<List<StructQuerySpec.Predicate>> orGroups = spec.orGroups();
+        if (orGroups != null && !orGroups.isEmpty()) {
+            // CX-C3 审计补做：聚合路径原只按 predicates 过滤，orGroups 被静默忽略（计数偏大）；
+            // 与列表路径同构：keep = 必须链全过 ∨ 任一组全过（逐谓词复用 applyPredicate=含后过滤算子）
+            List<StructQueryResult.Row> kept = new ArrayList<>();
+            for (StructQueryResult.Row r : rows) {
+                if (matchesAllPredicates(predicates, r, catalog)
+                        || orGroups.stream().anyMatch(g -> matchesAllPredicates(g, r, catalog))) {
+                    kept.add(r);
+                }
+            }
+            filtered = kept;
+        } else {
+            for (StructQuerySpec.Predicate p : predicates) {
+                var fs = catalog == null ? null : catalog.field(p.field());
+                String column = fs != null && fs.column() != null ? fs.column() : p.field();
+                filtered = applyPredicate(filtered, column, p.op(), p.value(), fs == null ? null : fs.postFilter());
+            }
         }
         String groupCol = null;
         if (agg.groupBy() != null) {
@@ -378,25 +407,26 @@ public class InMemoryCompiler implements SpecCompiler {
         };
     }
 
-    /** COVERS：结构化字段示例文本 "HH:mm-HH:mm" × value "after,before" 访问窗覆盖判定。 */
-    private boolean coversKeep(Object v, Object window) {
-        String text = v == null ? "" : v.toString().trim();
-        int sep = text.indexOf('-');
-        if (sep <= 0) {
-            return false; // 不可解析=过滤（诚实降级同构）
+    /** CX-C1：无别名尾段（t.前缀剥离后取规范尾列名；不再猜测规范化后缀）。 */
+    private static String tailColumn(String column) {
+        if (column == null) {
+            return null;
         }
-        String open = text.substring(0, sep).trim();
-        String close = text.substring(sep + 1).trim();
-        String win = window == null ? "" : window.toString().trim();
-        int wsep = win.indexOf(',');
-        if (wsep <= 0) {
-            return false;
+        int dot = column.lastIndexOf('.');
+        return dot >= 0 ? column.substring(dot + 1) : column;
+    }
+
+    /** CX-C1：COVERS 覆盖判定委托 TimeRanges 单源（声明参数取 catalog post-filter，缺省=内置；含合并后非空守卫）。 */
+    /** CX-C1: COVERS delegates to TimeRanges single source (declared format via caller-resolved postFilter). */
+    private boolean coversKeep(Object v, Object window, SchemaCatalog.FieldSpec.PostFilterSpec pf) {
+        int[] req = TimeRanges.parseWindow(window == null ? null : window.toString());
+        if (req == null) {
+            return false; // unparsable = filtered (honest-degrade isomorphism)
         }
-        String after = win.substring(0, wsep).trim();
-        String before = win.substring(wsep + 1).trim();
-        // HH:mm 同格式字典序=时间序；open ≤ after && close ≥ before
-        return (after.isEmpty() || open.compareTo(after) <= 0)
-                && (before.isEmpty() || close.compareTo(before) >= 0);
+        return TimeRanges.covers(v == null ? null : v.toString(), req[0], req[1],
+                pf == null ? null : pf.allDayValues(),
+                pf == null ? null : pf.segmentSeparators(),
+                pf == null ? null : pf.rangeSeparators());
     }
 
     private BigDecimal toBigDecimal(Object v) {

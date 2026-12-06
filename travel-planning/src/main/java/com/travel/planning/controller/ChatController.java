@@ -444,10 +444,12 @@ public class ChatController {
     }
 
     @PostMapping("/sessions/{sessionId}/turns/{clientMessageId}/interrupt")
-    public R<Void> interruptTurn(@PathVariable String sessionId,
+    public R<java.util.Map<String, Object>> interruptTurn(@PathVariable String sessionId,
                                  @PathVariable String clientMessageId) {
-        chatService.interruptTurn(AuthUtils.resolveUserId(), sessionId, clientMessageId);
-        return R.ok();
+        // CX-B3（F-6）：响应体携带中断后终态（首轮即知结果；null=行已终态由前端回查兜底）
+        String status = chatService.interruptTurn(AuthUtils.resolveUserId(), sessionId, clientMessageId);
+        return R.ok(status == null ? java.util.Map.of()
+                : java.util.Map.of("status", status));
     }
 
     /**

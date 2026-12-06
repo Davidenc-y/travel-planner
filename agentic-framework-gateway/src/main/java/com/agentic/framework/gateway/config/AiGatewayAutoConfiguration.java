@@ -81,7 +81,7 @@ public class AiGatewayAutoConfiguration {
     /** M7：模型网关实质装配（agentic.ai.model-registry.enabled 门控原样；E-73 三注解补全）。 */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(prefix = "agentic.ai.model-registry", name = "enabled", havingValue = "true")
-    @EnableConfigurationProperties(AgenticGatewayModelProperties.class) // 单装配面上下文（runner/业务 @Import 窄面）读取承载；外层=双链共享读取面
+    // CX-H1 op5：ECP 单点化（外层 49 行双链共享面唯一；嵌套装配类对外层注册的 bean 可见）
     static class ModelGatewayAssembly {
 
         @Bean
@@ -89,6 +89,7 @@ public class AiGatewayAutoConfiguration {
         public ModelRegistry modelRegistry(AgenticGatewayModelProperties properties, Environment environment) {
             ModelRegistry registry = new ModelRegistry(properties.getModelRegistry(), environment);
             registry.setRoles(properties.getRoles()); // CV-H1②：角色集配置注入
+            registry.validateRoles(); // CX-F5 op4：CW-H6 roles 启动期校验接线（非法角色 ISE 快速失败）
             return registry;
         }
 
@@ -144,17 +145,15 @@ public class AiGatewayAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = "aiBudgetFailFastValidator")
         public org.springframework.beans.factory.SmartInitializingSingleton aiBudgetFailFastValidator(
-                org.springframework.core.env.Environment environment) {
+                AgenticGatewayModelProperties properties) {
             return () -> {
-                boolean enabled = Boolean.parseBoolean(
-                        environment.getProperty("agentic.ai.budget.enabled", "false"));
+                // CX-E3：对称性修正——属性默认 true 与启动校验 env 默认 false 不对称；改读属性 bean 同源
+                boolean enabled = properties.getBudget().isEnabled();
                 if (!enabled) {
                     return;
                 }
-                long daily = Long.parseLong(
-                        environment.getProperty("agentic.ai.budget.daily-tokens", "0"));
-                long hourly = Long.parseLong(
-                        environment.getProperty("agentic.ai.budget.hourly-tokens", "0"));
+                long daily = properties.getBudget().getDailyTokens();
+                long hourly = properties.getBudget().getHourlyTokens();
                 if (daily <= 0 || hourly <= 0) {
                     throw new IllegalStateException(
                             "agentic.ai.budget.enabled=true requires daily-tokens>0 and hourly-tokens>0");
@@ -179,6 +178,7 @@ public class AiGatewayAutoConfiguration {
         @org.springframework.context.annotation.Bean
         @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
                 name = "org.springframework.boot.actuate.health.HealthIndicator")
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
         public com.agentic.framework.gateway.health.AgenticGatewayHealthIndicator agenticGatewayHealthIndicator(
                 org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.ModelRegistry> registryProvider,
                 org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.guard.ModelCircuitGuard> guardProvider) {

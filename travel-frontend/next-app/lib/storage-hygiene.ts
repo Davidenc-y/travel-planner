@@ -4,12 +4,12 @@
  * 过期判定复用 lib/token 的 isTokenExpired（F95 同源口径，不重复实现 jwt 解析）。
  */
 import { isTokenExpired } from './token';
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, LOGOUT_SENTINEL_KEY } from './storage-keys';
 
-export const ACCESS_TOKEN_KEY = 'accessToken';
-export const REFRESH_TOKEN_KEY = 'refreshToken';
+export { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, LOGOUT_SENTINEL_KEY }; // CX-D6a：单源转 storage-keys
 /** CN-K6a：跨标签登出广播哨兵键（logout 写入后立即清除=storage 事件瞬时面；
  *  refreshToken 键在 cookie 通道本就不写=旧广播面失效——哨兵键承载双模式广播）。 */
-export const LOGOUT_SENTINEL_KEY = 'logout-sentinel';
+
 
 export interface TokenStorage {
   getItem(key: string): string | null;

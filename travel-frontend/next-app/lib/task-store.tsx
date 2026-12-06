@@ -13,8 +13,10 @@ import {
 import type { ReactNode } from 'react';
 import { adminTaskApi, type TaskView } from '@/lib/api/admin';
 
-const STORAGE_KEY = 'admin:tasks:v1';
-const TERMINAL = ['SUCCESS', 'PARTIAL', 'FAILED'];
+import { ADMIN_TASKS_KEY as STORAGE_KEY } from './storage-keys';
+// CX-D7a：终态清单语义化导出（tasks 页筛选下拉同源）
+export const TERMINAL_TASK_STATUSES: readonly string[] = ['SUCCESS', 'PARTIAL', 'FAILED'];
+const TERMINAL = TERMINAL_TASK_STATUSES;
 
 interface TaskState {
   byId: Record<string, TaskView>;
@@ -83,11 +85,16 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const byId = { ...prev.byId };
       const order = [...prev.order];
+      let changed = false;
       for (const t of tasks) {
         if (!t?.taskId) continue;
+        const existing = prev.byId[t.taskId];
+        if (existing && JSON.stringify(existing) === JSON.stringify(t)) continue;   // CX-D1：等值短路
         byId[t.taskId] = t;
+        changed = true;
         if (!order.includes(t.taskId)) order.push(t.taskId);
       }
+      if (!changed) return prev;   // CX-D1：全等值不换引用
       return { ...prev, byId, order };
     });
   }, []);

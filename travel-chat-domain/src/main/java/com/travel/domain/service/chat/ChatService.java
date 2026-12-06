@@ -39,7 +39,8 @@ public interface ChatService extends ChatStreamExecutor {
     /**
      * M6-36：中断在途轮次（PENDING → FAILED + Redis 中断标记）。
      */
-    void interruptTurn(Long userId, String sessionId, String clientMessageId);
+    /** CX-B3（F-6）：返回中断后终态（INTERRUPTED 或 null=已终态行回查兜底）。 */
+    String interruptTurn(Long userId, String sessionId, String clientMessageId);
 
     /**
      * M6-36：清除断点（用户发新消息时前端调用；prepareStream 侧另有双保险）。

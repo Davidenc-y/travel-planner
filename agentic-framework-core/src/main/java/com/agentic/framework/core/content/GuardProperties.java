@@ -15,6 +15,9 @@ import java.util.List;
 @Data
 public class GuardProperties {
 
+    /** 绑定前缀（框架键面单源：宿主经本常量引用，不在业务码里直写 agentic.* 键——E-145）。 */
+    public static final String PREFIX = "agentic.guard";
+
     /** 总开关；false → 全部防护关闭（回滚开关） */
     private boolean enabled = true;
 
@@ -45,8 +48,40 @@ public class GuardProperties {
     /** CW-E5a：词表变体折叠器名清单（缺省空=旧行为；装配 GuardVariantFolder 列表消费）。 */
     private java.util.List<String> variantFolders = new ArrayList<>();
 
-    /** CW-E5a：近形替换对（k=源、v=目标；ConfiguredNearShapeFolder 消费；缺省空=不启用）。 */
-    private java.util.Map<String, String> nearShapePairs = new java.util.LinkedHashMap<>();
+    /** CW-E5a/CX-F4b：近形替换对（元素形态 k=v——Spring Binder 对 CJK 键的 Map<String,String>
+     *  不可绑（CJK 字符并入前元素静默为空/BindException，CL-C9 别名表同坑判例），
+     *  故以 k=v 列表承载、nearShapeMap() 派生；ConfiguredNearShapeFolder 消费；缺省空=不启用）。 */
+    private java.util.List<String> nearShapePairs = new java.util.ArrayList<>();
+
+    /** CX-F4b：拼音折叠映射（键=ASCII 拼音串——Map 形态合法；人工词条量具面；缺省空=不上链）。 */
+    private java.util.Map<String, String> pinyinTable = new java.util.LinkedHashMap<>();
+
+    /** k=v 列表 → 有序映射（首个 '=' 分隔；k/v 均不 trim 剥离=配置原文保真；空行/无 '=' 丢弃）。 */
+    public java.util.Map<String, String> nearShapeMap() {
+        if (nearShapePairs == null || nearShapePairs.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (String pair : nearShapePairs) {
+            if (pair == null || pair.isBlank()) {
+                continue;
+            }
+            int i = pair.indexOf('=');
+            if (i <= 0) {
+                continue;
+            }
+            out.put(pair.substring(0, i), pair.substring(i + 1));
+        }
+        return out;
+    }
+
+    public java.util.Map<String, String> getPinyinTable() {
+        return pinyinTable;
+    }
+
+    public void setPinyinTable(java.util.Map<String, String> v) {
+        this.pinyinTable = v == null ? java.util.Map.of() : v;
+    }
 
     public java.util.List<String> getVariantFolders() {
         return variantFolders;
@@ -56,12 +91,12 @@ public class GuardProperties {
         this.variantFolders = v == null ? java.util.List.of() : v;
     }
 
-    public java.util.Map<String, String> getNearShapePairs() {
+    public java.util.List<String> getNearShapePairs() {
         return nearShapePairs;
     }
 
-    public void setNearShapePairs(java.util.Map<String, String> v) {
-        this.nearShapePairs = v == null ? java.util.Map.of() : v;
+    public void setNearShapePairs(java.util.List<String> v) {
+        this.nearShapePairs = v == null ? java.util.List.of() : v;
     }
 
     /** CW-B2a：意图模板总开关（agentic.guard.intent-templates-enabled，默认 false=旧行为）。 */
@@ -94,6 +129,11 @@ public class GuardProperties {
      */
     public void applySwitchesFrom(GuardProperties fresh) {
         this.enabled = fresh.enabled;
+        // CX-F4b：折叠面词表/映射随热更同步（原四布尔直拷=nearShape/pinyin/variantFolders
+        // 改配置后 live 实例永不生效=折叠器恒旧面缺陷修复）
+        this.variantFolders = fresh.variantFolders;
+        this.nearShapePairs = fresh.nearShapePairs;
+        this.pinyinTable = fresh.pinyinTable;
         if (this.promptInjection != null && fresh.promptInjection != null) {
             this.promptInjection.setEnabled(fresh.promptInjection.isEnabled());
         }

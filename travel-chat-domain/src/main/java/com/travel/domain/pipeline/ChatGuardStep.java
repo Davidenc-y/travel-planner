@@ -74,6 +74,19 @@ public class ChatGuardStep implements ChatPipelineStep {
                 case TOXICITY, VOCAB, OBFUSCATION -> 40305;
                 case INPUT_TOO_LONG -> 40001;
             };
+            try {
+                io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider == null
+                        ? null : meterRegistryProvider.getIfAvailable();
+                if (registry != null) {
+                    // CX-B6：守卫 DENY 指标（与同文件 WARN 计数器同构，best-effort）
+                    io.micrometer.core.instrument.Counter.builder("travel.guard.deny.total")
+                            .tag("category", guard.category() == null ? "unknown" : guard.category().name())
+                            .register(registry)
+                            .increment();
+                }
+            } catch (Exception ignored) {
+                // 观测面失败不阻断（best-effort）
+            }
             throw new BusinessException(code, guard.reason());
         }
     }

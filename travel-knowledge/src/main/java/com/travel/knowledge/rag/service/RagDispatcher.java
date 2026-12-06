@@ -1,6 +1,7 @@
 package com.travel.knowledge.rag.service;
+import com.travel.common.exception.ErrorCode;
+import com.travel.common.exception.BusinessException;
 
-import com.travel.common.exception.RagRetrievalException;
 import com.travel.common.util.JsonUtils;
 import com.travel.knowledge.rag.support.QueryCacheKeys;
 import com.travel.knowledge.rag.config.TravelConfigKeys;
@@ -493,7 +494,7 @@ public class RagDispatcher {
         }
 
         if (strategy == null) {
-            throw new RagRetrievalException("未找到 RAG 策略: " + type + " (默认: " + defaultType + ")");
+            throw new BusinessException(ErrorCode.RAG_ERROR, "RAG 检索失败: 未找到 RAG 策略: " + type + " (默认: " + defaultType + ")");
         }
 
         log.info("[RagDispatcher] type={}, strategy={}", type, strategy.getClass().getSimpleName());

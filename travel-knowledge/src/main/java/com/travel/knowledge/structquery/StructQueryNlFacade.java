@@ -1,14 +1,14 @@
 package com.travel.knowledge.structquery;
 
+import com.agentic.framework.structquery.spring.StructQueryProperties;
+import lombok.extern.slf4j.Slf4j;
+
+import com.agentic.framework.structquery.exec.QueryContext;
 import com.agentic.framework.structquery.exec.QueryExecutor;
 import com.agentic.framework.structquery.model.StructQueryResult;
 import com.agentic.framework.structquery.nl.SpecTranslator;
 import com.agentic.framework.structquery.nl.TranslationResult;
 import com.agentic.framework.structquery.schema.SchemaRegistry;
-import com.travel.common.entity.attraction.Attraction;
-import com.travel.knowledge.entity.AttractionMetric;
-import com.travel.knowledge.repository.AttractionMapper;
-import com.travel.knowledge.repository.AttractionMetricMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -26,26 +26,39 @@ import java.util.stream.Collectors;
  * （rejectReason 供 C9 shadow 日志与回退计数面，不含问句原文）。
  */
 @Component
-@ConditionalOnProperty(prefix = "agentic.structquery", name = "enabled",
+@ConditionalOnProperty(prefix = StructQueryProperties.PREFIX, name = "enabled",
         havingValue = "true", matchIfMissing = false)
+@Slf4j
 public class StructQueryNlFacade {
 
     /** 查询答案（status ∈ OK/REJECTED/UNPARSEABLE/EMPTY/RATE_LIMITED/TIMEOUT/EXEC_ERROR/…）。 */
     public record StructQueryAnswer(String status, String entity, com.agentic.framework.structquery.model.StructQuerySpec spec,
-                                    List<StructQueryRow> rows, List<AggregateRow> aggregate, String rejectReason) {
+                                    List<StructQueryRow> rows, List<AggregateRow> aggregate, String rejectReason,
+                                    Boolean complete, Boolean truncated, String ordering) {
 
+        /** CX-C6：六参兼容工厂（complete/truncated/ordering 缺省 null/null/""=旧行为）。 */
         public static StructQueryAnswer of(String status, String entity,
                                            com.agentic.framework.structquery.model.StructQuerySpec spec,
                                            List<StructQueryRow> rows, List<AggregateRow> aggregate,
                                            String rejectReason) {
-            return new StructQueryAnswer(status, entity, spec, rows, aggregate, rejectReason);
+            return of(status, entity, spec, rows, aggregate, rejectReason, null, null, "");
+        }
+
+        public static StructQueryAnswer of(String status, String entity,
+                                           com.agentic.framework.structquery.model.StructQuerySpec spec,
+                                           List<StructQueryRow> rows, List<AggregateRow> aggregate,
+                                           String rejectReason,
+                                           Boolean complete, Boolean truncated, String ordering) {
+            return new StructQueryAnswer(status, entity, spec, rows, aggregate, rejectReason,
+                    complete, truncated, ordering);
         }
     }
 
-    /** 行视图（rows 契约十二键；distanceKm=距离面派生列透出）。 */
+    /** 行视图（rows 契约十二键→CX-C6 十五键；distanceKm=距离面派生列透出）。 */
     public record StructQueryRow(String id, String name, String city, String type, Double rating,
                                  Double ticketPrice, Boolean freeEntry, String openHours,
-                                 Double lat, Double lng, Double distanceKm) {
+                                 Double lat, Double lng, Double distanceKm,
+                                 String district, String recommendedDuration, String description) {
     }
 
     /** 聚合视图（key=groupBy 列值；value=agg_value；count=COUNT(*) 面）。 */
@@ -62,9 +75,7 @@ public class StructQueryNlFacade {
 
     private final SchemaRegistry registry;
 
-    private final AttractionMapper attractionMapper;
-
-    private final AttractionMetricMapper metricMapper;
+    // CX-C5：mapper 字段退役（AttractionResultAssembler 已承担实体回补，零重复）
 
     /** CW-C5b + 审计修复：实体回补 SPI 列表（优先匹配注入实现，未注入时回退内置 backfillRows 保直构单测兼容）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -79,19 +90,16 @@ public class StructQueryNlFacade {
     @org.springframework.beans.factory.annotation.Autowired
     public StructQueryNlFacade(
             org.springframework.beans.factory.ObjectProvider<SpecTranslator> translator,
-            QueryExecutor executor, SchemaRegistry registry,
-            AttractionMapper attractionMapper, AttractionMetricMapper metricMapper) {
-        this(translator.getIfAvailable(), executor, registry, attractionMapper, metricMapper);
+            QueryExecutor executor, SchemaRegistry registry) {
+        this(translator.getIfAvailable(), executor, registry);
     }
 
+    /** CX-C5：mapper 参数退役（AttractionResultAssembler 承担实体回补）。 */
     public StructQueryNlFacade(SpecTranslator translator, QueryExecutor executor,
-                               SchemaRegistry registry, AttractionMapper attractionMapper,
-                               AttractionMetricMapper metricMapper) {
+                               SchemaRegistry registry) {
         this.translator = translator;
         this.executor = executor;
         this.registry = registry;
-        this.attractionMapper = attractionMapper;
-        this.metricMapper = metricMapper;
     }
 
     public StructQueryAnswer ask(String question, Map<String, Object> hints,
@@ -108,7 +116,8 @@ public class StructQueryNlFacade {
         StructQueryResult result;
         try {
             result = executor.execute(registry.require(tr.entity()), tr.spec(),
-                    "structquery:" + tr.entity() + ":" + (userId == null ? "anonymous" : userId));
+                    new QueryContext("structquery:" + tr.entity() + ":" + (userId == null ? "anonymous" : userId),
+                            tr.entity(), userId, requestId));   // CX-C5 审计修正：主路径同样透传审计主体四字段
         } catch (QueryExecutor.RejectException e) {
             return StructQueryAnswer.of(e.reason.toUpperCase(), tr.entity(), tr.spec(),
                     List.of(), List.of(), e.reason);
@@ -130,19 +139,28 @@ public class StructQueryNlFacade {
                 aggregate.add(new AggregateRow(key == null ? null : String.valueOf(key),
                         f.get("agg_value"), f.get("agg_count")));
             }
-            return StructQueryAnswer.of("OK", tr.entity(), tr.spec(), List.of(), aggregate, null);
+            return StructQueryAnswer.of("OK", tr.entity(), tr.spec(), List.of(), aggregate, null,
+                    result.complete(), result.truncated(), result.ordering());
         }
         return StructQueryAnswer.of("OK", tr.entity(), tr.spec(),
-                assembleRows(tr.entity(), result.rows()), List.of(), null);
+                assembleRows(tr.entity(), result.rows()), List.of(), null,
+                result.complete(), result.truncated(), result.ordering());
     }
 
     /** CW-C5a：确定性 Spec 直入执行（跳过 NL；供 execute 端点与 DIRECT_SPEC 路径使用）。 */
     public StructQueryAnswer executeSpec(com.agentic.framework.structquery.model.StructQuerySpec spec,
                                          String entity, String userId) {
+        return executeSpec(spec, entity, userId, null);
+    }
+
+    /** CX-C5：requestId 透传（QueryContext 审计主体面）。 */
+    public StructQueryAnswer executeSpec(com.agentic.framework.structquery.model.StructQuerySpec spec,
+                                         String entity, String userId, String requestId) {
         StructQueryResult result;
         try {
             result = executor.execute(registry.require(entity), spec,
-                    "structquery:" + entity + ":" + (userId == null ? "anonymous" : userId));
+                    new QueryContext("structquery:" + entity + ":" + (userId == null ? "anonymous" : userId),
+                            entity, userId, requestId));
         } catch (QueryExecutor.RejectException e) {
             return StructQueryAnswer.of(e.reason.toUpperCase(), entity, spec,
                     List.of(), List.of(), e.reason);
@@ -164,9 +182,11 @@ public class StructQueryNlFacade {
                 aggregate.add(new AggregateRow(key == null ? null : String.valueOf(key),
                         f.get("agg_value"), f.get("agg_count")));
             }
-            return StructQueryAnswer.of("OK", entity, spec, List.of(), aggregate, null);
+            return StructQueryAnswer.of("OK", entity, spec, List.of(), aggregate, null,
+                    result.complete(), result.truncated(), result.ordering());   // CX-C6：与 ask 聚合分支同形
         }
-        return StructQueryAnswer.of("OK", entity, spec, assembleRows(entity, result.rows()), List.of(), null);
+        return StructQueryAnswer.of("OK", entity, spec, assembleRows(entity, result.rows()), List.of(), null,
+                result.complete(), result.truncated(), result.ordering());
     }
 
     /** CW-C5b + 审计修复：优先派发给 EntityResultAssembler SPI，无匹配时回落双表回补。 */
@@ -178,55 +198,12 @@ public class StructQueryNlFacade {
                 }
             }
         }
-        return backfillRows(sqlRows);
-    }
-
-    /** 双表批量回补（id 对账 map；**SQL 返回顺序保持**——行序唯一排序面）。 */
-    private List<StructQueryRow> backfillRows(List<StructQueryResult.Row> sqlRows) {
-        List<Long> ids = sqlRows.stream()
-                .map(r -> parseLong(r.id()))
-                .filter(Objects::nonNull)
+        // CX-C5：无匹配 assembler → 仅 id 行（不再 backfill 双表批量）
+        log.warn("no_assembler entity={} rows={}", entity, sqlRows.size());
+        return sqlRows.stream()
+                .map(r -> new StructQueryRow(r.id(), null, null, null, null,
+                        null, null, null, null, null, null,
+                        null, null, null))   // CX-C6：三新字段缺省 null
                 .toList();
-        Map<Long, Attraction> attractions = ids.isEmpty() ? Map.of()
-                : nullSafe(attractionMapper.selectBatchIds(ids)).stream()
-                .collect(Collectors.toMap(Attraction::getId, a -> a, (a, b) -> a));
-        Map<Long, AttractionMetric> metrics = ids.isEmpty() ? Map.of()
-                : nullSafe(metricMapper.selectBatchIds(ids)).stream()
-                .collect(Collectors.toMap(AttractionMetric::getAttractionId, m -> m, (a, b) -> a));
-        List<StructQueryRow> rows = new ArrayList<>();
-        for (StructQueryResult.Row r : sqlRows) {
-            Long id = parseLong(r.id());
-            Attraction a = id == null ? null : attractions.get(id);
-            AttractionMetric m = id == null ? null : metrics.get(id);
-            Map<String, Object> f = r.fields() == null ? Map.of() : r.fields();
-            rows.add(new StructQueryRow(
-                    r.id(),
-                    a != null ? a.getName() : null,
-                    a != null ? a.getCity() : null,
-                    a != null ? a.getType() : null,
-                    m != null && m.getRating() != null ? m.getRating().doubleValue() : null,
-                    m != null && m.getTicketPrice() != null ? m.getTicketPrice().doubleValue() : null,
-                    m != null && m.getFreeEntry() != null ? m.getFreeEntry() == 1 : null,
-                    m != null ? m.getOpenHours() : null,
-                    a != null ? a.getLat() : null,
-                    a != null ? a.getLng() : null,
-                    f.get("distance_km") instanceof Number n ? n.doubleValue() : null));
-        }
-        return rows;
-    }
-
-    private static <T> List<T> nullSafe(List<T> list) {
-        return list == null ? List.of() : list;
-    }
-
-    private static Long parseLong(String id) {
-        if (id == null || id.isBlank()) {
-            return null;
-        }
-        try {
-            return Long.valueOf(id.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 }

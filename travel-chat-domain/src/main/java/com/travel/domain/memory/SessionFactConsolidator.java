@@ -245,25 +245,12 @@ public class SessionFactConsolidator implements FactConsolidatorPort {
             // "想去瓷都"→景德镇、"从大理去香格里拉"→迪庆（4 字别名压 2 字清单城）；
             // 同长城名优先=单字别名 contains 碰撞面免疫（"南京"城名压"京"键）；
             // 未命中别名→cities 最长匹配（清单序首中退役））
-            String aliasBest = null;
-            for (Map.Entry<String, String> e : wordLists.cityAliasMap().entrySet()) {
-                if (content.contains(e.getKey())
-                        && (aliasBest == null || e.getKey().length() > aliasBest.length())) {
-                    aliasBest = e.getKey();
-                }
-            }
-            String best = null;
-            for (String city : wordLists.getFact().getCities()) {
-                if (content.contains(city)
-                        && (best == null || city.length() > best.length())) {
-                    best = city;
-                }
-            }
-            if (best != null && (aliasBest == null || best.length() >= aliasBest.length())) {
-                return best;
-            }
-            if (aliasBest != null) {
-                return wordLists.cityAliasMap().get(aliasBest);
+            // CX-F7b：匹配段=单原语（键集不变；归一/blocklist 新增面登记）
+            String matched = com.travel.common.util.CityNames.resolveCity(
+                    content, wordLists.cityAliasMap(),
+                    wordLists.getFact().getCities(), com.travel.common.util.CityNames.blocklist());
+            if (matched != null) {
+                return matched;
             }
         }
         if (topic == Topic.PARTY) {

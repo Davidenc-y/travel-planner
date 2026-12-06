@@ -64,7 +64,7 @@ public class TurnLifecycleServiceImpl implements TurnLifecycleService {
      * <p>断点快照由 runStream 在路由前写入；若中断发生时尚未写入（步骤 3~7），
      * 重试将按 FAILED 语义整体重跑。</p>
      */
-    public void interruptTurn(Long userId, String sessionId, String clientMessageId) {
+    public String interruptTurn(Long userId, String sessionId, String clientMessageId) {
         ChatSession session = requireOwnedSession(userId, sessionId);
         if (clientMessageId == null || clientMessageId.isBlank()) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REQUIRED.code(),
@@ -87,11 +87,13 @@ public class TurnLifecycleServiceImpl implements TurnLifecycleService {
         }
         if (outcome.flipped()) {
             log.info("[ChatInterrupt] 轮次已中断: sessionId={}, key={}", sessionId, clientMessageId);
+            return "INTERRUPTED";   // CX-B3（F-6）：本轮 CAS 翻转成功=确定性终态随响应透传
         } else {
             // CP-A2（F-1 Fix2 interrupt 副作用解耦）：CAS flipped=false（行已终态——完成/失败
             // 与停止信号竞态）副作用仍幂等下发；WARN 一行不刷屏（重复 interrupt 至多一行）
             log.warn("[ChatInterrupt] CAS flipped=false（行已终态），中断副作用仍幂等下发: sessionId={}, key={}",
                     sessionId, clientMessageId);
+            return null;   // CX-B3（F-6）：已终态行不知具体终态——null=前端回查兜底（≤2 轮）
         }
     }
 

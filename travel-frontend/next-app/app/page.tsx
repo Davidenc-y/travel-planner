@@ -6,6 +6,7 @@ import { Sparkles, ArrowRight, Compass, Map, MessagesSquare, Search, ClipboardLi
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
 import { visibleNav } from '@/lib/nav-config';
+import { prefersReducedMotion } from '@/lib/prefers-reduced-motion';
 
 /**
  * 首页（F96）+ B3 改造（04 §4.1，D-10：欢迎页+能力卡）：
@@ -35,8 +36,7 @@ function WelcomePage() {
   const [visible, setVisible] = useState(0);
 
   useEffect(() => {
-    const reduced = typeof window !== 'undefined'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     if (reduced) {
       // R7：减少动效用户直接全显（04 §4.1）
       setVisible(WELCOME_LINES.length);

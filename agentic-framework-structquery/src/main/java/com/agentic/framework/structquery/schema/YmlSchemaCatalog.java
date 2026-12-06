@@ -120,6 +120,13 @@ public class YmlSchemaCatalog implements SchemaCatalog {
 
         private String dictionary;
 
+        /** CX-C1：后过滤声明（post-filter 块绑定面；缺位=null=算子内置缺省）。 */
+        private SchemaCatalog.FieldSpec.PostFilterSpec postFilter;
+
+        public SchemaCatalog.FieldSpec.PostFilterSpec getPostFilter() { return postFilter; }
+
+        public void setPostFilter(SchemaCatalog.FieldSpec.PostFilterSpec postFilter) { this.postFilter = postFilter; }
+
         public Map<String, Map<String, Boolean>> getCapabilities() { return capabilities; }
 
         public void setCapabilities(Map<String, Map<String, Boolean>> capabilities) { this.capabilities = capabilities; }
@@ -166,7 +173,23 @@ public class YmlSchemaCatalog implements SchemaCatalog {
 
         public String getRange() { return range; }
 
-        public void setRange(String range) { this.range = range; }
+        public void setRange(String range) {
+            // CX-C2：构造期 range 声明解析校验（min,max 双 double；畸形=启动期 ISE——
+            // DefaultSpecValidator 运行期 parse 由此保证可解析）
+            if (range != null && !range.isBlank()) {
+                String[] parts = range.split(",");
+                if (parts.length != 2) {
+                    throw new IllegalStateException("range must be 'min,max': " + range);
+                }
+                try {
+                    Double.parseDouble(parts[0].trim());
+                    Double.parseDouble(parts[1].trim());
+                } catch (NumberFormatException ex) {
+                    throw new IllegalStateException("range parse failed: " + range, ex);
+                }
+            }
+            this.range = range;
+        }
 
         public boolean isPostFilterOnly() { return postFilterOnly; }
 
@@ -197,7 +220,7 @@ public class YmlSchemaCatalog implements SchemaCatalog {
         }
         return new FieldSpec(def.column, def.type, def.ops, def.range,
                 def.postFilterOnly, def.sqlOnly, def.sortDirection, def.selectAlias, def.aggOps,
-                caps, def.valueContract, def.freshness, def.dictionary);
+                caps, def.valueContract, def.freshness, def.dictionary, def.postFilter);
     }
 
     @Override
@@ -256,6 +279,44 @@ public class YmlSchemaCatalog implements SchemaCatalog {
     public Map<String, FieldDef> getFields() { return fields; }
 
     public void setFields(Map<String, FieldDef> fields) { this.fields = fields; }
+
+    /** CX-C4：实体名（QueryContext 审计主体面）。 */
+    private String entityName = "";
+
+    public String getEntityName() { return entityName; }
+
+    public void setEntityName(String entityName) { this.entityName = entityName == null ? "" : entityName; }
+
+    @Override
+    public String entityName() { return entityName; }
+
+    /** CX-C2：构造期 range 声明解析校验（min,max 双 double；畸形=启动期 ISE——
+     *  DefaultSpecValidator 运行期 parse 由此保证可解析）。 */
+    /** CX-C2：构造期 range 声明解析校验（setter 面即构造期——畸形=启动期 ISE，
+     *  DefaultSpecValidator 运行期 parse 由此保证可解析）。 */
+    public void validateRanges() {
+        if (fields == null) {
+            return;
+        }
+        for (var e : fields.entrySet()) {
+            String range = e.getValue().getRange();
+            if (range == null || range.isBlank()) {
+                continue;
+            }
+            String[] parts = range.split(",");
+            if (parts.length != 2) {
+                throw new IllegalStateException(
+                        "range must be 'min,max': field=" + e.getKey() + " range=" + range);
+            }
+            try {
+                Double.parseDouble(parts[0].trim());
+                Double.parseDouble(parts[1].trim());
+            } catch (NumberFormatException ex) {
+                throw new IllegalStateException(
+                        "range parse failed: field=" + e.getKey() + " range=" + range, ex);
+            }
+        }
+    }
 
     public Set<String> getSortKeys() { return sortKeys; }
 

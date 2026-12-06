@@ -48,8 +48,9 @@ public class ChatAssemblyReport implements ApplicationListener<ApplicationReadyE
                                       "${travel.chat.supervisor.itinerary-writeback.enabled:true}") boolean writebackEnabled,
                               @org.springframework.beans.factory.annotation.Value(
                                       "${travel.chat.supervisor.dispatch-dedup.enabled:false}") boolean dispatchDedupEnabled,
+                              // CX-A2：直读业务键（原读 bridge 投影出的 agentic 形态=伪框架键）
                               @org.springframework.beans.factory.annotation.Value(
-                                      "${agentic.chat.planning-graph-stream:false}") boolean planningGraphStreamEnabled,
+                                      "${travel.chat.planning-graph-stream:false}") boolean planningGraphStreamEnabled,
                               @org.springframework.beans.factory.annotation.Value(
                                       "${travel.chat.supervisor.parallel-dispatch.enabled:false}") boolean parallelDispatchEnabled) {
         this.chatStreamProps = chatStreamProps;

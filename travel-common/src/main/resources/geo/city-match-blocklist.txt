@@ -1,0 +1,44 @@
+# 城市匹配块名单（单源；一行一条，规范短名）。
+# CX-F7：自 Nacos travel-knowledge.yaml 的 travel.geo.city-match-blocklist 现值逐字迁入；
+# 该 yml/Nacos 键保留为追加项（有效集 = 本资源 ∪ yml/Nacos）。
+# 读取方：com.travel.common.util.CityNames.blocklist()；门禁：CityBlocklistResourceTest + ci/geo-list-check.sh。
+东营
+凉山
+昆明
+徐州
+眉山
+桃园
+漳州
+文山
+渭南
+汉中
+北海
+山南
+玉溪
+东方
+长春
+泰安
+天门
+延安
+榆林
+阳江
+吉林
+金门
+香港
+文昌
+湘西
+阿坝
+三明
+中山
+五指山
+云林
+大兴安岭
+惠州
+四平
+西宁
+焦作
+清远
+朝阳
+黄山
+阿里
+佛山

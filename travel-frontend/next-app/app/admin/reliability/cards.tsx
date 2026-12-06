@@ -6,6 +6,8 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { formatTokenCount } from '@/lib/usage-format';
 import { consistencyText, type ConsistencyCheckInfo } from '@/lib/admin-consistency';
 import { formatClockTime } from '@/lib/time-format';
+import { SimpleTable } from '@/components/ui/simple-table';
+import { fmtMs } from '@/lib/format';
 
 export interface EtlOutboxInfo {
   unconsumed?: number;
@@ -116,29 +118,20 @@ export function TurnLatencyCard({ payload, error, onRetry }: {
           )}
         </div>
       ) : null}
+      {/* CX-D5b：手写表格收敛 SimpleTable（compact 族） */}
       {models.length > 0 ? (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-ink-faint">
-              <th className="py-1">模型</th>
-              <th className="py-1 text-right">轮次</th>
-              <th className="py-1 text-right">平均</th>
-              <th className="py-1 text-right">P50</th>
-              <th className="py-1 text-right">P95</th>
-            </tr>
-          </thead>
-          <tbody>
-            {models.map((m) => (
-              <tr key={m.model} className="border-t border-line">
-                <td className="py-1.5">{m.model}</td>
-                <td className="py-1.5 text-right">{m.count}</td>
-                <td className="py-1.5 text-right">{fmtMs(m.avgMs)}</td>
-                <td className="py-1.5 text-right">{fmtMs(m.p50Ms)}</td>
-                <td className="py-1.5 text-right font-medium">{fmtMs(m.p95Ms)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <SimpleTable
+          variant="compact"
+          rows={models}
+          rowKey={(m) => m.model}
+          columns={[
+            { key: 'model', header: '模型' },
+            { key: 'count', header: '轮次', headerClassName: 'text-right', className: 'text-right' },
+            { key: 'avg', header: '平均', headerClassName: 'text-right', className: 'text-right', render: (m) => fmtMs(m.avgMs) },
+            { key: 'p50', header: 'P50', headerClassName: 'text-right', className: 'text-right', render: (m) => fmtMs(m.p50Ms) },
+            { key: 'p95', header: 'P95', headerClassName: 'text-right', className: 'text-right font-medium', render: (m) => fmtMs(m.p95Ms) },
+          ]}
+        />
       ) : (
         <p className="py-6 text-center text-sm text-ink-faint">暂无轮次数据</p>
       )}
@@ -154,9 +147,7 @@ export function TurnLatencyCard({ payload, error, onRetry }: {
   );
 }
 
-function fmtMs(v: number): string {
-  return v >= 1000 ? (v / 1000).toFixed(1) + 's' : Math.round(v) + 'ms';
-}
+
 
 
 // ==================== S-B8：latency-spans 看板卡 ====================
@@ -223,30 +214,20 @@ export function LatencySpansCard({ payload, error, onRetry }: {
           </p>
         </div>
       </div>
+      {/* CX-D5b：手写表格收敛 SimpleTable（compact 族） */}
       {stageNames.length > 0 ? (
-        <table className="mt-3 w-full text-sm">
-          <thead>
-            <tr className="text-left text-ink-faint">
-              <th className="py-1">检索段</th>
-              <th className="py-1 text-right">样本</th>
-              <th className="py-1 text-right">P50</th>
-              <th className="py-1 text-right">P95</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stageNames.map((name) => {
-              const st = stages[name] ?? {};
-              return (
-                <tr key={name} className="border-t border-line">
-                  <td className="py-1.5">{name}</td>
-                  <td className="py-1.5 text-right">{st.count ?? 0}</td>
-                  <td className="py-1.5 text-right">{fmt(st.p50)}</td>
-                  <td className="py-1.5 text-right font-medium">{fmt(st.p95)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <SimpleTable
+          variant="compact"
+          className="mt-3"
+          rows={stageNames}
+          rowKey={(name) => name}
+          columns={[
+            { key: 'name', header: '检索段', render: (name) => name },
+            { key: 'count', header: '样本', headerClassName: 'text-right', className: 'text-right', render: (name) => (stages[name] ?? {}).count ?? 0 },
+            { key: 'p50', header: 'P50', headerClassName: 'text-right', className: 'text-right', render: (name) => fmt((stages[name] ?? {}).p50) },
+            { key: 'p95', header: 'P95', headerClassName: 'text-right', className: 'text-right font-medium', render: (name) => fmt((stages[name] ?? {}).p95) },
+          ]}
+        />
       ) : (
         <p className="mt-3 py-4 text-center text-sm text-ink-faint">暂无分段数据</p>
       )}
@@ -409,37 +390,21 @@ export function EventConsumersCard({ payload, error, onRetry }: {
           )}
         </div>
       ) : null}
+      {/* CX-D5b：手写表格收敛 SimpleTable（compact 族） */}
       {rows.length > 0 ? (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-ink-faint">
-              <th className="py-1">通道</th>
-              <th className="py-1">键</th>
-              <th className="py-1">运行态</th>
-              <th className="py-1">最近消费</th>
-              <th className="py-1 text-right">消费数</th>
-              <th className="py-1 text-right">拒绝数</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => {
-              const displayKey = r.consumerKey ?? r.key ?? '—';
-              return (
-              <tr
-                key={`${r.channel ?? ''}:${displayKey}:${i}`}
-                className="border-t border-line"
-              >
-                <td className="py-1.5">{r.channel ?? '—'}</td>
-                <td className="py-1.5">{displayKey}</td>
-                <td className="py-1.5">{r.running ? '运行中' : '已停止'}</td>
-                <td className="py-1.5">{formatConsumerTime(r.lastConsumeAt)}</td>
-                <td className="py-1.5 text-right">{r.consumeCount ?? 0}</td>
-                <td className="py-1.5 text-right">{r.rejectCount ?? 0}</td>
-              </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <SimpleTable
+          variant="compact"
+          rows={rows}
+          rowKey={(r, i) => `${r.channel ?? ''}:${r.consumerKey ?? r.key ?? '—'}:${i}`}
+          columns={[
+            { key: 'channel', header: '通道', render: (r) => r.channel ?? '—' },
+            { key: 'key', header: '键', render: (r) => r.consumerKey ?? r.key ?? '—' },
+            { key: 'running', header: '运行态', render: (r) => (r.running ? '运行中' : '已停止') },
+            { key: 'last', header: '最近消费', render: (r) => formatConsumerTime(r.lastConsumeAt) },
+            { key: 'consume', header: '消费数', headerClassName: 'text-right', className: 'text-right', render: (r) => r.consumeCount ?? 0 },
+            { key: 'reject', header: '拒绝数', headerClassName: 'text-right', className: 'text-right', render: (r) => r.rejectCount ?? 0 },
+          ]}
+        />
       ) : (
         <p className="py-6 text-center text-sm text-ink-faint">暂无消费者注册</p>
       )}
@@ -458,6 +423,14 @@ export interface BudgetPayload {
   dayKey?: string;
   hourKey?: string;
   degraded?: boolean;
+  /** CX-B4（B-2）：分账三小项（日/时各一组；纯展示） */
+  estimatedTokens?: number;
+  estimatedTokensHour?: number;
+  estimatedCalls?: number;
+  estimatedCallsHour?: number;
+  cancelledCalls?: number;
+  cancelledCallsHour?: number;
+  scopeNote?: string;
 }
 
 /** 复用配额卡 ratio 风格（page.tsx 同款口径）：宽度 min(100, used/limit*100)，>80% 红 */
@@ -501,12 +474,89 @@ export function BudgetCard({ payload, error, onRetry }: {
         <BudgetBar label="日" used={Number(payload?.dailyUsed ?? 0)} limit={Number(payload?.dailyLimit ?? 0)} />
         <BudgetBar label="小时" used={Number(payload?.hourlyUsed ?? 0)} limit={Number(payload?.hourlyLimit ?? 0)} />
       </div>
+      {/* CX-B4（B-2）：分账三小项（估值/取消；纯展示无逻辑） */}
+      <div className="mt-2 text-xs text-ink-faint" data-testid="budget-subledger">
+        <span>估值 tokens：{payload?.estimatedTokens ?? 0}</span>
+        <span className="ml-3">估值次数：{payload?.estimatedCalls ?? 0}</span>
+        <span className="ml-3">取消终止：{payload?.cancelledCalls ?? 0}</span>
+      </div>
+      {payload?.scopeNote ? (
+        <p className="mt-2 text-xs text-ink-faint">{payload.scopeNote}</p>
+      ) : null}
       {payload?.degraded && (
         <p className="mt-2 text-xs text-red-600">Redis 读取失败，水位不可用（fail-open）</p>
       )}
       {payload?.enabled === false && (
         <p className="mt-2 text-xs text-ink-faint">预算护栏未启用</p>
       )}
+    </section>
+  );
+}
+
+// CX-C8：结构化查询 shadow 量具只读卡（纯展示；加载失败静默不阻断看板）。
+// 数据=GET /api/v1/admin/reliability/structquery：today=当日、week=近 7 日逐日求和；
+// 每 kind 的 total/ok/fallback/okRate/overlapRate/avgCostMs（比率为 "0.xxxx" 或 "N/A"）。
+export interface StructQueryKindView {
+  total: number;
+  ok: number;
+  fallback: number;
+  okRate: string;
+  overlapRate: string;
+  avgCostMs: number;
+}
+
+export type StructQueryShadowPayload = Record<string, StructQueryKindView>;
+
+const STRUCT_QUERY_KINDS: { key: string; label: string }[] = [
+  { key: 'AGGREGATE', label: '聚合' },
+  { key: 'ORDERED_LIST', label: '有序列表' },
+  { key: 'COMPLETE_LIST', label: '完整列表' },
+  { key: 'TRUNCATED_LIST', label: '截断列表' },
+  { key: 'UNAVAILABLE', label: '取数失败' },
+  { key: 'ALL', label: 'shadow 合计' },
+  { key: 'ENFORCE', label: 'enforce 探针' },
+];
+
+export function StructQueryShadowCard({ payload, error }: {
+  payload: { today: StructQueryShadowPayload; week: StructQueryShadowPayload } | null;
+  error?: string | null;
+}) {
+  if (error) return null; // 只读量具：加载失败静默（不阻断看板）
+  return (
+    <section className="rounded-xl border border-line bg-surface p-4" aria-label="结构化查询 shadow 量具">
+      <h2 className="mb-3 text-sm font-medium">结构化查询 shadow 量具（CX-C8）</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs" data-testid="structquery-shadow-table">
+          <thead>
+            <tr>
+              <th className="text-left">kind</th>
+              <th className="text-right">今日 total</th>
+              <th className="text-right">今日 okRate</th>
+              <th className="text-right">近7日 total</th>
+              <th className="text-right">近7日 fallback</th>
+              <th className="text-right">近7日 overlapRate</th>
+              <th className="text-right">近7日 avgCostMs</th>
+            </tr>
+          </thead>
+          <tbody>
+            {STRUCT_QUERY_KINDS.map(({ key, label }) => {
+              const t = payload?.today?.[key];
+              const w = payload?.week?.[key];
+              return (
+                <tr key={key}>
+                  <td>{label}</td>
+                  <td className="text-right">{t?.total ?? 0}</td>
+                  <td className="text-right">{t?.okRate ?? 'N/A'}</td>
+                  <td className="text-right">{w?.total ?? 0}</td>
+                  <td className="text-right">{w?.fallback ?? 0}</td>
+                  <td className="text-right">{w?.overlapRate ?? 'N/A'}</td>
+                  <td className="text-right">{w?.avgCostMs ?? 0}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

@@ -6,6 +6,11 @@
       "description": "框架键域命名空间（E-96 三态：显式>宿主主类包名第二段>spring.application.name 去尾段>app；无默认=触发推导（本仓四宿主按三态自动推导，键域具体值属部署面）；BL 新键白名单唯一条目）"
     },
     {
+      "name": "agentic.namespace.derived",
+      "type": "java.lang.Boolean",
+      "description": "CX-H2 只读派生标记（NamespaceBridgePostProcessor 写回：true=当前值为推导非显式；require-explicit=true 且 derived=true 启动 ISE）"
+    },
+    {
       "name": "agentic.guard.enabled",
       "type": "java.lang.Boolean",
       "description": "守卫链总开关（false=零拦截放行声明化）",
@@ -80,6 +85,22 @@
       "type": "java.lang.Integer",
       "defaultValue": "20",
       "description": "健康快照池数明细上限"
+    },
+    {
+      "name": "agentic.health.probe-timeout-ms",
+      "type": "java.lang.Long",
+      "defaultValue": 1000,
+      "description": "健康检查真实探针（缓存 ping/锁探针/检索后端 ping）的单项超时（毫秒）；0 或负数=同步直调"
+    },
+    {
+      "name": "agentic.guard.pinyin-table",
+      "type": "java.util.Map<java.lang.String,java.lang.String>",
+      "description": "拼音折叠映射（键=ASCII 拼音串）；缺省空=不上链"
+    },
+    {
+      "name": "agentic.guard.near-shape-pairs",
+      "type": "java.util.List<java.lang.String>",
+      "description": "近形替换对列表（元素形态 k=v；中文键无法用 Map 绑定，故用列表承载）；缺省空=不启用"
     }
   ]
 }

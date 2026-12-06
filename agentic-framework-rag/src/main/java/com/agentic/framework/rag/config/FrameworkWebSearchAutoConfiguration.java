@@ -23,7 +23,8 @@ import org.springframework.context.annotation.Primary;
  */
 @ConditionalOnClass(name = "org.springframework.data.redis.core.StringRedisTemplate")  // CM-E12b：redis 面守卫（tavilyQuotaManager 构造面）
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.rag", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2④：rag 总闸可配置关闭（缺省恒开语义保持）
-@org.springframework.boot.context.properties.EnableConfigurationProperties(AgenticRagProperties.class)
+@org.springframework.boot.autoconfigure.AutoConfigureAfter(
+        com.agentic.framework.rag.config.FrameworkRagAutoConfiguration.class) // CX-H1 op5：ECP 单点化
 @AutoConfiguration
 public class FrameworkWebSearchAutoConfiguration {
 
@@ -33,11 +34,31 @@ public class FrameworkWebSearchAutoConfiguration {
     @ConditionalOnMissingBean
     public McpWebSearchAdapter mcpWebSearchAdapter(AgenticRagProperties.WebSearch properties,
             org.springframework.core.env.Environment environment) {
-        if (properties.getMcpCommand() == null || properties.getMcpCommand().isEmpty()) {
+        // CX-E3：判空加严——null/空列表/含空白元素同一条 ISE（[""] 旧可过闸=后台静默降级"配置不真实"）
+        if (properties.getMcpCommand() == null || properties.getMcpCommand().isEmpty()
+                || properties.getMcpCommand().stream().anyMatch(String::isBlank)) {
             throw new IllegalStateException(
-                    "agentic.rag.web-search.enabled=true requires non-empty mcp-command");
+                    "agentic.rag.web-search.enabled=true requires non-empty mcp-command or contains blank element");
         }
         return new McpWebSearchAdapter(properties, environment);
+    }
+
+    /** CX-E3：web-search 一致性启动校验——总开关开而 providers 非空且无 enabled 源=空转（WARN
+     *  不拒启，防 Nacos 误配致服务不可用；providers 空=传统单源语义不触发）；同一 validator
+     *  调用既有 validateQuotaThresholds()（三阈值全 -1 且 enabled=拒启，语义保留）。 */
+    @Bean
+    @ConditionalOnMissingBean(name = "webSearchSourceConsistencyValidator")
+    public org.springframework.beans.factory.SmartInitializingSingleton webSearchSourceConsistencyValidator(
+            AgenticRagProperties properties) {
+        return () -> {
+            AgenticRagProperties.WebSearch ws = properties.getWebSearch();
+            if (ws.isEnabled() && !ws.getProviders().isEmpty()
+                    && ws.getProviders().stream().noneMatch(p -> p.isEnabled())) {
+                org.slf4j.LoggerFactory.getLogger(FrameworkWebSearchAutoConfiguration.class)
+                        .warn("[WebSearch] 总开关开启但无 enabled 搜索源，空转（CX-E3 启动校验）");
+            }
+            ws.validateQuotaThresholds();
+        };
     }
 
     /** CM-E11：TavilyQuotaManager（redis+ns 派生面）。 */

@@ -72,6 +72,37 @@ public class StructQuerySpringAutoConfiguration {
         return DefaultSchemaRegistry.create(entities);
     }
 
+    /** CX-F5 门禁面：计划驱动 SQL 物理编译器（宿主可覆写；原 knowledge Wiring 内联 new
+     *  迁入=框架单点构造，CX-C5 wiring_inline_new 门禁面）。 */
+    @org.springframework.context.annotation.Bean
+    @ConditionalOnMissingBean
+    public com.agentic.framework.structquery.compile.SqlJdbcCompiler sqlJdbcCompiler(
+            org.springframework.beans.factory.ObjectProvider<com.agentic.framework.structquery.exec.ReadOnlyDataSourceProvider> provider) {
+        return new com.agentic.framework.structquery.compile.SqlJdbcCompiler(provider.getIfAvailable());
+    }
+
+    /** CX-F5 门禁面：后过滤算子注册表（内置 COVERS → CoversPostFilter；宿主可覆写）。 */
+    @org.springframework.context.annotation.Bean
+    @ConditionalOnMissingBean
+    public com.agentic.framework.structquery.exec.OperatorRegistry structQueryOperatorRegistry() {
+        return new com.agentic.framework.structquery.exec.DefaultOperatorRegistry();
+    }
+
+    /** CX-F8：schema 热更刷新器（EnvironmentChangeEvent 命中 agentic.structquery.entities
+     *  前缀→重绑整表 stage 校验成功后 Default.replace；失败保留旧表）。 */
+    @org.springframework.context.annotation.Bean
+    @ConditionalOnMissingBean
+    // 审计补做：仅当注册表确为默认实现、且宿主带 spring-cloud-context 时装配（否则不装配=无热更，而非启动失败）
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            value = com.agentic.framework.structquery.schema.SchemaRegistry.Default.class)
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(
+            name = "org.springframework.cloud.context.environment.EnvironmentChangeEvent")
+    public StructQuerySchemaRefresher structQuerySchemaRefresher(
+            com.agentic.framework.structquery.schema.SchemaRegistry.Default registry,
+            org.springframework.core.env.Environment environment) {
+        return new StructQuerySchemaRefresher(registry, environment);
+    }
+
     /** CV-C10（op1/op2）：查询执行池（CO-E2 语义随迁——AgenticExecutors 注册表可观测+
      *  ExecutorRegistryLifecycle @PreDestroy 全局停机；宿主可自带 ExecutorService 覆写）。 */
     @org.springframework.context.annotation.Bean(destroyMethod = "shutdown")

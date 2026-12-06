@@ -63,13 +63,18 @@ function ProfileContent() {
     const file = e.target.files?.[0];
     if (!file || avatarUploading) return; // S5：上传进行中防连点重复上传
     setAvatarUploading(true);
-    setPreviewUrl(URL.createObjectURL(file));
+    // CX-D2：旧预览 blob 先回收再建新；成功/失败置 null 前同样回收（防 blob 泄漏）
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const nextPreviewUrl = URL.createObjectURL(file);
+    setPreviewUrl(nextPreviewUrl);
     try {
       await userApi.uploadAvatar(file);
       toast.success('头像已更新');
       await refreshUser();
+      URL.revokeObjectURL(nextPreviewUrl);
       setPreviewUrl(null);
     } catch (err) {
+      URL.revokeObjectURL(nextPreviewUrl);
       setPreviewUrl(null);
       toast.error('头像上传失败: ' + getErrorMessage(err));
     } finally {

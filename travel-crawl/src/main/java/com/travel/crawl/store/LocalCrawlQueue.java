@@ -22,6 +22,12 @@ public class LocalCrawlQueue implements CrawlQueue {
         this.fileStore = fileStore;
     }
 
+    /** CX-F1 op2：local 面=委托 fileStore（现行为语义不变） */
+    @Override
+    public void recordImportFailure(String ref) {
+        fileStore.recordImportFailure(Path.of(ref));
+    }
+
     @Override
     public void enqueue(List<AttractionRaw> items) {
         try {

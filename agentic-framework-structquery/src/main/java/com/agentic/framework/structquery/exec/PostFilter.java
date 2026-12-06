@@ -12,5 +12,7 @@ public interface PostFilter {
 
     boolean supports(SchemaCatalog.FieldSpec field, StructQuerySpec.Op op);
 
-    List<Map<String, Object>> apply(List<Map<String, Object>> rows, LogicalPlan.Predicate predicate);
+    /** CX-C1：apply 携带 FieldSpec——后过滤声明（列名/格式参数）经 schema 传入，框架零业务字面量。 */
+    List<Map<String, Object>> apply(List<Map<String, Object>> rows, LogicalPlan.Predicate predicate,
+                                    SchemaCatalog.FieldSpec field);
 }

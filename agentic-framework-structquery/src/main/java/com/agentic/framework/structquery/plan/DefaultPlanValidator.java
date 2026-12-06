@@ -13,17 +13,15 @@ import static com.agentic.framework.structquery.plan.LogicalPlan.Scan;
 import static com.agentic.framework.structquery.plan.LogicalPlan.Sort;
 
 /**
- * CW-C2a：默认计划校验——先委托 {@link DefaultSpecValidator} 全量 Spec 校验，
- * 再加计划结构不变量（Aggregate.groupBy 列存在、OrderKey.field 可排序或为 distance_km）。
+ * CW-C2a：默认计划校验——只校验计划结构不变量（Aggregate.groupBy 列存在、OrderKey.field 可排序或为 distance_km）。
+ * CX 审计修正：Spec 全量校验在执行器入口由 DefaultSpecValidator 完成，本类不持有校验器（原注入字段零引用，注释却称先委托）。
  */
 public final class DefaultPlanValidator implements PlanValidator {
 
     private static final String DISTANCE_KEY = "distance_km";
 
-    private final DefaultSpecValidator specValidator;
 
-    public DefaultPlanValidator(DefaultSpecValidator specValidator) {
-        this.specValidator = specValidator;
+    public DefaultPlanValidator() {
     }
 
     @Override
@@ -47,6 +45,7 @@ public final class DefaultPlanValidator implements PlanValidator {
                     requireField(catalog, a.field(), "aggregate.field");
                 }
             }
+
             if (node instanceof Sort s) {
                 for (OrderKey k : s.keys()) {
                     if (DISTANCE_KEY.equals(k.field())) {
@@ -56,11 +55,14 @@ public final class DefaultPlanValidator implements PlanValidator {
                 }
             }
         }
-    }
-
-    /** 委托 DefaultSpecValidator 的 Spec 全量校验（调用方持有 spec 时先走此入口）。 */
-    public void validateSpec(StructQuerySpec spec) {
-        specValidator.validate(spec);
+        // CX-C3（E5/E6）：聚合+残余谓词不变量——计划链上同时出现 Aggregate 与 PostFilter
+        // =当前无法正确执行的查询面 fail-closed 拒绝（上层回退既有链；不再静默返回空）
+        List<LogicalPlan> planNodes = collect(plan);
+        boolean hasAggregate = planNodes.stream().anyMatch(n -> n instanceof Aggregate);
+        boolean hasResidualPostFilter = planNodes.stream().anyMatch(n -> n instanceof LogicalPlan.PostFilter pf && pf.residual() != null && !pf.residual().isEmpty());
+        if (hasAggregate && hasResidualPostFilter) {
+            throw new IllegalStateException("aggregate_with_residual_predicate");
+        }
     }
 
     private static java.util.List<LogicalPlan> collect(LogicalPlan root) {

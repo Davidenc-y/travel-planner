@@ -157,6 +157,13 @@ public interface MemoryFacade {
     List<Long> replaceAnchors(Long userId, String sessionId, List<Long> requested);
 
     /**
+     * 一次性消费"本会话锚定已被行程删除联动清空"的跨轮标记（CX-B1 审计修正）。缺省 false（实现类委托 SessionAnchorStore）。
+     */
+    default boolean consumeAnchorCleared(String sessionId) {
+        return false;
+    }
+
+    /**
      * 锚定段落渲染（R7 阶段二收编，映射表门面名 renderAnchorSection）。
      *
      * <p>委托同上实现类 #renderSection。</p>

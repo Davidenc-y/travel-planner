@@ -61,8 +61,8 @@ public class ChatWordLists {
     /** 组3：会话知识切片词表 */
     private Chunker chunker = new Chunker();
 
-    /** 组4：会话事实共识主题词（CH-A1：cities=341 全国地级行政区 yml 单源——H5 决策承继；
-     *  CV-G2b：catalog enabled 时=CityCatalog.cities() ∪ cities-extra〔yml 内联 382 项不再读取=无双读〕） */
+    /** 组4：会话事实共识主题词（cities=城市目录 CityCatalog.cities() ∪ cities-extra；
+     *  目录开关关闭时为 cities-extra 单独承载，数量以目录为准不在此写死） */
     private FactConsolidator fact = new FactConsolidator();
 
     /** 组5：偏好陈述触发词 + 消费风格映射词 */

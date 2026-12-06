@@ -97,7 +97,8 @@ export async function consumeSseStream(
 }
 
 /** 单次 SSE 连接（原 consumeSseStream 主体，由 G-5 重连包装器调用） */
-async function consumeSseStreamOnce(
+/** CX-D8：导出供单测（reader 释放契约；行为不变，仅可见性——B0 handleFrame 同判例） */
+export async function consumeSseStreamOnce(
   url: string,
   body: Record<string, unknown>,
   headers: Record<string, string>,
@@ -128,20 +129,32 @@ async function consumeSseStreamOnce(
   const reader = res.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let frameEnd = buffer.indexOf('\n\n');
-    while (frameEnd >= 0) {
-      const frame = buffer.slice(0, frameEnd);
-      buffer = buffer.slice(frameEnd + 2);
-      handleFrame(frame, handlers);
-      frameEnd = buffer.indexOf('\n\n');
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let frameEnd = buffer.indexOf('\n\n');
+      while (frameEnd >= 0) {
+        const frame = buffer.slice(0, frameEnd);
+        buffer = buffer.slice(frameEnd + 2);
+        handleFrame(frame, handlers);
+        frameEnd = buffer.indexOf('\n\n');
+      }
     }
-  }
-  if (buffer.trim()) {
-    handleFrame(buffer, handlers);
+    // CX-D8：decoder 终帧 flush——多字节字符跨块残尾并入后再处理最后一帧
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      handleFrame(buffer, handlers);
+    }
+  } finally {
+    // CX-D8：循环退出即释放底层流（error 帧抛出/abort 中断/正常结束同路；
+    // reader.cancel 幂等，abort 路径外层已中止亦无双重释放）
+    try {
+      await reader.cancel();
+    } catch {
+      /* 已释放（body.locked/已取消） */
+    }
   }
 }
 

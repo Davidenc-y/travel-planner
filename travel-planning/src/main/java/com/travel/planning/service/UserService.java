@@ -18,6 +18,9 @@ public interface UserService {
     /** 登录。 */
     Map<String, Object> login(String username, String password);
 
+    /** 登录（CX-A3：携带来源 IP——每 IP 滑窗 + (用户名,IP) 配对退避锁定；两参委托 ip=""）。 */
+    Map<String, Object> login(String username, String password, String ip);
+
     /** 按 id 可空查询（不存在返回 null；头像清理等 best-effort 场景）。
      *  "必须存在"语义由实现类内部私有方法承载（CV-I1⑧/CV 审计：原 findById 仅类内自用，自接口退役）。 */
     User getById(Long userId);

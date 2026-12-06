@@ -16,7 +16,7 @@
     <packaging>jar</packaging>
 
     <name>agentic-framework-trace</name>
-    <description>BI-5 自 workflow 拆出的链路追踪模块（E-84 独立：不依赖 workflow；
+    <description>框架链路追踪件：TraceGateway/TraceContext/追踪事件与 retention 面
         AgentTraceCollector/TraceGateway/TtftChannel 采集面 + Mysql/Log TraceStore 存储面 +
         TraceProperties(travel.trace.*) 配置面；依赖 gateway 仅 spi.ModelRoutingContext 契约）</description>
 
@@ -29,7 +29,7 @@
             <optional>true</optional>
         </dependency>
         <!-- BT-5a（2026-10-15）：JSR-303 校验运行面（optional=true——框架自身测试执法；
-        宿主侧经自身 validation starter 或 travel-common 传递生效） -->
+        宿主侧经自身 validation starter 传递生效） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>

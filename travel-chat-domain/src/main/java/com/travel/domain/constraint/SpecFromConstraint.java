@@ -30,12 +30,17 @@ public final class SpecFromConstraint {
             return Optional.empty();
         }
         List<StructQuerySpec.Predicate> predicates = new ArrayList<>();
-        StructQuerySpec.DistanceClause distance = null;
+        // CX-C7：topN / sortBy 透传（sortBy 仅接受约束解析器的两个字段名，其余按未声明处理=null）
+        Object topNRaw = constraintSpec.get("topN");
+        Integer topN = topNRaw instanceof Number n ? n.intValue() : null;
+        Object sortByRaw = constraintSpec.get("sortBy");
+        String sortBy = (sortByRaw instanceof String str && ("rating".equals(str) || "ticket_price".equals(str)))
+                ? str : null;
 
         Object city = constraintSpec.get("city");
         if (city != null && !String.valueOf(city).isBlank()) {
             predicates.add(new StructQuerySpec.Predicate("city", StructQuerySpec.Op.EQ,
-                    stripCitySuffix(String.valueOf(city))));
+                    com.travel.common.util.CityNames.normalize(String.valueOf(city))));
         }
         Object type = constraintSpec.get("type");
         if (type != null && !String.valueOf(type).isBlank()) {
@@ -60,27 +65,24 @@ public final class SpecFromConstraint {
             predicates.add(new StructQuerySpec.Predicate("rating", StructQuerySpec.Op.GTE,
                     BigDecimal.valueOf(num.doubleValue())));
         }
+        // CX-C7：参考点+半径的距离查询在确定性面不可表达（refLat/refLng 由 NL 侧解析）→ 交 NL 接管
         Object refName = constraintSpec.get("refName");
-        Object radiusKm = constraintSpec.get("radiusKm");
-        if (refName != null && !String.valueOf(refName).isBlank() && radiusKm instanceof Number num) {
-            double radius = num.doubleValue();
-            if (radius <= 0 || radius > 500) {
-                return Optional.empty(); // 超出 DefaultSpecValidator 帽=不可表达
-            }
-            distance = new StructQuerySpec.DistanceClause(0, 0, radius, false); // refLat/refLng 由 NL 侧解析（确定性面不挂未解析坐标）
-            return Optional.empty(); // 参考点坐标未解析=不可完整表达 → NL 接管
+        if (refName != null && !String.valueOf(refName).isBlank()) {
+            return Optional.empty();
+        }
+        // CX-C7：开放时间双条件（须同时存在）→ open_hours COVERS [after,before]
+        Object hoursAfter = constraintSpec.get("openHoursAfter");
+        Object hoursBefore = constraintSpec.get("openHoursBefore");
+        if (hoursAfter != null && hoursBefore != null
+                && !String.valueOf(hoursAfter).isBlank() && !String.valueOf(hoursBefore).isBlank()) {
+            predicates.add(new StructQuerySpec.Predicate("open_hours", StructQuerySpec.Op.COVERS,
+                    hoursAfter + "," + hoursBefore));
         }
         if (predicates.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new StructQuerySpec(List.copyOf(predicates), null, null, distance));
+        return Optional.of(new StructQuerySpec(List.copyOf(predicates), topN, sortBy, null));
     }
 
-    private static String stripCitySuffix(String city) {
-        String c = city.trim();
-        if (c.endsWith("市") && c.length() > 2) {
-            c = c.substring(0, c.length() - 1);
-        }
-        return c;
-    }
+
 }

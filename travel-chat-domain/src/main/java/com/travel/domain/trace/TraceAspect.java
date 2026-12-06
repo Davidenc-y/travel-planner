@@ -6,8 +6,8 @@ import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.trace.core.TraceGateway;
 import com.agentic.framework.trace.config.AgenticTraceProperties;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -34,11 +34,26 @@ public class TraceAspect {
     /** M3-9：请求内消息快照生命周期（与 TraceContext 同生命周期，finally 必清理） */
     private final MemoryFacade memoryFacade;
 
-    /** M3-1：模型名从配置读取（travel.ai.models.main）——E-148（CH-A4）：码内陈旧默认
-     * qwen3.8-max 已删（Nacos 注册表真值承接），缺键=placeholder 解析失败拒启。
-     * CL-C6 订正：本面非“零读取”——:39 @Value 强制读（metadata reason 陈旧记载修正）。 */
-    @Value("${travel.ai.models.main}")
-    private String modelName;
+    /** CX-F5 op2：模型名改读注册表主角色默认键（原 @Value travel.ai.models.main 无默认
+     *  强制键=陈旧键残留；注册表缺席/缺 main 默认落 "unknown"）。Y-chat 旧键保留一版
+     *  （其它读者预检 grep：仅本类与本 yml 注释面）。 */
+    private final org.springframework.beans.factory.ObjectProvider<com.agentic.framework.gateway.core.ModelRegistry> modelRegistryProvider;
+
+    private static final String UNKNOWN_MODEL = "unknown";
+
+    /** CX-F5 op2：包可见=单测直驱（StreamingRedactingSink 同判例）。 */
+    String modelName() {
+        var registry = modelRegistryProvider.getIfAvailable();
+        if (registry == null) {
+            return UNKNOWN_MODEL;
+        }
+        try {
+            var d = registry.defaultOf("main");
+            return d == null ? UNKNOWN_MODEL : d.key();
+        } catch (Exception e) {
+            return UNKNOWN_MODEL; // 注册表缺 main 默认=unknown（不阻断追溯面）
+        }
+    }
 
     // M7-8：ItineraryService 位于 travel-planning 模块，travel-chat-domain 不依赖它，
     // 切点字符串不能引用该符号（IDEA 静态分析报 Cannot resolve symbol；Maven 编译不校验
@@ -69,7 +84,7 @@ public class TraceAspect {
             holder = TraceContext.begin(requestId);
             holder.trace.setTraceType(type);
             holder.trace.setEndpoint(endpoint);
-            holder.trace.setModelName(modelName);
+            holder.trace.setModelName(modelName()); // CX-F5 op2：注册表主角色键惰性解析
             holder.path.add(type);
             // CW-F3（#137）：兜底从入参回填 userId/sessionId（防重试/早退路径跳过 ChatIntentStep 时 trace 身份为空）
             backfillOwnerFromArgs(holder, pjp.getArgs());

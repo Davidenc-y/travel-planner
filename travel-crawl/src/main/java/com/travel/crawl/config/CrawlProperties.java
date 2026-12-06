@@ -96,6 +96,10 @@ public class CrawlProperties {
     /** 执行队列类型（local=进程内+0/1 文件归档；redis=Redis Stream） */
     private String queueType = "local";
 
+    /** CX-F1：无源轮短路开关（默认 true=无可用数据源时本轮跳过且不推进游标；
+     *  回退 false=旧行为空页照常推进）。 */
+    private boolean roundRequiresSource = true;
+
     /** 配额类型（local=内存；redis=Redis 持久） */
     private String quotaType = "local";
 
@@ -105,6 +109,23 @@ public class CrawlProperties {
 
     /** User-Agent 轮换池 */
     private List<String> userAgents = new ArrayList<>();
+
+    /** CX-E2b：bean 级 @PostConstruct 委托——Spring 生命周期只处理 bean 实例的回调，
+     *  内嵌非 bean 对象（Amap）上的 @PostConstruct 与 @Autowired 字段注入都不会被触发
+     *  （CV"死接线"第二层实测：目录 bean 恒 null=合并静默跳过）。本委托经 bean 级
+     *  ObjectProvider 取目录 bean 后显式传入 Amap，使合并与非空守卫真实执行。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.travel.common.geo.CityCatalog> cityCatalogProvider;
+
+    @jakarta.annotation.PostConstruct
+    void mergeAmapCatalog() {
+        com.travel.common.geo.CityCatalog catalog =
+                cityCatalogProvider == null ? null : cityCatalogProvider.getIfAvailable();
+        if (catalog != null) {
+            amap.setCityCatalog(catalog);
+        }
+        amap.mergeCatalogCities();
+    }
 
     @Data
     public static class Amap {
@@ -119,7 +140,8 @@ public class CrawlProperties {
          * {@code travel.crawl.amap.cities}，341 全国地级行政区=覆盖面配置先行，现值 371）；
          * 码内 8 城默认已删+fail-fast（禁双源维护）。Nacos 面扩展=审计段代行。
          */
-        @NotEmpty(message = "travel.crawl.amap.cities must be configured in yml (E-148 single-source)")
+        // CX-E2b：@NotEmpty 绑定期校验退役（目录模式下绑定时 cities 空=合法中间态，合并后才终态）
+        // ——非空守卫改时序：mergeCatalogCities 末尾 fail-fast（同语义错峰，见该方法尾）
         private List<String> cities = new ArrayList<>();
 
         /** CV-G2b：扩展层键（默认空；catalog enabled 时并入=cities 内联不读） */
@@ -138,6 +160,13 @@ public class CrawlProperties {
         @jakarta.annotation.PostConstruct
         void mergeCatalogCities() {
             if (cityCatalog == null || !cityCatalog.isEnabled()) {
+                // 审计修正（2026-12-06）：目录关闭/缺席时 cities 只能来自 yml 内联——内联表已退役，
+                // 原先在这里直接早退，cities 为空却不触发下方守卫=按文档翻开关回退会变成爬虫 0 城静默空转
+                if (cities == null || cities.isEmpty()) {
+                    throw new IllegalStateException(
+                            "travel.crawl.amap.cities is empty and the city catalog is disabled/absent "
+                                    + "(inline list retired in CX-E2b): enable geo.city-catalog or configure cities (E-148 single-source)");
+                }
                 return;
             }
             java.util.LinkedHashSet<String> levels = new java.util.LinkedHashSet<>(
@@ -150,6 +179,12 @@ public class CrawlProperties {
                 }
             }
             cities = new java.util.ArrayList<>(merged);
+            // CX-E2b：合并后非空守卫（原 @NotEmpty 绑定期校验退役——目录模式下绑定时 cities 空=
+            // 合法中间态；空=配置缺失 fail-fast，boot 即死不静默，同语义错峰）
+            if (cities == null || cities.isEmpty()) {
+                throw new IllegalStateException(
+                        "travel.crawl.amap.cities must be configured in yml or resolvable via city catalog (E-148 single-source)");
+            }
         }
 
         /** CV-G2b：城市目录（optional 注入面） */

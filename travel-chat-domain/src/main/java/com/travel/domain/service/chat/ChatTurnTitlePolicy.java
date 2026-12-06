@@ -39,6 +39,14 @@ public class ChatTurnTitlePolicy {
      * M5-1：更新会话标题（前端双击编辑；归档会话也可改标题——只读历史仍展示）。
      * 会话归属校验由 ChatService 薄封装先行完成（requireOwnedSession 语义不变）。
      */
+    /** CX-F3b op5：可选注入内容守卫（会话改名自由文本面；null 安全跳过） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.agentic.framework.core.content.GuardService guardService;
+
+    void setGuardService(com.agentic.framework.core.content.GuardService guardService) {
+        this.guardService = guardService;
+    }
+
     public void updateTitle(SessionStorePort sessionStorePort, String sessionId, String title) {
         String normalized = title == null ? "" : title.trim();
         if (normalized.isEmpty()) {
@@ -46,6 +54,14 @@ public class ChatTurnTitlePolicy {
         }
         if (normalized.length() > 200) {
             throw new BusinessException(com.travel.common.exception.ErrorCode.BAD_REQUEST.code(), "会话标题不能超过200个字符");
+        }
+        // CX-F3b op5：改名自由文本 deny（命中 40305 与聊天面出码一致）
+        if (guardService != null) {
+            var guard = guardService.check(sessionId, normalized);
+            if (!guard.allowed()) {
+                throw new BusinessException(ErrorCode.CONTENT_BLOCKED,
+                        guard.reason() == null ? "标题包含不安全内容" : guard.reason());
+            }
         }
         int updated = sessionStorePort.updateTitle(sessionId, normalized);
         if (updated == 0) {

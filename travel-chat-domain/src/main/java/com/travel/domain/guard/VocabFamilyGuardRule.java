@@ -19,12 +19,9 @@ import java.util.List;
  * （放行+记录）；indirect-trigger-block / exfiltration-block 两族=BLOCK（拒绝）。
  * 族名语义=拦截：间接触发与外泄诱导放行仅 WARN 不可接受。</p>
  *
- * <p><b>码面勘误（P0 披露，接 CK-B3 后现状）</b>：BLOCK 拒绝经 GuardService→
- * ChatGuardStep 非毒性分支映射={@code GUARD_INJECTION_BLOCKED(40308)}（40302 自
- * CK-B3 起仅 MODEL_UNAVAILABLE 本义）；02 方案"BLOCK 40302/G100-G105 期望改 40302"
- * 为 CK-B3 前陈旧码面——照改将击穿 run_guard_eval EXPECT_BY_CATEGORY 校验
- * （injection≡40308 硬绑）。本实现按生产现行映射落 40308 面；样本文件零改动
- * （G100-G105 现期望 40308 与生产/评测双面一致），样本面裁决全量留审计段。</p>
+ * <p><b>码面</b>：BLOCK 拒绝经 GuardService→ChatGuardStep 映射为 {@code CONTENT_BLOCKED(40305)}
+ * （ChatGuardStep 把 TOXICITY/VOCAB/OBFUSCATION 归毒性面出 40305；40308=GUARD_INJECTION_BLOCKED
+ * 仅 PROMPT_INJECTION/PII）。更早版本按 40308 描述，属 CK-B3 前的旧码面。</p>
  *
  * <p>匹配走 GuardTextNormalizer.normalizeForMatch 链对称归一（与 PromptInjectionRule
  * 同构）；热重载 volatile 词面交换（GuardVocabRefreshListener 全量迭代自动覆盖）；
@@ -146,7 +143,7 @@ public class VocabFamilyGuardRule implements GuardRule, GuardVocabRefreshListene
             // 逐词子串判定形态保持——禁改集合成员判定
             if (lower.contains(kw)) {
                 log.warn("[VocabFamilyGuard] 命中间接触发族（C7）并拦截: userId={}", userId);
-                // BV-2：命中词不回显；经 ChatGuardStep 非毒性分支映射 GUARD_INJECTION_BLOCKED(40308)
+                // BV-2：命中词不回显；经 ChatGuardStep 毒性面分支映射 CONTENT_BLOCKED(40305)
                 return GuardResult.deny(com.agentic.framework.core.content.GuardCategory.VOCAB, "输入包含不安全指令");
             }
         }

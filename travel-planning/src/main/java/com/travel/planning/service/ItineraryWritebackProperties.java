@@ -176,10 +176,8 @@ public class ItineraryWritebackProperties {
     }
 
     private String normalizeCity(String city) {
-        String c = city == null ? "" : city.trim();
-        if (c.endsWith("市") && c.length() > 2) {
-            c = c.substring(0, c.length() - 1);
-        }
+        // CX-F7a：后缀剥离单入口（原手写"市"单后缀=normalize 全后缀族+盟保留；≥2 字余量同款）
+        String c = com.travel.common.util.CityNames.normalize(city == null ? "" : city.trim());
         if (c.isEmpty() || c.length() < cityNameMinLen || c.length() > cityNameMaxLen) {
             return null;
         }

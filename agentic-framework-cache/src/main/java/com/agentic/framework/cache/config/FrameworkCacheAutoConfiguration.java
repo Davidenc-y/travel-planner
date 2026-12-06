@@ -52,8 +52,11 @@ public class FrameworkCacheAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
-        public AgenticCacheHealthIndicator agenticCacheHealthIndicator(ObjectProvider<StringRedisTemplate> templateProvider) {
-            return new AgenticCacheHealthIndicator(templateProvider);
+        public AgenticCacheHealthIndicator agenticCacheHealthIndicator(ObjectProvider<StringRedisTemplate> templateProvider,
+                                                                        ObjectProvider<com.agentic.framework.core.config.AgenticHealthProperties> healthProperties) {
+            // CX-H5：探针超时取 agentic.health.probe-timeout-ms（属性 bean 缺席=框架缺省 1000ms）
+            return new AgenticCacheHealthIndicator(templateProvider,
+                    healthProperties.getIfAvailable(com.agentic.framework.core.config.AgenticHealthProperties::new).getProbeTimeoutMs());
         }
     }
     /** CK-E2：TtlJitter 实例 bean 化（原静态 configure 隐藏注值退役——E2 禁 autoconfig

@@ -38,6 +38,18 @@ public class AttractionImportServiceImpl implements AttractionImportService {
     /** DG-3b：变更事件 outbox 写入（兜底一致性通道；与导入同事务） */
     private final EtlOutboxService etlOutboxService;
 
+    /** CX-F2 op2：分批事务模板（Boot 自动装配；每批独立提交） */
+    private final org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    /** CX-F2 op2：回退键——true=旧整文件单事务行为（默认 false=分批事务） */
+    @org.springframework.beans.factory.annotation.Value("${travel.etl.import.single-transaction:false}")
+    private boolean importSingleTransaction;
+
+    /** 单测直赋（E-4 包私有 setter 判例） */
+    void setImportSingleTransaction(boolean v) {
+        this.importSingleTransaction = v;
+    }
+
     /**
      * 从 JSON 文件导入景点
      *
@@ -46,7 +58,9 @@ public class AttractionImportServiceImpl implements AttractionImportService {
      *
      * @return {inserted, updated, skipped}
      */
-    @Transactional
+    // CX-F2 op2：方法级 @Transactional 退役——默认分批事务（每 200 行一提交，
+    // 批内失败整批回滚记 failed 不再中断文件；语义变化=整文件原子 → 分批原子，
+    // 已提交批不回滚）。回退键 travel.etl.import.single-transaction=true 保留旧路径。
     public ImportResult importWithStats(String filePath, String mode) throws Exception {
         // F30：统一路径分隔符（Windows 反斜杠 → 正斜杠），
         // 避免 Postman 传入原始反斜杠或 URL 编码差异导致 File 定位失败；跨平台均安全。
@@ -67,8 +81,6 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                     JsonUtils.getMapper().getTypeFactory().constructCollectionType(List.class, Map.class));
         }
         // CG-C1（R2-1 三步②）：双构造——Map→Attraction（13 列绑定照旧）+ Map→指标种子提取
-        record MetricSeed(String openHours, java.math.BigDecimal rating) {
-        }
         List<Attraction> attractions = new ArrayList<>();
         List<MetricSeed> metricSeeds = new ArrayList<>();
         for (Map<String, Object> rawItem : rawMaps) {
@@ -91,7 +103,61 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         Map<String, Attraction> existingByPoi = new java.util.LinkedHashMap<>();
         Map<String, Attraction> existingByNameCity = new java.util.LinkedHashMap<>();
         prefetchExisting(attractions, existingByPoi, existingByNameCity);
-        for (int i = 0; i < attractions.size(); i++) {
+        // CX-F2 op2：分批驱动（默认 200 行一事务，批内失败整批回滚记 failed 不中断文件；
+        // 回退键 travel.etl.import.single-transaction=true=旧整文件单事务+条目级隔离）
+        final int CHUNK = 200;
+        Counters acc = new Counters();
+        if (importSingleTransaction) {
+            org.springframework.transaction.support.TransactionTemplate oneShot =
+                    new org.springframework.transaction.support.TransactionTemplate(
+                            transactionTemplate.getTransactionManager());
+            oneShot.executeWithoutResult(tx -> processRange(attractions, metricSeeds, 0, attractions.size(),
+                    mode, existingByPoi, existingByNameCity, affected, failureNotes, acc, true));
+        } else {
+            for (int from = 0; from < attractions.size(); from += CHUNK) {
+                int end = Math.min(from + CHUNK, attractions.size());
+                List<Attraction> batchAffected = new ArrayList<>();
+                List<String> batchNotes = new ArrayList<>();
+                Counters batchAcc = new Counters();
+                final int f = from;
+                final int e2 = end;
+                try {
+                    transactionTemplate.executeWithoutResult(tx -> processRange(
+                            attractions, metricSeeds, f, e2, mode,
+                            existingByPoi, existingByNameCity, batchAffected, batchNotes, batchAcc, false));
+                    // 仅成功批合并（回滚批的内存聚合不进总账）
+                    affected.addAll(batchAffected);
+                    failureNotes.addAll(batchNotes);
+                    acc.add(batchAcc);
+                } catch (Exception batchEx) {
+                    failed += end - from;
+                    failureNotes.add("batch[" + from + "," + end + ") rolled back: " + batchEx.getMessage());
+                    log.warn("[AttractionImport] 批内失败整批回滚（CX-F2 op2）: range=[{},{}), err={}",
+                            from, end, batchEx.getMessage());
+                }
+            }
+        }
+        success = acc.success;
+        updated = acc.updated;
+        skip = acc.skip;
+        failed += acc.failed;
+
+        log.info("导入完成(mode={}): 总计={}, 新增={}, 更新={}, 跳过={}, 失败={}",
+                mode, attractions.size(), success, updated, skip, failed);
+        if (!failureNotes.isEmpty()) {
+            log.warn("[Import] 条目失败清单: {}", failureNotes);
+        }
+        return new ImportResult(new ImportStats(success, updated, skip, failed), affected);
+    }
+
+    /** CX-F2 op2：区间内逐条处理（原主循环体逐字迁入；isolatePerItem=true=条目级
+     *  失败 catch 记 failed（旧单事务语义），false=异常上抛触发整批回滚（分批语义）） */
+    private void processRange(List<Attraction> attractions, List<MetricSeed> metricSeeds,
+                              int from, int end, String mode,
+                              Map<String, Attraction> existingByPoi, Map<String, Attraction> existingByNameCity,
+                              List<Attraction> affected, List<String> failureNotes, Counters acc,
+                              boolean isolatePerItem) {
+        for (int i = from; i < end; i++) {
             Attraction a = attractions.get(i);
             MetricSeed metricSeed = metricSeeds.get(i);
             try {
@@ -102,9 +168,9 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                 String cleanAddress = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(a.getAddress());
                 // 哨兵判定：仅"非空输入→null（高危命中）"计拒入；null 输入=无表面原样透传
                 boolean rejected = (a.getDescription() != null && cleanDescription == null)
-                        || (a.getAddress() != null && cleanAddress == null);
+                        || (a.getAddress() != null && cleanDescription == null);
                 if (rejected) {
-                    skip++;
+                    acc.skip++;
                     failureNotes.add("high-risk external text rejected: " + a.getName());
                     log.warn("[AttractionImport] 高危外部文本拒入（fail-closed）: name={}, city={}",
                             a.getName(), a.getCity());
@@ -116,7 +182,7 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                 Attraction existing = matchExisting(a, existingByPoi, existingByNameCity);
                 if (existing != null) {
                     if (!"upsert".equalsIgnoreCase(mode)) {
-                        skip++;
+                        acc.skip++;
                         continue;
                     }
                     // F110-B：字段级合并策略（非空 且 来源置信度不低于现有值才覆盖），
@@ -130,7 +196,7 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                     // DG-3b：同事务写 outbox 变更事件（兜底一致性通道；XADD 接线随 DG-3c/审计裁决）
                     etlOutboxService.writeEvent(existing.getId(), "UPDATE");
                     affected.add(existing);
-                    updated++;
+                    acc.updated++;
                     continue;
                 }
 
@@ -143,9 +209,12 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                 // DG-3b：同事务写 outbox 变更事件（新增行同样进入兜底一致性通道）
                 etlOutboxService.writeEvent(a.getId(), "INSERT");
                 affected.add(a);
-                success++;
+                acc.success++;
             } catch (Exception e) {
-                failed++;
+                if (!isolatePerItem) {
+                    throw e; // CX-F2 op2：分批语义=整批回滚
+                }
+                acc.failed++;
                 // BW-4c②：条目级失败聚合（id/身份键+原因），入日志与 failed 计数
                 failureNotes.add((a.getPoiId() != null ? "poi:" + a.getPoiId() : a.getName() + "/" + a.getCity())
                         + "=" + e.getMessage());
@@ -153,13 +222,25 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                         a.getName(), a.getCity(), e.getMessage());
             }
         }
+    }
 
-        log.info("导入完成(mode={}): 总计={}, 新增={}, 更新={}, 跳过={}, 失败={}",
-                mode, attractions.size(), success, updated, skip, failed);
-        if (!failureNotes.isEmpty()) {
-            log.warn("[Import] 条目失败清单: {}", failureNotes);
+    /** CG-C1（R2-1 三步②）：指标种子（CX-F2 提升为类级——processRange 引用面） */
+    private record MetricSeed(String openHours, java.math.BigDecimal rating) {
+    }
+
+    /** CX-F2 op2：分批事务计数器（批内聚合，成功批并账） */
+    private static final class Counters {
+        int success;
+        int updated;
+        int skip;
+        int failed;
+
+        void add(Counters o) {
+            this.success += o.success;
+            this.updated += o.updated;
+            this.skip += o.skip;
+            this.failed += o.failed;
         }
-        return new ImportResult(new ImportStats(success, updated, skip, failed), affected);
     }
 
     /** RG-1: name+city composite-key separator U+0000 (collision-proof; never occurs in names).

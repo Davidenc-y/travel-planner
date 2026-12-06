@@ -50,6 +50,10 @@ public class StructQueryIntentService {
 
     private final AtomicLong shadowFallbackTotal = new AtomicLong();
 
+    /** CX-C8：shadow 日账本（optional：直构/受限上下文缺位=只走进程内计数）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StructQueryShadowLedger ledger;
+
     /** CW-F1（#147）：探针超时配置化（默认 5s；单构造器消除双构造器歧义）。 */
     @org.springframework.beans.factory.annotation.Autowired
     public StructQueryIntentService(KnowledgeClient knowledgeClient,
@@ -110,6 +114,7 @@ public class StructQueryIntentService {
             f.cancel(true);
             shadowFallbackTotal.incrementAndGet();
             recordTrace("TIMEOUT", null, t0);
+            ledgerRecord(StructQueryShadowLedger.UNAVAILABLE, "TIMEOUT", 0, 0, t0);
             log.warn("[StructQueryShadow] translated=TIMEOUT fallback=service-timeout-{}s", timeoutSeconds);
             return null;
         } catch (InterruptedException e) {
@@ -117,10 +122,12 @@ public class StructQueryIntentService {
             f.cancel(true);
             shadowFallbackTotal.incrementAndGet();
             recordTrace("ERROR", null, t0);
+            ledgerRecord(StructQueryShadowLedger.UNAVAILABLE, "ERROR", 0, 0, t0);
             return null;
         } catch (ExecutionException e) {
             shadowFallbackTotal.incrementAndGet();
             recordTrace("ERROR", null, t0);
+            ledgerRecord(StructQueryShadowLedger.UNAVAILABLE, "ERROR", 0, 0, t0);
             log.warn("[StructQueryShadow] translated=ERROR error={}",
                     String.valueOf(e.getCause() == null ? e.getMessage() : e.getCause().getMessage()));
             return null;
@@ -129,6 +136,7 @@ public class StructQueryIntentService {
         if (answer == null || answer.get("status") == null) {
             shadowFallbackTotal.incrementAndGet();
             recordTrace("FALLBACK", null, t0);
+            ledgerRecord(StructQueryShadowLedger.UNAVAILABLE, "FALLBACK", 0, 0, t0);
             log.warn("[StructQueryShadow] translated=FALLBACK (unavailable/fail body)");
             return null;
         }
@@ -142,27 +150,45 @@ public class StructQueryIntentService {
                 : existingIds.size() + ids.size() - overlap;
         shadowTotal.incrementAndGet();
         recordTrace(status, String.valueOf(answer.get("entity")), t0);
+        ledgerRecord(kind, status, overlap, union, t0);   // CX-C8：kind 已分类、重叠已算
         log.info("[StructQueryShadow] kind={} translated={} idsOverlap={}/{} rows={} mode=shadow costMs={}",
                 kind, status, overlap, union, ids.size(), System.currentTimeMillis() - t0);
         return answer; // shadow=不改答案（返回值仅供测试断言）
+    }
+
+    /** CX-C8：账本写入（失败吞并，不影响主链）。 */
+    void ledgerRecord(String kind, String status, long overlap, long union, long t0) {
+        if (ledger == null) {
+            return;
+        }
+        try {
+            ledger.record(kind, status, overlap, union, System.currentTimeMillis() - t0);
+        } catch (Exception e) {
+            log.warn("[StructQueryShadow] ledger 写入异常（不影响主链）: {}", e.getMessage());
+        }
     }
 
     /** CW-C5b：shadow 分 kind 计数（AGGREGATE / ORDERED_LIST / COMPLETE_LIST / TRUNCATED_LIST）。 */
     private final java.util.concurrent.ConcurrentHashMap<String, AtomicLong> shadowByKind =
             new java.util.concurrent.ConcurrentHashMap<>();
 
-    static String classifyShadowKind(Map<String, Object> answer) {
+    /** CX-C7：kind 分类包级单源（settle 消费面）。 */
+    static StructQueryGate.Kind classifyKind(java.util.Map<String, Object> answer) {
         Object agg = answer.get("aggregate");
         if (agg instanceof List<?> list && !list.isEmpty()) {
-            return "AGGREGATE";
+            return StructQueryGate.Kind.AGGREGATE;
         }
-        if (Boolean.TRUE.equals(answer.get("truncated"))) {
-            return "TRUNCATED_LIST";
+        if (java.lang.Boolean.TRUE.equals(answer.get("truncated"))) {
+            return StructQueryGate.Kind.TRUNCATED_LIST;
         }
-        if (Boolean.TRUE.equals(answer.get("ordered"))) {
-            return "ORDERED_LIST";
+        if (answer.get("ordering") != null && !String.valueOf(answer.get("ordering")).isBlank()) {
+            return StructQueryGate.Kind.ORDERED_LIST;
         }
-        return "COMPLETE_LIST";
+        return StructQueryGate.Kind.COMPLETE_LIST;
+    }
+
+    static String classifyShadowKind(java.util.Map<String, Object> answer) {
+        return classifyKind(answer).name();   // CX-C7：委托 classifyKind 单源
     }
 
     public long shadowCountForKind(String kind) {
@@ -230,6 +256,7 @@ public class StructQueryIntentService {
             f.cancel(true);
             shadowFallbackTotal.incrementAndGet();
             recordTrace("TIMEOUT", null, t0);
+            ledgerRecord(StructQueryShadowLedger.ENFORCE, "TIMEOUT", 0, 0, t0);
             log.warn("[StructQueryFallback] enforce translated=TIMEOUT -> 回退既有约束链（fallback 可见面）");
             return null;
         } catch (InterruptedException e) {
@@ -237,10 +264,12 @@ public class StructQueryIntentService {
             f.cancel(true);
             shadowFallbackTotal.incrementAndGet();
             recordTrace("ERROR", null, t0);
+            ledgerRecord(StructQueryShadowLedger.ENFORCE, "ERROR", 0, 0, t0);
             return null;
         } catch (ExecutionException e) {
             shadowFallbackTotal.incrementAndGet();
             recordTrace("ERROR", null, t0);
+            ledgerRecord(StructQueryShadowLedger.ENFORCE, "ERROR", 0, 0, t0);
             log.warn("[StructQueryFallback] enforce translated=ERROR -> 回退既有约束链: {}",
                     String.valueOf(e.getCause() == null ? e.getMessage() : e.getCause().getMessage()));
             return null;
@@ -248,6 +277,7 @@ public class StructQueryIntentService {
         if (answer == null || answer.get("status") == null) {
             shadowFallbackTotal.incrementAndGet();
             recordTrace("FALLBACK", null, t0);
+            ledgerRecord(StructQueryShadowLedger.ENFORCE, "FALLBACK", 0, 0, t0);
             log.warn("[StructQueryFallback] enforce translated=FALLBACK -> 回退既有约束链");
             return null;
         }
@@ -255,6 +285,7 @@ public class StructQueryIntentService {
         if (!"OK".equals(status)) {
             shadowFallbackTotal.incrementAndGet();
             recordTrace(status, String.valueOf(answer.get("entity")), t0);
+            ledgerRecord(StructQueryShadowLedger.ENFORCE, status, 0, 0, t0);
             log.warn("[StructQueryFallback] enforce translated={} -> 回退既有约束链", status);
             return null;
         }
@@ -265,10 +296,12 @@ public class StructQueryIntentService {
             }
             log.info("[StructQueryEnforce] OK aggregate rows={} -> 事实段注入+routeHint=DIRECT costMs={}",
                     aggregate.size(), System.currentTimeMillis() - t0);
+            ledgerRecord(StructQueryShadowLedger.ENFORCE, "OK", 0, 0, t0);
             return answer;
         }
         log.info("[StructQueryEnforce] OK list rows={} -> 候选替换（跳过 rag/search 约束调用）costMs={}",
                 extractIds(answer.get("rows")).size(), System.currentTimeMillis() - t0);
+        ledgerRecord(StructQueryShadowLedger.ENFORCE, "OK", 0, 0, t0);
         return answer;
     }
 }

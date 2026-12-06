@@ -121,21 +121,10 @@ public class ChatBudgetStep implements ChatPipelineStep {
         if (message == null || wordLists == null) {
             return false;
         }
-        String aliasBest = null;
-        for (java.util.Map.Entry<String, String> e : wordLists.cityAliasMap().entrySet()) {
-            if (message.contains(e.getKey())
-                    && (aliasBest == null || e.getKey().length() > aliasBest.length())) {
-                aliasBest = e.getKey();
-            }
-        }
-        String cityBest = null;
-        for (String c : wordLists.getFact().getCities()) {
-            if (message.contains(c) && (cityBest == null || c.length() > cityBest.length())) {
-                cityBest = c;
-            }
-        }
-        String matched = (cityBest != null && (aliasBest == null || cityBest.length() >= aliasBest.length()))
-                ? cityBest : (aliasBest != null ? wordLists.cityAliasMap().get(aliasBest) : null);
+        // CX-F7b：匹配段=单原语（键集不变；归一/blocklist 新增面登记）
+        String matched = com.travel.common.util.CityNames.resolveCity(
+                message, wordLists.cityAliasMap(),
+                wordLists.getFact().getCities(), com.travel.common.util.CityNames.blocklist());
         return matched != null && allowSet.contains(matched);
     }
 
@@ -426,13 +415,14 @@ public class ChatBudgetStep implements ChatPipelineStep {
                         message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
                         directAnswerRetrieval ? directAnswerRetrievalTopK
                                 : ragInjectionProperties.getAttractionCandidatesTopK()));
+        // CX-H6（D11）：并行取数改走命名执行器（公共池不可观测、不受纳管、无关任务互相挤占）
         java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
                 ? com.agentic.framework.core.exec.LlmCallRunner.supplyAsync("chat-budget-candidates",
-                        java.util.concurrent.ForkJoinPool.commonPool(), candidatesTask)
+                        com.agentic.framework.core.exec.AgenticExecutors.sharedVirtual("budget-parallel"), candidatesTask)
                 : java.util.concurrent.CompletableFuture.completedFuture("[]");
         java.util.concurrent.CompletableFuture<List<Map<String, Object>>> sessionHitsFuture =
                 com.agentic.framework.core.exec.LlmCallRunner.supplyAsync("chat-budget-session-hits",
-                        java.util.concurrent.ForkJoinPool.commonPool(),
+                        com.agentic.framework.core.exec.AgenticExecutors.sharedVirtual("budget-parallel"),
                         com.agentic.framework.trace.core.TraceContext.propagate(
                         () -> sessionKnowledgeWriter.searchStructured(
                         sessionId, message, ragInjectionProperties.getSessionContextTopK())));

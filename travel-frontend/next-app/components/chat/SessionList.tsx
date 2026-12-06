@@ -5,6 +5,7 @@ import { Archive, Loader2, MessageSquare, Pin, PinOff, Plus, Search } from 'luci
 import type { ChatSession } from '@/types';
 import { cn } from '@/lib/utils';
 import { formatRelativeTime } from '@/lib/time-format';
+import { POLL_MS } from '@/lib/constants';
 import type { StreamState } from '@/hooks/useChatStream';
 
 interface SessionListProps {
@@ -53,7 +54,7 @@ function groupOf(iso?: string): GroupKey {
 /** C2(3)/R2：相对时间实现已统一迁至 lib/time-format（formatRelativeTime） */
 
 /** C2(3)：now 的轮询更新（30s 一拍，分钟级展示足够） */
-function useNow(intervalMs = 30_000): number {
+function useNow(intervalMs = POLL_MS.sessionClock): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), intervalMs);

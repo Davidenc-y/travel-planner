@@ -69,6 +69,7 @@ public class AmapRoutePlanner implements RoutePlannerPort {
                         continue;
                     }
                     log.warn("[AmapRoute] HTTP {}: {}→{}", resp.statusCode(), from, to);
+                    com.agentic.framework.core.observe.DegradationRecorder.shared().record("map_route_empty");   // CX-B6：降级计数（无路线）
                     return Optional.empty();
                 }
                 Optional<RoutePlan> parsed = parseRoute(mapper, resp.body());
@@ -94,6 +95,7 @@ public class AmapRoutePlanner implements RoutePlannerPort {
                     continue;
                 }
                 log.warn("[AmapRoute] 路线规划失败: {}→{} error={}", from, to, e.getMessage());
+                com.agentic.framework.core.observe.DegradationRecorder.shared().record("map_route_error");   // CX-B6：降级计数（异常）
                 return Optional.empty();
             }
         }

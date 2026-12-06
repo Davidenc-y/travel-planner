@@ -35,6 +35,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
     private volatile RateLimiter globalUserLimiter;
 
+    /** CX-B6：限流 429 指标（可选注入=零 ctor 涟漪；无 registry=零行为）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
+
     public RateLimitInterceptor(RateLimiter limiter) {
         this.limiter = limiter;
     }
@@ -77,8 +81,28 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                 ? pattern.toString() : request.getRequestURI();
         String key = userId + ":" + routeKey;
         RateLimiter globalLimiter = resolveGlobalUserLimiter();
-        if (!limiter.tryAcquire(key) || (globalLimiter != null && !globalLimiter.tryAcquire("global:" + userId))) {
+        // CX 维护窗修正（2026-12-06）：全局"每用户"桶只对已解析出身份的请求生效。匿名请求（无 JWT——
+        // 含只带内部令牌的服务间调用与评测工具；knowledge 宿主不解析 JWT，其全部入站请求都是匿名）
+        // 原先也并入同一个 global:anonymous 桶：DEPLOY 首次启用 60/min 后实测，规划宿主发往 knowledge 的
+        // 检索/结构化查询与评测工具被压到每来源每分钟 60 次。匿名面仍受既有"每路由每来源"桶约束。
+        Object identityAttr = request.getAttribute(ATTR_USER_ID);
+        boolean identified = identityAttr != null && !identityAttr.toString().isBlank();
+        if (!limiter.tryAcquire(key) || (globalLimiter != null && identified
+                && !globalLimiter.tryAcquire("global:" + userId))) {
             log.warn("[RateLimit] 请求超限被拦截: key={}", key);
+            try {
+                io.micrometer.core.instrument.MeterRegistry registry =
+                        meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
+                if (registry != null) {
+                    // CX-B6：限流 429 指标（scope=匿名/已登录；best-effort）
+                    io.micrometer.core.instrument.Counter.builder("travel.ratelimit.rejected.total")
+                            .tag("scope", userId == null || userId.isBlank() ? "anonymous" : "authenticated")
+                            .register(registry)
+                            .increment();
+                }
+            } catch (Exception ignored) {
+                // 观测面失败不阻断
+            }
             response.setStatus(429);
             response.setContentType("application/json;charset=UTF-8");
             // M16-2：错误码与文案单源于 ErrorCode.RATE_LIMITED（消除与枚举的双源漂移）

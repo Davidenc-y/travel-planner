@@ -10,6 +10,7 @@
  * 函数体耦合容器状态留容器、仅引用下传（同 R3.1 fillPreferenceFromItinerary 先例）。
  * props 全为可序列化的值/函数引用（规避 TS71007 误报）。展示件 MessageBubble 零改动。</p>
  */
+import { useCallback } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import { SUGGESTED_PROMPTS } from '@/lib/suggested-prompts';
 import { DUR_MS, useMinDisplay } from '@/lib/motion-tokens';
@@ -47,6 +48,7 @@ function DateSeparator({ iso }: { iso: string }) {
   const label = sameDayNow
     ? '今天'
     : `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+
   return (
     <div className="flex items-center gap-3 py-1" aria-hidden>
       <span className="h-px flex-1 bg-line" />
@@ -94,6 +96,13 @@ export function MessageStreamWrapper({
   const thinkingActive = currentStreamState?.phase === 'thinking';
   const holdThinking = useMinDisplay(thinkingActive, DUR_MS.slow);
   const showTimeline = thinkingActive || holdThinking;
+
+  // CX-D1：onRegenerate 稳定引用（useCallback；非最后一条=undefined 保持 memo 有效）
+  const onRegenerate = useCallback(
+    () => handleRegenerate(currentSessionId!),
+    [currentSessionId, handleRegenerate],
+  );
+
   return (
     <>
       {messages.length === 0 && !currentStreamState ? (
@@ -130,7 +139,7 @@ export function MessageStreamWrapper({
               {showSeparator && msg.createdAt && <DateSeparator iso={msg.createdAt} />}
               <MessageBubble
                 message={msg}
-                onRegenerate={isLastAssistant ? () => handleRegenerate(currentSessionId!) : undefined}
+                onRegenerate={isLastAssistant ? onRegenerate : undefined}
                 onEditResend={msg.role === 'user' ? handleEditResend : undefined}
               />
             </div>

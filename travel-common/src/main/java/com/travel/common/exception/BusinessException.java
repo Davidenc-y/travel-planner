@@ -6,7 +6,7 @@ import lombok.Getter;
 /**
  * 业务异常基类
  *
- * <p>BP-6（E-92 终清）协议族同址定版：与 ControlFlowException 标记居 common=
+ * <p>BP-6（E-92 终清）协议族同址定版：居 common=
  * GlobalExceptionHandler 唯一映射点（框架侧 stream preflight catch 面披露项
  * 已由 BR-1 终清——E-106 覆盖原定版依据，同址理据仅余 handler 映射面）。</p>
  *

@@ -75,6 +75,15 @@ public final class LLMBudgetGuard {
     private final AtomicLong checkCount = new AtomicLong();
     private final AtomicLong rejectCount = new AtomicLong();
 
+    // CX-B4（B-2）：分账面——估值 tokens/次数与取消终止（Redis 键 {prefix}d:{date}:est/estn/cxl 与 h: 同构；
+    // 主账本与既有键不变；进程内降级面同构 AtomicLong）
+    private final AtomicLong estTokensDay = new AtomicLong();
+    private final AtomicLong estTokensHour = new AtomicLong();
+    private final AtomicLong estCallsDay = new AtomicLong();
+    private final AtomicLong estCallsHour = new AtomicLong();
+    private final AtomicLong cxlCallsDay = new AtomicLong();
+    private final AtomicLong cxlCallsHour = new AtomicLong();
+
     /** E-55 既有三参构造（既有单测/装配零破坏）：委托五参=Redis 层关闭。 */
     public LLMBudgetGuard(boolean enabled, long dailyTokens, long hourlyTokens) {
         this(enabled, dailyTokens, hourlyTokens, false, null, AgenticNamespace.APP_FALLBACK);
@@ -201,6 +210,42 @@ public final class LLMBudgetGuard {
         }
     }
 
+    /** CX-B4（B-2）：分账重载——usage 缺失/异常=主账本仍保守 4,000（不变）且估值面 est+=4,000、estn+=1；
+     *  cancelled=取消终止面 cxl+=1。Redis 开=既有 Lua 同形分键记账（独立键，主账本不动），异常降级进程内。 */
+    public void recordAfterCall(Long usageTokens, boolean cancelled) {
+        recordAfterCall(usageTokens);
+        if (!budgetEnabled()) {
+            return;
+        }
+        boolean estimated = usageTokens == null || usageTokens <= 0;
+        String dayStamp = LocalDate.now().format(DAY_FMT);
+        String hourStamp = LocalDateTime.now().format(HOUR_FMT);
+        if (estimated) {
+            if (!(redisEnabled && redisRecord(4_000L,
+                    dayKeyPrefix + dayStamp + ":est", hourKeyPrefix + hourStamp + ":est"))) {
+                estTokensDay.addAndGet(4_000L);
+                estTokensHour.addAndGet(4_000L);
+            }
+            if (!(redisEnabled && redisRecord(1L,
+                    dayKeyPrefix + dayStamp + ":estn", hourKeyPrefix + hourStamp + ":estn"))) {
+                estCallsDay.incrementAndGet();
+                estCallsHour.incrementAndGet();
+            }
+        }
+        if (cancelled) {
+            if (!(redisEnabled && redisRecord(1L,
+                    dayKeyPrefix + dayStamp + ":cxl", hourKeyPrefix + hourStamp + ":cxl"))) {
+                cxlCallsDay.incrementAndGet();
+                cxlCallsHour.incrementAndGet();
+            }
+        }
+    }
+
+    /** CX-B4：分账只读面（进程内降级态观测；Redis 态经 /budget 直读键）。 */
+    public long estimatedTokensDay() { return estTokensDay.get(); }
+    public long estimatedCallsDay() { return estCallsDay.get(); }
+    public long cancelledCallsDay() { return cxlCallsDay.get(); }
+
     /** 到达新时段时清零（无锁双检：旧值读偏仅造成保守方向误差） */
     private void rollIfNeeded() {
         LocalDate today = LocalDate.now();
@@ -210,6 +255,10 @@ public final class LLMBudgetGuard {
                 if (!dk.equals(dayKey)) {
                     dayKey = dk;
                     dayUsed.set(0);
+                    // CX-B4：分账计数随日窗同步滚动（三键同 TTL 自清理，进程内面同构）
+                    estTokensDay.set(0);
+                    estCallsDay.set(0);
+                    cxlCallsDay.set(0);
                 }
             }
         }
@@ -219,6 +268,9 @@ public final class LLMBudgetGuard {
                 if (!hk.equals(hourKey)) {
                     hourKey = hk;
                     hourUsed.set(0);
+                    estTokensHour.set(0);
+                    estCallsHour.set(0);
+                    cxlCallsHour.set(0);
                 }
             }
         }
@@ -252,14 +304,18 @@ public final class LLMBudgetGuard {
 
     /** AR-3：INCRBY 两键（首次设 TTL：日 26h/时 2h=滚动窗自清理）；false=Redis 不可用/异常（已降级进程内）。 */
     private boolean redisRecord(long add) {
+        return redisRecord(add, dayKeyPrefix + LocalDate.now().format(DAY_FMT),
+                hourKeyPrefix + LocalDateTime.now().format(HOUR_FMT));
+    }
+
+    /** CX-B4：分账同形重载（任意日/时键对；同一 Lua 形态=INCRBY+首次 PEXPIRE）。 */
+    private boolean redisRecord(long add, String dayKey, String hourKey) {
         StringRedisTemplate redis = redisTemplate();
         if (redis == null) {
             return false;
         }
         try {
-            String dk = dayKeyPrefix + LocalDate.now().format(DAY_FMT);
-            String hk = hourKeyPrefix + LocalDateTime.now().format(HOUR_FMT);
-            redis.execute(BUDGET_SCRIPT, java.util.List.of(dk, hk),
+            redis.execute(BUDGET_SCRIPT, java.util.List.of(dayKey, hourKey),
                     String.valueOf(add), String.valueOf(DAY_KEY_TTL.toMillis()),
                     String.valueOf(add), String.valueOf(HOUR_KEY_TTL.toMillis()));
             return true;

@@ -3,6 +3,7 @@
 // enabled=false 或读取失败=静默隐藏；挂载时与每轮 done 后刷新）
 import { useCallback, useEffect, useState } from 'react';
 import { fetchUsageQuota } from '@/lib/api/user';
+import { POLL_MS } from '@/lib/constants';
 
 export function QuotaBadge({ refreshKey }: { refreshKey: number }) {
   const [quota, setQuota] = useState<Awaited<ReturnType<typeof fetchUsageQuota>> | null>(null);
@@ -11,8 +12,9 @@ export function QuotaBadge({ refreshKey }: { refreshKey: number }) {
   }, []);
   useEffect(() => { load(); }, [load, refreshKey]);
   // 修订⑫c：60s 兜底轮询（refreshKey proxy 之外的独立触发路；卸载清除）
+  // CX-D2：页面隐藏时跳过本轮（不发请求；恢复可见后的下一跳继续）
   useEffect(() => {
-    const t = setInterval(load, 60_000);
+    const t = setInterval(() => { if (!document.hidden) load(); }, POLL_MS.quotaBadge);
     return () => clearInterval(t);
   }, [load]);
   if (!quota) return null;

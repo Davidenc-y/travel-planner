@@ -56,7 +56,7 @@ public class CrawlManualController {
         }
         AttractionRaw raw = new AttractionRaw(
                 req.poiId(), req.name().trim(), req.city().trim(), "",
-                req.type() == null || req.type().isBlank() ? "CULTURE" : req.type(),
+                req.type() == null || req.type().isBlank() ? crawlProperties.getAmap().getFallbackType() : req.type(),
                 req.description(), req.lat(), req.lng(), req.address(), req.openHours(),
                 req.ticketPrice(), req.freeEntry(), req.rating(), null,
                 req.tags() == null || req.tags().isBlank() ? "[\"景点\"]" : req.tags(),

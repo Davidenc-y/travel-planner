@@ -78,6 +78,7 @@ public final class TraceContext {
                     .detourSkipped(detourSkipped)
                     .ttftMs(ttftMs)
                     .budgetIntent(budgetIntent)
+                    .structQueryShadow(trace.getStructQueryShadow())   // CX-B5：影子摘要随 snapshot 落库
                     .endTime(now)
                     .durationMs(trace.getStartTime() == null ? null
                             : java.time.Duration.between(trace.getStartTime(), now).toMillis())

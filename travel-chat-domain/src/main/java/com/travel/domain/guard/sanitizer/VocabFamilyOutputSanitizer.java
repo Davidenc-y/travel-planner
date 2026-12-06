@@ -1,4 +1,4 @@
-package com.travel.domain.guard;
+package com.travel.domain.guard.sanitizer;
 
 import com.agentic.framework.core.content.GuardProperties;
 import com.agentic.framework.core.content.GuardTextNormalizer;
@@ -11,13 +11,13 @@ import java.util.List;
  * CL-B1：输出面外泄扫描业务实现——复用 CL-A3 已激活的 vocab-families
  * exfiltration-block 词族（输出面同词扫描=配置零新增，A3→B1 依赖硬约束）。
  *
- * <p>键控 {@code travel.guard.output-scan.enabled} 默认 false（观察期=零行为回滚面）；
+ * <p>键控 {@code travel.guard.output-scan.enabled} 缺省 true（CX-F3b：safe-by-default；false=回滚面）；
  * 词面逐调用读（CL-A2 热更律同构，Nacos rebind 即时生效）；匹配走
  * GuardTextNormalizer 对称归一（与 VocabFamilyGuardRule 同构）。只扫描不修改——
  * 命中返回标记，处置=调用方 WARN 日志（本批不截断）。</p>
  */
 @Slf4j
-public class VocabFamilyOutputSanitizer implements OutputSanitizerPort {
+public class VocabFamilyOutputSanitizer implements com.agentic.framework.core.content.OutputSanitizerPort {
 
     private final GuardProperties guardProperties;
     private volatile boolean enabled; // CV-H8b①：热更面（构造初值=output-scan 键；热更键同）
@@ -54,6 +54,22 @@ public class VocabFamilyOutputSanitizer implements OutputSanitizerPort {
     /** CV-H8b①：守卫开关热更 setter（volatile 交换）。 */
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    /** CX-F3a：最长敏感片段字面长度（流式 hold-back 窗口=该值−1；空词族=0）。
+     *  披露随迁：归一形态变体可长于字面（redact 面本只遮字面原文，修订③-7 同口径）。 */
+    public int maxPatternLength() {
+        List<String> live = guardProperties.getVocabFamilies().getExfiltrationBlock();
+        if (live == null || live.isEmpty()) {
+            return 0;
+        }
+        int max = 0;
+        for (String w : live) {
+            if (w != null) {
+                max = Math.max(max, w.length());
+            }
+        }
+        return max;
     }
 
     @Override

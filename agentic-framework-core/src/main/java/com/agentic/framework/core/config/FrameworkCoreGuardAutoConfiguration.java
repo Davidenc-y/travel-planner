@@ -1,5 +1,6 @@
 package com.agentic.framework.core.config;
 
+import com.agentic.framework.core.AgenticNamespace;
 import com.agentic.framework.core.content.GuardProperties;
 import com.agentic.framework.core.content.PatternProvider;
 import com.agentic.framework.core.content.ToolOutputSanitizer;
@@ -26,6 +27,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  * （修订⑤⑤——BZ-1b 校验落业务侧设计由绑定上提而同步上移，非注解=零注解红线不破）。</p>
  */
 @AutoConfiguration  // CV-H2②：Boot 3.5 @AutoConfiguration 无 proxyBeanMethods 元素（javap 3.5.0 实锚：value/before/beforeName/after/afterName 五元素）——@AliasFor(Configuration) 默认 proxy 面由 Boot 装配语义承载
+@org.springframework.boot.context.properties.EnableConfigurationProperties(AgenticHealthProperties.class)  // CX-H5：健康探针超时属性（agentic.health.*）
 public class FrameworkCoreGuardAutoConfiguration {
 
     /** CV-H8a：DegradationRecorder 自动装配（静态共享 install；宿主无 MeterRegistry=no-op）。 */
@@ -77,5 +79,12 @@ public class FrameworkCoreGuardAutoConfiguration {
         GuardProperties.CircuitBreaker cb = properties.getCircuitBreaker();
         return new CircuitBreaker.Registry(cb.getFailureThreshold(), cb.getWindowMs(),
                 cb.getOpenTimeoutMs());
+    }
+
+    /** CX-A1：命名空间中立取值入口——业务侧注入本 bean 取前缀，禁止再以 @Value 直读 agentic.namespace（E-145 冻结面收缩）。 */
+    @Bean
+    @ConditionalOnMissingBean
+    public AgenticNamespace agenticNamespace(Environment environment) {
+        return AgenticNamespace.of(AgenticNamespace.resolve(environment));
     }
 }

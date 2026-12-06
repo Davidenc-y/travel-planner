@@ -72,6 +72,11 @@ public interface AttractionMapper extends BaseMapper<Attraction> {
     AttractionView selectViewById(@Param("id") Long id);
 
     /**
+     * CX-F2 op1：批量 JOIN 视图（与 selectViewById 同列；ids 空集=返回空列表）。
+     */
+    List<AttractionView> selectViewByIds(@Param("ids") List<Long> ids);
+
+    /**
      * 统计景点总数
      */
     long countAll();

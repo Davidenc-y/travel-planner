@@ -9,7 +9,7 @@
         {
             "name": "agentic.rag.web-search.monthly-credit-limit",
             "type": "java.lang.Integer",
-            "description": "Tavily 月度额度上限（BL-2a 单读；CW-H1 V10 缺省改 -1 由业务侧显式配置）",
+            "description": "月度积分硬上限；-1=未配置，启用联网搜索时须显式配置（三项额度均为 -1 则启动期失败）",
             "defaultValue": "-1"
         },
         {
@@ -39,7 +39,7 @@
         {
             "name": "agentic.rag.graph.enabled",
             "type": "java.lang.Boolean",
-            "description": "Graph bean/lifecycle 开关（BV-8：缺 true=既有组件保持）",
+            "description": "图 bean/生命周期开关（嵌套形态）；与属性类平铺键 agentic.rag.graph-enabled 同义，任一显式 false 即关",
             "defaultValue": "true"
         },
         {
@@ -85,7 +85,7 @@
         {
             "name": "agentic.rag.tavily.credits-key-prefix",
             "type": "java.lang.String",
-            "description": "Tavily 月度积分计数键前缀（BM-1a 起 ns 拼接缺省，缺省 ns 前缀形态由键空间文档承载；BM-2 镜像补全）"
+            "description": "月度积分计数键的绝对前缀；空=按命名空间派生（{ns}:tavily:credits）"
         },
         {
             "name": "agentic.rag.web-search.timeout-ms",
@@ -111,6 +111,80 @@
             "name": "agentic.rag.web-search.providers",
             "type": "java.util.List<com.agentic.framework.rag.config.AgenticRagProperties$WebSearch$ProviderProperties>",
             "description": "R4 镜像（BO-2b 补录）：搜索源注册表（priority 升序）"
+        },
+        {
+            "name": "agentic.rag.graph-refresh-cron",
+            "type": "java.lang.String",
+            "defaultValue": "0 30 3 * * ?",
+            "description": "图索引每日刷新的 cron 表达式"
+        },
+        {
+            "name": "agentic.rag.web-search.circuit-failure-threshold",
+            "type": "java.lang.Integer",
+            "defaultValue": 3,
+            "description": "联网搜索熔断的失败次数阈值"
+        },
+        {
+            "name": "agentic.rag.web-search.circuit-window-ms",
+            "type": "java.lang.Long",
+            "defaultValue": 60000,
+            "description": "联网搜索熔断的失败计数窗口（毫秒）"
+        },
+        {
+            "name": "agentic.rag.web-search.circuit-open-ms",
+            "type": "java.lang.Long",
+            "defaultValue": 30000,
+            "description": "联网搜索熔断打开时长（毫秒）"
+        },
+        {
+            "name": "agentic.rag.coalesce-join-timeout-ms",
+            "type": "java.lang.Long",
+            "defaultValue": 4000,
+            "description": "并发相同查询合并后，后到请求等待结果的 join 超时（毫秒）"
+        },
+        {
+            "name": "agentic.rag.web-search.providers[*].name",
+            "type": "java.lang.String",
+            "description": "搜索源名称"
+        },
+        {
+            "name": "agentic.rag.web-search.providers[*].enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": false,
+            "description": "搜索源启用开关"
+        },
+        {
+            "name": "agentic.rag.web-search.providers[*].api-key-env",
+            "type": "java.lang.String",
+            "description": "存放搜索源 API Key 的环境变量名（优先于 api-key 明文）"
+        },
+        {
+            "name": "agentic.rag.web-search.providers[*].api-key",
+            "type": "java.lang.String",
+            "description": "搜索源 API Key（建议改用 api-key-env）"
+        },
+        {
+            "name": "agentic.rag.web-search.providers[*].base-url",
+            "type": "java.lang.String",
+            "description": "搜索源接口地址"
+        },
+        {
+            "name": "agentic.rag.web-search.providers[*].timeout-ms",
+            "type": "java.lang.Long",
+            "defaultValue": 10000,
+            "description": "搜索源单次调用超时（毫秒）"
+        },
+        {
+            "name": "agentic.rag.web-search.providers[*].priority",
+            "type": "java.lang.Integer",
+            "defaultValue": 99,
+            "description": "搜索源优先级（数值小者优先）"
+        },
+        {
+            "name": "agentic.rag.graph-enabled",
+            "type": "java.lang.Boolean",
+            "defaultValue": true,
+            "description": "图 bean/生命周期开关（平铺形态）；与 agentic.rag.graph.enabled 同义，任一显式 false 即关"
         }
     ],
     "hints": []

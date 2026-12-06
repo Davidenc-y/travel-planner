@@ -1,5 +1,6 @@
 package com.travel.knowledge.rag.graph;
 
+import com.agentic.framework.rag.config.AgenticRagProperties;
 import com.agentic.framework.rag.graph.GraphKernel;
 import com.travel.knowledge.rag.model.SearchResult;
 import jakarta.annotation.PostConstruct;
@@ -27,8 +28,9 @@ import java.util.Set;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "agentic.rag.graph", name = "enabled",
-        havingValue = "true", matchIfMissing = true)
+// CX 审计修正：图开关双形态同认（与框架 graphKernel 条件同键）——属性类平铺键 graph-enabled 原本可绑定却无人读
+@ConditionalOnProperty(name = {AgenticRagProperties.PREFIX + ".graph.enabled",
+        AgenticRagProperties.PREFIX + ".graph-enabled"}, havingValue = "true", matchIfMissing = true)
 public class GraphExpander {
 
     /** AI-2a：第 2 跳衰减因子（方案定稿常量不设键） */

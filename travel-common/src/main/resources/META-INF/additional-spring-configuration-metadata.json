@@ -6,6 +6,130 @@
       "deprecation": {
         "reason": "CJ-C5：store 键已归位 agentic.trace.store（CE-E2③ 缺省翻转为 log），此键为高频桥接遗留，仅 Nacos 旧值兼容面"
       }
+    },
+    {
+      "name": "travel.auth.login-ip-per-minute",
+      "type": "java.lang.Integer",
+      "defaultValue": 20,
+      "description": "登录端点每 IP 每分钟准入次数；0 或负数=不限制"
+    },
+    {
+      "name": "travel.auth.register-ip-per-minute",
+      "type": "java.lang.Integer",
+      "defaultValue": 10,
+      "description": "注册端点每 IP 每分钟准入次数；0 或负数=不限制"
+    },
+    {
+      "name": "travel.auth.login-lock-scope",
+      "type": "java.lang.String",
+      "defaultValue": "username_ip",
+      "description": "登录失败锁定维度：username_ip=按（用户名, 来源 IP）配对指数退避；username=按用户名硬锁定（回退值）；其它值启动失败"
+    },
+    {
+      "name": "travel.auth.login-max-failures",
+      "type": "java.lang.Integer",
+      "defaultValue": 5,
+      "description": "触发锁定的失败次数阈值"
+    },
+    {
+      "name": "travel.auth.login-lock-minutes",
+      "type": "java.lang.Integer",
+      "defaultValue": 15,
+      "description": "首次锁定的时长（分钟）；之后逐次翻倍"
+    },
+    {
+      "name": "travel.auth.login-fail-window-minutes",
+      "type": "java.lang.Integer",
+      "defaultValue": 1440,
+      "description": "登录失败计数的观察窗（分钟），每次失败续期；须大于 login-lock-minutes，否则退避不会升级"
+    },
+    {
+      "name": "travel.auth.password.reject-common",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "口令须不在常见弱口令表中"
+    },
+    {
+      "name": "travel.auth.password.require-letter-digit",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "口令须同时含字母与数字"
+    },
+    {
+      "name": "travel.auth.password.reject-username",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "口令不得包含用户名"
+    },
+    {
+      "name": "travel.security.headers-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "安全响应头开关（nosniff/DENY/Referrer-Policy；认证路径与 401/403 加 no-store）"
+    },
+    {
+      "name": "travel.security.hsts-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "是否下发 Strict-Transport-Security（仅 HTTPS 部署开启）"
+    },
+    {
+      "name": "travel.structquery.shadow-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "结构化查询 shadow 双跑对照开关（只记观测计数，不改返回面）"
+    },
+    {
+      "name": "travel.structquery.exec-readonly-session",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "只读查询连接初始化为只读会话；false=仅依赖连接池级只读"
+    },
+    {
+      "name": "travel.guard.semantic.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "语义守卫（模型判别层）开关；开启即对触发输入调用轻量模型"
+    },
+    {
+      "name": "travel.guard.semantic.trigger-words",
+      "type": "java.lang.String",
+      "description": "语义守卫触发词（逗号分隔；命中且长度不超限才调用判别）"
+    },
+    {
+      "name": "travel.guard.semantic.max-chars",
+      "type": "java.lang.Integer",
+      "defaultValue": 512,
+      "description": "语义守卫判别的输入长度上限（字符）"
+    },
+    {
+      "name": "travel.guard.semantic.timeout-ms",
+      "type": "java.lang.Long",
+      "defaultValue": 1500,
+      "description": "语义守卫单次判别超时（毫秒）"
+    },
+    {
+      "name": "travel.guard.semantic.budget-per-day",
+      "type": "java.lang.Integer",
+      "defaultValue": 2000,
+      "description": "语义守卫每日判别调用预算（单实例）"
+    },
+    {
+      "name": "travel.guard.semantic.on-error",
+      "type": "java.lang.String",
+      "defaultValue": "ALLOW",
+      "description": "语义守卫判别失败时的处置：ALLOW 或 DENY"
+    },
+    {
+      "name": "travel.guard.semantic.action",
+      "type": "java.lang.String",
+      "defaultValue": "deny",
+      "description": "语义守卫命中后的处置档：deny=拦截；log=只记录不拦截"
+    },
+    {
+      "name": "travel.rag.quality.metrics-key-prefix",
+      "type": "java.lang.String",
+      "description": "RAG 质量计数键前缀；空=按命名空间派生"
     }
   ],
   "hints": []

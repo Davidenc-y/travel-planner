@@ -25,8 +25,8 @@ import java.util.concurrent.CompletableFuture;
  * ⑤合并：values=LinkedHashMap 按子下标序（叶级键不加前缀=扁平等价；嵌套组合键加
  * name+"."+k，name 空则原键）；messages=子序拼接；failures=同前缀规则合并。
  * 新锚 [CompositeExec]；ExecutorsHolder=本地同构（ParallelPreExecutor 私有嵌套类
- * 跨包不可达，规格预授权"本地同构获取"面）。披露：每叶 +1 虚拟线程跳（LLM 秒级
- * 调用面=延迟中性）；叶级 [ParallelPreExec] units=1 日志将出现两次（E2 单补跑
+ * 跨包不可达，规格预授权"本地同构获取"面）。披露：每叶 +2 线程跳（组合层提交 +
+ * 前执行层提交；LLM 秒级调用面=延迟中性）；叶级 [ParallelPreExec] units=1 日志将出现两次（E2 单补跑
  * 语义既有形态，非新噪声）。</p>
  */
 @Slf4j

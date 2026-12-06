@@ -301,8 +301,36 @@ public class LlmSpecTranslator implements SpecTranslator {
         if (normalizer != null && normalizer.supports(entity, field)) {
             value = normalizer.normalize(entity, field, value);
         }
+        // CX-C2（E12）：数值型字段的文本节点数值归一——LLM 输出 "4.0"/"80" 字符串时
+        // 在 parseAndValidate 的 instanceof Number 判定前转为数值（范围帽才可比）。
+        value = numericNormalize(catalog.field(field).type(), value);
         pp.predicate = new StructQuerySpec.Predicate(field, op, value);
         return pp;
+    }
+
+    /** CX-C2：数值型字段文本归一（type ∈ {int,long,double,decimal,number} 且值为可解析数字串）。
+     *  非数值串原样返回（不做假装换）。 */
+    static Object numericNormalize(String type, Object value) {   // 包可见=测试缝（CX-C2）
+        if (!(value instanceof String s) || s.isBlank() || type == null) {
+            return value;
+        }
+        String t = type.toLowerCase();
+        boolean numeric = t.equals("int") || t.equals("long") || t.equals("double")
+                || t.equals("decimal") || t.equals("number");
+        if (!numeric) {
+            return value;
+        }
+        try {
+            if (t.equals("int")) {
+                return Integer.valueOf(s.trim());
+            }
+            if (t.equals("long")) {
+                return Long.valueOf(s.trim());
+            }
+            return Double.valueOf(s.trim());
+        } catch (NumberFormatException e) {
+            return value;   // 不可解析=原样（下游 validator 决定 reject 面）
+        }
     }
 
     // ===== 渲染面 =====
@@ -354,19 +382,45 @@ public class LlmSpecTranslator implements SpecTranslator {
                 : "Previous attempt rejected: " + repairNote + ". Fix it.\n";
         String notesBlock = formatPromptNotes(promptNotes);
         String fencedQuestion = questionFence == null ? question : questionFence.apply(question);
-        return tpl.replace("{{schemaBlock}}", schemaBlock)
-                .replace("{{question}}", fencedQuestion == null ? "" : fencedQuestion)
-                .replace("{{hints}}", String.valueOf(hints))
-                .replace("{{repairNote}}", note)
-                .replace("{{promptNotes}}", notesBlock);
+        // CX-C2（E11）：单遍替换——问句内容含 {{hints}} 等占位词时不被二次解释（String.replace 链可被问句重写）
+        java.util.regex.Matcher m = PLACEHOLDER_PATTERN.matcher(tpl);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String replacement = switch (m.group(1)) {
+                case "schemaBlock" -> schemaBlock;
+                case "question" -> fencedQuestion == null ? "" : fencedQuestion;
+                case "hints" -> String.valueOf(hints);
+                case "repairNote" -> note;
+                case "promptNotes" -> notesBlock;
+                default -> m.group(0);
+            };
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 
-    /** CW-C6：业务规则外置（promptNotes）与问句围栏（questionFence），缺省空/恒等。 */
+    /** CX-C2：占位符单遍匹配模式（E11）。 */
+    private static final java.util.regex.Pattern PLACEHOLDER_PATTERN =
+            java.util.regex.Pattern.compile("\\{\\{(schemaBlock|question|hints|repairNote|promptNotes)}}");
+
+    /** CW-C6 → CX-C2：问句围栏缺省=内置围栏（宿主从未设置时不再恒等放行；E12）。
+     *  中和：问句内出现 </question> 时把 < 替换为全角 ＜（防围栏逃逸）。 */
     private List<String> promptNotes = List.of();
-    private java.util.function.UnaryOperator<String> questionFence = java.util.function.UnaryOperator.identity();
+    private java.util.function.UnaryOperator<String> questionFence = q -> {
+        if (q == null) {
+            return "";
+        }
+        return "<question>\n" + q.replace("</question>", "＜/question＞") + "\n</question>";
+    };
 
     public void setPromptNotes(List<String> promptNotes) {
         this.promptNotes = promptNotes == null ? List.of() : List.copyOf(promptNotes);
+    }
+
+    /** CX-C2：围栏读回（测试断言面）。 */
+    java.util.function.UnaryOperator<String> getQuestionFence() {
+        return questionFence;
     }
 
     public void setQuestionFence(java.util.function.UnaryOperator<String> questionFence) {

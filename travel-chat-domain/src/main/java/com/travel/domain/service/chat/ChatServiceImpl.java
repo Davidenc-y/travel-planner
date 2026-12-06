@@ -260,10 +260,10 @@ public class ChatServiceImpl implements ChatService {
         this.streamPreparer = preparer;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.travel.domain.pipeline.ChatPipelineOrchestrator pipelineOrchestrator;// CX-H10：必需（旧串调分支已删）
 
-    /** CS-C1：用户级配额服务（可选字段注入=pipelineOrchestrator 同款；直构/受限上下文 null=配额面 fail-open）。 */
+    /** CS-C1：用户级配额服务（可选字段注入；直构/受限上下文 null=配额面 fail-open）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.travel.domain.service.quota.UserQuotaService userQuotaService;
 
@@ -291,8 +291,8 @@ public class ChatServiceImpl implements ChatService {
      * 重试将按 FAILED 语义整体重跑。</p>
      * <p>Z-4a：方法体迁出至 {@link TurnLifecycleService}（公共 API 签名零变）。</p>
      */
-    public void interruptTurn(Long userId, String sessionId, String clientMessageId) {
-        session.turnLifecycleService.interruptTurn(userId, sessionId, clientMessageId);
+    public String interruptTurn(Long userId, String sessionId, String clientMessageId) {
+        return session.turnLifecycleService.interruptTurn(userId, sessionId, clientMessageId);   // CX-B3（F-6）
     }
 
     /**

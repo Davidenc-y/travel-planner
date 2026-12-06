@@ -1,6 +1,8 @@
 package com.travel.planning.controller;
 
 import com.travel.common.result.R;
+import com.travel.common.exception.BusinessException;
+import com.travel.common.exception.ErrorCode;
 import com.travel.planning.service.UserService;
 import com.travel.planning.util.auth.AuthUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +29,8 @@ public class AuthController {
     private final UserService userService;
     private final com.travel.planning.util.auth.AccessTokenBlacklistService accessTokenBlacklistService;
     private final com.travel.common.auth.TokenAuthService tokenAuthService;
+    /** CX-A3（S-5）：注册端点每 IP 节流（独立桶 10/min/IP，键前缀 login:reg:ip:）。 */
+    private final com.travel.planning.util.auth.LoginThrottle throttle;
 
     /** CK-E6：HttpOnly refresh cookie 通道开关（默认关=零行为；true=登录/刷新 Set-Cookie+
      *  响应 refreshViaCookie 驱动、刷新端点 cookie 优先 body 兜底、登出清 cookie。
@@ -49,7 +53,12 @@ public class AuthController {
      * 注册（CW-B4 S-03：RegisterRequest @Valid 校验）
      */
     @PostMapping("/register")
-    public R<Map<String, Object>> register(@jakarta.validation.Valid @RequestBody com.travel.planning.dto.RegisterRequest req) {
+    public R<Map<String, Object>> register(@jakarta.validation.Valid @RequestBody com.travel.planning.dto.RegisterRequest req,
+                                           jakarta.servlet.http.HttpServletRequest request) {
+        // CX-A3（S-5）：注册每 IP 滑窗准入（通用匿名桶 100/min 之上收紧到 10/min/IP；口径=remoteAddr 不采信 XFF）
+        if (!throttle.allowRegisterIp(com.travel.common.web.support.ClientIpSupport.clientIp(request))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED);
+        }
         String email = (req.getEmail() == null || req.getEmail().isBlank()) ? null : req.getEmail();
         return R.ok(userService.register(req.getUsername(), req.getPassword(), email));
     }
@@ -63,7 +72,8 @@ public class AuthController {
                                         HttpServletResponse response) {
         String username = body.get("username");
         String password = body.get("password");
-        Map<String, Object> result = userService.login(username, password);
+        Map<String, Object> result = userService.login(username, password,
+                com.travel.common.web.support.ClientIpSupport.clientIp(request));   // CX-A3：来源 IP 进节流面
         // CK-E6：enabled=Set-Cookie 下发+响应驱动标记（body refreshToken 保留=旧客户端兼容面，
         // XSS 缓解主体=HttpOnly cookie；前端据此不持久化；CK-audit2=以返回拷贝为准防不可变 UOE）
         result = applyRefreshCookie(request, response, result);

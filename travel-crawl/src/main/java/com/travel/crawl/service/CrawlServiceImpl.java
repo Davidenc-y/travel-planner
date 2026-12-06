@@ -189,6 +189,12 @@ public class CrawlServiceImpl implements CrawlService {
 
     /** CW-F9b（#149b）：按完成推进游标——自然结束/空页完成计 completed；maxRequests/配额路径不计数。 */
     private Map<String, Object> doRound(String cityOverride, int citiesPerRound, int pageLimit) {
+        // CX-F1 op1：无源轮短路——key 缺失/全源禁用时 fetch 全 skip → "空页=完成"照常
+        // 推进游标，掩盖 key 缺失（缺陷修复；回滚 travel.crawl.round-requires-source=false）
+        if (props.isRoundRequiresSource() && sources.stream().noneMatch(CrawlSource::enabled)) {
+            log.warn("[Crawl] 无可用数据源（key 缺失或全源禁用），本轮跳过且不推进游标");
+            return Map.of("state", "no-source", "imported", 0, "updated", 0, "skipped", 0, "failed", 0);
+        }
         List<String> cities = peekCities(cityOverride, citiesPerRound);
         List<String> all = props.getAmap().getCities();
         boolean advanceAllowed = all != null && !all.isEmpty()
@@ -327,8 +333,13 @@ public class CrawlServiceImpl implements CrawlService {
                                 kind, batch.ref());
                     } else {
                         failed += batch.items().size();
-                        // CG-A6/R1-4：导入失败计数移此（原读取即计数灼烧 status 轮询预算；回滚键 true 时空操作）
-                        fileStore.recordImportFailure(Path.of(batch.ref()));
+                        // CG-A6/R1-4：导入失败计数移此（原读取即计数灼烧 status 轮询预算）
+                        // CX-F1 op2：queue-type=redis 时 batch.ref() 非文件路径——走队列死信接口
+                        if ("redis".equalsIgnoreCase(props.getQueueType())) {
+                            queue.recordImportFailure(batch.ref());
+                        } else {
+                            fileStore.recordImportFailure(Path.of(batch.ref()));
+                        }
                         log.warn("[Crawl] 文件导入失败（保留待重试）: ref={}, items={}",
                                 batch.ref(), batch.items().size());
                     }
@@ -337,7 +348,11 @@ public class CrawlServiceImpl implements CrawlService {
                 failed += batch.items().size();
                 // CG-A6/R1-4：异常同属导入失败面（同上回滚键语义）
                 try {
-                    fileStore.recordImportFailure(Path.of(batch.ref()));
+                    if ("redis".equalsIgnoreCase(props.getQueueType())) {
+                        queue.recordImportFailure(batch.ref()); // CX-F1 op2：redis 面死信
+                    } else {
+                        fileStore.recordImportFailure(Path.of(batch.ref()));
+                    }
                 } catch (RuntimeException ignored) {
                     // 记录失败不吞导入联动主流程
                 }

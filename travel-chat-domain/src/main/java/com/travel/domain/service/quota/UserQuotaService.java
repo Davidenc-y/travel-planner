@@ -35,15 +35,15 @@ public class UserQuotaService {
 
     /** 修订⑫a（B4 判例：@Value 构造参数位）——测试开关矩阵可 new 直构注值零反射。
      *  bean 路径 keyPrefix 由装配侧传 {ns} 解析值（AgenticNamespace 同款形态）。 */
-    /** CS-audit1（boot 致命修复）：keyPrefix 由 @Value namespace 派生（A1a SessionTurnGateStore 同款）——
+    /** CS-audit1（boot 致命修复）：keyPrefix 由 AgenticNamespace bean 派生（CX-A1 迁移：@Value 直读退役）——
      * 原骨架裸 String keyPrefix 参数=Spring 注入 String bean 失败→planning 启动即死（审计 boot 实弹抓出）。 */
     public UserQuotaService(StringRedisTemplate redis,
-            @Value("${agentic.namespace}") String namespace,
+            com.agentic.framework.core.AgenticNamespace agenticNamespace,
             @Value("${travel.ai.budget.user.enabled:true}") boolean enabled,
             @Value("${travel.ai.budget.user.hourly-tokens:600000}") long hourlyTokens,
             @Value("${travel.ai.budget.user.daily-tokens:3000000}") long dailyTokens) {
         this.redis = redis;
-        this.keyPrefix = com.agentic.framework.core.AgenticNamespace.of(namespace).prefix() + "ai:budget:u:";
+        this.keyPrefix = agenticNamespace.prefix() + "ai:budget:u:";
         this.enabled = enabled;
         this.hourlyTokens = hourlyTokens;
         this.dailyTokens = dailyTokens;

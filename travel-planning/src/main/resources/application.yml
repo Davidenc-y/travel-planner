@@ -7,6 +7,10 @@
 # 三键=Spring Boot 默认值显式化（E-33 零行为变更）：80VUS 复压暴露连接器无显式保护面（L13），
 # 显式化后极端保护调优有唯一落点；Nacos dataId 同步指令见 docs/zcode/20260926_review/AB批人工操作手册.md 操作④。
 server:
+  # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  port: 8081   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  servlet:
+    context-path: /   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   tomcat:
     threads:
       max: 400  # 默认值显式（Boot 默认=200）
@@ -14,6 +18,13 @@ server:
     accept-count: 200  # fix(v2.0.9.1): 100→200——80VU 极端并发下 OS backlog 溢出=全崩（L13），200 给 Sentinel 限流生效留出排队缓冲
 
 spring:
+  # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  application:
+    name: travel-planning   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  servlet:
+    multipart:
+      max-file-size: 5MB   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      max-request-size: 6MB   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   # CN-E1（E-172）：RabbitAutoConfiguration 静态 exclude 已删——单源化至
   # EventbusExcludeEnvironmentPostProcessor（rabbitNeeded 三键判定：mode∈{rabbit,dual} ||
   # consume-from==rabbit || type==rabbit 任一即不注入；全缺省=redis 语义注入 exclude 幂等）
@@ -27,6 +38,9 @@ spring:
     import: optional:nacos:travel-common.yaml,optional:nacos:travel-planning.yaml
   # Spring Cloud 兼容性检查已上收 Nacos travel-common.yaml（Y-4a）
   cloud:
+    # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    compatibility-verifier:
+      enabled: false   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   # M16-3：chat-domain 域共享配置（application-chat.yml，单源在 chat-domain 模块内）
   # 由 ChatDomainConfigEnvironmentPostProcessor（META-INF/spring.factories 注册）以
   # 最低优先级自动装载——本文件与 application-local.yml 的同名键均可覆盖。
@@ -39,12 +53,16 @@ spring:
         server-addr: ${NACOS_ADDR:192.168.253.129:8848}
         namespace: ${NACOS_NAMESPACE:dev}  # AR-1（X 审计修复）：配置在 dev 命名空间，缺省连 public 拉不到
         group: TRAVEL  # AR-2（X 审计修复）：灌配在 TRAVEL 组，缺省 DEFAULT_GROUP 拉空
+        username: ${NACOS_USERNAME:}   # CX-A7：Nacos 鉴权键（空=现状免密；下发工具自动换 accessToken）
+        password: ${NACOS_PASSWORD:}
       # X-2a：服务发现接线（默认关=不注册不发现；server-addr 为自裁决修订项——discovery
       # 不继承 config 作用域键，缺省回落 localhost:8848，live-fire 陷阱预防）
       discovery:
         enabled: ${NACOS_ENABLED:true}
         server-addr: ${NACOS_ADDR:192.168.253.129:8848}
         namespace: ${NACOS_NAMESPACE:dev}  # AR-1（X 审计修复）：配置在 dev 命名空间，缺省连 public 拉不到
+        username: ${NACOS_USERNAME:}   # CX-A7：Nacos 鉴权键（空=现状免密；下发工具自动换 accessToken）
+        password: ${NACOS_PASSWORD:}
     # E-141 假实现键已删（R1 复核：resilience4j 不在 classpath 开启即无效），熔断走 feign.sentinel 路线
     # Y-2a：Sentinel 主闸（r1 修复：starter 默认自动注册 Web 拦截器，缺主闸=依赖上桌即行为变化；
     # 默认关=全链路不初始化，E-33 关闭态字节等价；开启+dashboard 不可达=fail-open 不影响服务）
@@ -61,6 +79,8 @@ spring:
             server-addr: ${NACOS_ADDR:192.168.253.129:8848}
             namespace: dev
             groupId: TRAVEL  # AR-3（Y 审计修复）：SCA datasource 属性名是 groupId，group 被静默忽略→DEFAULT_GROUP 拉空
+            username: ${NACOS_USERNAME:}   # CX-A7/2b：Sentinel 拉取登录态（空=现状）
+            password: ${NACOS_PASSWORD:}
             data-id: travel-sentinel-flow-planning.json
             rule-type: flow
         # Z-2a：degrade 规则 Nacos 数据源（熔断第二层，r1 候选方向②；与 flow-ds 同构，属性名口径同 AR-3；
@@ -72,6 +92,8 @@ spring:
             server-addr: ${NACOS_ADDR:192.168.253.129:8848}
             namespace: dev
             groupId: TRAVEL
+            username: ${NACOS_USERNAME:}   # CX-A7/2b：Sentinel 拉取登录态（空=现状）
+            password: ${NACOS_PASSWORD:}
             data-id: travel-sentinel-degrade-planning.json
             rule-type: degrade
         # AB-2b：system 规则 Nacos 数据源（系统自适应保护=L13 极端并发第二层，avgRt/maxThread/qps
@@ -83,6 +105,8 @@ spring:
             server-addr: ${NACOS_ADDR:192.168.253.129:8848}
             namespace: dev
             groupId: TRAVEL
+            username: ${NACOS_USERNAME:}   # CX-A7/2b：Sentinel 拉取登录态（空=现状）
+            password: ${NACOS_PASSWORD:}
             data-id: travel-sentinel-system-planning.json
             rule-type: system
 
@@ -96,6 +120,8 @@ spring:
     # BX-1e（F-5）：启动期强制建池——不可达快速失败（配合 travel.datasource.startup-probe 探针）；
     # BY-4b：30s→5s 提速退出（坏源 boot ~50s 内结束）+connection-timeout 3s（单次建连上限）
     hikari:
+      # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      max-lifetime: 1200000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
       initialization-fail-timeout: 5000
       connection-timeout: 3000
 
@@ -104,8 +130,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      # password: 不设置 — Redis 无密码，避免 Redisson 发送 AUTH 空密码
-      # 如需密码，设置环境变量 SPRING_DATA_REDIS_PASSWORD=yourpassword
+      # CX-A7：Redis 鉴权键（空=现状无密码；RedissonLockConfig 现值链尾本就解析为空串=等值零变化）
+      password: ${REDIS_PASSWORD:}
       database: 0
       timeout: 5000ms
 
@@ -146,6 +172,31 @@ feign:
 
 # ============ 应用专属配置（进程独有） ============
 travel:
+  # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  api:
+    http-status-aligned: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  gray:
+    dynamic-write:
+      enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  rag:
+    city-corpus-invalidation:
+      enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    grounding:
+      strict-attraction: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  itinerary:
+    conflict-check:
+      day-end: '21:00'   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      day-start: 08:00   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      max-route-retry: 2   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    state-machine:
+      enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      zombie-minutes: 10   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    stream:
+      chunk-max-chars: 16   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      keepalive-ms: 15000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      timeout-ms: 330000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   # CN-K7：CORS 本机 origin 附加开关 committed 载体（默认 false=生产硬化；
   # 原零载体落 @Value 缺省 true；local profile 块=true 开发面；回退=revert）
   cors:
@@ -213,6 +264,8 @@ travel:
         daily-tokens: 3000000
   rate-limit:
     anonymous-per-ip: true
+    # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    per-minute: 100   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
   # 唯一生效面=下方 agentic.common 块，值等价平移）；CK-E3/CL-C5 语义随新块承载。
   # CW-D6：RBAC Phase 0（授权新键；false=按 isAdmin 旧行为回退）——并入下方既有
@@ -231,6 +284,8 @@ travel:
       city-blocklist: [避开人流, 宽窄巷子, 第一天, 第二天, 改到, 游玩, 把, 第, 到, 改, 的]
       city-name-min-len: 2
       city-name-max-len: 5 # CN-B2b/B2c：5 字兜底面（锡林郭勒盟级专名；白名单主源不受此限）
+      # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      writeback-evidence-mode: additive-delta   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   # BX-1e（F-5）：数据源启动探针（默认关=matchIfMissing false；本服务必配 DB=显式开启 fail-fast）
   datasource:
     startup-probe:
@@ -276,6 +331,19 @@ travel:
     discovery-mode: true
   weather:
     enabled: true
+    # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    cache-enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    circuit-failure-threshold: 3   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    circuit-open-ms: 30000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    circuit-window-ms: 60000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    connect-timeout-ms: 5000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    day-quota: 3000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    forecast-base-url: https://api.open-meteo.com/v1   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    forecast-cache-ttl-hours: 24   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    geocode-cache-ttl-days: 30   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    geocoding-base-url: https://geocoding-api.open-meteo.com   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    max-qps: 1   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    timeout-ms: 8000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   profile:
     slot-enabled: true
     style-inference-enabled: true
@@ -288,6 +356,26 @@ travel:
   map:
     amap:
       web-api-key: ${AMAP_WEB_API_KEY:}
+      # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      cache-enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      circuit-failure-threshold: 3   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      circuit-open-ms: 30000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      circuit-window-ms: 60000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      connect-timeout-ms: 5000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      enabled: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      geocode-base-url: https://restapi.amap.com/v3/geocode/geo   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      geocode-cache-ttl-days: 90   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      geocode-day-quota: 3000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      geocode-month-quota: 30000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      max-qps: 2   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      max-retries: 1   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      max-segments-per-request: 40   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      retry-backoff-ms: 1000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      route-base-url: https://restapi.amap.com/v3/direction   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      route-cache-ttl-days: 30   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      route-day-quota: 4500   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      route-month-quota: 120000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      timeout-ms: 8000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   # F104 P1：MinIO 业务对象存储（头像 avatars 桶）
   minio:
     endpoint: http://${MIDDLEWARE_HOST:192.168.253.129}:9000
@@ -298,12 +386,33 @@ travel:
     avatars-bucket: avatars
 # ============ Actuator ============
 management:
+  endpoints:
+    web:
+      exposure:
+        # CX-A5（S-7）：暴露面收敛 health（§十五 矩阵在册；回退=health,info,metrics 旧暴露面）
+        include: health
+  # CX-H5（S-8）：健康响应缓存 2s——探活方（服务发现/负载均衡健康检查）高频触发时复用结果，防探针放大；
+  # 探针自身的等待上限见 agentic.health.probe-timeout-ms（缺省 1000ms）
+  endpoint:
+    health:
+      cache:
+        time-to-live: 2000
   # Y-3b（r1）：spring-rabbit 上桌后 actuator 会聚合 rabbit 健康指示器——CT-D3⑤：
   # committed true=Nacos 生产同值对齐（MQ 真投产 mode=rabbit 后健康面如实聚合；
   # 原"防误报 DOWN"前提随 rabbit 实弹投产失效）
   health:
     rabbit:
       enabled: true
+    # CX 审计修正（L0-04 实测 5s）：SCA 的 Sentinel 健康指示器每次探活都同步访问 Sentinel 控制台的
+    # /registry/machine，/actuator/health 因此稳定在 5s 左右（门槛 1.5s），访问完仍只返回 UP
+    # ——控制台可达性不是服务自身的健康条件 → 从健康聚合里摘除。回退=true。
+    sentinel:
+      enabled: false
+    # CX 维护窗修正：planning 业务面不直连 ES（检索经 knowledge HTTP），但类路径带入了 Boot 自动装配的
+    # ES RestClient 与其健康指示器——ES 开鉴权后该指示器匿名访问=401，整体健康被拉成 DOWN。
+    # 不给本宿主编排 ES 凭证（最小权限），直接把这条假依赖从健康聚合里摘除。回退=true。
+    elasticsearch:
+      enabled: false
 
 # ============ OpenAPI 文档（BC-2）============
 # P0-BC⑶：生产禁用开关——SPRINGDOC_ENABLED 不设=false，api-docs 与 swagger-ui 零注册，
@@ -341,11 +450,22 @@ agentic:
       - budget_estimation
   # CR-C1 + CW 审计修复（V5）：补齐点分基线键，避免框架空默认后 prod 形态丧失基线校验
   common:
-    prod-required-keys: MYSQL_HOST,REDIS_HOST,ES_HOST
+    prod-required-keys: MYSQL_HOST,REDIS_HOST,ES_HOST,MYSQL_USER,MINIO_ACCESS_KEY,MINIO_SECRET_KEY
     prod-required:
-      base: NACOS_ADDR
-      dev-defaults: localhost,127.0.0.1
+      base: NACOS_ADDR,TRAVEL_INTERNAL_TOKEN
+      dev-defaults: localhost,127.0.0.1,root,minioadmin   # CX 维护窗修正（L0-08 实弹）：MinIO 出厂密钥（access key 与 secret key 同值）此前不在表里，enforce 下可过闸
       forbidden-prefixes: "192.168."
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    map-underscore-to-camel-case: true   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  global-config:
+    db-config:
+      logic-delete-field: deleted   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      logic-delete-value: 1   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+      logic-not-delete-value: 0   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+  mapper-locations: classpath*:mapper/**/*.xml   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+
 ---
 spring:
   config:

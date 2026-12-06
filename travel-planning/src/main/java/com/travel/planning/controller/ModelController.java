@@ -36,7 +36,7 @@ public class ModelController {
     private final ModelRegistry modelRegistry;
     private final ModelCircuitGuard modelCircuitGuard;
     private final AdminAccessService adminAccessService;
-    private final Environment environment;
+    private final com.agentic.framework.gateway.config.AgenticGatewayModelProperties gatewayModelProperties;
 
     @GetMapping("/api/v1/models")
     public R<List<ModelOptionDTO>> listModels() {
@@ -59,10 +59,11 @@ public class ModelController {
         out.put("roleBindings", modelRegistry.roleBindings());
         out.put("circuitStates", modelCircuitGuard.snapshotStates(
                 models.stream().map(ModelSummary::key).toList()));
-        // LegacyModelFallbackConfig 激活条件 = travel.ai.model-registry.enabled 非 true
-        // （@ConditionalOnProperty havingValue=false, matchIfMissing=true 同口径）
+        // CX-F5 op1：legacyFallbackActive 读注册表真值面（原 travel.ai.model-registry.enabled
+        // =BF-5 归位前的陈旧键，恒 false=legacy 恒 active 的残留残留）；@ConditionalOnProperty
+        // 装配门=agentic.ai.model-registry.enabled（AgenticGatewayModelProperties 单源同键）
         out.put("legacyFallbackActive",
-                !"true".equalsIgnoreCase(environment.getProperty("travel.ai.model-registry.enabled")));
+                !gatewayModelProperties.getModelRegistry().isEnabled());
         return R.ok(out);
     }
 }

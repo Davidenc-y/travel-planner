@@ -5,35 +5,38 @@ import com.agentic.framework.structquery.model.StructQuerySpec;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * CW-C5a：结构化查询决策门——OFF/非约束意图 → LEGACY；spec 可确定性表达且无需 NL →
- * DIRECT_SPEC；否则 NL。ENFORCE 下按 kind 与策略：AGGREGATE(策略 aggregate) → FACTS；
- * LIST 且 complete&&ordered 且策略 listOrdered → REPLACE；LIST 且 complete 且策略
- * listCompleteFilter → FILTER_THEN_RANK；LIST 截断 → VERIFY（可选）；否则 FALLBACK（只计数）。
- */
+/** CW-C5a → CX-C7：结构化查询决策门——两阶段（decide=取数路径；settle=消费方式）。
+ *  E5/E6：聚合意图门 + DIRECT_SPEC 补全 + classifyKind 包级单源。 */
 public class StructQueryGate {
 
-    /** 决策种类。 */
+    /** CX-C7：决策种类（NL→NL_PROBE 拆分；取数路径 vs 消费方式分离）。 */
     public enum Decision {
-        LEGACY, DIRECT_SPEC, NL, FACTS, REPLACE, FILTER_THEN_RANK, VERIFY, FALLBACK
+        LEGACY, DIRECT_SPEC, NL_PROBE, FACTS, REPLACE, FILTER_THEN_RANK, VERIFY, FALLBACK
     }
 
-    public record GateDecision(Decision decision, StructQuerySpec spec, String reason) {
+    /** CX-C7：应答种类（classifyKind 单源输出）。 */
+    public enum Kind {
+        AGGREGATE, ORDERED_LIST, COMPLETE_LIST, TRUNCATED_LIST
     }
 
-    private final StructQueryIntentService intentService;
+    /** CX-C7：阶段一决策（拿到应答前：走哪条取数路径）。 */
+    public record GateDecision(Decision decision, StructQuerySpec spec, String reason) {}
+
+    /** CX-C7：阶段二结算（拿到应答后：kind × 策略 → 消费方式）。 */
+    public record Settlement(Decision decision, Kind kind, String reason) {}
+
 
     private final EnforcePolicy policy;
 
-    public StructQueryGate(StructQueryIntentService intentService, EnforcePolicy policy) {
-        this.intentService = intentService;
+    public StructQueryGate(EnforcePolicy policy) {
         this.policy = policy;
     }
 
-    /** 决策入口（mode 由调用方传入；query/hints 供确定性映射与 NL 路径）。 */
-    public GateDecision decide(String query, Map<String, Object> hints, Map<String, Object> constraintSpec,
-                               StructQueryIntentService.Mode mode) {
-        if (mode == StructQueryIntentService.Mode.OFF || mode == null) {
+    /** CX-C7：阶段一（拿到应答前）：只决定"走哪条取数路径"，不再预判消费方式。 */
+    public GateDecision decide(String query, java.util.Map<String, Object> hints,
+                               java.util.Map<String, Object> constraintSpec,
+                               StructQueryIntentService.Mode mode, boolean aggregateIntent) {
+        if (mode == null || mode == StructQueryIntentService.Mode.OFF) {
             return new GateDecision(Decision.LEGACY, null, "mode_off");
         }
         Optional<StructQuerySpec> deterministic = SpecFromConstraint.of(constraintSpec);
@@ -41,17 +44,39 @@ public class StructQueryGate {
             return new GateDecision(Decision.DIRECT_SPEC, deterministic.get(), "deterministic_spec");
         }
         if (mode == StructQueryIntentService.Mode.SHADOW) {
-            return new GateDecision(Decision.NL, null, "shadow_nl_probe");
+            return new GateDecision(Decision.NL_PROBE, null, "shadow_nl_probe");
         }
-        // ENFORCE 下按策略分流（确定性映射不可表达才走到这里=NL 面）
-        if (policy.aggregate()) {
-            return new GateDecision(Decision.FACTS, null, "policy_aggregate");
+        if (policy.aggregate() && aggregateIntent) {
+            return new GateDecision(Decision.NL_PROBE, null, "aggregate_intent");
         }
         if (policy.listOrdered() || policy.listCompleteFilter()) {
-            return policy.listOrdered()
-                    ? new GateDecision(Decision.REPLACE, null, "policy_list_ordered")
-                    : new GateDecision(Decision.FILTER_THEN_RANK, null, "policy_list_complete_filter");
+            return new GateDecision(Decision.NL_PROBE, null, "list_policy");
         }
         return new GateDecision(Decision.FALLBACK, null, "policy_all_off");
+    }
+
+    /** CX-C7：阶段二（拿到应答后）：kind × 策略 → 消费方式；任何不满足 → FALLBACK（回退既有链，只计数）。 */
+    public Settlement settle(java.util.Map<String, Object> answer) {
+        Kind kind = StructQueryIntentService.classifyKind(answer);
+        boolean complete = !java.lang.Boolean.FALSE.equals(answer.get("complete"))
+                && !java.lang.Boolean.TRUE.equals(answer.get("truncated"));
+        return switch (kind) {
+            case AGGREGATE ->
+                policy.aggregate()
+                    ? new Settlement(Decision.FACTS, kind, "aggregate_ok")
+                    : new Settlement(Decision.FALLBACK, kind, "aggregate_policy_off");
+            case ORDERED_LIST ->
+                (policy.listOrdered() && complete)
+                    ? new Settlement(Decision.REPLACE, kind, "ordered_ok")
+                    : new Settlement(Decision.FALLBACK, kind, "ordered_not_allowed");
+            case TRUNCATED_LIST ->
+                policy.verifyOnTruncated()
+                    ? new Settlement(Decision.VERIFY, kind, "truncated_verify")
+                    : new Settlement(Decision.FALLBACK, kind, "truncated_fallback");
+            default ->
+                (policy.listCompleteFilter() && complete)
+                    ? new Settlement(Decision.FILTER_THEN_RANK, kind, "complete_ok")
+                    : new Settlement(Decision.FALLBACK, kind, "complete_not_allowed");
+        };
     }
 }

@@ -61,15 +61,15 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.travel.knowledge.rag.support.PoiCityIndex poiCityIndex;
 
-    /** CV-G3：通用词碰撞黑名单（travel.geo.city-match-blocklist，默认空=关闭） */
+    /** CV-G3：通用词碰撞黑名单追加项（travel.geo.city-match-blocklist；单源在 classpath 资源，见 CityNames.blocklist()） */
     @org.springframework.beans.factory.annotation.Value("${travel.geo.city-match-blocklist:}")
     private java.util.List<String> cityMatchBlocklistRaw;
 
-    /** CV-G3：黑名单集（initCityRobustFace 归一） */
+    /** CV-G3：黑名单集（initCityRobustFace 归一；= classpath 单源资源 ∪ yml/Nacos 追加项） */
     private java.util.Set<String> cityMatchBlocklist = java.util.Set.of();
 
     /** CV-G3：健壮面初始化——①catalog initMatchKeys ②单字别名键启动期拒绝（fail-fast，
-     *  列出键计数不列原文）③黑名单键归一（逗号串→set） */
+     *  列出键计数不列原文）③黑名单键归一（逗号串→set，并入 classpath 单源资源） */
     @jakarta.annotation.PostConstruct
     void initCityRobustFace() {
         if (cityCatalogRobust != null && cityCatalogRobust.isEnabled()) {
@@ -85,8 +85,11 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
             throw new IllegalStateException(
                     "city-aliases 单字别名键 " + singles.size() + " 个=contains 碰撞面，启动期拒绝");
         }
-        cityMatchBlocklist = new java.util.HashSet<>(cityMatchBlocklistRaw == null
+        // CX-F7b：有效集 = classpath 单源资源 ∪ yml/Nacos 追加项（原仅此一处消费的 Nacos 键降为追加项）
+        java.util.Set<String> effectiveBlocklist = new java.util.HashSet<>(cityMatchBlocklistRaw == null
                 ? java.util.List.of() : cityMatchBlocklistRaw);
+        effectiveBlocklist.addAll(com.travel.common.util.CityNames.blocklist());
+        cityMatchBlocklist = effectiveBlocklist;
     }
 
     @Autowired(required = false)
@@ -422,7 +425,8 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
         for (int round = 0; round < 3; round++) {
             boolean strippedAny = false;
             for (String suffix : suffixes()) {
-                if (cur.endsWith(suffix) && cur.length() > suffix.length()) {
+                // CX-F7a：CityNames 同款 ≥2 字余量规则（原 >suffix.length=1 字余量也剥）
+                if (cur.endsWith(suffix) && cur.length() - suffix.length() >= 2) {
                     String stripped = cur.substring(0, cur.length() - suffix.length());
                     if (hitsUniverse(stripped)) {
                         return stripped;

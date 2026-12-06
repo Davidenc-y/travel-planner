@@ -451,6 +451,10 @@ Eleven reusable middleware modules ("project-internal middleware" — like Redis
 | agentic-framework-workflow | React base / supervisor executors / cancellation state machine / tracing |
 | agentic-framework-memory | Short-term memory mechanics + MemorySlot SPI |
 | agentic-framework-gateway | LLM provider abstraction / role routing + RoutingStrategy SPI / budget guard |
+| agentic-framework-structquery | Text-to-SQL plan pipeline (spec/compile/validate/exec core; business-literal-free neutrality) |
+| agentic-framework-structquery-spring | structquery Spring wiring (auto-configuration + properties bridge) |
+
+structquery 开闸分级与回退键 `travel.structquery.nl.mode`（off→shadow→enforce 分步下发）
 
 Architecture guard: `bash ci/arch-check.sh` (E-60 zero-business-import + **E-66 zero `com.travel.*` package prefix in framework mains** + E-64 dependency matrix + **E-67 SPI activation report**; wired into CI before backend build).
 

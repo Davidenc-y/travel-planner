@@ -40,6 +40,12 @@
             "name": "agentic.workflow.subagent-order",
             "type": "java.util.List<java.lang.String>",
             "description": "子代理声明顺序（框架收敛面；业务 order 注入宿主）"
+        },
+        {
+            "name": "agentic.workflow.task.max-fanout",
+            "type": "java.lang.Integer",
+            "defaultValue": 8,
+            "description": "组合任务单节点的扇出上限"
         }
     ],
     "hints": []

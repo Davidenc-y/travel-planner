@@ -50,8 +50,8 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         this.modeSupplier = java.util.Objects.requireNonNull(modeSupplier, "modeSupplier");
     }
 
-    /** AO-1c：hyde LRU 缓存容量键（默认 256=缓存默认开=纯读优化（同 key 复用首次成功输出，GO-1b 三级链中间级）；0=关 E-33；包内可见=单测直设面） */
-    @Value("${agentic.rag.query.hyde.cache-size:256}")
+    /** AO-1c：hyde LRU 缓存容量键（默认 256=缓存默认开=纯读优化（同 key 复用首次成功输出，GO-1b 三级链中间级）；0=关 E-33；包内可见=单测直设面）；CX-A2：直读业务键（原读 bridge 投影出的 agentic 形态=伪框架键） */
+    @Value("${travel.rag.query.hyde.cache-size:256}")
     int cacheSize = 256;
 
     /** CC-2c②：缓存条目 TTL（毫秒）=1h——语料热更新（enrich 回写→ETL 重索引）后旧改写最长
@@ -174,6 +174,7 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
     public List<String> fallback(String rawQuery, Throwable cause) {
         if (cause != null) {
             log.info("[HydeRewrite] fail-open, fallback to raw query: {}", cause.getMessage());
+            com.agentic.framework.core.observe.DegradationRecorder.shared().record("hyde_fallback");   // CX-B6：降级计数（fail-open 语义不变）
         }
         return List.of(rawQuery);
     }

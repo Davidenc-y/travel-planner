@@ -46,15 +46,16 @@ public class GuardVocabRefreshListener {
     @org.springframework.context.event.EventListener
     public void onChange(org.springframework.cloud.context.environment.EnvironmentChangeEvent event) {
         boolean guard = event.getKeys().stream().anyMatch(k ->
-                k.startsWith("agentic.guard.") || k.startsWith("travel.guard."));
+                k.startsWith(com.agentic.framework.core.content.GuardProperties.PREFIX + ".") || k.startsWith("travel.guard."));
         boolean words = event.getKeys().stream().anyMatch(k -> k.startsWith("travel.chat.word-lists."));
         boolean budget = event.getKeys().stream().anyMatch(k ->
-                k.startsWith("agentic.ai.budget.") || k.startsWith("travel.ai.budget."));
+                k.startsWith(com.agentic.framework.gateway.config.AgenticGatewayModelProperties.PREFIX + ".budget.") || k.startsWith("travel.ai.budget."));
         if (guard) {
             try {
                 com.agentic.framework.core.content.GuardProperties fresh = org.springframework.boot.context.properties.bind.Binder
-                        .get(environment).bind("agentic.guard", com.agentic.framework.core.content.GuardProperties.class)
-                        .orElseThrow(() -> new IllegalStateException("agentic.guard 绑定为空"));
+                        .get(environment).bind(com.agentic.framework.core.content.GuardProperties.PREFIX,
+                                com.agentic.framework.core.content.GuardProperties.class)
+                        .orElseThrow(() -> new IllegalStateException(com.agentic.framework.core.content.GuardProperties.PREFIX + " 绑定为空"));
                 // CM-A3 两阶段：第一阶段全规则校验+编译（零交换暂存）；任一失败→零更新保留旧面
                 // （旧单 try 逐规则交换=第 N 规则失败时前 N-1 已落地=半更新面，本改造升级为零更新 fail-safe）
                 java.util.List<Runnable> staged = new java.util.ArrayList<>();
@@ -93,9 +94,9 @@ public class GuardVocabRefreshListener {
                         odr.setEnabled(obfuscationDecode);
                     }
                 }
-                boolean outputScan = environment.getProperty("travel.guard.output-scan.enabled", Boolean.class, false);
+                boolean outputScan = environment.getProperty("travel.guard.output-scan.enabled", Boolean.class, true);   // 缺省与 GuardDomainConfig 同值（原 false=一次热更就把消毒器翻回去）
                 if (sanitizerPort.getIfAvailable()
-                        instanceof com.travel.domain.guard.VocabFamilyOutputSanitizer vfos) {
+                        instanceof com.travel.domain.guard.sanitizer.VocabFamilyOutputSanitizer vfos) {
                     vfos.setEnabled(outputScan);
                 }
                 log.info("[GuardVocabRefresh] guard 词表热重建完成 rules={}", rules.size());
@@ -107,9 +108,10 @@ public class GuardVocabRefreshListener {
             try {
                 com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget fresh =
                         org.springframework.boot.context.properties.bind.Binder
-                                .get(environment).bind("agentic.ai.budget",
+                                .get(environment).bind(com.agentic.framework.gateway.config.AgenticGatewayModelProperties.PREFIX + ".budget",
                                         com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget.class)
-                                .orElseThrow(() -> new IllegalStateException("agentic.ai.budget 绑定为空"));
+                                .orElseThrow(() -> new IllegalStateException(
+                                        com.agentic.framework.gateway.config.AgenticGatewayModelProperties.PREFIX + ".budget 绑定为空"));
                 com.agentic.framework.gateway.config.AgenticGatewayModelProperties.Budget live =
                         gatewayProperties.getBudget();
                 live.setEnabled(fresh.isEnabled());

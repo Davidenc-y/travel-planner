@@ -33,6 +33,7 @@ public class ChatCancellationPubSubConfig {
     @Bean
     @ConditionalOnProperty(prefix = "agentic.chat.cancellation",
             name = "enabled", havingValue = "true", matchIfMissing = true)
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean // CX-H1 op6
     public ChatCancellationListenerLifecycle chatCancellationListenerLifecycle(
             RedisConnectionFactory connectionFactory,
             TurnCancellationSubscriber subscriber,

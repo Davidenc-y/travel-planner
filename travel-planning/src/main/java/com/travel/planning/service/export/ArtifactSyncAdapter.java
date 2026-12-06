@@ -221,8 +221,10 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
         if (userId == null || userId <= 0) {
             return;
         }
+        // CX-H6（D11）：异步重算改走命名执行器（原 runAsync 无执行器=公共池）
         java.util.concurrent.CompletableFuture.runAsync(
-                        () -> memoryFacade.recomputeBehaviorIfEnabled(userId))
+                        () -> memoryFacade.recomputeBehaviorIfEnabled(userId),
+                        com.agentic.framework.core.exec.AgenticExecutors.sharedVirtual("artifact-sync-async"))
                 .whenComplete((v, e) -> {
                     if (e != null) {
                         log.warn("[BehaviorProfile] 聊天回写后重算触发失败（不影响主流程）: userId={}, error={}",

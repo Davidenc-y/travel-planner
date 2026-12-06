@@ -182,27 +182,22 @@ public class ExplicitInputParser {
         if (input == null || input.isBlank()) {
             return null;
         }
-        List<String> cities = chatWordLists == null
-                ? List.of() : chatWordLists.getFact().getCities();
-        String best = null;
-        for (String city : cities) {
-            if (city == null || city.isBlank() || !input.contains(city)) {
-                continue;
-            }
-            if (best == null || city.length() > best.length()) {
-                best = city;
-            }
+        // CX-F7b：匹配段=单原语（统一别名∪清单城键集——原 cities 单集=别名识别面扩围登记；
+        // 归一/blocklist 新增面登记）。防御 normalize 尾随（cities 载体含后缀形态的兜底，原同款）。
+        String best = chatWordLists == null ? null
+                : com.travel.common.util.CityNames.resolveCity(
+                        input, chatWordLists.cityAliasMap(),
+                        chatWordLists.getFact().getCities(),
+                        com.travel.common.util.CityNames.blocklist());
+        if (best != null) {
+            return com.travel.common.util.CityNames.normalize(best);
         }
         if (best == null) {
             return null;
         }
-        if (best.endsWith("地区")) {
-            return best.substring(0, best.length() - 2);
-        }
-        if (best.endsWith("市")) {
-            return best.substring(0, best.length() - 1);
-        }
-        return best;
+        // CX-F7a：后缀剥离单入口（原手写地区/市两段=normalize 全后缀族+盟保留+≥2 字余量；
+        // 迁移语义差=1 字余量不再剥，登记）
+        return com.travel.common.util.CityNames.normalize(best);
     }
 
     public BigDecimal parseBudget(String input) {

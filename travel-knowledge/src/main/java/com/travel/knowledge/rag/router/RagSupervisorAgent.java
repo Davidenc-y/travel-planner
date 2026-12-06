@@ -48,18 +48,20 @@ import com.agentic.framework.core.exec.LlmCallRunner;
 @Component
 public class RagSupervisorAgent {
 
-    /** S-A5/A-6（L1a）：墙钟 30s→8s——复杂查询 auto 路由 p99 对齐 llm 层预算（F-1 45s 管线修正；cancel 补齐在 S-B/B-1） */
-    private static final long TIMEOUT_SECONDS = 8;
+    // CX-B3：原 TIMEOUT_SECONDS=8 常量退役 → RagRouteProperties.supervisorTimeoutSeconds（键 travel.rag.route.supervisor-timeout-seconds，默认 8 等值）
     private static final int RECURSION_LIMIT = 12;
     private static final ExecutorService EXECUTOR = AgenticExecutors.createVirtual("knowledge-ragsupervisor-supervisor");
 
     private final ChatModel chatModel;
     private final RagStrategyToolProvider toolProvider;
+    private final com.travel.knowledge.rag.config.RagRouteProperties routeProperties;
     private SupervisorAgent supervisor;
 
-    public RagSupervisorAgent(ChatModel chatModel, RagStrategyToolProvider toolProvider) {
+    public RagSupervisorAgent(ChatModel chatModel, RagStrategyToolProvider toolProvider,
+                              com.travel.knowledge.rag.config.RagRouteProperties routeProperties) {
         this.chatModel = chatModel;
         this.toolProvider = toolProvider;
+        this.routeProperties = routeProperties;
     }
 
     @PostConstruct
@@ -131,8 +133,10 @@ public class RagSupervisorAgent {
         // S-B0/B-1（L1b，skill F23 清单）：future 提到 try 外持有引用，超时/异常路径统一 cancel(true)——
         // orTimeout/get 超时后任务仍滞留虚拟线程（zombie 管线与 ParallelNode 池滞留）。
         // 打断安全性已证：state 整体丢弃 + threadId 隔离（invokeSafely UUID）+ 无共享可变状态。
+        int supervisorTimeout = routeProperties.getSupervisorTimeoutSeconds();
+        log.debug("[RagSupervisor] 墙钟预算: {}s (travel.rag.route.supervisor-timeout-seconds)", supervisorTimeout);
         CompletableFuture<Optional<OverAllState>> future = LlmCallRunner.supplyWithTimeout(
-                "knowledge-ragsupervisor-state", EXECUTOR, TIMEOUT_SECONDS, TimeUnit.SECONDS,
+                "knowledge-ragsupervisor-state", EXECUTOR, supervisorTimeout, TimeUnit.SECONDS,
                 () -> invokeSafely(supervisor, buildInput(intent, topK)));
         try {
             OverAllState state = future.get()

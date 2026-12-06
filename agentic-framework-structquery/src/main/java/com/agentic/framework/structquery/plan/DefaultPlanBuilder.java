@@ -66,7 +66,7 @@ public final class DefaultPlanBuilder implements PlanBuilder {
         if (agg != null) {
             plan = new Aggregate(plan, agg.func(), agg.field(),
                     agg.groupBy() == null ? List.of() : List.of(agg.groupBy()),
-                    agg.havingOp(), agg.havingValue());
+                    agg.havingOp(), agg.havingValue(), spec.sortDesc());   // CX-C3
         }
 
         // 排序（sortBy 或 sortByDistance）

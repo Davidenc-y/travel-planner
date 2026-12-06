@@ -6,7 +6,7 @@ package com.travel.common.exception;
  * @author david_ency
  * @since 1.0-SNAPSHOT
  */
-public class ItineraryGenerationException extends TravelBusinessException {
+public class ItineraryGenerationException extends BusinessException {
 
     public ItineraryGenerationException(String reason) {
         super(50001, "行程生成失败: " + reason);

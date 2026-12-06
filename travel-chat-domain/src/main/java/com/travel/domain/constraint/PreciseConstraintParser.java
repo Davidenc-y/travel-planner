@@ -31,11 +31,24 @@ public class PreciseConstraintParser {
     private static final ObjectMapper SHARED_MAPPER = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
 
-    private static final long TIMEOUT_MS = 3_000L;
-
+    // CX-C9：TIMEOUT_MS 常量退役 → 构造注入 parseTimeoutMs（键 travel.precise-constraint.parse-timeout-ms，缺省 3000=原值）
     private final ChatModel lightModel;
     private final PromptTemplates promptTemplates;
     private final ObjectMapper mapper;
+    private final long parseTimeoutMs;
+
+    public PreciseConstraintParser(ChatModel lightModel, PromptTemplates promptTemplates) {
+        this(lightModel, promptTemplates, 3_000L);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired   // CX-C9 审计修正：多构造器须显式指定装配构造
+    public PreciseConstraintParser(ChatModel lightModel, PromptTemplates promptTemplates,
+                                    @org.springframework.beans.factory.annotation.Value("${travel.precise-constraint.parse-timeout-ms:3000}") long parseTimeoutMs) {
+        this.lightModel = lightModel;
+        this.promptTemplates = promptTemplates;
+        this.mapper = SHARED_MAPPER;
+        this.parseTimeoutMs = parseTimeoutMs;
+    }
 
     /** CN-K1a：用户段围栏开关（同 ChatIntentClassifier 面——committed true/码内默认 false 兜底）。 */
     @org.springframework.beans.factory.annotation.Value("${travel.guard.user-fence.enabled:true}")
@@ -46,13 +59,6 @@ public class PreciseConstraintParser {
         this.userFenceEnabled = enabled;
     }
 
-    public PreciseConstraintParser(ChatModel lightModel, PromptTemplates promptTemplates) {
-        this.lightModel = lightModel;
-        this.promptTemplates = promptTemplates;
-        // CN-F0②（E-86）：类共享静态 MAPPER 赋值（每实例构造 retired，R22 四形态）
-        this.mapper = SHARED_MAPPER;
-    }
-
     /** 抽取入口（fail-closed：永不抛出，异常/超时/畸形/越界=empty()）。 */
     public ConstraintSpec parse(String query) {
         try {
@@ -60,10 +66,12 @@ public class PreciseConstraintParser {
             String prompt = promptTemplates.load("constraint_extract")
                     .replace("{QUERY}", com.agentic.framework.core.content.UserFence
                             .wrap(userFenceEnabled, query == null ? "" : query));
-            var future = java.util.concurrent.CompletableFuture
-                    .supplyAsync(() -> lightModel.call(new Prompt(prompt)))
-                    .orTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS);
-            String raw = future.get(TIMEOUT_MS + 500, TimeUnit.MILLISECONDS)
+            // CX-H6（D11）：抽取调用改走命名执行器 + 统一超时模板（E-91：超时路径 cancel(true)；
+            // 原 supplyAsync 无执行器=公共池 + 裸 orTimeout 不取消——截止时刻与异常通道不变）
+            var future = com.agentic.framework.core.exec.LlmCallRunner.supplyWithTimeout("constraint-parser",
+                    com.agentic.framework.core.exec.AgenticExecutors.sharedVirtual("constraint-parser"),
+                    parseTimeoutMs, TimeUnit.MILLISECONDS, () -> lightModel.call(new Prompt(prompt)));
+            String raw = future.get(parseTimeoutMs + 500, TimeUnit.MILLISECONDS)
                     .getResult().getOutput().getText();
             return parseJson(raw);
         } catch (TimeoutException | java.util.concurrent.ExecutionException

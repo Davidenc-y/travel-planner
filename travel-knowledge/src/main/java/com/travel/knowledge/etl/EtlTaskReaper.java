@@ -37,6 +37,10 @@ public class EtlTaskReaper {
     private int staleMinutes = 30;
 
     @Scheduled(fixedDelay = 60_000)
+    // CX-F2 op3：多实例回收锁（同上判例；回面幂等本就安全，锁只省重复扫描）
+    @com.agentic.framework.lock.annotation.AgenticLock(
+            name = "'etl:task-reaper'", strategy = com.agentic.framework.lock.annotation.LockStrategy.SKIP_AFTER_RETRY,
+            waitSeconds = 0)
     public void reap() {
         if (!reaperEnabled) {
             return;

@@ -34,10 +34,13 @@ import com.agentic.framework.rag.graph.GraphStorePort;
 @EnableConfigurationProperties(AgenticRagProperties.class)
 public class FrameworkRagAutoConfiguration {
 
+    /** 图开关双形态同认（嵌套 agentic.rag.graph.enabled + 属性类平铺 agentic.rag.graph-enabled）：
+     *  CX 审计修正——原只认嵌套键，属性类字段 graphEnabled 可绑定却全仓零读，照元数据设 false 不生效。
+     *  多 name 为 AND：任一显式 false 即关；均缺省=开。 */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(GraphStorePort.class)
-    @ConditionalOnProperty(prefix = "agentic.rag.graph", name = "enabled",
+    @ConditionalOnProperty(name = {"agentic.rag.graph.enabled", "agentic.rag.graph-enabled"},
             havingValue = "true", matchIfMissing = true)
     public GraphKernel graphKernel(GraphStorePort storePort,
                                    com.agentic.framework.rag.config.AgenticRagProperties properties) {
@@ -47,7 +50,7 @@ public class FrameworkRagAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(GraphKernel.class)
-    @ConditionalOnProperty(prefix = "agentic.rag.graph", name = "enabled",
+    @ConditionalOnProperty(name = {"agentic.rag.graph.enabled", "agentic.rag.graph-enabled"},
             havingValue = "true", matchIfMissing = true)
     public GraphKernelLifecycle graphKernelLifecycle(GraphKernel graphKernel,
                                                      AgenticRagProperties properties) {
@@ -74,8 +77,11 @@ public class FrameworkRagAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
-        public AgenticRagHealthIndicator agenticRagHealthIndicator(ObjectProvider<RestHighLevelClient> esClientProvider) {
-            return new AgenticRagHealthIndicator(esClientProvider);
+        public AgenticRagHealthIndicator agenticRagHealthIndicator(ObjectProvider<RestHighLevelClient> esClientProvider,
+                                                                   ObjectProvider<com.agentic.framework.core.config.AgenticHealthProperties> healthProperties) {
+            // CX-H5：探针超时取 agentic.health.probe-timeout-ms（属性 bean 缺席=框架缺省 1000ms）
+            return new AgenticRagHealthIndicator(esClientProvider,
+                    healthProperties.getIfAvailable(com.agentic.framework.core.config.AgenticHealthProperties::new).getProbeTimeoutMs());
         }
     }
 }

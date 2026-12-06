@@ -46,10 +46,8 @@ public record ProfileView(
         List<String> destinations = parseStringList(p.getPreferredDestinations());
         List<String> interests = parseStringList(p.getPreferredInterests());
         HistoryResolution h = resolveHistory(p.getHistoryTrips());
-        // 门禁2评审修复1：渲染通道仅以 history_trips 的解析结果为准——history_summary
-        // 新列不参与视图（过渡期"零读取行为变化"红线；该列是 M17-2 写入侧的前瞻通道，
-        // 待后续读取路径切换时再启用）。避免 compact 双写后 recordTrip 写回 JSON 数组
-        // 时新行程标题被陈旧摘要抢占。
+// historySummary（压缩摘要通道）由调用方解析后作为独立组件传入，与本方法无关；
+// 本方法只负责把结构化 history_trips 解析为标题列表（非法 JSON 降级按原文单元素处理）。
         return new ProfileView(
                 p.getUserId(),
                 destinations,

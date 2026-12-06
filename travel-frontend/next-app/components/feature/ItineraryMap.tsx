@@ -12,6 +12,8 @@ import type {
   MapRouteSegment,
 } from '@/types';
 import { itineraryApi } from '@/lib/api';
+import { takePrefetch } from '@/lib/prefetch';
+import { itineraryMapRoutesKey } from '@/lib/prefetch-map';
 import {
   buildFallbackCurve,
   formatRouteDuration,
@@ -23,6 +25,7 @@ import {
 } from '@/lib/itinerary-map-utils';
 // CN-A2：瓦片源与降级 reducer 单源化（自本文件迁出至 lib/map-tiles.ts）
 import { TILE_SOURCES, nextSourceOnError } from '@/lib/map-tiles';
+import { prefersReducedMotion as isReducedMotion } from '@/lib/prefers-reduced-motion';
 
 const DAY_COLORS = ['#dc2626', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2'];
 const EMPTY_PLAN_LIST: DayPlan[] = [];
@@ -75,9 +78,7 @@ export function ItineraryMap({
     ),
   );
   const dayNumbers = useMemo(() => planList.map((day) => day.day), [planList]);
-  const prefersReducedMotion =
-    typeof window !== 'undefined'
-    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const prefersReducedMotion = isReducedMotion(); // CX-D7a：单源读（原 matchMedia?. 防御已并入 helper）
 
   useEffect(() => {
     if (itineraryId == null) {
@@ -85,6 +86,13 @@ export function ItineraryMap({
       return undefined;
     }
     let cancelled = false;
+    // CX-D8：详情页并行预载命中预取缓存 → 首帧即有路网，不再二次请求（取走即删契约）
+    const prefetched = takePrefetch<MapRouteResponse>(itineraryMapRoutesKey(itineraryId));
+    if (prefetched) {
+      setMapRoutes(prefetched);
+      setRouteLoading(false);
+      return undefined;
+    }
     setMapRoutes(null);
     setRouteLoading(true);
     setRouteError(false);
@@ -108,7 +116,7 @@ export function ItineraryMap({
   // M15-2：按天播放高亮；prefers-reduced-motion 直接全量展示（不进入轮播）
   useEffect(() => {
     if (!playing || dayNumbers.length === 0) return undefined;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (isReducedMotion()) {
       setActiveDay(null);
       setPlaying(false);
       return undefined;

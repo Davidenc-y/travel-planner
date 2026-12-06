@@ -40,6 +40,9 @@ export const adminApi = {
   /** AY-2：LLM 预算水位（只读；日/小时已用+限额+degraded 标记） */
   budget: () =>
     planningApi.get<R<Record<string, unknown>>>('/api/v1/admin/reliability/budget'),
+  /** CX-C8：结构化查询 shadow 量具（只读；today=当日、week=近 7 日逐日求和的各 kind 视图） */
+  structquery: () =>
+    planningApi.get<R<Record<string, unknown>>>('/api/v1/admin/reliability/structquery'),
 };
 
 // ==================== CV-D7a：管理用户 ====================

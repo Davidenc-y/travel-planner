@@ -27,9 +27,9 @@ import org.springframework.context.annotation.Bean;
  */
 @AutoConfiguration
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.stream", name = "enabled", havingValue = "true", matchIfMissing = true) // CV-H2③：可配置关闭（缺省恒开语义保持）
-@org.springframework.boot.context.properties.EnableConfigurationProperties(AgenticStreamProperties.class)
-@ConditionalOnBean(ChatStreamExecutor.class)
-@AutoConfigureAfter(com.agentic.framework.stream.config.FrameworkCancellationAutoConfiguration.class)
+@ConditionalOnBean(ChatStreamExecutor.class) // CX-F8/H1：AgenticStreamProperties ECP 单点化=FrameworkStreamAutoConfiguration
+@AutoConfigureAfter(name = {"com.agentic.framework.stream.config.FrameworkCancellationAutoConfiguration",
+        "org.springframework.boot.actuate.autoconfigure.metrics.MetricsAutoConfiguration"})
 public class FrameworkStreamServiceAutoConfiguration {
 
     /** CM-E9：StreamPayloadMapper（组件扫描缺省名=same）。 */
@@ -76,5 +76,14 @@ public class FrameworkStreamServiceAutoConfiguration {
     public com.agentic.framework.stream.core.StreamMetrics micrometerStreamMetrics(
             io.micrometer.core.instrument.MeterRegistry registry) {
         return new com.agentic.framework.stream.core.MicrometerStreamMetrics(registry);
+    }
+
+    /** CX-H1：无 MeterRegistry 的宿主兜底——本类类级 @ConditionalOnBean(ChatStreamExecutor)
+     *  已 gated 时（类不装载）由独立 fallback 装配（CX-H1 op1b StreamMetricsFallbackConfiguration）
+     *  承担；此处兜底=有 executor 场景的声明序让位面。 */
+    @Bean
+    @ConditionalOnMissingBean(com.agentic.framework.stream.core.StreamMetrics.class)
+    public com.agentic.framework.stream.core.StreamMetrics noopStreamMetricsFallback() {
+        return com.agentic.framework.stream.core.NoopStreamMetrics.INSTANCE;
     }
 }

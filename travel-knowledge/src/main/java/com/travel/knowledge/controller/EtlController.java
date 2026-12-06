@@ -315,14 +315,13 @@ public class EtlController {
             AttractionImportService.ImportResult result = importService.importWithStats(filePath, mode);
             // F119：入库事务提交后，并行 ETL（await 完成，契约不变）
             // BU-3b-iv：etlBatch 以 JOIN 视图运行——导入产物（实体）按 id 捞视图
-            java.util.List<com.travel.knowledge.view.AttractionView> affectedViews =
-                    new java.util.ArrayList<>();
+            // CX-F2 op1：逐条 getById N+1 → 一次批量视图（空集短路在 service 内）
+            java.util.List<Long> affectedIds = new java.util.ArrayList<>();
             for (com.travel.common.entity.attraction.Attraction a : result.affected()) {
-                com.travel.knowledge.view.AttractionView v = attractionService.getById(a.getId());
-                if (v != null) {
-                    affectedViews.add(v);
-                }
+                affectedIds.add(a.getId());
             }
+            java.util.List<com.travel.knowledge.view.AttractionView> affectedViews =
+                    attractionService.listViewsByIds(affectedIds);
             int etlOk = etlService.etlBatch(affectedViews);
             log.info("导入后并行 ETL: 处理 {} 条, 成功 {} 条", result.affected().size(), etlOk);
             // AP-A5a（GP-5）：导入成功（含并行 ETL）→广播 city-counts 失效；失败路径 catch 内不发布

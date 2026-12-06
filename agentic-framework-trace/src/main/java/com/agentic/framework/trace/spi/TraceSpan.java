@@ -56,6 +56,8 @@ public class TraceSpan {
     Long ttftMs;
     /** S-C2：意图名（预算档解析键） */
     String budgetIntent;
+    /** CX-B5：结构化查询影子摘要（status/entity/mode/costMs；禁问句原文）。 */
+    String structQueryShadow;
 
     /** 终态（end 参数快照） */
     LocalDateTime endTime;

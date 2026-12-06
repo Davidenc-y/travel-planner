@@ -26,7 +26,16 @@ public sealed interface LogicalPlan
     record Aggregate(LogicalPlan in, com.agentic.framework.structquery.model.StructQuerySpec.AggFunc func,
                      String field, List<String> groupBy,
                      com.agentic.framework.structquery.model.StructQuerySpec.Op havingOp,
-                     Object havingValue) implements LogicalPlan {}
+                     Object havingValue, Boolean sortDesc) implements LogicalPlan {
+
+        /** CX-C3：五参兼容构造（sortDesc 缺省 null=DESC 旧行为）。 */
+        public Aggregate(LogicalPlan in, com.agentic.framework.structquery.model.StructQuerySpec.AggFunc func,
+                         String field, List<String> groupBy,
+                         com.agentic.framework.structquery.model.StructQuerySpec.Op havingOp,
+                         Object havingValue) {
+            this(in, func, field, groupBy, havingOp, havingValue, null);
+        }
+    }
 
     /** 排序（field 可为 "distance_km"）。 */
     record Sort(LogicalPlan in, List<OrderKey> keys) implements LogicalPlan {}

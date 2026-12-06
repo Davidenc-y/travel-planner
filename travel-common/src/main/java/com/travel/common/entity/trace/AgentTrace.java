@@ -91,5 +91,14 @@ public class AgentTrace implements Serializable {
     /** S-B3：对冲胜出 1 / 路由胜出 0（null=hedge 未启用或非 auto） */
     private Integer hedgeWon;
 
+    /** CX-B5：意图预算档（列 budget_intent VARCHAR(32)） */
+    private String budgetIntent;
+
+    /** CX-B5：检索降级原因（列 degraded_reason VARCHAR(64)） */
+    private String degradedReason;
+
+    /** CX-B5：结构化查询影子摘要，禁问句原文（列 struct_query_shadow VARCHAR(256)） */
+    private String structQueryShadow;
+
     private LocalDateTime createdAt;
 }

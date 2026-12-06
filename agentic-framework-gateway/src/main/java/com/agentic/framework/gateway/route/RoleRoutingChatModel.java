@@ -100,7 +100,9 @@ public final class RoleRoutingChatModel implements ChatModel {
                             lastUsage.set(Long.valueOf(r.getMetadata().getUsage().getTotalTokens()));
                         }
                     })
-                    .doFinally(signal -> budgetGuard.recordAfterCall(lastUsage.get()));
+                    // CX-B4（B-2）：取消终止信号进分账面（主账本语义不变）
+                    .doFinally(signal -> budgetGuard.recordAfterCall(lastUsage.get(),
+                            signal == reactor.core.publisher.SignalType.CANCEL));
         }
         return protectedFlux;
     }

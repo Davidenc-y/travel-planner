@@ -24,6 +24,11 @@ export const PREFETCH_ROUTES: readonly PrefetchRoute[] = [
   // /admin/reliability（重窗口聚合）与 /share（令牌态）显式不预取——预取会放大后端负载
 ];
 
+/** CX-D8：行程详情页并行预载的地图路网键（detail loadData 写 / ItineraryMap 读，单源格式） */
+export function itineraryMapRoutesKey(id: number): string {
+  return `itinerary:map-routes:${id}`;
+}
+
 /** 返回 pathname 对应的预取键列表（副本，可安全变更）；未纳管路由返回空数组。 */
 export function keysFor(pathname: string): string[] {
   for (const route of PREFETCH_ROUTES) {

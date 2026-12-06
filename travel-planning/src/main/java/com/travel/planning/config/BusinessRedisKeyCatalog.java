@@ -10,8 +10,8 @@ import java.util.List;
 
 /**
  * BW-12②+CP-D2：业务键志单一贡献类（原 RedisKeyRegistry.ENTRIES 21 条业务自构条目五参逐字外移；
- * 框架段仅留 ai:budget 一条——tavily:credits 本类派生追加段尾：自 rag properties 键面
- * credits-key-prefix Environment 读取〔TavilyQuotaManager BM-1a 同款〕，空={ns} 回退=
+ * 框架段仅留 ai:budget 一条——tavily:credits 本类追加段尾：条目由框架厂商边界类 TavilyCreditsKeySupport
+ * 给出〔CX 审计：框架键名不再出现在业务码〕，空={ns} 回退=
  * 原框架段条目逐字节等价；merged 全集 23 条 set 等价保持）。
  *
  * <p>驻留 planning 正确形态（v1.5 定版）：目录唯一消费方 AdminCacheController 跑在 planning
@@ -54,19 +54,15 @@ public class BusinessRedisKeyCatalog implements KeyCatalogContributor {
         // CS-A1a：会话轮次门（X1 跨实例原子性，7d TTL）——TtlType 取 WEEK（骨架拟 SHORT 与 7d 不符，按实测枚举精确匹配披露；refresh_token WEEK 先例）
         new KeyEntry("{ns}:chat:turn:epoch:*",    "chat",      "会话轮次门 epoch",           TtlType.WEEK,  Eviction.NATURE_EXPIRE));
 
-    /** CP-D2：rag properties 键面读取（Environment 直读=零模块依赖；TavilyQuotaManager 同款） */
+    /** CP-D2→CX 审计：rag properties 键面读取面。原实现在本类直读框架键（Environment#getProperty 带键面字面量），
+     *  E-145 扫描只认 @Value 故未拦——现派生条目由框架厂商边界类 {@link TavilyCreditsKeySupport#entry} 给出，
+     *  本类不出现键名。 */
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.core.env.Environment environment;
 
-    /** CP-D2：tavily:credits 派生条目——credits-key-prefix 配置（绝对前缀）→pattern=prefix+"*"；
-     *  空/环境缺失→{ns} 回退=原框架段条目逐字节等价。 */
+    /** CP-D2：tavily:credits 派生条目追加段尾（空/环境缺失→{ns} 回退=原框架段条目逐字节等价）。 */
     private KeyEntry deriveTavilyCreditsEntry() {
-        String prefix = environment == null ? null
-                : environment.getProperty("agentic.rag.tavily.credits-key-prefix");
-        String pattern = (prefix == null || prefix.isBlank())
-                ? "{ns}:tavily:credits:*" : prefix + "*";
-        return new KeyEntry(pattern, "rag", "Tavily 月度信用计数",
-                TtlType.WEEK, Eviction.NATURE_EXPIRE);
+        return com.agentic.framework.cache.core.TavilyCreditsKeySupport.entry(environment);
     }
 
     @Override

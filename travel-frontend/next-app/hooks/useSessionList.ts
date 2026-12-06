@@ -9,17 +9,8 @@ import type { ChatSession } from '@/types';
 import { takePrefetch } from '@/lib/prefetch';
 
 // C2：会话置顶——后端暂无置顶契约，前端本地持久化（localStorage），仅影响展示排序
-const PINNED_KEY = 'travel.chat.pinned';
-
-function loadPinnedIds(): string[] {
-  try {
-    const raw = localStorage.getItem(PINNED_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
+import { SESSION_PINNED_KEY as PINNED_KEY } from '@/lib/storage-keys';
+import { useStorageStore } from './use-storage-store';
 
 /**
  * M6-58/T10：会话列表领域 hook（CRUD + 置顶 + 标题 + 断点恢复依赖列表）。
@@ -31,8 +22,14 @@ function loadPinnedIds(): string[] {
 export function useSessionList(userId: number | null) {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [loading, setLoading] = useState(true);
-  // C2：置顶会话 id（localStorage 持久化，仅影响展示排序）
-  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  // C2：置顶会话 id（localStorage 持久化，仅影响展示排序；CX-D6b 收编 useStorageStore）
+  const [pinnedIds, setPinnedIds] = useStorageStore<string[]>(PINNED_KEY, [], {
+    // 原载入校验保真：非数组/含非字符串项 → 过滤/空
+    parse: (raw) => {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    },
+  });
   // M5-1：标题编辑态
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -45,25 +42,10 @@ export function useSessionList(userId: number | null) {
   // M6-50：首条消息发送中才真实创建的会话（完成后再拉取列表，避免提前出现）
   const pendingNewSessionRef = useRef<string | null>(null);
 
-  // C2：挂载时读取本地置顶偏好
-  useEffect(() => {
-    setPinnedIds(loadPinnedIds());
-  }, []);
-
-  // C2：置顶/取消置顶（持久化；取消置顶后会话回到后端自然排序位置）
+  // C2：置顶/取消置顶（持久化由 useStorageStore 写时承担；不可用/配额满=仅本会话生效）
   const togglePin = useCallback((sid: string) => {
-    setPinnedIds((prev) => {
-      const next = prev.includes(sid)
-        ? prev.filter((id) => id !== sid)
-        : [sid, ...prev];
-      try {
-        localStorage.setItem(PINNED_KEY, JSON.stringify(next));
-      } catch {
-        // localStorage 不可用时仅本会话生效
-      }
-      return next;
-    });
-  }, []);
+    setPinnedIds((prev) => (prev.includes(sid) ? prev.filter((id) => id !== sid) : [sid, ...prev]));
+  }, [setPinnedIds]);
 
   // C2：展示排序——置顶会话在最前（组内保持后端自然顺序），其余按原顺序
   const sortedSessions = useMemo(() => {

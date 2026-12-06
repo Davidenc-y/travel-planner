@@ -46,7 +46,7 @@ public class MemoryController {
             @RequestParam String query,
             @RequestParam(defaultValue = "5") int topK) {
         log.info("[MemoryController] 检索会话知识: sessionId={}, query={}, topK={}",
-                sessionId, query, topK);
+                sessionId, com.travel.common.util.LogHash.of(query), topK);   // CX-B6（S-15）
         return R.ok(sessionContextService.search(sessionId, query, topK));
     }
 

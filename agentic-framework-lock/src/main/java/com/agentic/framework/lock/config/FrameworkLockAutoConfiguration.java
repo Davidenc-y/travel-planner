@@ -89,8 +89,11 @@ public class FrameworkLockAutoConfiguration {
         @ConditionalOnMissingBean
         @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
         public AgenticLockHealthIndicator agenticLockHealthIndicator(ObjectProvider<LockPort> lockPortProvider,
-                                                                     AgenticLockProperties properties) {
-            return new AgenticLockHealthIndicator(lockPortProvider, properties.getHealthProbeKey());
+                                                                     AgenticLockProperties properties,
+                                                                     ObjectProvider<com.agentic.framework.core.config.AgenticHealthProperties> healthProperties) {
+            // CX-H5：探针超时取 agentic.health.probe-timeout-ms（属性 bean 缺席=框架缺省 1000ms）
+            return new AgenticLockHealthIndicator(lockPortProvider, properties.getHealthProbeKey(),
+                    healthProperties.getIfAvailable(com.agentic.framework.core.config.AgenticHealthProperties::new).getProbeTimeoutMs());
         }
     }
 }

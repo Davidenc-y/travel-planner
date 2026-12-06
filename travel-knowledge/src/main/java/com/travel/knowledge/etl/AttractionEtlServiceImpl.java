@@ -223,8 +223,21 @@ public class AttractionEtlServiceImpl implements AttractionEtlService {
     /**
      * 定时增量 ETL（每天凌晨 3 点）
      */
+    /** CX-F2 op3：定时 ETL 总开关（默认 true=旧行为；false=完全关闭） */
+    @org.springframework.beans.factory.annotation.Value("${travel.etl.scheduled-enabled:true}")
+    private boolean scheduledEnabled = true;
+
     @Scheduled(cron = "${travel.etl.schedule-cron:0 0 3 * * ?}")
+    // CX-F2 op3：多实例调度锁（同仓判例 EtlChangeScanService/CrawlScheduler——
+    // SKIP_AFTER_RETRY+waitSeconds=0=抢不到即跳过本轮）
+    @com.agentic.framework.lock.annotation.AgenticLock(
+            name = "'etl:scheduled'", strategy = com.agentic.framework.lock.annotation.LockStrategy.SKIP_AFTER_RETRY,
+            waitSeconds = 0)
     public void scheduledEtl() {
+        if (!scheduledEnabled) {
+            log.info("定时 ETL 关闭（travel.etl.scheduled-enabled=false）");
+            return;
+        }
         log.info("定时 ETL 触发");
         int count = etlUnindexed();
         log.info("定时 ETL 完成: 处理 {} 条", count);

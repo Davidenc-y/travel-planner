@@ -21,8 +21,8 @@
     <packaging>pom</packaging>
 
     <name>agentic-bom</name>
-    <description>J-3/BS-6d：框架 12 模块 BOM+parent 双责面（CN-F5① CP-D1 升格——
-        dependencyManagement 版本对齐+parent 继承链单源；消费方=12 框架模块 parent+根 pom import）。</description>
+    <description>框架 BOM 与 parent：统一 12 个框架模块的版本管理与继承链（供框架模块继承、宿主根 pom 导入）；
+        只管理框架模块所需的版本，业务专属版本由业务侧根 pom 管理。</description>
 
     <properties>
 
@@ -37,17 +37,10 @@
         <spring-ai.version>1.1.2</spring-ai.version>
         <spring-ai-alibaba.version>1.1.2.0</spring-ai-alibaba.version>
 
-        <!-- 第三方库 -->
-        <mybatis-plus.version>3.5.7</mybatis-plus.version>
+        <!-- 框架模块所需的第三方版本（CX-H4a：业务专属版本条目与属性已迁至业务侧根 pom） -->
         <redisson.version>3.28.0</redisson.version>
-        <milvus-sdk.version>2.3.4</milvus-sdk.version>
-        <minio.version>8.5.7</minio.version>
-        <poi.version>5.2.5</poi.version>
-        <pdfbox.version>3.0.1</pdfbox.version>
-        <hutool.version>5.8.28</hutool.version>
-        <knife4j.version>4.5.0</knife4j.version>
-        <jjwt.version>0.12.6</jjwt.version>
         <elasticsearch.version>7.17.18</elasticsearch.version>
+        <jgrapht.version>1.5.2</jgrapht.version>
 
         <!-- 插件版本 -->
         <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
@@ -152,6 +145,12 @@
 
 
             <!-- CP-D1：显式版本条目（自根 DM 迁入，逐字对齐=零漂移前提） -->
+            <!-- CX-H4b：rag 模块图内核依赖（原模块内联版本上收；框架模块经本 bom 解析） -->
+            <dependency>
+                <groupId>org.jgrapht</groupId>
+                <artifactId>jgrapht-core</artifactId>
+                <version>${jgrapht.version}</version>
+            </dependency>
 <dependency>
                 <groupId>com.alibaba.cloud.ai</groupId>
                 <artifactId>spring-ai-alibaba-starter-dashscope</artifactId>
@@ -193,71 +192,14 @@
                 <version>${spring-ai.version}</version>
             </dependency>
 <dependency>
-                <groupId>com.baomidou</groupId>
-                <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
-                <version>${mybatis-plus.version}</version>
-            </dependency>
-<dependency>
-                <groupId>org.redisson</groupId>
-                <artifactId>redisson-spring-boot-starter</artifactId>
-                <version>${redisson.version}</version>
-            </dependency>
-<dependency>
                 <groupId>org.redisson</groupId>
                 <artifactId>redisson</artifactId>
                 <version>${redisson.version}</version>
             </dependency>
 <dependency>
-                <groupId>io.milvus</groupId>
-                <artifactId>milvus-sdk-java</artifactId>
-                <version>${milvus-sdk.version}</version>
-            </dependency>
-<dependency>
-                <groupId>io.minio</groupId>
-                <artifactId>minio</artifactId>
-                <version>${minio.version}</version>
-            </dependency>
-<dependency>
-                <groupId>org.apache.poi</groupId>
-                <artifactId>poi-ooxml</artifactId>
-                <version>${poi.version}</version>
-            </dependency>
-<dependency>
-                <groupId>org.apache.pdfbox</groupId>
-                <artifactId>pdfbox</artifactId>
-                <version>${pdfbox.version}</version>
-            </dependency>
-<dependency>
-                <groupId>cn.hutool</groupId>
-                <artifactId>hutool-all</artifactId>
-                <version>${hutool.version}</version>
-            </dependency>
-<dependency>
-                <groupId>com.github.xiaoymin</groupId>
-                <artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>
-                <version>${knife4j.version}</version>
-            </dependency>
-<dependency>
                 <groupId>org.elasticsearch.client</groupId>
                 <artifactId>elasticsearch-rest-high-level-client</artifactId>
                 <version>${elasticsearch.version}</version>
-            </dependency>
-<dependency>
-                <groupId>io.jsonwebtoken</groupId>
-                <artifactId>jjwt-api</artifactId>
-                <version>${jjwt.version}</version>
-            </dependency>
-<dependency>
-                <groupId>io.jsonwebtoken</groupId>
-                <artifactId>jjwt-impl</artifactId>
-                <version>${jjwt.version}</version>
-                <scope>runtime</scope>
-            </dependency>
-<dependency>
-                <groupId>io.jsonwebtoken</groupId>
-                <artifactId>jjwt-jackson</artifactId>
-                <version>${jjwt.version}</version>
-                <scope>runtime</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>

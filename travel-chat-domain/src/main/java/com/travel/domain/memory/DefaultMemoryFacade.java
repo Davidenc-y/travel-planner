@@ -61,7 +61,12 @@ public class DefaultMemoryFacade implements MemoryFacade {
         this.behaviorProfileService = behaviorProfileService;
     }
 
+    /** CX-B1 审计修正：委托 SessionAnchorStore#consumeClearedByDelete（跨轮标记一次性消费）。 */
     @Override
+    public boolean consumeAnchorCleared(String sessionId) {
+        return sessionAnchorStore.consumeClearedByDelete(sessionId);
+    }
+
     public List<Long> getAnchors(String sessionId) {
         return sessionAnchorStore.getAnchors(sessionId);
     }

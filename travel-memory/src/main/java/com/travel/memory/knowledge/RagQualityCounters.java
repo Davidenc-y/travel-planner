@@ -18,15 +18,24 @@ import java.util.concurrent.TimeUnit;
 public class RagQualityCounters {
 
     private final StringRedisTemplate redis;
-    /** 键前缀公开供 planning rag-quality 端点同口径拼接（唯一权威源，禁复制字面量） 
- 计数键前缀（BK-4a R4：配置化缺省=现值，计数器零分裂） */
+    /** 键前缀公开供 planning rag-quality 端点同口径拼接（唯一权威源，禁复制字面量）
+ 计数键前缀（CX-A2：业务键 travel.rag.quality.metrics-key-prefix，空=按命名空间派生） */
     private final String keyPrefix;
     private static final long KEY_TTL_DAYS = 90;
 
+    /** CX-A2：RAG 质量日账本键后缀（读写两端唯一来源）。 */
+    public static final String KEY_SUFFIX = "rag:metrics:";
+
+    /** CX-A2：配置了前缀则用配置值；空则按命名空间派生（原缺省字面量 travel:rag:metrics: 不随命名空间派生）。 */
+    public static String resolveKeyPrefix(String configured, com.agentic.framework.core.AgenticNamespace ns) {
+        return (configured == null || configured.isBlank()) ? ns.prefix() + KEY_SUFFIX : configured;
+    }
+
     public RagQualityCounters(StringRedisTemplate redis,
-            @org.springframework.beans.factory.annotation.Value("${agentic.memory.rag-quality.key-prefix:travel:rag:metrics:}") String keyPrefix) {
+            @org.springframework.beans.factory.annotation.Value("${travel.rag.quality.metrics-key-prefix:}") String keyPrefix,
+            com.agentic.framework.core.AgenticNamespace agenticNamespace) {
         this.redis = redis;
-        this.keyPrefix = keyPrefix;
+        this.keyPrefix = resolveKeyPrefix(keyPrefix, agenticNamespace);
     }
 
     public void recordAbstain() {
@@ -49,6 +58,11 @@ public class RagQualityCounters {
     /** CE-A4：judge fail-open（判定失败/超时/解析失败）次数（端点 metric=judgefallback） */
     public void recordJudgeFallback() {
         incr("judgefallback");
+    }
+
+    /** CX-B6：摘要保真校验未过不保存次数（端点 metric=summaryvalidatefail；与 judgefallback 同构） */
+    public void recordSummaryValidateFail() {
+        incr("summaryvalidatefail");
     }
 
     /** CE-C1：全滤兜底保留候选次数（D1 kept 兜底；端点 metric=lowconfkept） */

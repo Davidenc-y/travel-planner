@@ -24,9 +24,8 @@ import com.agentic.framework.core.observe.DegradationRecorder;
  * MR-D2：LLM 多 Query 扩展器（文章 §4.3 方法四/§7.1）。
  *
  * <p>门控 {@code travel.rag.query.llm-expand.enabled}（默认 <b>false</b>，E-33）：
- * bean 仅在 enabled=true 时创建（{@code @ConditionalOnProperty}），创建后既有
- * （@ConditionalOnMissingBean 装配面随 CV-E3 退役）——
- * <b>键选择并存，默认 rule=现状</b>。消费方 HybridRagStrategy 以 optional 注入消费：
+ * bean 无条件注册（CK-C3 起装配门退役），运行时经 QueryAugment.mode 分派消费
+ * （未命中 llm-expand/both 即短路=关闭）；消费方 HybridRagStrategy 以 optional 注入消费：
  * 未注入=现状单路。</p>
  *
  * <p>{@link #variantsOf}：light 生成 N 个检索变体（N=variants，默认 3，夹逼 1~5）；
@@ -52,7 +51,7 @@ public class LlmQueryExpander implements QueryExpander, com.agentic.framework.ra
 
     private final ChatModel lightModel;
 
-    @Value("${agentic.rag.query.llm-expand.variants:3}")
+    @Value("${travel.rag.query.llm-expand.variants:3}")
     private int variants;
 
     public LlmQueryExpander(@Qualifier("lightModel") ChatModel lightModel) {
@@ -106,8 +105,8 @@ public class LlmQueryExpander implements QueryExpander, com.agentic.framework.ra
     @org.springframework.beans.factory.annotation.Value("${travel.rag.expand-cache-enabled:false}")
     private boolean expandCacheEnabled;
 
-    /** 缓存容量（默认 256=HyDE 同族缺省） */
-    @org.springframework.beans.factory.annotation.Value("${agentic.rag.query.llm-expand.cache-size:256}")
+    /** 缓存容量（默认 256=HyDE 同族缺省；CX-A2：直读业务键=伪框架键归位） */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.query.llm-expand.cache-size:256}")
     int expandCacheSize = 256;
 
     /** 缓存 TTL=1h（HyDE 同族；语料热更新后改写过期重建面一致） */

@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -31,8 +30,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class SupervisorResultLedger {
 
-    @Value("${agentic.namespace}")
-    private String namespace = "travel";
+    /** CX-A1：命名空间中立取值（E-145 迁移：@Value 直读退役，注入框架 bean）。 */
+    private final AgenticNamespace agenticNamespace;
     static final Duration LEDGER_TTL = Duration.ofMinutes(30);
 
     /** 节点名→子代理 outputKey（四子代理；T-5b 捕获与 T-5c 种子共用） */
@@ -140,7 +139,7 @@ public class SupervisorResultLedger {
     }
 
     private String ledgerPrefix() {
-        return AgenticNamespace.of(namespace).prefix() + "chat:supledger:";
+        return agenticNamespace.prefix() + "chat:supledger:";
     }
 
     /**

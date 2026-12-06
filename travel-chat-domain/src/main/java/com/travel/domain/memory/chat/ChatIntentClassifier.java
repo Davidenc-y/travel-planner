@@ -121,7 +121,7 @@ public class ChatIntentClassifier {
             ChatIntent llm = extractByLlm(q);
             llmJudged = (llm != null);
             result = llm != null ? llm : ChatIntent.PLANNING;
-            log.info("[ChatIntent] LLM 判定: query={}, intent={}", q.replaceAll("\\p{Cntrl}", ""), result); // BU-14 顺带：日志剥控制字符
+            log.info("[ChatIntent] LLM 判定: query={}, intent={}", com.travel.common.util.LogHash.of(q.replaceAll("\\p{Cntrl}", "")), result); // CX-B6（S-15）：原文收敛 len/hash（原剥控制字符语义并入）
         }
         if (result == null) {
             result = ChatIntent.PLANNING;

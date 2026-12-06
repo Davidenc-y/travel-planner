@@ -164,7 +164,8 @@ public class SqlJdbcCompiler implements PhysicalPlanCompiler, SpecCompiler {
         LogicalPlan.Limit limit = s.limit();
         int topN = hasPostFilter
                 ? catalog.maxRows() + 1
-                : (limit != null && limit.n() > 0 ? limit.n() : Math.min(DEFAULT_TOP_N, catalog.maxTopN()));
+                : 1 + (limit != null && limit.n() > 0 ? limit.n() : Math.min(DEFAULT_TOP_N, catalog.maxTopN()));
+                // CX-C3 审计修正：无后过滤面同样取 topN+1 哨兵行（执行器据此判截断）
 
         if (agg != null) {
             return renderAggregate(catalog, s, agg, topN);
@@ -195,6 +196,8 @@ public class SqlJdbcCompiler implements PhysicalPlanCompiler, SpecCompiler {
         }
         LogicalPlan.Sort sort = s.sort();
         if (sort != null) {
+            // CX-C3：多键排序——收集 (column,dir) 后单次 ORDER BY（距离键走派生表外层）
+            List<String> orderParts = new ArrayList<>();
             for (LogicalPlan.OrderKey key : sort.keys()) {
                 if (LogicalPlan.PlanShape.DISTANCE_KEY.equals(key.field())) {
                     continue; // distance 排序走派生表外层（下方）
@@ -204,7 +207,10 @@ public class SqlJdbcCompiler implements PhysicalPlanCompiler, SpecCompiler {
                     throw new IllegalStateException(
                             "compile-face sort whitelist reject: " + key.field());
                 }
-                body.append(" ORDER BY ").append(fs.column()).append(key.ascending() ? " ASC" : " DESC");
+                orderParts.add(fs.column() + (key.ascending() ? " ASC" : " DESC"));
+            }
+            if (!orderParts.isEmpty()) {
+                body.append(" ORDER BY ").append(String.join(", ", orderParts));
             }
         }
         String sql;
@@ -221,7 +227,7 @@ public class SqlJdbcCompiler implements PhysicalPlanCompiler, SpecCompiler {
         return new CompiledQuery(sql, List.copyOf(bindings));
     }
 
-    /** 聚合面渲染（逐字搬运 compileAggregate；sortDesc 方向=DESC 缺省〔plan Aggregate 载体无方向组件，偏差登记〕）。 */
+    /** 聚合面渲染（逐字搬运 compileAggregate；方向读 agg.sortDesc()，null=DESC 缺省）。 */
     private CompiledQuery renderAggregate(SchemaCatalog catalog, LogicalPlan.PlanShape s,
                                           LogicalPlan.Aggregate agg, int topN) {
         StringBuilder body = new StringBuilder("SELECT ");
@@ -248,7 +254,8 @@ public class SqlJdbcCompiler implements PhysicalPlanCompiler, SpecCompiler {
                         .append(' ').append(comparisonOp(agg.havingOp())).append(" ?");
                 bindings.add(agg.havingValue());
             }
-            body.append(" ORDER BY agg_value ").append("DESC");
+            body.append(" ORDER BY agg_value ")
+                    .append(agg.sortDesc() == null || agg.sortDesc() ? "DESC" : "ASC");   // CX-C3
         }
         String sql = body + " LIMIT ?";
         bindings.add(topN);

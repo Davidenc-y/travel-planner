@@ -33,4 +33,17 @@ public class CrawlConfig {
     public CrawlQueue localCrawlQueue(LocalCrawlFileStore fileStore) {
         return new LocalCrawlQueue(fileStore);
     }
+
+    /** CX-A5（S-6）：安全响应头注册（HIGHEST_PRECEDENCE+10；开关默认 true，false=零头旧行为；HSTS 默认不发）。 */
+    @org.springframework.context.annotation.Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<com.travel.common.web.support.SecurityHeaderFilter> securityHeaderFilterRegistration(
+            @org.springframework.beans.factory.annotation.Value("${travel.security.headers-enabled:true}") boolean headersEnabled,
+            @org.springframework.beans.factory.annotation.Value("${travel.security.hsts-enabled:false}") boolean hstsEnabled) {
+        org.springframework.boot.web.servlet.FilterRegistrationBean<com.travel.common.web.support.SecurityHeaderFilter> reg =
+                new org.springframework.boot.web.servlet.FilterRegistrationBean<>(
+                        new com.travel.common.web.support.SecurityHeaderFilter(headersEnabled, hstsEnabled));
+        reg.addUrlPatterns("/*");
+        reg.setOrder(org.springframework.core.Ordered.HIGHEST_PRECEDENCE + 10);
+        return reg;
+    }
 }

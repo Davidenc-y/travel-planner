@@ -123,6 +123,26 @@ public class TravelProfileServiceImpl implements TravelProfileService {
     // compactHistory 为私有+后台 lambda 自调用（AOP 不可达），其余为嵌套锁点（P0-④ 语义已裁定）——
     // 强行全量注解化需自代理重构=纯样式收益，按四问复审反模式纪律不迁。
     @AgenticLock(name = "profile:#{#userId}", strategy = LockStrategy.FAIL_OPEN)
+    /** CX-F6（V-4）：画像重置——清列表/预算/风格/历史行程与摘要（保留行+乐观锁版本面），
+     *  行为画像行删除联动；幂等（无行=零操作）。 */
+    @Override
+    public void reset(Long userId) {
+        TravelProfile profile = profileMapper.findByUserId(userId);
+        if (profile != null) {
+            // 审计修正（2026-12-06）：显式置空——updateById 在 MyBatis-Plus 缺省 NOT_NULL 更新策略下
+            // 会把 null 字段从 SET 里剔除，六个列实际清不掉而端点仍返回 reset=true
+            profileMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<TravelProfile>()
+                    .eq(TravelProfile::getUserId, userId)
+                    .set(TravelProfile::getPreferredDestinations, null)
+                    .set(TravelProfile::getPreferredInterests, null)
+                    .set(TravelProfile::getBudgetRange, null)
+                    .set(TravelProfile::getTravelStyle, null)
+                    .set(TravelProfile::getHistoryTrips, null)
+                    .set(TravelProfile::getHistorySummary, null));
+        }
+        behaviorProfileService.deleteByUserId(userId);
+    }
+
     public TravelProfile getByUserId(Long userId) {
         // F52：防御脏 userId，避免以 user_id=0 新建垃圾画像。
         if (userId == null || userId <= 0) {

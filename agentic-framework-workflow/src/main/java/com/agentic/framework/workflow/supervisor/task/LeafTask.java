@@ -27,10 +27,20 @@ public final class LeafTask implements TaskComponent {
             return runUnit(ctx);
         }
         try {
-            gate.acquire();
+            // CX-H8：等待并发预算期间可被取消——原 acquire() 不可中断，取消后叶仍占着线程排队并照常执行单元；
+            // 200ms 轮询等待与公平 acquire 等价（未取消时行为不变）
+            while (!gate.tryAcquire(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (ctx.isCancelled()) {
+                    throw new com.agentic.framework.stream.cancellation.TurnInterruptedException("composite gate cancelled");
+                }
+            }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             throw new com.agentic.framework.stream.cancellation.TurnInterruptedException("composite gate interrupted");
+        }
+        if (ctx.isCancelled()) {
+            gate.release();
+            throw new com.agentic.framework.stream.cancellation.TurnInterruptedException("composite gate cancelled");
         }
         try {
             return runUnit(ctx);

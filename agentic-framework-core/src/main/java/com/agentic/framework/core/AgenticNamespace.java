@@ -13,6 +13,9 @@ public final class AgenticNamespace {
     /** 显式命名空间键（本批新键白名单唯一条目，无默认=触发推导） */
     public static final String NAMESPACE_KEY = "agentic.namespace";
 
+    /** CX-H2：派生只读标记键（NamespaceBridgePostProcessor 写回；true=值非显式配置）。 */
+    public static final String DERIVED_KEY = "agentic.namespace.derived";
+
     /** 三态兜底（E-96 链尾） */
     public static final String APP_FALLBACK = "app";
 
@@ -78,6 +81,11 @@ public final class AgenticNamespace {
         boolean requireExplicit = env != null
                 && Boolean.parseBoolean(env.getProperty("agentic.namespace.require-explicit", "false"));
         if (requireExplicit) {
+            // CX-H2 op1b：派生标记面——桥接写回推导值后 require-explicit 必须拒（防架空）
+            if ("true".equals(env.getProperty(DERIVED_KEY))) {
+                throw new IllegalStateException(
+                        "agentic.namespace.require-explicit=true but namespace was derived");
+            }
             throw new IllegalStateException(
                     "agentic.namespace.require-explicit=true requires explicit agentic.namespace");
         }

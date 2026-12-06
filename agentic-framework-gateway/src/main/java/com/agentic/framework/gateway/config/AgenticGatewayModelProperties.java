@@ -13,8 +13,12 @@ import java.util.List;
  * inline {@code @Value} expressions in {@code AiGatewayAutoConfiguration}.
  */
 @Validated
+// 注解保持字面量形态（E-71/E-109 门禁的识别锚）；须与下方 PREFIX 常量相等（E-145b 门禁）
 @ConfigurationProperties(prefix = "agentic.ai")
 public class AgenticGatewayModelProperties {
+
+    /** 绑定前缀（框架键面单源：宿主经本常量引用，不在业务码里直写 agentic.* 键——E-145）。 */
+    public static final String PREFIX = "agentic.ai";
 
     private final ModelCircuit modelCircuit = new ModelCircuit();
     private final Budget budget = new Budget();

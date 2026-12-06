@@ -8,6 +8,9 @@ import { useAuth } from '@/lib/auth-context';
 import { usePermission } from '@/lib/use-permission';
 import { useApiQuery } from '@/lib/use-api-query';
 import { formatTokenCount } from '@/lib/usage-format';
+import { fmtMs } from '@/lib/format';
+import { apiLabel } from '@/lib/admin-reliability-presentation';
+import { POLL_MS } from '@/lib/constants';
 import {
   BudgetCard,
   DataQualityCard,
@@ -15,14 +18,17 @@ import {
   GrayReleaseCard,
   LatencySpansCard,
   RagQualityCard,
+  StructQueryShadowCard,
   TurnLatencyCard,
   type BudgetPayload,
   type DataQualityPayload,
   type EventConsumersPayload,
   type LatencySpansPayload,
   type RagQualityPayload,
+  type StructQueryShadowPayload,
   type TurnLatencyPayload,
 } from './cards';
+import { SimpleTable } from '@/components/ui/simple-table';
 
 // M27（S6）：recharts ~222KB 按需加载（降 /admin/reliability First Load JS；仅访问时拉取）
 const ReliabilityCharts = dynamic(() => import('./charts'), {
@@ -143,7 +149,17 @@ export default function ReliabilityPage() {
         return res.data.data as RagQualityPayload;
       }),
     [adminQueryEnabled],
-    { enabled: adminQueryEnabled, cacheKey: 'admin:rag-quality', staleMs: 30_000 },
+    { enabled: adminQueryEnabled, cacheKey: 'admin:rag-quality', staleMs: POLL_MS.adminList },
+  );
+  // CX-C8：结构化查询 shadow 量具（只读；加载失败静默，卡内不显示错误）
+  const structqueryShadow = useApiQuery<{ today: StructQueryShadowPayload; week: StructQueryShadowPayload }>(
+    () =>
+      adminApi.structquery().then((res) => {
+        if (res.data.code !== 200) throw new Error(res.data.message || '加载失败');
+        return res.data.data as { today: StructQueryShadowPayload; week: StructQueryShadowPayload };
+      }),
+    [adminQueryEnabled],
+    { enabled: adminQueryEnabled, cacheKey: 'admin:structquery-shadow', staleMs: POLL_MS.adminList },
   );
   const graySnapshot = useApiQuery<Record<string, boolean>>(
     () =>
@@ -152,7 +168,7 @@ export default function ReliabilityPage() {
         return res.data.data as Record<string, boolean>;
       }),
     [adminQueryEnabled],
-    { enabled: adminQueryEnabled, cacheKey: 'admin:gray-snapshot', staleMs: 30_000 },
+    { enabled: adminQueryEnabled, cacheKey: 'admin:gray-snapshot', staleMs: POLL_MS.adminList },
   );
   const eventConsumers = useApiQuery<EventConsumersPayload>(
     () =>
@@ -161,7 +177,7 @@ export default function ReliabilityPage() {
         return res.data.data as EventConsumersPayload;
       }),
     [adminQueryEnabled],
-    { enabled: adminQueryEnabled, cacheKey: 'admin:event-consumers', staleMs: 30_000 },
+    { enabled: adminQueryEnabled, cacheKey: 'admin:event-consumers', staleMs: POLL_MS.adminList },
   );
   // AY-3：预算水位（消费 AY-2 /budget；同 P0-AY⑷ 业务码守卫口径）
   const budget = useApiQuery<BudgetPayload>(
@@ -171,7 +187,7 @@ export default function ReliabilityPage() {
         return res.data.data as BudgetPayload;
       }),
     [adminQueryEnabled],
-    { enabled: adminQueryEnabled, cacheKey: 'admin:budget', staleMs: 30_000 },
+    { enabled: adminQueryEnabled, cacheKey: 'admin:budget', staleMs: POLL_MS.adminList },
   );
 
   // AY-1/P0-AY⑴：灰度切换 handler——确认弹窗在 GrayReleaseCard 内；此处手动检查业务码，
@@ -255,87 +271,53 @@ export default function ReliabilityPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-xl border border-line bg-surface p-4">
               <h2 className="mb-3 text-sm font-medium">模型 × 状态</h2>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-ink-faint">
-                    <th className="py-1">模型</th>
-                    <th className="py-1">状态分布</th>
-                    <th className="py-1 text-right">合计</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {modelRows.map((r) => (
-                    <tr key={r.model} className="border-t border-line">
-                      <td className="py-1.5">{r.model}</td>
-                      <td className="py-1.5">
-                        {Object.entries(r.statuses).map(([s, n]) => `${s}:${n}`).join(' · ')}
-                      </td>
-                      <td className="py-1.5 text-right">{r.total}</td>
-                    </tr>
-                  ))}
-                  {/* CV-H8a slice three: non-model bucket separator row (hidden when absent or total=0) */}
-                  {nonModel && nonModel.total > 0 && (
-                    <tr className="border-t border-line text-ink-faint">
-                      <td className="py-1.5">{nonModel.model}</td>
-                      <td className="py-1.5">
-                        {Object.entries(nonModel.statuses).map(([s, n]) => `${s}:${n}`).join(' · ')}
-                      </td>
-                      <td className="py-1.5 text-right">{nonModel.total}</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+              {/* CX-D5b：手写表格收敛 SimpleTable（compact 族；非模型桶=淡显行） */}
+              <SimpleTable
+                variant="compact"
+                rows={nonModel && nonModel.total > 0 ? [...modelRows, nonModel] : modelRows}
+                rowKey={(r) => r.model}
+                rowClassName={(r) => (r === nonModel ? 'border-t border-line text-ink-faint' : '')}
+                columns={[
+                  { key: 'model', header: '模型' },
+                  { key: 'statuses', header: '状态分布', render: (r) => Object.entries(r.statuses).map(([st, n]) => `${st}:${n}`).join(' · ') },
+                  { key: 'total', header: '合计', headerClassName: 'text-right', className: 'text-right', render: (r) => r.total },
+                ]}
+              />
             </section>
 
             <section className="rounded-xl border border-line bg-surface p-4">
               <h2 className="mb-3 text-sm font-medium">节点执行 Top5（M9-3c 观测）</h2>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-ink-faint">
-                    <th className="py-1">节点</th>
-                    <th className="py-1 text-right">次数</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nodeRows.map((r) => (
-                    <tr key={r.node} className="border-t border-line">
-                      <td className="py-1.5">{r.node}</td>
-                      <td className="py-1.5 text-right">{r.count}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* CX-D5b：手写表格收敛 SimpleTable（compact 族） */}
+              <SimpleTable
+                variant="compact"
+                rows={nodeRows}
+                rowKey={(r) => r.node}
+                columns={[
+                  { key: 'node', header: '节点' },
+                  { key: 'count', header: '次数', headerClassName: 'text-right', className: 'text-right' },
+                ]}
+              />
             </section>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-xl border border-line bg-surface p-4">
               <h2 className="mb-3 text-sm font-medium">模型 × 耗时（M14-1c）</h2>
+              {/* CX-D5b：手写表格收敛 SimpleTable（compact 族） */}
               {durationRows.length > 0 ? (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-ink-faint">
-                      <th className="py-1">模型</th>
-                      <th className="py-1 text-right">次数</th>
-                      <th className="py-1 text-right">平均</th>
-                      <th className="py-1 text-right">P50</th>
-                      <th className="py-1 text-right">P95</th>
-                      <th className="py-1 text-right">最大</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {durationRows.map((r) => (
-                      <tr key={r.model} className="border-t border-line">
-                        <td className="py-1.5">{r.model}</td>
-                        <td className="py-1.5 text-right">{r.count}</td>
-                        <td className="py-1.5 text-right">{fmtMs(r.avgDurationMs)}</td>
-                        <td className="py-1.5 text-right">{fmtMs(r.p50DurationMs)}</td>
-                        <td className="py-1.5 text-right">{fmtMs(r.p95DurationMs)}</td>
-                        <td className="py-1.5 text-right">{fmtMs(r.maxDurationMs)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <SimpleTable
+                  variant="compact"
+                  rows={durationRows}
+                  rowKey={(r) => r.model}
+                  columns={[
+                    { key: 'model', header: '模型' },
+                    { key: 'count', header: '次数', headerClassName: 'text-right', className: 'text-right' },
+                    { key: 'avg', header: '平均', headerClassName: 'text-right', className: 'text-right', render: (r) => fmtMs(r.avgDurationMs) },
+                    { key: 'p50', header: 'P50', headerClassName: 'text-right', className: 'text-right', render: (r) => fmtMs(r.p50DurationMs) },
+                    { key: 'p95', header: 'P95', headerClassName: 'text-right', className: 'text-right', render: (r) => fmtMs(r.p95DurationMs) },
+                    { key: 'max', header: '最大', headerClassName: 'text-right', className: 'text-right', render: (r) => fmtMs(r.maxDurationMs) },
+                  ]}
+                />
               ) : (
                 <p className="py-6 text-center text-sm text-ink-faint">暂无耗时数据</p>
               )}
@@ -383,6 +365,7 @@ export default function ReliabilityPage() {
           {/* AY-1：RAG 质量/灰度发布/事件消费者三卡（消费既有未接线端点；零图表依赖=P0-AY⑶） */}
           <div className="grid gap-4 lg:grid-cols-2">
             <RagQualityCard payload={ragQuality.data} error={ragQuality.error} onRetry={ragQuality.refetch} />
+            <StructQueryShadowCard payload={structqueryShadow.data} error={structqueryShadow.error} />
             <GrayReleaseCard
               payload={graySnapshot.data}
               error={graySnapshot.error}
@@ -419,18 +402,13 @@ function fmt(v: unknown): string {
   return typeof v === 'number' ? (v * 100).toFixed(1) + '%' : '\u2014';
 }
 
-function fmtMs(v: unknown): string {
-  const n = Number(v ?? 0);
-  return n >= 1000 ? (n / 1000).toFixed(1) + 's' : Math.round(n) + 'ms';
-}
+// CX-D7a：fmtMs 收敛 lib/format（语义单源）
 
 function ratio(used: number, limit: number): number {
   return limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
 }
 
-function apiLabel(api: string): string {
-  return api === 'route' ? '路线规划' : api === 'geocode' ? '地理编码' : api;
-}
+
 
 function QuotaBar({ label, ratio: p, color }: { label: string; ratio: number; color: string }) {
   return (

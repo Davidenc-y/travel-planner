@@ -41,6 +41,17 @@ public class RagRouteProperties {
     /** CK-C4：auto-router 热更面（键 travel.rag.route.auto-router-mode〔CV-G1 注释修正〕；缺省 "supervisor"=原 @Value 缺省语义）。 */
     private String autoRouterMode = "supervisor";
 
+    /** CX-B3：supervisor 墙钟预算（键 travel.rag.route.supervisor-timeout-seconds；默认 8=原 TIMEOUT_SECONDS 常量现值）。 */
+    private int supervisorTimeoutSeconds = 8;
+
+    public int getSupervisorTimeoutSeconds() {
+        return supervisorTimeoutSeconds;
+    }
+
+    public void setSupervisorTimeoutSeconds(int supervisorTimeoutSeconds) {
+        this.supervisorTimeoutSeconds = supervisorTimeoutSeconds;
+    }
+
     public String getAutoRouterMode() {
         return autoRouterMode;
     }

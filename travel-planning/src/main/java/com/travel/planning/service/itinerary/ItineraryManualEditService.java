@@ -66,6 +66,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ItineraryManualEditService {
 
+    /** CX-F3b：可选注入内容守卫（同 ItineraryRenameService CW-S3 判例；null 安全跳过） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.agentic.framework.core.content.GuardService guardService;
+
+
+
     /** 结构守卫：timeSlot 严格 HH:mm-HH:mm（前端时间选择器产出形态） */
     private static final Pattern SLOT = Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$");
     /** BY-3a③（J-7）：date 严格 yyyy-MM-dd */
@@ -111,6 +117,15 @@ public class ItineraryManualEditService {
                 : request.content().budgetEstimate(), existing.getContent());
 
         String newContent = buildContentJson(days, budget);
+        // CX-F3b op5：自由文本面（days/budget 摘要注记）接 GuardService deny（判例 CW-S3；
+        // 拼合后一次 check——命中 40305 与聊天面出码一致）
+        if (guardService != null) {
+            var guard = guardService.check(String.valueOf(existing.getUserId()), newContent);
+            if (!guard.allowed()) {
+                throw new BusinessException(ErrorCode.CONTENT_BLOCKED,
+                        guard.reason() == null ? "内容包含不安全信息" : guard.reason());
+            }
+        }
         Integer currentVersion = existing.getVersion() == null ? 0 : existing.getVersion();
         if (isNoOpChange(existing.getContent(), newContent)) {
             return new ItineraryContentEditResponse(false, currentVersion, null);

@@ -27,7 +27,7 @@ import com.travel.common.exception.ErrorCode;
 import com.travel.common.exception.ItineraryGenerationException;
 import com.travel.common.result.PageResult;
 import com.travel.common.util.JsonUtils;
-import com.agentic.framework.core.content.GuardService; // BZ-1b: migrated, bean via GuardDomainConfig
+
 import com.travel.domain.memory.SessionContextChunker;
 import com.travel.domain.memory.SessionKnowledgeWriter;
 import com.travel.domain.memory.longterm.ProfileContextAssembler;
@@ -65,7 +65,6 @@ public class ItineraryServiceImpl implements ItineraryService {
     private final ProfileContextAssembler profileContextAssembler;
     private final SessionContextChunker sessionContextChunker;
     private final SessionKnowledgeWriter sessionKnowledgeWriter;
-    private final GuardService guardService;
     /** HC-3：详情读缓存（可选注入；未注入/停用时全部降级为原库读路径） */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ItineraryDetailCache detailCache;

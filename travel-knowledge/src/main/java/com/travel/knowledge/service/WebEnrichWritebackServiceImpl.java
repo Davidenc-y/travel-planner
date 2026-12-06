@@ -69,6 +69,12 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
     /** M9-2：同景点防并发重复投递（跨进程由 7 天防抖 UPDATE 兜底） */
     private final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
 
+    /** CX-F2 op4：自身代理（@Lazy 断自引用循环）——异步 lambda 经接口代理使
+     *  @Transactional 覆盖 desc/metric/outbox 三写（原自调用绕过代理已修复） */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private WebEnrichWritebackService self;
+
     @Autowired(required = false)
     void setWebSearchPort(WebSearchPort webSearchPort) {
         this.webSearchPort = webSearchPort;
@@ -112,7 +118,9 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
                 if (fields.isEmpty()) {
                     return;
                 }
-                writeback(attractionId, fields.get().openHours(), fields.get().ticketPrice(),
+                // CX-F2 op4：经 self 代理调用（同类自调用绕过 @Transactional 代理——
+                // 原 desc/metric/outbox 三写退化"各自原子"的已知限制就此修复）
+                self.writeback(attractionId, fields.get().openHours(), fields.get().ticketPrice(),
                         fields.get().description());
             } catch (Exception e) {
                 log.warn("[WebEnrichWriteback] 异步补全失败（静默降级）: id={}, err={}",
@@ -132,8 +140,8 @@ public class WebEnrichWritebackServiceImpl implements WebEnrichWritebackService 
      * <p>CC-1a（E-136 outbox 先决后行）：desc 与 metric 任一实际落库变更都必发事件——
      * 修复「desc 首填落库但 metric 防抖命中 → rows==0 提前 return → 热更新静默断链」。
      * desc/metric 写顺序不重排（BV-3 锁序）。@Transactional 覆盖 desc+metric+outbox 三步，
-     * 经接口代理对 AttractionEnricher 直调路径生效；submitAsyncFill 内部自调用绕过代理
-     * =既有「两写各自原子」披露语义，事件发射由 descRows 捕获判定保证、不依赖事务。</p>
+     * AttractionEnricher 直调路径与 submitAsyncFill 异步路径（CX-F2 op4 经 self 代理）
+     * 均经接口代理生效，事件发射由 descRows 捕获判定保证、不依赖事务。</p>
      */
     @Transactional
     public boolean writeback(Long attractionId, String openHours, Double ticketPrice, String description) {

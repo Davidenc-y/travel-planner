@@ -31,6 +31,10 @@ import java.nio.charset.StandardCharsets;
  * （enabled=true 为运维显式动作，方案字面直注入）。
  */
 @AutoConfiguration
+// CX-H1 op4：装配排序（gateway name=字符串形态=无编译依赖；StructQuerySpring 同模块类引用）
+@org.springframework.boot.autoconfigure.AutoConfigureAfter(name = {
+        "com.agentic.framework.gateway.config.AiGatewayAutoConfiguration",
+        "com.agentic.framework.structquery.spring.StructQuerySpringAutoConfiguration"})
 @ConditionalOnClass(ChatModel.class)
 @ConditionalOnProperty(prefix = "agentic.structquery.nl", name = "enabled",
         havingValue = "true", matchIfMissing = false)
@@ -45,6 +49,7 @@ public class StructQueryNlAutoConfiguration {
     }
 
     @org.springframework.context.annotation.Bean
+    @ConditionalOnMissingBean
     public TextGenerator structQueryTextGenerator(
             @Qualifier("lightModel") ChatModel lightModel,
             StructQueryNlProperties properties,
@@ -55,6 +60,7 @@ public class StructQueryNlAutoConfiguration {
     private static final ObjectMapper FALLBACK_MAPPER = new ObjectMapper();
 
     @org.springframework.context.annotation.Bean
+    @ConditionalOnMissingBean
     public SpecTranslator structQuerySpecTranslator(
             SchemaRegistry registry,
             TextGenerator structQueryTextGenerator,
@@ -77,6 +83,8 @@ public class StructQueryNlAutoConfiguration {
         if (sqp != null && sqp.getPromptNotes() != null && !sqp.getPromptNotes().isEmpty()) {
             translator.setPromptNotes(sqp.getPromptNotes());
         }
+        // CX-C2（E12）：spring 宿主显式设业务同款围栏（core UserFence 单源——覆盖内置缺省围栏）
+        translator.setQuestionFence(q -> com.agentic.framework.core.content.UserFence.wrap(true, q));
         return translator;
     }
 

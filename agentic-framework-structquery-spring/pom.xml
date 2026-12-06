@@ -37,6 +37,13 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-model</artifactId>
         </dependency>
+        <!-- CX-F8：EnvironmentChangeEvent 编译面（optional=不传递；宿主自持 spring-cloud-context，
+             同 agentic-framework-gateway CT-D4 形态） -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-context</artifactId>
+            <optional>true</optional>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

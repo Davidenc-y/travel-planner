@@ -16,6 +16,10 @@ import { Can } from '@/components/admin/can';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useApiQuery } from '@/lib/use-api-query';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { Dialog } from '@/components/ui/dialog';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { DEFAULT_ADMIN_PAGE_SIZE } from '@/lib/constants';
 import {
   attractionPatchSchema,
   ALLOWED_ATTRACTION_TYPES,
@@ -29,7 +33,9 @@ import {
  */
 export default function AdminAttractionsPage() {
   const confirm = useConfirm();
-  const [keyword, setKeyword] = useState('');
+  // CX-D2：关键字 300ms 防抖（输入即时回显，查询按防抖值发起，筛选语义不变）
+  const [keywordInput, setKeywordInput] = useState('');
+  const keyword = useDebouncedValue(keywordInput, 300);
   const [type, setType] = useState('');
   const [indexed, setIndexed] = useState('');
   const [page, setPage] = useState(1);
@@ -45,7 +51,7 @@ export default function AdminAttractionsPage() {
           type: type || undefined,
           indexed: indexed === '' ? undefined : Number(indexed),
           page,
-          size: 20,
+          size: DEFAULT_ADMIN_PAGE_SIZE,
         })
         .then((res) => res.data.data),
     [keyword, type, indexed, page],
@@ -113,11 +119,12 @@ export default function AdminAttractionsPage() {
 
   return (
     <div className="space-y-4" data-testid="admin-attractions-page">
-      <div className="flex items-center gap-3">
+      {/* CX-D5b：筛选栏外壳收敛 FilterBar（容器+计数展示） */}
+      <FilterBar total={Number(list.data?.total ?? 0)}>
         <input
-          value={keyword}
+          value={keywordInput}
           onChange={(e) => {
-            setKeyword(e.target.value);
+            setKeywordInput(e.target.value);
             setPage(1);
           }}
           placeholder="名称前缀"
@@ -150,7 +157,6 @@ export default function AdminAttractionsPage() {
           <option value="1">已索引</option>
           <option value="0">未索引</option>
         </select>
-        <span className="text-sm text-ink-faint">共 {Number(list.data?.total ?? 0)} 条</span>
         <div className="ml-auto flex gap-2">
           {/* CW-D7：按钮级权限（attraction:scan） */}
           <Can code="attraction:scan">
@@ -184,7 +190,7 @@ export default function AdminAttractionsPage() {
             三库对账
           </button>
         </div>
-      </div>
+      </FilterBar>
 
       <DataTable
         columns={columns}
@@ -212,9 +218,16 @@ export default function AdminAttractionsPage() {
         />
       ) : null}
 
-      {dialog ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim" data-testid="ops-dialog">
-          <div className="surface-overlay max-h-[70vh] w-[480px] overflow-auto rounded-xl border border-line p-4 space-y-2">
+      {/* CX-D4：手写遮罩并入共享 Dialog（z-[100]）；info-only 无未保存态=Esc/遮罩可关 */}
+      <Dialog
+        open={!!dialog}
+        onClose={() => setDialog(null)}
+        hideClose
+        ariaLabel="操作结果"
+        className="surface-overlay max-h-[70vh] w-[480px] max-w-none rounded-xl p-4"
+      >
+        {dialog ? (
+          <div className="space-y-2" data-testid="ops-dialog">
             <p className="text-sm font-bold">
               {dialog.kind === 'scan' ? '手动一致性扫描结果' : '三库对账（列表封顶 200）'}
             </p>
@@ -258,8 +271,8 @@ export default function AdminAttractionsPage() {
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </Dialog>
     </div>
   );
 }
@@ -324,7 +337,7 @@ function EditDialog({
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<AttractionPatchForm>({
     resolver: zodResolver(attractionPatchSchema),
     defaultValues: {
@@ -415,11 +428,20 @@ function EditDialog({
 
   const field = 'w-full rounded-lg border border-line bg-transparent px-3 py-1.5 text-sm focus-ring';
 
+  // CX-D4：手写遮罩并入共享 Dialog；未保存编辑（isDirty）时 Esc/遮罩拒关（语义保持）
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim" data-testid="edit-dialog">
+    <Dialog
+      open
+      onClose={onClose}
+      hideClose
+      ariaLabel={`编辑景点 #${row.id}`}
+      beforeClose={() => !isDirty}
+      className="surface-overlay max-h-[85vh] w-[560px] max-w-none rounded-xl p-4"
+    >
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="surface-overlay max-h-[85vh] w-[560px] overflow-auto rounded-xl border border-line p-4 space-y-3"
+        data-testid="edit-dialog"
+        className="space-y-3"
       >
         <p className="text-sm font-bold" data-testid="edit-dialog-title">
           编辑景点 #{row.id}
@@ -541,6 +563,6 @@ function EditDialog({
           </button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }

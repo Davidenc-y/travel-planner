@@ -10,7 +10,9 @@ services:
     container_name: travel-planning
     env_file: ../../.env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      # CX-A6：默认无 profile（真实运行形态=无 profile + Nacos + .env）；需 local 时显式注入并通过
+      # SPRING_CONFIG_ADDITIONAL_LOCATION 挂载外部配置（jar 内不再携带 application-local.yml）
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
       JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
       SW_AGENT_ENABLED: ${SW_AGENT_ENABLED:-false}
     ports:
@@ -30,7 +32,9 @@ services:
     container_name: travel-knowledge
     env_file: ../../.env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      # CX-A6：默认无 profile（真实运行形态=无 profile + Nacos + .env）；需 local 时显式注入并通过
+      # SPRING_CONFIG_ADDITIONAL_LOCATION 挂载外部配置（jar 内不再携带 application-local.yml）
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
       JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
       SW_AGENT_ENABLED: ${SW_AGENT_ENABLED:-false}
       # CT-F4①：structquery 只读源 env 注入位（值=${MYSQL_RO_*} 宿主透传占位——缺省不注入
@@ -57,7 +61,9 @@ services:
     container_name: travel-stream-gateway
     env_file: ../../.env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      # CX-A6：默认无 profile（真实运行形态=无 profile + Nacos + .env）；需 local 时显式注入并通过
+      # SPRING_CONFIG_ADDITIONAL_LOCATION 挂载外部配置（jar 内不再携带 application-local.yml）
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
       JAVA_OPTS: ${JVM_MEM:--Xms256m -Xmx512m}
       SW_AGENT_ENABLED: ${SW_AGENT_ENABLED:-false}
     ports:

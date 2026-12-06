@@ -165,7 +165,6 @@ travel:
     # M8-9e：city 纳入评分 + PLANNING 规则化扩展（local 灰度）
     retrieval:
       city-score-boost: 0.5
-      planning-expansion-enabled: true
       # CH-A2（v2.0.9.30）：retrieval.type-keywords 死键退役（无绑定面——RagRetrievalProperties
       # 无此字段；QU type 词表正源=travel.rag.query-understanding.type-keywords，
       # 码内初始化块已删+fail-fast，E-148 单源）  # ETL 配置

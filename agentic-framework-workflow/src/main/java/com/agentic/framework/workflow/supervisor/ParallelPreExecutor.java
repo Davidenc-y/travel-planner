@@ -138,11 +138,14 @@ public final class ParallelPreExecutor {
             return Outcome.EMPTY;
         }
         Invoker invoker = (unit, cfg) -> invokeSafely(unit, input, cfg);
+        // CX-H8：按单元序保留线程引用（deadline 触发时据此中断仍在运行的单元线程；顺序流=与 units 逐位对齐）
+        List<java.util.concurrent.atomic.AtomicReference<Thread>> unitThreads = new ArrayList<>(units.size());
         List<CompletableFuture<Map<String, Object>>> futures = units.stream()
                 .map(unit -> {
                     // CV-A8b（op3）：提交面注册真单元线程（ExecutorsHolder worker=单元睡眠/运行线程）
                     java.util.concurrent.atomic.AtomicReference<Thread> unitThread =
                             new java.util.concurrent.atomic.AtomicReference<>();
+                    unitThreads.add(unitThread);
                     if (unitThreadViews != null) {
                         unitThreadViews.add(unitThread::get);
                     }
@@ -178,6 +181,8 @@ public final class ParallelPreExecutor {
         for (int i = 0; i < units.size(); i++) {
             Unit unit = units.get(i);
             CompletableFuture<Map<String, Object>> f = observed.get(i);
+            CompletableFuture<Map<String, Object>> raw = futures.get(i);
+            java.util.concurrent.atomic.AtomicReference<Thread> unitThread = unitThreads.get(i);
             if (deadline > 0) {
                 long remaining = Math.max(1, deadline - System.currentTimeMillis());
                 f = f.orTimeout(remaining, TimeUnit.MILLISECONDS).handle((r, ex) -> {
@@ -194,9 +199,18 @@ public final class ParallelPreExecutor {
                         throw new TurnInterruptedException("parallel unit cancelled");
                     }
                     Map<String, Object> out = new HashMap<>();
-                    out.put("__error__", cause instanceof java.util.concurrent.TimeoutException
-                            ? "deadline:" + unit.name()
-                            : cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                    if (cause instanceof java.util.concurrent.TimeoutException) {
+                        // CX-H8：deadline 触发时取消底层单元并中断其线程
+                        //（原仅置 __error__，超时单元继续占用执行器直到自行结束；__error__ 载荷不变）
+                        raw.cancel(true);
+                        Thread t = unitThread.get();
+                        if (t != null) {
+                            t.interrupt();
+                        }
+                        out.put("__error__", "deadline:" + unit.name());
+                    } else {
+                        out.put("__error__", cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                    }
                     return out;
                 });
             }

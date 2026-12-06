@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/lib/api/http';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/lib/auth-context';
 import { invalidateSwr, useApiQuery } from '@/lib/use-api-query';
+import { SimpleTable } from '@/components/ui/simple-table';
 
 /**
  * CV-D7b：权限分配页（上半=能力矩阵 能力×角色 Allowed；下半=管理员列表+回收按钮）。
@@ -67,80 +68,46 @@ export default function AdminPermissionsPage() {
       {/* 上半：能力矩阵（能力 × 角色 Allowed） */}
       <section className="space-y-2">
         <h2 className="text-sm font-bold">能力矩阵</h2>
-        <table className="w-full text-sm" data-testid="capability-matrix">
-          <thead>
-            <tr className="border-b border-line text-left text-ink-secondary">
-              <th className="px-3 py-2 font-medium">能力</th>
-              <th className="px-3 py-2 font-medium">说明</th>
-              <th className="px-3 py-2 font-medium">普通用户</th>
-              <th className="px-3 py-2 font-medium">管理员</th>
-            </tr>
-          </thead>
-          <tbody>
-            {capEntries.map(([key, cap]) => (
-              <tr key={key} className="border-b border-line/60">
-                <td className="px-3 py-2 font-mono text-xs">{key}</td>
-                <td className="px-3 py-2">{cap.label}</td>
-                <td className="px-3 py-2">{cap.roles.includes('USER') ? 'Allowed' : '—'}</td>
-                <td className="px-3 py-2">
-                  {cap.roles.includes('ADMIN') ? (
-                    <span className="text-brand-500">Allowed</span>
-                  ) : (
-                    '—'
-                  )}
-                </td>
-              </tr>
-            ))}
-            {capEntries.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="px-3 py-4 text-center text-ink-faint">
-                  暂无能力声明
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+        {/* CX-D5b：手写表格收敛 SimpleTable（dense 族类名逐字等价） */}
+        <SimpleTable
+          testId="capability-matrix"
+          emptyMessage="暂无能力声明"
+          rows={capEntries}
+          rowKey={(r) => r[0]}
+          columns={[
+            { key: 'key', header: '能力', render: ([key]) => key, className: 'font-mono text-xs' },
+            { key: 'label', header: '说明', render: ([, cap]) => cap.label },
+            { key: 'user', header: '普通用户', render: ([, cap]) => (cap.roles.includes('USER') ? 'Allowed' : '—') },
+            { key: 'admin', header: '管理员', render: ([, cap]) => (cap.roles.includes('ADMIN') ? <span className="text-brand-500">Allowed</span> : '—') },
+          ]}
+        />
       </section>
 
       {/* 下半：管理员列表 + 回收 */}
       <section className="space-y-2">
         <h2 className="text-sm font-bold">管理员（{admins.data?.total ?? 0}）</h2>
-        <table className="w-full text-sm" data-testid="admin-list">
-          <thead>
-            <tr className="border-b border-line text-left text-ink-secondary">
-              <th className="px-3 py-2 font-medium">用户名</th>
-              <th className="px-3 py-2 font-medium">邮箱</th>
-              <th className="px-3 py-2 font-medium">状态</th>
-              <th className="px-3 py-2 font-medium">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(admins.data?.rows ?? []).map((row) => (
-              <tr key={row.id} className="border-b border-line/60">
-                <td className="px-3 py-2">{row.username}</td>
-                <td className="px-3 py-2">{row.email ?? '—'}</td>
-                <td className="px-3 py-2">{row.status === 1 ? '正常' : '已禁用'}</td>
-                <td className="px-3 py-2">
-                  <button
-                    type="button"
-                    disabled={busyId === row.id || row.id === meId}
-                    onClick={() => onRevoke(row)}
-                    className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
-                  >
-                    回收权限
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {(admins.data?.rows ?? []).length === 0 ? (
-              <tr>
-                <td colSpan={4} className="px-3 py-4 text-center text-ink-faint">
-                  暂无管理员
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+        {/* CX-D5b：手写表格收敛 SimpleTable（dense 族） */}
+        <SimpleTable
+          testId="admin-list"
+          emptyMessage="暂无管理员"
+          rows={admins.data?.rows ?? []}
+          rowKey={(r) => r.id}
+          columns={[
+            { key: 'username', header: '用户名' },
+            { key: 'email', header: '邮箱', render: (r) => r.email ?? '—' },
+            { key: 'status', header: '状态', render: (r) => (r.status === 1 ? '正常' : '已禁用') },
+            { key: 'op', header: '操作', render: (r) => (
+              <button
+                type="button"
+                disabled={busyId === r.id || r.id === meId}
+                onClick={() => onRevoke(r)}
+                className="rounded-lg px-2 py-1 text-xs bg-surface-2 hover:bg-surface-3 focus-ring disabled:opacity-40"
+              >
+                回收权限
+              </button>
+            ) },
+          ]}
+        />
         {admins.error ? (
           <p className="text-sm text-red-500">{admins.error}</p>
         ) : null}

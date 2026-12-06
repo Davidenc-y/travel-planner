@@ -50,18 +50,3 @@ export function useAnchorPanel(open: boolean) {
   return { rows, loading, error, page, setPage, totalPages };
 }
 
-/** M23（P-D）：done.suggestion 确认卡片的状态机（锚定询问）。 */
-export function useAnchorSuggestion() {
-  const [pending, setPending] = useState<{ itineraryId: number; title: string } | null>(null);
-  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
-
-  const offer = (s: { itineraryId: number; title: string }, sessionId: string) => {
-    if (dismissedFor !== sessionId) setPending(s);
-  };
-  const clear = () => setPending(null);
-  const dismiss = (sessionId: string) => {
-    setPending(null);
-    setDismissedFor(sessionId);
-  };
-  return { pending, offer, clear, dismiss };
-}

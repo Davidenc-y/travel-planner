@@ -63,18 +63,24 @@ export const chatApi = {
       delayFn: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ): Promise<StopConfirmOutcome> => {
     let status: string | null = null;
-    for (let attempt = 0; attempt <= 3; attempt++) {
-      try {
-        await chatApi.interruptTurn(sessionId, clientMessageId);
-      } catch { /* 网络失败不放弃：退避重试+状态回查兜底 */ }
+    // CX-B3（F-6）：interrupt 响应体携带终态——首轮 POST 后即读响应，读到终态直接返回不再重复 POST
+    try {
+      const resp = await chatApi.interruptTurn(sessionId, clientMessageId);
+      const statusFromResponse = (resp?.data?.data as { status?: string } | undefined)?.status ?? null;
+      if (statusFromResponse === 'INTERRUPTED' || statusFromResponse === 'FAILED' || statusFromResponse === 'COMPLETED') {
+        return { confirmed: true, status: statusFromResponse };
+      }
+    } catch { /* 网络失败不放弃：回查兜底 */ }
+    // 纯回查兜底：不再重复 POST，最多 2 轮
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const resp = await chatApi.getTurnStatus(sessionId, clientMessageId);
         status = resp?.data?.data?.status ?? null; // axios 双层：AxiosResponse.data=R envelope，再 .data=TurnStatus
         if (status === 'INTERRUPTED' || status === 'FAILED' || status === 'COMPLETED') {
           return { confirmed: true, status };
         }
-      } catch { /* 回查失败→继续重试链 */ }
-      if (attempt < 3) await delayFn(500 * Math.pow(2, attempt));
+      } catch { /* 回查失败→继续 */ }
+      if (attempt < 1) await delayFn(500 * Math.pow(2, attempt));
     }
     return { confirmed: false, status };
   },

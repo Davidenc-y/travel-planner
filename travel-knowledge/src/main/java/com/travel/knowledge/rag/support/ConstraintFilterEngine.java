@@ -30,6 +30,13 @@ import java.util.Map;
  * 裁决（禁本批硬改任一面）。本类=生产消费方 ConstraintRequestParams.apply 唯一权威面保留。 */
 public class ConstraintFilterEngine {
 
+    /**
+     * 全时段标记——与 knowledge yml 的 schema 声明
+     * {@code agentic.structquery.entities.attraction.fields.open_hours.post-filter.all-day-values} 同值
+     * （CX-C1 审计修正：原先传空集，"全天"行在 unified 引擎被过滤，而 legacy 引擎保留）。框架面不含该字面量。
+     */
+    public static final List<String> ALL_DAY_VALUES = List.of("全天", "00:00-24:00");
+
     private ConstraintFilterEngine() {
     }
 
@@ -138,7 +145,8 @@ public class ConstraintFilterEngine {
     }
 
     /** openHours 时段覆盖过滤：openHoursAfter（不早于）+ openHoursBefore（不晚于）双条件——
-     *  openHours 文本经 OpenHoursParser 解析（null/不可解析=过滤掉=诚实面：无法证实时段则不保）。 */
+     *  openHours 文本经 OpenHoursParser 解析（null/不可解析=过滤掉=诚实面：无法证实时段则不保）。
+     *  CX-C1：本 4 参签名保留=legacy 语义（开关回退路径）。 */
     public static <T> List<T> filterByOpenHours(List<T> candidates,
             java.util.function.Function<T, String> openHoursOf,
             LocalTime after, LocalTime before) {
@@ -176,6 +184,35 @@ public class ConstraintFilterEngine {
             cache.put(c, priceOf(metricOf.apply(c)));
         }
         out.sort((a, b) -> cache.get(a).compareTo(cache.get(b)));
+        return out;
+    }
+
+    /** CX-C1（unified 单源）：int[] req = TimeRanges.parseWindow（after/before 任一空补 00:00/24:00）；
+     *  covers(text, req, null, null, null)=声明缺省面（调用方经 OpenHoursEngineProperties 传 engine）。 */
+    public static <T> List<T> filterByOpenHours(List<T> candidates,
+            java.util.function.Function<T, String> openHoursOf,
+            LocalTime after, LocalTime before, String engine) {
+        if (engine != null && "legacy".equalsIgnoreCase(engine)) {
+            return filterByOpenHours(candidates, openHoursOf, after, before);
+        }
+        if (after == null && before == null) {
+            return candidates;
+        }
+        String afterS = after == null ? "00:00" : after.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+        String beforeS = before == null ? "24:00" : before.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+        int[] req = com.agentic.framework.structquery.exec.TimeRanges.parseWindow(afterS + "," + beforeS);
+        if (req == null) {
+            return candidates;
+        }
+        List<T> out = new ArrayList<>();
+        for (T c : candidates) {
+            String text = openHoursOf.apply(c);
+            if (com.agentic.framework.structquery.exec.TimeRanges.covers(text, req[0], req[1], ALL_DAY_VALUES, null, null)) {
+                out.add(c);
+            }
+        }
+        log.info("[ConstraintFilter] openHours unified after={} before={}: -> {} 候选",
+                after, before, out.size());
         return out;
     }
 }

@@ -44,6 +44,14 @@ public class RedisCrawlQueue implements CrawlQueue {
     @Value("${travel.crawl.queue.claim-min-idle-ms:60000}")
     long claimMinIdleMs = 0;
 
+    /** CX-F1 op2：死信阈值（默认 5；<=0 关闭死信转移）。包私有=单测直赋 */
+    @Value("${travel.crawl.queue.dlq-threshold:5}")
+    long dlqThreshold = 0;
+
+    void setDlqThreshold(long dlqThreshold) {
+        this.dlqThreshold = dlqThreshold;
+    }
+
     void setClaimMinIdleMs(long claimMinIdleMs) {
         this.claimMinIdleMs = claimMinIdleMs;
     }
@@ -51,6 +59,30 @@ public class RedisCrawlQueue implements CrawlQueue {
     public RedisCrawlQueue(ObjectMapper mapper, StringRedisTemplate redis) {
         this.mapper = mapper;
         this.redis = redis;
+    }
+
+    /** CX-F1 op2：redis 面死信——计数键 crawl:dlq:{ref}（TTL 7d）≥阈值时
+     *  XADD 死信 stream + XDEL 原消息（先 ADD 后 DEL，防删后无档）。 */
+    @Override
+    public void recordImportFailure(String ref) {
+        if (dlqThreshold <= 0 || ref == null || ref.isBlank()) {
+            return;
+        }
+        try {
+            String key = "crawl:dlq:" + ref;
+            Long count = redis.opsForValue().increment(key);
+            redis.expire(key, java.time.Duration.ofDays(7));
+            if (count != null && count >= dlqThreshold) {
+                redis.opsForStream().add("crawl:raw:dlq",
+                        Map.of("ref", ref, "reason", "import-failure-threshold"));
+                redis.opsForStream().delete(STREAM, ref);
+                redis.delete(key);
+                log.warn("[Crawl] redis 队列死信：ref={}（导入失败 ≥ {} 次，XADD dlq + XDEL 原消息）",
+                        ref, dlqThreshold);
+            }
+        } catch (Exception e) {
+            log.warn("[Crawl] redis 死信记账失败（不影响主流程）: ref={}, err={}", ref, e.getMessage());
+        }
     }
 
     @Override

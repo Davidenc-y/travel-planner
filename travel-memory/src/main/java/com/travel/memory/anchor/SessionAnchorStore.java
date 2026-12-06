@@ -41,6 +41,27 @@ public class SessionAnchorStore {
     @Value("${travel.chat.anchor.brief-max-attractions:12}")
     private int briefMaxAttractions;
 
+    /**
+     * 审计修正（2026-12-06）：删除联动把某会话的锚定清空时打的"跨轮标记"。行程删除与下一轮聊天不在同一请求，
+     * 同一轮内两次读锚定永远读不出"曾有锚定"，anchorCleared 因此从未发射过。标记一次性消费
+     * （下一轮聊天读到即清），24 小时过期。进程内——多实例部署下只有执行清理的实例可见（跨实例需落 Redis，已登记）。
+     */
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> clearedByDelete =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 删除联动清空某会话锚定时调用（见 removeItineraryFromUserAnchors）。 */
+    public void markClearedByDelete(String sessionId) {
+        if (sessionId != null) {
+            clearedByDelete.put(sessionId, System.currentTimeMillis());
+        }
+    }
+
+    /** 一次性消费"锚定被删除联动清空"标记；过期或不存在=false。 */
+    public boolean consumeClearedByDelete(String sessionId) {
+        Long at = sessionId == null ? null : clearedByDelete.remove(sessionId);
+        return at != null && System.currentTimeMillis() - at <= java.util.concurrent.TimeUnit.HOURS.toMillis(24);
+    }
+
     /** 读取锚定集合（列空/JSON 非法 → 空列表，不抛错）。 */
     public List<Long> getAnchors(String sessionId) {
         ChatSession session = chatSessionMapper.selectOne(
@@ -162,6 +183,9 @@ public class SessionAnchorStore {
             chatSessionMapper.update(null, new UpdateWrapper<ChatSession>()
                     .eq("session_id", session.getSessionId())
                     .set("anchored_itinerary_ids", json));
+            if (json == null) {
+                markClearedByDelete(session.getSessionId());   // 该会话锚定被清空
+            }
             cleaned++;
         }
         if (cleaned > 0) {

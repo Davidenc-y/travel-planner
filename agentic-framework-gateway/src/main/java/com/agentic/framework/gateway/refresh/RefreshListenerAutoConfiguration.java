@@ -20,6 +20,11 @@ import org.springframework.core.env.Environment;
 @AutoConfiguration
 @ConditionalOnClass(name = "org.springframework.cloud.context.environment.EnvironmentChangeEvent")
 @ConditionalOnProperty(name = "agentic.ai.model-registry.enabled", havingValue = "true")
+// CX-H1 op3：gateway 总闸同源（matchIfMissing=true=缺省态装配）+装配排序（registry bean 先建）
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "agentic.gateway",
+        name = "enabled", havingValue = "true", matchIfMissing = true)
+@org.springframework.boot.autoconfigure.AutoConfigureAfter(
+        com.agentic.framework.gateway.config.AiGatewayAutoConfiguration.class)
 public class RefreshListenerAutoConfiguration {
 
     @Bean
