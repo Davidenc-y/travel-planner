@@ -624,7 +624,7 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
     }
 
     /** 终态 content + 估算费用（routePlan/budgetEstimate 合并）。 */
-    private record CostedContent(String content, java.math.BigDecimal estimatedCost) {
+    record CostedContent(String content, java.math.BigDecimal estimatedCost) {
     }
 
     public static CostedContent mergeContent(String currentContent, String routePlanJson,
@@ -643,20 +643,27 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
         try {
             Object routePlan = JsonUtils.fromJson(routePlanJson, Map.class);
             root.put("routePlan", routePlan);
-            if (budgetJson != null && !budgetJson.isBlank()) {
-                Object budget = JsonUtils.fromJson(budgetJson, Map.class);
-                if (budget != null) {
-                    root.put("budgetEstimate", budget);
-                }
-            }
-            return new CostedContent(JsonUtils.toJson(root),
-                    estimatedCostFrom(root.get("budgetEstimate")));
         } catch (Exception e) {
             String fallbackContent = currentContent == null || currentContent.isBlank()
                     ? "{\"routePlan\":" + routePlanJson + "}"
                     : currentContent;
             return new CostedContent(fallbackContent, null);
         }
+        // CX 实弹修正（2026-12-07）：预算段不可解析（预算子代理失败时的异常文本/降级占位）只丢预算段、
+        // 保留既有预算估算。原实现与路线段同一个 try——预算解析失败会让整次合并退回旧内容，REFINE 的新路线
+        // 被静默丢弃：聊天回答已是新路线、行程库仍是旧路线，日志还记"REFINE 回写完成"。
+        if (budgetJson != null && !budgetJson.isBlank()) {
+            try {
+                Object budget = JsonUtils.fromJson(budgetJson, Map.class);
+                if (budget != null) {
+                    root.put("budgetEstimate", budget);
+                }
+            } catch (Exception budgetFailure) {
+                log.warn("[ItineraryWriteback] budgetEstimate 不可解析，保留原预算估算: length={}", budgetJson.length());
+            }
+        }
+        return new CostedContent(JsonUtils.toJson(root),
+                estimatedCostFrom(root.get("budgetEstimate")));
     }
 
     @SuppressWarnings("unchecked")

@@ -346,6 +346,8 @@ public class ChatServiceImpl implements ChatService {
         log.info("[ChatModel] 请求模型: sessionId={}, key={}, model={}",
                 prepared.sessionId(), prepared.clientMessageId(), prepared.model());
         return ModelRoutingContext.runWith(prepared.model(), () -> {
+            // CX 实弹修正（2026-12-07）：请求带了模型=本轮 trace 按请求模型归因（直答与图流两条路径同口径）
+            applyRequestModelToTrace(prepared.model());
             try {
                 ensureCoordinator();
                 ChatStreamExecutor.ChatStreamResult result = streamOrchestrationCoordinator.runStreamInternal(prepared, listener);
@@ -391,6 +393,20 @@ public class ChatServiceImpl implements ChatService {
     private void assertTurnTransition(CancellationState from, CancellationState to) {
         if (stateMachine != null) {
             stateMachine.assertTransition(from, to);
+        }
+    }
+
+    /** CX 实弹修正（2026-12-07）：请求级模型（前端模型选择器）写入本轮 trace 的模型名。
+     *  此前 trace 模型名在切面入口预填注册表默认主模型，而实际路由模型走 requestId 侧信道、仅在模型名为空时回填
+     *  （AgentTraceCollector.end）——侧信道值永远用不上：实弹 DeepSeek 跑了上百轮，t_agent_trace 里 0 行记到 deepseek-chat，
+     *  看板"模型×状态/模型×耗时/Token 趋势"全部错记到默认模型。包级可见=单测直连。 */
+    static void applyRequestModelToTrace(String requestModel) {
+        if (requestModel == null || requestModel.isBlank() || !TraceContext.active()) {
+            return;
+        }
+        TraceContext.Holder holder = TraceContext.current();
+        if (holder != null && holder.trace != null) {
+            holder.trace.setModelName(requestModel.trim());
         }
     }
 
