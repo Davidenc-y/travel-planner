@@ -90,6 +90,9 @@ public class ChatServiceImpl implements ChatService {
             "${travel.chat.supervisor.resume-ledger.enabled:true}")
     private boolean resumeLedgerEnabled = false;
 
+    /** CX 实弹修正（2026-12-07）：JSON 路径 COMPLETED 重放轮的 trace 路径标记（TraceAspect 据此不落 trace）。 */
+    public static final String REPLAY_PATH_MARK = "replay";
+
     /** T-5c：子代理结果台账（optional 注入，null=零决策零注入） */
     private com.travel.domain.memory.SupervisorResultLedger supervisorResultLedger;
 
@@ -184,6 +187,11 @@ public class ChatServiceImpl implements ChatService {
                 prepareStream(req);
         if (prepared.replay()) {
             // 命中 COMPLETED：直接重放，不落任何库（豁免会话状态校验——已归档会话也应可重放）
+            // CX 实弹修正（2026-12-07）：重放轮零模型调用——trace 路径打 replay 标，TraceAspect 据此不落 trace
+            // （流式路径的重放在进入 runStream 前已短路=零 trace；JSON 路径此前落一条 0 token/SUCCESS 空行）
+            if (com.agentic.framework.trace.core.TraceContext.active()) {
+                com.agentic.framework.trace.core.TraceContext.current().addPath(REPLAY_PATH_MARK);
+            }
             return ChatResponseDTO.builder()
                     .sessionId(sessionId)
                     .response(prepared.gate().replayResponse())

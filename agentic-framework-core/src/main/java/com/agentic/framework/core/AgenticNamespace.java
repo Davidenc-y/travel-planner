@@ -75,17 +75,20 @@ public final class AgenticNamespace {
     public static String resolve(org.springframework.core.env.Environment env) {
         String raw = env == null ? null : env.getProperty(NAMESPACE_KEY);
         String sanitized = sanitize(raw);
+        boolean requireExplicit = env != null
+                && Boolean.parseBoolean(env.getProperty("agentic.namespace.require-explicit", "false"));
+        // CX-H2 op1b：派生标记面——桥接写回推导值后 require-explicit 必须拒（防架空）
+        if (requireExplicit && "true".equals(env.getProperty(DERIVED_KEY))) {
+            // CX 实弹修正（2026-12-07）：桥接（CX-H2）会把派生值写回 agentic.namespace，原实现在"取到命名空间"处
+            // 提前返回，下面的 require-explicit 分支在生产形态下永不可达——实弹 require-explicit=true + 命名空间
+            // 留空照常起服。派生标记须先于返回值判断。
+            throw new IllegalStateException(
+                    "agentic.namespace.require-explicit=true but namespace was derived");
+        }
         if (sanitized != null) {
             return sanitized;
         }
-        boolean requireExplicit = env != null
-                && Boolean.parseBoolean(env.getProperty("agentic.namespace.require-explicit", "false"));
         if (requireExplicit) {
-            // CX-H2 op1b：派生标记面——桥接写回推导值后 require-explicit 必须拒（防架空）
-            if ("true".equals(env.getProperty(DERIVED_KEY))) {
-                throw new IllegalStateException(
-                        "agentic.namespace.require-explicit=true but namespace was derived");
-            }
             throw new IllegalStateException(
                     "agentic.namespace.require-explicit=true requires explicit agentic.namespace");
         }

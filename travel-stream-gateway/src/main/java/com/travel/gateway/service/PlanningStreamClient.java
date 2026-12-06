@@ -46,6 +46,8 @@ public class PlanningStreamClient {
     /** W-1b：转发观测 Timer 名与请求关联 ID 头名。 */
     static final String TIMER_FORWARD = "travel.gateway.stream.forward"; // CV-H8c⑥：travel. 业务前缀统一
     static final String HEADER_REQUEST_ID = "X-Request-Id";
+    /** CV-A5（E-188）：轮次尝试引用头名（planning 响应头 → 网关 → 断连转发 DELETE 同名回传）。 */
+    static final String HEADER_TURN_ATTEMPT = "X-Turn-Attempt";
     static final String STREAM_URI = "/api/v1/chat/sessions/{sessionId}/messages/stream";
 
     private final WebClient webClient;
@@ -123,6 +125,10 @@ public class PlanningStreamClient {
                 .retrieve()
                 .toEntityFlux(DataBuffer.class)
                 .map(entity -> ResponseEntity.status(entity.getStatusCode())
+                        // CX 实弹修正（2026-12-07）：下游实体重建时此前只带 Content-Type，上游
+                        // X-Turn-Attempt 在网关被丢弃——控制器读不到尝试引用，断连转发的 DELETE
+                        // 无头到达 planning，被 requires-attempt 守卫当空操作（定向取消链端到端失效）
+                        .headers(passThroughHeaders(entity.getHeaders()))
                         .contentType(entity.getHeaders().getContentType() != null
                                 ? entity.getHeaders().getContentType() : MediaType.TEXT_EVENT_STREAM)
                         .body(instrument(
@@ -187,7 +193,7 @@ public class PlanningStreamClient {
                 .headers(h -> {
                     // CV-A5：尝试引用头透传（planning deleteStream 迟到/陈旧守卫的匹配依据）
                     if (attemptRef != null && !attemptRef.isBlank()) {
-                        h.set("X-Turn-Attempt", attemptRef);
+                        h.set(HEADER_TURN_ATTEMPT, attemptRef);
                     }
                     if (userAuthorization != null && !userAuthorization.isBlank()) {
                         h.set(HttpHeaders.AUTHORIZATION, userAuthorization);
@@ -215,6 +221,21 @@ public class PlanningStreamClient {
         return ResponseEntity.status(ex.getStatusCode())
                 .contentType(contentType != null ? contentType : MediaType.APPLICATION_JSON)
                 .body(flux);
+    }
+
+    /**
+     * CX 实弹修正（2026-12-07）：上游响应里须透传给客户端的头——仅 {@value #HEADER_TURN_ATTEMPT}
+     * （CV-A5 尝试引用；断连转发 DELETE 的定向取消依据）。逐键白名单而非整表复制：
+     * Transfer-Encoding/Content-Length 等逐跳头由下游容器自行决定。
+     * 包级可见供单测直连（V-1 范式）。
+     */
+    static HttpHeaders passThroughHeaders(HttpHeaders upstream) {
+        HttpHeaders out = new HttpHeaders();
+        String attemptRef = upstream == null ? null : upstream.getFirst(HEADER_TURN_ATTEMPT);
+        if (attemptRef != null && !attemptRef.isBlank()) {
+            out.set(HEADER_TURN_ATTEMPT, attemptRef);
+        }
+        return out;
     }
 
     /** 转发观测（Timer+[GatewayForward] 终态日志）——原 stream() doFinally 语义原样迁入 */

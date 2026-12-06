@@ -170,6 +170,29 @@ public final class StreamRouteSupport {
     }
 
     /**
+     * CX 实弹修正（2026-12-07）：全段降级判定——终答去掉段落标题行与降级占位后无任何正文。
+     * 实弹（模型服务欠费）：四路子代理调用全部失败，异常文本被 NodeOutputDegradeFilter 换成占位后，
+     * 终答仍是"四段占位"且被当作成功回答（SUCCESS/fallback=false），并追加"有效景点不足，建议更换城市"
+     * 的误导性软提示。包级可见=单测直连。
+     */
+    public static boolean isFullyDegraded(String answer) {
+        if (answer == null || answer.isBlank()
+                || !answer.contains(com.travel.domain.agent.support.DegradeMarkers.DEGRADED_PLACEHOLDER)) {
+            return false;
+        }
+        for (String rawLine : answer.split("\\R")) {
+            String line = rawLine.strip();
+            if (line.isEmpty()
+                    || line.contains(com.travel.domain.agent.support.DegradeMarkers.DEGRADED_PLACEHOLDER)
+                    || line.matches("【[^】]*】[：:]?")) {
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * CN-B4b：写回质量门软提示文案（覆盖率不足；CI-B4 disclose 样式——调用方追加到响应
      * 尾部）。过门=null。gate=null=回退面恒 null。
      */

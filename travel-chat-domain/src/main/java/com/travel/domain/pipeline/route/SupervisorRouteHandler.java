@@ -338,6 +338,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         String response = null;
         long aiTokens = 0;
         Long writtenItineraryId = null;
+        boolean modelOutage = false;
         if (cityPrecheckEnabled) {
             List<String> thinCities = cityCorpusCache.thinCitiesIn(composed);
             if (!thinCities.isEmpty()) {
@@ -387,9 +388,11 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                             result.routePlanJson(), result.budgetJson()));
             response = post.answer();
             writtenItineraryId = post.writtenItineraryId();
+            modelOutage = post.fallback();
         }
         response = scanOutput(response, "compose-exit"); // CL-B1：最终响应组装后单点扫描（CO-C7：redact 态返回脱敏文本）
-        return new ChatRoutingStep.RouteResult(response, aiTokens, false, writtenItineraryId);
+        return new ChatRoutingStep.RouteResult(response, aiTokens, modelOutage, writtenItineraryId,
+                modelOutage ? com.travel.domain.agent.support.DegradeMarkers.DEGRADED_REASON_MODEL : null);
     }
 
     @Override
@@ -465,8 +468,10 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                         () -> writebackIfEnabled(intent, userId, sessionId, composed,
                                 r.routePlanJson(), r.budgetJson()));
                 String annotatedAnswer = scanOutput(post.answer(), "compose-exit-stream"); // CL-B1：流式最终全文组装后扫描（CO-C7：redact 态返回脱敏文本）
+                // CX 实弹修正（2026-12-07）：全段降级=兜底（幂等 FAILED + done.fallbackReason），与图流自带兜底取或
                 return new ChatRoutingStep.StreamRouteResult(annotatedAnswer, r.totalTokens(),
-                        r.fallback(), true, post.writtenItineraryId());
+                        r.fallback() || post.fallback(), true, post.writtenItineraryId(),
+                        post.fallback() ? com.travel.domain.agent.support.DegradeMarkers.DEGRADED_REASON_MODEL : null);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new TurnInterruptedException("轮次已中断");

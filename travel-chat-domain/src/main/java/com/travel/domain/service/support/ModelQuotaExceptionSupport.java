@@ -55,6 +55,10 @@ public final class ModelQuotaExceptionSupport {
             return false;
         }
         String m = String.valueOf(nae.getMessage());
+        if (m.startsWith("400")) {
+            // CX 实弹修正（2026-12-07）：供应商欠费形态（400+Arrearage）只进额度类；不可用否定式不扩面
+            return quotaMode && isQuotaLike(400, m);
+        }
         if (!m.startsWith("403")) {
             return false;
         }
@@ -108,7 +112,20 @@ public final class ModelQuotaExceptionSupport {
         // 判定已移交 isRateLimited——本方法体禁再现限流状态码字面量（arch-check E-111
         // 方法体级守卫执法面，违者 FAIL）。
         String lower = body == null ? "" : body.toLowerCase();
+        if (isProviderArrearage(status, lower)) {
+            return true;
+        }
         return status == 403 && quotaWords.stream().anyMatch(lower::contains);
+    }
+
+    /** CX 实弹修正（2026-12-07）：DashScope 账号欠费形态=HTTP 400 + 错误体 code "Arrearage"（官方文档锚
+     *  error-code#overdue-payment）——既有额度类只认 403+quota/arrears 词形，实弹欠费被吞成"稍后重试"
+     *  通用兜底（用户面误导：须充值才恢复）。码字面+文档锚双特征防误收普通 400；与 403 额度类同一用户面
+     *  （40303 文案自带"充值"指引）。包级可见=单测直连。 */
+    static boolean isProviderArrearage(int status, String lowerBody) {
+        return status == 400 && lowerBody != null
+                && lowerBody.contains("\"code\":\"arrearage\"")
+                && lowerBody.contains("error-code#overdue-payment");
     }
 
     /**

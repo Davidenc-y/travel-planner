@@ -206,21 +206,17 @@ public class ChatIntentClassifier {
             }
         }
         // CM-B1a：意图硬路由有序规则表（数据驱动泛化；首元素 name-query=CK-A1 语义逐字节
-        // 迁移）。按序遍历：命中 words 且未命中 guard-words → 返回该 intent（位置不变=
+        // 迁移）。按序遍历：命中 words ∪ patterns 且未命中 guard-words → 返回该 intent（位置不变=
         // intents 词表后、约束触发与 AL-1 规划启发前；RecallRouteHandler=行程回顾语义，
         // 目标组必须是 FUNCTIONAL 的既有约束由 yml intent 值承载）。
+        // CX 实弹修正（2026-12-07）：规则只配了正则、没配 words 时同样生效（原判空直接跳过）。
         java.util.List<ChatWordLists.HardRoute> hardRoutes = wordLists.getHardRoutes();
         if (hardRoutes != null) {
             for (ChatWordLists.HardRoute route : hardRoutes) {
-                if (route == null || route.getWords() == null || route.getWords().isEmpty()
-                        || route.getIntent() == null) {
+                if (route == null || route.getIntent() == null) {
                     continue;
                 }
-                if (!containsAny(q, route.getWords().toArray(new String[0]))) {
-                    continue;
-                }
-                if (route.getGuardWords() != null && !route.getGuardWords().isEmpty()
-                        && containsAny(q, route.getGuardWords().toArray(new String[0]))) {
+                if (!route.matches(q) || route.guarded(q)) {
                     continue;
                 }
                 return route.getIntent();

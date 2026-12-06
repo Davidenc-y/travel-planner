@@ -54,6 +54,38 @@ public final class DegradeMarkers {
             "该部分内容暂时不可用，已跳过。",
             "抱歉，处理您的请求时出现错误，请稍后重试。");
 
+    /** CX 实弹修正（2026-12-07）：模型调用失败降级的 trace 原因码（TraceAspect → DEGRADED:MODEL_UNAVAILABLE）。 */
+    public static final String DEGRADED_REASON_MODEL = "MODEL_UNAVAILABLE";
+
+    /**
+     * CX 实弹修正（2026-12-07）：把本轮 trace 标成模型降级——段过滤替换发生处与全段降级出口共用。
+     * 已标过的原因不覆盖；TraceContext 不在=空操作（单测直构/离线调用面零影响）。
+     */
+    public static void markModelDegraded() {
+        if (com.agentic.framework.trace.core.TraceContext.active()
+                && com.agentic.framework.trace.core.TraceContext.current().degradedReason == null) {
+            com.agentic.framework.trace.core.TraceContext.current().degradedReason = DEGRADED_REASON_MODEL;
+        }
+    }
+
+    /** CX 实弹修正（2026-12-07）：供应商欠费特征码（段过滤在被吞的异常文本里识别到 400+Arrearage 时记录）。 */
+    public static final String MODEL_FAILURE_ARREARAGE = "ARREARAGE";
+
+    /** 本轮模型失败特征码：执行线程内"段过滤记录 → 后处理链消费"传递；带 requestId 防线程池串轮。 */
+    private static final ThreadLocal<String[]> MODEL_FAILURE = new ThreadLocal<>();
+
+    /** 记录本轮模型失败特征码（同线程；后写覆盖先写）。 */
+    public static void recordModelFailure(String code, String requestId) {
+        MODEL_FAILURE.set(new String[] {code, requestId});
+    }
+
+    /** 读取并清除本轮模型失败特征码；requestId 不匹配（线程池串轮/陈旧值）=null。 */
+    public static String consumeModelFailure(String requestId) {
+        String[] v = MODEL_FAILURE.get();
+        MODEL_FAILURE.remove();
+        return v != null && requestId != null && requestId.equals(v[1]) ? v[0] : null;
+    }
+
     private DegradeMarkers() {
     }
 }

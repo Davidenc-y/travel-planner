@@ -89,6 +89,13 @@ public class TraceAspect {
             // CW-F3（#137）：兜底从入参回填 userId/sessionId（防重试/早退路径跳过 ChatIntentStep 时 trace 身份为空）
             backfillOwnerFromArgs(holder, pjp.getArgs());
             Object result = pjp.proceed();
+            // CX 实弹修正（2026-12-07）：JSON 路径 COMPLETED 重放轮（零模型调用）不落 trace——与流式路径
+            // 对齐（流式重放在进入 runStream 前已短路，切点不触发=零 trace）；此前落一条 0 token/SUCCESS
+            // 空行污染看板轮次统计。标记由 ChatServiceImpl 重放分支写入路径
+            if (holder.path.size() == 2 && com.travel.domain.service.chat.ChatServiceImpl.REPLAY_PATH_MARK.equals(
+                    holder.path.get(1))) {
+                return result;
+            }
             holder.trace.setOutputLength(outputLengthOf(result));
             // M8-2：检索链路降级（如预检索失败返回 "[]"）时，成功响应标注 DEGRADED，
             // 让“知识库不可用但回答正常”的事件可观测（FAILED 会误伤用户面成功率）

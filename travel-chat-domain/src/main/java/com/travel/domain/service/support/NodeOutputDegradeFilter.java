@@ -56,12 +56,35 @@ public class NodeOutputDegradeFilter implements com.agentic.framework.core.conte
         // 维持现状走非围栏分支（BY-4f 边界，误伤反向面大于收益，附录 A 披露）。
         if (section.startsWith("```")) {
             int hits = countMatches(EXCEPTION_LINE, section) + countMatches(STACK_CHAIN_LINE, section);
-            return hits >= 2 ? DEGRADED_PLACEHOLDER : section;
+            if (hits < 2) {
+                return section;
+            }
+            noteModelFailure(section);
+            com.travel.domain.agent.support.DegradeMarkers.markModelDegraded();
+            return DEGRADED_PLACEHOLDER;
         }
         if (EXCEPTION_LINE.matcher(section).find()) {
+            // CX 实弹修正（2026-12-07）：替换发生=本轮有模型调用失败——trace 记 DEGRADED:MODEL_UNAVAILABLE
+            // （此前部分/全部子代理失败仍记 SUCCESS，看板成功率失真）
+            noteModelFailure(section);
+            com.travel.domain.agent.support.DegradeMarkers.markModelDegraded();
             return DEGRADED_PLACEHOLDER;
         }
         return section;
+    }
+
+    /** CX 实弹修正（2026-12-07）：被吞异常文本里识别到供应商欠费特征（400+Arrearage）→ 记入本轮失败特征码
+     *  （后处理链全段降级时据此上抛 40303，用户面得到"充值"指引）；无 trace 上下文=无从关联，不记。 */
+    private static void noteModelFailure(String section) {
+        if (!ModelQuotaExceptionSupport.isProviderArrearage(400, section.toLowerCase())) {
+            return;
+        }
+        if (!com.agentic.framework.trace.core.TraceContext.active()) {
+            return;
+        }
+        com.travel.domain.agent.support.DegradeMarkers.recordModelFailure(
+                com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_ARREARAGE,
+                com.agentic.framework.trace.core.TraceContext.current().requestId);
     }
 
     private static int countMatches(java.util.regex.Pattern pattern, String section) {

@@ -24,7 +24,11 @@ import java.util.function.UnaryOperator;
 @Slf4j
 final class SupervisorPostProcessor {
 
-    record PostResult(String answer, Long writtenItineraryId) {
+    /** fallback=true：终答是兜底文案（幂等登记 FAILED=同键重试重新执行，不重放兜底）。 */
+    record PostResult(String answer, Long writtenItineraryId, boolean fallback) {
+        PostResult(String answer, Long writtenItineraryId) {
+            this(answer, writtenItineraryId, false);
+        }
     }
 
     private final GroundingChecker groundingChecker;
@@ -59,6 +63,26 @@ final class SupervisorPostProcessor {
             UnaryOperator<String> conflictObserver,
             Runnable chunkWriter,
             Supplier<Long> writebackSupplier) {
+        // 0. CX 实弹修正（2026-12-07）：全段降级=模型服务不可用（实弹：模型欠费时四路子代理调用
+        //    全部失败，四段占位被当作成功回答，再被追加"有效景点不足，建议更换城市"的误导性提示）。
+        //    处置：终答=规划兜底文案、不写回、幂等登记 FAILED、trace 标 DEGRADED——不走下方质量门软提示。
+        if (StreamRouteSupport.isFullyDegraded(rawAnswer)) {
+            com.travel.domain.agent.support.DegradeMarkers.markModelDegraded();
+            // 欠费（供应商 400+Arrearage，段过滤已识别）=额度类：上抛 40303，用户面得到"充值/切换模型"的明确指引
+            String requestId = com.agentic.framework.trace.core.TraceContext.active()
+                    ? com.agentic.framework.trace.core.TraceContext.current().requestId : null;
+            if (com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_ARREARAGE.equals(
+                    com.travel.domain.agent.support.DegradeMarkers.consumeModelFailure(requestId))) {
+                log.warn("[ChatRouting][model-outage] 全段降级且命中供应商欠费特征，上抛额度不足: sessionId={}", sessionId);
+                throw new com.travel.common.exception.BusinessException(
+                        com.travel.common.exception.ErrorCode.MODEL_QUOTA_EXCEEDED.code(),
+                        com.travel.common.exception.ErrorCode.MODEL_QUOTA_EXCEEDED.message());
+            }
+            log.warn("[ChatRouting][model-outage] 全段降级：模型服务不可用，按规划兜底处理: sessionId={}", sessionId);
+            think.accept("writeback", "行程未写回（模型服务不可用）");
+            return new PostResult(
+                    com.travel.domain.agent.support.DegradeMarkers.PLANNING_FALLBACK, null, true);
+        }
         // 1. 引用校验 + 未命中标注 + 幻觉计数
         String answer = StreamRouteSupport.annotateGroundingWithCount(
                 groundingChecker, composed, rawAnswer, ragQualityCounters);

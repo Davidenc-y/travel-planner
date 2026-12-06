@@ -121,13 +121,43 @@ public class ChatWordLists {
      *  空=全部硬路由关闭（合法态，非 fail-fast）。 */
     private List<HardRoute> hardRoutes = new ArrayList<>();
 
-    /** CM-B1a：硬路由规则（name=观测名；intent=命中返回值；guard-words=守卫词命中则跳过交 LLM）。 */
+    /** CM-B1a：硬路由规则（name=观测名；intent=命中返回值；guard-words=守卫词命中则跳过交 LLM）。
+     *  patterns=正则命中面（CX 实弹修正 2026-12-07：词表只能逐条枚举，"有/有哪些 + 修饰语 + 景点"这类
+     *  开放句式漏一条就落规划并真的建行程；正则面与 words 取或，守卫词不变）。 */
     @Data
     public static class HardRoute {
         private String name;
         private ChatIntent intent;
         private List<String> words = new ArrayList<>();
         private List<String> guardWords = new ArrayList<>();
+        private List<String> patterns = new ArrayList<>();
+        /** 编译产物（validate 时生成；热更整体换表=随新实例重建）。 */
+        private transient volatile List<Pattern> compiledPatterns = List.of();
+
+        public boolean matches(String q) {
+            if (q == null || q.isEmpty()) {
+                return false;
+            }
+            if (words != null && !words.isEmpty() && com.travel.common.util.AgentOutputUtils.containsAny(
+                    q, words.toArray(new String[0]))) {
+                return true;
+            }
+            List<Pattern> cps = compiledPatterns;
+            if (cps == null) {
+                return false;
+            }
+            for (Pattern p : cps) {
+                if (p.matcher(q).find()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public boolean guarded(String q) {
+            return q != null && guardWords != null && !guardWords.isEmpty()
+                    && com.travel.common.util.AgentOutputUtils.containsAny(q, guardWords.toArray(new String[0]));
+        }
     }
 
     @Data
@@ -241,6 +271,22 @@ public class ChatWordLists {
         // CM-B1a：hard-routes 有序表允许为空（空=全部硬路由关闭=合法态，非 fail-fast）
         if (hardRoutes == null) {
             hardRoutes = new ArrayList<>();
+        }
+        // 硬路由正则面：启动期编译（非法正则 fail-fast 并点名规则——配置错误不留到运行期）
+        for (HardRoute hr : hardRoutes) {
+            if (hr == null) {
+                throw new IllegalStateException("travel.chat.word-lists.hard-routes 含 null 规则");
+            }
+            List<Pattern> cps = new ArrayList<>();
+            for (String rx : hr.getPatterns() == null ? List.<String>of() : hr.getPatterns()) {
+                try {
+                    cps.add(Pattern.compile(rx));
+                } catch (Exception e) {
+                    throw new IllegalStateException(
+                            "travel.chat.word-lists.hard-routes[" + hr.getName() + "].patterns 非法正则", e);
+                }
+            }
+            hr.setCompiledPatterns(List.copyOf(cps));
         }
 
         // 意图词跨组重复：语义提示（不阻断——优先级靠前的意图生效是既有语义）
