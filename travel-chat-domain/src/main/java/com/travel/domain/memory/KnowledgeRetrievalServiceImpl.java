@@ -206,6 +206,17 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                     log.info("[StructQueryGate] filter_then_rank_empty（既有链无候选）→ 回退 REPLACE");
                     return renderEnforced(fallbackReplace);
                 }
+                // CX 实弹修正（2026-12-07）：非 200 应答体（Sentinel 阻断/Feign 降级工厂的 50301）=knowledge
+                // 不可用，不是"检索成功 0 条"。原并入下面的空结果分支：标 knowledge_empty 并注入拒答指引
+                // （话术称知识库无相关内容）；2026-12-07 十路并发 9/10 被熔断拦截却只见"检索为空"判例。
+                // 改与 feign 异常分支同款（瞬时故障策略：reason=knowledge_feign_fail）。
+                if (resp == null || resp.getCode() != com.travel.common.result.R.CODE_OK) {
+                    log.warn("[KnowledgeRetrieval] knowledge 不可用（非 200 应答体）: code={}, query={}",
+                            resp == null ? null : resp.getCode(), com.travel.common.util.LogHash.of(query));
+                    markDegraded(KnowledgeDegradationPolicy.TRANSIENT.degradedReason(), query);
+                    ragQualityCounters.recordDegraded();
+                    return KnowledgeDegradationPolicy.TRANSIENT.transientNote(failureNoteEnabled);
+                }
                 log.warn("[KnowledgeRetrieval] 检索为空: query={}", com.travel.common.util.LogHash.of(query));   // CX-B6（S-15）
                 // AK-4b：降级字面量/话术收口至策略对象（reason/模板逐字等价，P0⑲ 挂接层）
                 markDegraded(KnowledgeDegradationPolicy.EMPTY.degradedReason(), query);

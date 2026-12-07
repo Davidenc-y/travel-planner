@@ -184,6 +184,12 @@ public class SummaryAssembler {
                 messages = filterDetourTurns(messages,
                         content -> { var f = detourFilterPortProvider == null ? null : detourFilterPortProvider.getIfAvailable();
                                 return f != null && f.shouldFilter(content); });
+                // CX 实弹修正（2026-12-07）：整段会话都是 DETOUR 轮 → 过滤后为空。原先仍对空输入调模型生成摘要，
+                // 随后对空列表取 lastMessageId 抛 IndexOutOfBounds（启动补偿每次重试都再失败）。改与空会话同款：
+                // 无需收口，返回 true（调用方落空串标记，不再重扫）。
+                if (messages.isEmpty()) {
+                    return true;
+                }
             }
             String fullText = buildFullText(messages, props.getSummaryMaxChars());
             // CA-3b：收口摘要生成+保真校验循环同样收敛框架骨架（语义逐字节等价；

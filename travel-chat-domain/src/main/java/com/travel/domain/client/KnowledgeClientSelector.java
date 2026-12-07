@@ -81,6 +81,7 @@ public class KnowledgeClientSelector {
             return r;
         } catch (com.alibaba.csp.sentinel.slots.block.BlockException be) {
             DegradationRecorder.shared().record("knowledge_feign_fallback");
+            noteBlocked(name, be);
             return fallback.get();
         } catch (Throwable t) {
             if (e != null) {
@@ -93,6 +94,63 @@ public class KnowledgeClientSelector {
                 e.exit();
             }
         }
+    }
+
+    /** 阻断日志限频窗口（CX 实弹修正 2026-12-07）。 */
+    private static final long BLOCK_LOG_INTERVAL_MS = 10_000L;
+    private static final java.util.concurrent.ConcurrentMap<String, BlockLogState> BLOCK_LOG_STATE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    static final class BlockLogState {
+        long lastLogMillis;
+        int suppressed;
+    }
+
+    /**
+     * CX 实弹修正（2026-12-07）：Sentinel 阻断（熔断/限流）→ 快速失败体原先零日志，调用方只见"检索为空"
+     * （十路并发 9/10 检索被慢调用熔断拦截、应用日志无痕判例）。按资源名限频：窗口内首条立即出，
+     * 其余只计数并在下一条上带出。包级可见=单测直连；返回=本次是否出了日志。
+     */
+    static boolean noteBlocked(String name, com.alibaba.csp.sentinel.slots.block.BlockException be) {
+        BlockLogState st = BLOCK_LOG_STATE.computeIfAbsent(name, k -> new BlockLogState());
+        int suppressed;
+        synchronized (st) {
+            long now = System.currentTimeMillis();
+            if (now - st.lastLogMillis < BLOCK_LOG_INTERVAL_MS) {
+                st.suppressed++;
+                return false;
+            }
+            suppressed = st.suppressed;
+            st.suppressed = 0;
+            st.lastLogMillis = now;
+        }
+        log.warn("[KnowledgeSelector] Sentinel 阻断→快速失败体(50301): resource={}, cause={}, rule={}, suppressed_in_last_window={}",
+                name, className(be.getClass()), ruleBrief(be), suppressed);
+        return true;
+    }
+
+    /** 类名（匿名子类的 simpleName 为空 → 取最近的具名父类）。 */
+    static String className(Class<?> c) {
+        while (c != null && c.getSimpleName().isEmpty()) {
+            c = c.getSuperclass();
+        }
+        return c == null ? "?" : c.getSimpleName();
+    }
+
+    /** 熔断规则摘要（grade 0=慢调用比例/1=异常比例；非熔断阻断="-"）。 */
+    static String ruleBrief(com.alibaba.csp.sentinel.slots.block.BlockException be) {
+        if (be instanceof com.alibaba.csp.sentinel.slots.block.degrade.DegradeException de && de.getRule() != null) {
+            double count = de.getRule().getCount();
+            return "grade=" + de.getRule().getGrade() + ",count="
+                    + (count == Math.rint(count) ? String.valueOf((long) count) : String.valueOf(count))
+                    + ",timeWindow=" + de.getRule().getTimeWindow();
+        }
+        return "-";
+    }
+
+    /** 单测用：清空限频状态。 */
+    static void resetBlockLogState() {
+        BLOCK_LOG_STATE.clear();
     }
 
     /**
