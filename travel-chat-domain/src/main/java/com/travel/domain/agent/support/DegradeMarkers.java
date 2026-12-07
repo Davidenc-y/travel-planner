@@ -68,14 +68,34 @@ public final class DegradeMarkers {
         }
     }
 
-    /** CX 实弹修正（2026-12-07）：供应商欠费特征码（段过滤在被吞的异常文本里识别到 400+Arrearage 时记录）。 */
+    /** CX 实弹修正（2026-12-07）：本轮模型失败特征码——段过滤在被吞的异常文本里识别后记录，后处理链全段降级时据此
+     *  上抛对应的业务码。供应商欠费（400+Arrearage）→40303；预算窗用尽（LLMBudgetExceededException）→40309；
+     *  供应商限流（429/Throttling）→40301。 */
     public static final String MODEL_FAILURE_ARREARAGE = "ARREARAGE";
+    public static final String MODEL_FAILURE_BUDGET = "BUDGET_EXCEEDED";
+    public static final String MODEL_FAILURE_RATE_LIMITED = "RATE_LIMITED";
 
     /** 本轮模型失败特征码：执行线程内"段过滤记录 → 后处理链消费"传递；带 requestId 防线程池串轮。 */
     private static final ThreadLocal<String[]> MODEL_FAILURE = new ThreadLocal<>();
 
-    /** 记录本轮模型失败特征码（同线程；后写覆盖先写）。 */
+    /** 优先级：欠费 > 预算用尽 > 限流（多段同时失败时保留最具体、最可行动的原因）；未知码最低。 */
+    static int failureRank(String code) {
+        if (MODEL_FAILURE_ARREARAGE.equals(code)) {
+            return 3;
+        }
+        if (MODEL_FAILURE_BUDGET.equals(code)) {
+            return 2;
+        }
+        return MODEL_FAILURE_RATE_LIMITED.equals(code) ? 1 : 0;
+    }
+
+    /** 记录本轮模型失败特征码（同线程；同一轮内高优先级不被低优先级覆盖）。 */
     public static void recordModelFailure(String code, String requestId) {
+        String[] prev = MODEL_FAILURE.get();
+        if (prev != null && requestId != null && requestId.equals(prev[1])
+                && failureRank(prev[0]) > failureRank(code)) {
+            return;
+        }
         MODEL_FAILURE.set(new String[] {code, requestId});
     }
 

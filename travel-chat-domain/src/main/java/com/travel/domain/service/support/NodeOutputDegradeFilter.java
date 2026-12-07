@@ -76,15 +76,31 @@ public class NodeOutputDegradeFilter implements com.agentic.framework.core.conte
     /** CX 实弹修正（2026-12-07）：被吞异常文本里识别到供应商欠费特征（400+Arrearage）→ 记入本轮失败特征码
      *  （后处理链全段降级时据此上抛 40303，用户面得到"充值"指引）；无 trace 上下文=无从关联，不记。 */
     private static void noteModelFailure(String section) {
-        if (!ModelQuotaExceptionSupport.isProviderArrearage(400, section.toLowerCase())) {
-            return;
-        }
-        if (!com.agentic.framework.trace.core.TraceContext.active()) {
+        String code = modelFailureCode(section);
+        if (code == null || !com.agentic.framework.trace.core.TraceContext.active()) {
             return;
         }
         com.travel.domain.agent.support.DegradeMarkers.recordModelFailure(
-                com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_ARREARAGE,
-                com.agentic.framework.trace.core.TraceContext.current().requestId);
+                code, com.agentic.framework.trace.core.TraceContext.current().requestId);
+    }
+
+    /** CX 实弹修正（2026-12-07）：被吞的模型调用异常文本 → 失败特征码（欠费 / 预算窗用尽 / 供应商限流）；
+     *  都不是=null。包级可见=单测直连。 */
+    static String modelFailureCode(String section) {
+        if (section == null || section.isBlank()) {
+            return null;
+        }
+        String lower = section.toLowerCase();
+        if (ModelQuotaExceptionSupport.isProviderArrearage(400, lower)) {
+            return com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_ARREARAGE;
+        }
+        if (lower.contains("llmbudgetexceededexception") || lower.contains("token budget exceeded")) {
+            return com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_BUDGET;
+        }
+        if (lower.contains("throttling") || lower.contains("too many requests") || lower.contains("429 - ")) {
+            return com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_RATE_LIMITED;
+        }
+        return null;
     }
 
     private static int countMatches(java.util.regex.Pattern pattern, String section) {

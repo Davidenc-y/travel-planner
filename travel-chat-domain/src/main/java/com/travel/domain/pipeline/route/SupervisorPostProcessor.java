@@ -24,6 +24,27 @@ import java.util.function.UnaryOperator;
 @Slf4j
 final class SupervisorPostProcessor {
 
+    /** CX 实弹修正（2026-12-07）：失败特征码 → 业务异常（null=原因未知，走通用兜底）。
+     *  预算窗用尽的消息与 ModelQuotaExceptionSupport.rethrowIfBudgetExceeded 同文案。 */
+    static com.travel.common.exception.BusinessException modelFailureException(String failureCode) {
+        if (com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_ARREARAGE.equals(failureCode)) {
+            return new com.travel.common.exception.BusinessException(
+                    com.travel.common.exception.ErrorCode.MODEL_QUOTA_EXCEEDED.code(),
+                    com.travel.common.exception.ErrorCode.MODEL_QUOTA_EXCEEDED.message());
+        }
+        if (com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_BUDGET.equals(failureCode)) {
+            return new com.travel.common.exception.BusinessException(
+                    com.travel.common.exception.ErrorCode.USAGE_LIMIT_EXCEEDED.code(),
+                    "模型用量已达本时段服务上限，请稍后再试");
+        }
+        if (com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_RATE_LIMITED.equals(failureCode)) {
+            return new com.travel.common.exception.BusinessException(
+                    com.travel.common.exception.ErrorCode.RATE_LIMITED.code(),
+                    com.travel.common.exception.ErrorCode.RATE_LIMITED.message());
+        }
+        return null;
+    }
+
     /** fallback=true：终答是兜底文案（幂等登记 FAILED=同键重试重新执行，不重放兜底）。 */
     record PostResult(String answer, Long writtenItineraryId, boolean fallback) {
         PostResult(String answer, Long writtenItineraryId) {
@@ -68,15 +89,16 @@ final class SupervisorPostProcessor {
         //    处置：终答=规划兜底文案、不写回、幂等登记 FAILED、trace 标 DEGRADED——不走下方质量门软提示。
         if (StreamRouteSupport.isFullyDegraded(rawAnswer)) {
             com.travel.domain.agent.support.DegradeMarkers.markModelDegraded();
-            // 欠费（供应商 400+Arrearage，段过滤已识别）=额度类：上抛 40303，用户面得到"充值/切换模型"的明确指引
+            // 失败原因可知时上抛对应业务码（用户得到可行动的指引，而不是"处理请求时出现错误"）：
+            // 欠费（400+Arrearage）→40303；预算窗用尽→40309；供应商限流→40301。段过滤已识别并记录。
             String requestId = com.agentic.framework.trace.core.TraceContext.active()
                     ? com.agentic.framework.trace.core.TraceContext.current().requestId : null;
-            if (com.travel.domain.agent.support.DegradeMarkers.MODEL_FAILURE_ARREARAGE.equals(
-                    com.travel.domain.agent.support.DegradeMarkers.consumeModelFailure(requestId))) {
-                log.warn("[ChatRouting][model-outage] 全段降级且命中供应商欠费特征，上抛额度不足: sessionId={}", sessionId);
-                throw new com.travel.common.exception.BusinessException(
-                        com.travel.common.exception.ErrorCode.MODEL_QUOTA_EXCEEDED.code(),
-                        com.travel.common.exception.ErrorCode.MODEL_QUOTA_EXCEEDED.message());
+            com.travel.common.exception.BusinessException specific = modelFailureException(
+                    com.travel.domain.agent.support.DegradeMarkers.consumeModelFailure(requestId));
+            if (specific != null) {
+                log.warn("[ChatRouting][model-outage] 全段降级且命中已知模型失败特征，上抛 code={}: sessionId={}",
+                        specific.getCode(), sessionId);
+                throw specific;
             }
             log.warn("[ChatRouting][model-outage] 全段降级：模型服务不可用，按规划兜底处理: sessionId={}", sessionId);
             think.accept("writeback", "行程未写回（模型服务不可用）");
