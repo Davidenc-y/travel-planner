@@ -5,6 +5,7 @@ import com.travel.domain.memory.longterm.ProfileToolProvider;
 import com.travel.domain.trace.TraceAspect;
 
 import com.travel.planning.service.itinerary.ItineraryService;
+import com.travel.planning.workflow.SnapshotNodeWrapper;
 
 import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
@@ -80,7 +81,12 @@ public class ItineraryGraphExecutor {
         try {
             // F64/B2：把 userId 写入 RunnableConfig.metadata，供画像工具从 ToolContext 读取
             Object uid = initialState.get("userId");
+            // 2026-12-07 实弹修正（F51 同款，行程图）：每次调用使用唯一 threadId，父图检查点按调用隔离。
+            // 否则父图默认 MemorySaver + 默认 threadId 会跨调用复用上一轮子 Agent 输出——第二次起的 /generate
+            // 四个子代理全部被 DedupSubAgentHook 短路，拿到的是上一次请求的偏好/景点/路线/预算
+            //（判例：成都、南京的行程里全是杭州景点，且跨用户复用）。
             RunnableConfig.Builder configBuilder = RunnableConfig.builder()
+                    .threadId("itinerary_" + threadKey(initialState, requestId))
                     .addMetadata(com.travel.domain.memory.longterm.ProfileToolProvider.USER_ID_METADATA_KEY,
                             uid == null ? 0L : uid)
                     // M6-51：AgentLlmNode 默认按 metadata("_stream_") 走流式（输出 Flux），
@@ -143,6 +149,18 @@ public class ItineraryGraphExecutor {
                         requestId, usage[0], usage[1], usage[2]);
             }
         }
+    }
+
+    /**
+     * 检查点隔离键：任务 id（便于排查）+ 本次调用唯一部分（requestId，没有则随机）。
+     * 必须每次调用唯一而不是每任务唯一——同一任务的首次生成与续跑若共用 threadId，续跑会撞上上一次失败运行
+     * 留下的检查点（2026-12-07 实弹判例：续跑四个子代理被短路、仍以异常文本被结构守卫拒绝）。
+     */
+    private static String threadKey(Map<String, Object> initialState, String requestId) {
+        Object taskId = initialState == null ? null : initialState.get(SnapshotNodeWrapper.TASK_ID_KEY);
+        String invocation = requestId != null && !requestId.isBlank()
+                ? requestId : java.util.UUID.randomUUID().toString();
+        return taskId != null ? taskId + "_" + invocation : invocation;
     }
 
     /**

@@ -136,6 +136,13 @@ public class ItineraryResumeCoordinator {
                     workflowBuilder.buildWorkflow(resumeFrom), initialState);
             String itineraryJson = finalState.value("itinerary", "").toString();
             String mindmapJson = finalState.value("mindmap", "").toString();
+            // 2026-12-07 实弹修正：产物结构守卫（与首次生成同款）——异常文本/空壳不得标 GENERATED
+            String outputReject = com.travel.planning.workflow.ItineraryOutputGuard.rejectReason(itineraryJson);
+            if (outputReject != null) {
+                log.warn("续跑产物未通过结构守卫，按失败处理: taskId={}, itineraryLen={}",
+                        task.getId(), itineraryJson.length());
+                throw new ItineraryGenerationException(outputReject);
+            }
             BigDecimal estimatedCost = dtoAssembler.estimatedCostFrom(itineraryJson);
             String finalMindmap = mindmapJson;
             if (finalMindmap == null || finalMindmap.isBlank()) {
@@ -226,9 +233,9 @@ public class ItineraryResumeCoordinator {
         }
         Map<String, String> clean = new LinkedHashMap<>();
         snapshots.forEach((node, payload) -> {
-            if (payload != null && !payload.isBlank()
-                    && !payload.startsWith("Flux")
-                    && !payload.startsWith("com.alibaba.")) {
+            // 2026-12-07 实弹修正：异常文本/降级占位的"产物"不算已完成节点（否则续跑从整合节点起步，
+            // 注入的仍是异常文本 → 被结构守卫拒绝 → 永远续不上）；全部降级=回落整图重跑
+            if (!com.travel.planning.workflow.ItineraryOutputGuard.isDegradedSection(payload)) {
                 clean.put(node, payload);
             }
         });

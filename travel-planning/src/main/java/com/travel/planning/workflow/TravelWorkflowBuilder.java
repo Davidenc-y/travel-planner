@@ -574,6 +574,9 @@ public class TravelWorkflowBuilder {
             Map<String, Object> result = new HashMap<>();
             result.put("retryCount", next);
             // M13-3：预算超支回退必须清空下游 outputKey，否则派发去重 Hook 会短路重跑
+            // 2026-12-07 实弹修正：attractions 也要清——回退目标就是 attraction_filter，它的 outputKey 不清则被
+            // DedupSubAgentHook 直接短路（全新检查点下子代理零输出，框架取 messages 末元素时数组越界）→ 生成失败。
+            result.put("attractions", OverAllState.MARK_FOR_REMOVAL);
             result.put("candidates", OverAllState.MARK_FOR_REMOVAL);
             result.put("routePlan", OverAllState.MARK_FOR_REMOVAL);
             result.put("budgetEstimate", OverAllState.MARK_FOR_REMOVAL);

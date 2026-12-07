@@ -36,7 +36,9 @@ public final class SnapshotStateNode {
                 Object value = state == null ? null : state.value(stateKey).orElse(null);
                 String payload = SnapshotNodeWrapper.normalizeText(
                         SnapshotNodeWrapper.textOf(value));
-                if (taskId != null && payload != null) {
+                // 2026-12-07 实弹修正：降级产物不落快照（否则续跑会把它当已完成节点）
+                if (taskId != null && payload != null
+                        && !ItineraryOutputGuard.isDegradedSection(payload)) {
                     snapshotPort.writeAsync(taskId, nodeName, payload);
                 }
             } catch (Exception e) {

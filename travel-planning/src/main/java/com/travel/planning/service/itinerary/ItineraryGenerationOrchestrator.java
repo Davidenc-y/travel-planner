@@ -196,6 +196,14 @@ public class ItineraryGenerationOrchestrator {
             OverAllState finalState = graphExecutor.execute(graph, initialState);
             String itineraryJson = finalState.value("itinerary", "").toString();
             String mindmapJson = finalState.value("mindmap", "").toString();
+            // 2026-12-07 实弹修正：产物结构守卫——子代理输出为异常文本/空壳（预算用尽、供应商限流）时不得落库为
+            // GENERATED；按生成失败处理（状态机标 FAILED、可续跑）。聊天路径第一轮已有同款"全段降级=失败"口径。
+            String outputReject = com.travel.planning.workflow.ItineraryOutputGuard.rejectReason(itineraryJson);
+            if (outputReject != null) {
+                log.warn("行程产物未通过结构守卫，按生成失败处理: destination={}, itineraryLen={}",
+                        req.getDestination(), itineraryJson.length());
+                throw new ItineraryGenerationException(outputReject);
+            }
             long cost = System.currentTimeMillis() - start;
             log.info("工作流执行完成: 耗时={}ms, itineraryLen={}, mindmapLen={}",
                     cost, itineraryJson.length(), mindmapJson.length());
