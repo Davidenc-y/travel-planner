@@ -80,6 +80,16 @@ public class GuardVocabRefreshListener {
                 com.agentic.framework.core.content.GuardProperties live = liveProps.getIfAvailable();
                 if (live != null) {
                     live.applySwitchesFrom(fresh);
+                    // 2026-12-07 实弹修正：词族也要拷进常驻 bean——输出扫描 Sanitizer 持有的是常驻 bean 并逐调用读词族，
+                    // 只拷开关时词表热更后输入守卫已生效、输出面仍用启动时的词表（直到重启）。
+                    com.agentic.framework.core.content.GuardProperties.VocabFamilies lv = live.getVocabFamilies();
+                    com.agentic.framework.core.content.GuardProperties.VocabFamilies fv = fresh.getVocabFamilies();
+                    lv.setEnabled(fv.isEnabled());
+                    lv.setMultilingualWarn(fv.getMultilingualWarn());
+                    lv.setDelimiterTemplateWarn(fv.getDelimiterTemplateWarn());
+                    lv.setIndirectTriggerBlock(fv.getIndirectTriggerBlock());
+                    lv.setExfiltrationBlock(fv.getExfiltrationBlock());
+                    lv.setFamilyPairs(fv.getFamilyPairs());
                 }
                 GuardDomainConfig.applyVariantFolders(fresh, variantFolders);
                 // CV 审计修复（H8b① 规格缺陷）：两类各读自身的构造键——
