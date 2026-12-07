@@ -113,6 +113,10 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
                     ? cancellationRegistry.reserveRef(request.clientMessageId(), r)
                     : cancellationRegistry.reserve(request.clientMessageId());
             sink.onCancel(() -> cancellationRegistry.cancelByRef(attemptRef));
+            // 2026-12-07 实弹修正：直播分块与重放分块同边界（原先按每个模型增量各自分块，首轮流 10+ 个事件而
+            // 重放只有 4 个——客户端拿直播事件 id 续读时切点对不上）。累积文本能切出下一块时才发射当前块。
+            final AlignedLiveChunker liveChunks = new AlignedLiveChunker(props.getChunkMaxChars(),
+                    chunk -> sink.next(StreamEvent.token(meta, chunk, String.valueOf(tokenSeq.incrementAndGet()))));
             try {
                 ChatStreamExecutor.ChatStreamResult result = executor.runStream(prepared,
                         new ChatProgressListener() {
@@ -123,25 +127,15 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
 
                             @Override
                             public void onToken(String text) {
-                                if (text == null || text.isEmpty()) {
-                                    return;
-                                }
-                                for (String chunk : StreamingChunker.chunk(
-                                        text, props.getChunkMaxChars())) {
-                                    sink.next(StreamEvent.token(meta, chunk,
-                                            String.valueOf(tokenSeq.incrementAndGet())));
-                                }
+                                liveChunks.accept(text);
                             }
 
                             @Override
                             public void onResponse(String response) {
-                                for (String chunk : StreamingChunker.chunk(
-                                        response, props.getChunkMaxChars())) {
-                                    sink.next(StreamEvent.token(meta, chunk,
-                                            String.valueOf(tokenSeq.incrementAndGet())));
-                                }
+                                liveChunks.accept(response);
                             }
                         });
+                liveChunks.flushTail();
                 Map<String, Object> done = new LinkedHashMap<>();
                 done.put("sessionId", request.sessionId());
                 done.put("messageId", result.assistantMessageId());
@@ -178,6 +172,47 @@ public class ChatStreamServiceImpl extends AbstractStreamingPipeline implements 
             }
         }, reactor.core.publisher.FluxSink.OverflowStrategy.BUFFER)
                 .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * 2026-12-07 实弹修正：直播分块与重放分块同边界。贪心分块器（句子结束符优先、定长兜底）从左到右切分，
+     * 一块的边界只取决于它前面的文本——所以"累积文本已经能切出下一块"时，当前块的边界就已经确定；
+     * 此刻发射它与对最终全文做一次分块得到的同一块逐字相等。最后一块在收尾时发射。
+     */
+    static final class AlignedLiveChunker {
+        private final StringBuilder buf = new StringBuilder();
+        private final int maxChars;
+        private final java.util.function.Consumer<String> emit;
+        /** 已发射的字符数 = 最后一个已发射块的结束下标 = 下一个待发射块的起始下标。 */
+        private int emitted;
+
+        AlignedLiveChunker(int maxChars, java.util.function.Consumer<String> emit) {
+            this.maxChars = maxChars;
+            this.emit = emit;
+        }
+
+        void accept(String delta) {
+            if (delta == null || delta.isEmpty()) {
+                return;
+            }
+            buf.append(delta);
+            List<String> chunks = StreamingChunker.chunk(buf.toString(), maxChars);
+            int offset = 0;
+            for (int i = 0; i < chunks.size() - 1; i++) {   // 最后一块仍可能增长，先不发射
+                if (offset >= emitted) {
+                    emit.accept(chunks.get(i));
+                    emitted = offset + chunks.get(i).length();
+                }
+                offset += chunks.get(i).length();
+            }
+        }
+
+        void flushTail() {
+            if (buf.length() > emitted) {
+                emit.accept(buf.substring(emitted));
+                emitted = buf.length();
+            }
+        }
     }
 
     /**

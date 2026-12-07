@@ -48,6 +48,8 @@ public class PlanningStreamClient {
     static final String HEADER_REQUEST_ID = "X-Request-Id";
     /** CV-A5（E-188）：轮次尝试引用头名（planning 响应头 → 网关 → 断连转发 DELETE 同名回传）。 */
     static final String HEADER_TURN_ATTEMPT = "X-Turn-Attempt";
+    /** CX 实弹修正（2026-12-07）：断线续读——客户端的 Last-Event-ID 须转给 planning（同键重放时只回后续事件）。 */
+    static final String HEADER_LAST_EVENT_ID = "Last-Event-ID";
     static final String STREAM_URI = "/api/v1/chat/sessions/{sessionId}/messages/stream";
 
     private final WebClient webClient;
@@ -117,10 +119,20 @@ public class PlanningStreamClient {
     public Mono<ResponseEntity<Flux<DataBuffer>>> stream(String sessionId, String rawBody,
                                                           String userAuthorization, String clientRequestId,
                                                           String clientAccept) {
+        return stream(sessionId, rawBody, userAuthorization, clientRequestId, clientAccept, null);
+    }
+
+    /**
+     * CX 实弹修正（2026-12-07）：带客户端 Last-Event-ID 的转发。此前网关在 POST 上不转发该头——页面断线重连时
+     * 虽然带了 Last-Event-ID，planning 收不到，只能从头整体重放，已收到的部分被重复追加。
+     */
+    public Mono<ResponseEntity<Flux<DataBuffer>>> stream(String sessionId, String rawBody,
+                                                          String userAuthorization, String clientRequestId,
+                                                          String clientAccept, String clientLastEventId) {
         long startMs = System.currentTimeMillis();
         return resolveClient().post()
                 .uri(STREAM_URI, sessionId)
-                .headers(h -> h.addAll(forwardHeaders(userAuthorization, internalToken, clientRequestId, clientAccept)))
+                .headers(h -> h.addAll(forwardHeaders(userAuthorization, internalToken, clientRequestId, clientAccept, clientLastEventId)))
                 .bodyValue(rawBody)
                 .retrieve()
                 .toEntityFlux(DataBuffer.class)
@@ -327,6 +339,16 @@ public class PlanningStreamClient {
             headers.set(HEADER_REQUEST_ID, clientRequestId);
         } else {
             headers.set(HEADER_REQUEST_ID, UUID.randomUUID().toString().replace("-", "").substring(0, 8));
+        }
+        return headers;
+    }
+
+    /** CX 实弹修正（2026-12-07）：转发头 + 客户端 Last-Event-ID（空白=不落头=旧行为）。包级可见供单测直连。 */
+    static HttpHeaders forwardHeaders(String userAuthorization, String internalToken, String clientRequestId,
+                                      String clientAccept, String clientLastEventId) {
+        HttpHeaders headers = forwardHeaders(userAuthorization, internalToken, clientRequestId, clientAccept);
+        if (clientLastEventId != null && !clientLastEventId.isBlank()) {
+            headers.set(HEADER_LAST_EVENT_ID, clientLastEventId.trim());
         }
         return headers;
     }

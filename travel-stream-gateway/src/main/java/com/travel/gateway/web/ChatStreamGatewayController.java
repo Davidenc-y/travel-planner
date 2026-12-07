@@ -72,6 +72,7 @@ public class ChatStreamGatewayController {
             @RequestBody String rawBody,
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String clientRequestId,
+            @RequestHeader(value = "Last-Event-ID", required = false) String clientLastEventId,
             ServerWebExchange exchange) {
         Long userId = exchange.getAttribute(ReactiveJwtAuthFilter.ATTR_USER_ID);
         if (userId == null || userId <= 0) {
@@ -90,7 +91,7 @@ public class ChatStreamGatewayController {
         // ——doFinally 仅 SignalType.CANCEL 转发（R3 律：正常完成零误发）。
         String clientMessageId = extractClientMessageId(rawBody);
         return planningStreamClient
-                .stream(sessionId, rawBody, authorization, clientRequestId, clientAccept)
+                .stream(sessionId, rawBody, authorization, clientRequestId, clientAccept, clientLastEventId)
                 .map(resp -> {
                     Flux<DataBuffer> body = resp.getBody();
                     // CV-A5：上游响应头 X-Turn-Attempt（控制器铸造的尝试引用）——断连转发
