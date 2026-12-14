@@ -323,7 +323,13 @@ function ItineraryDetailContent() {
       <div className="mt-6">
         <h2 className="text-xl font-semibold mb-3">预算概览</h2>
         <div className="card p-4">
-          <BudgetSection estimatedCost={data.estimatedCost} dayPlans={data.dayPlans} bodyClassName="" />        </div>
+          {/* CY 实弹 L10（2026-12-15）：分项透传漏接（同卡片弹窗）——不传时饼图恒为单扇区“估算费用” */}
+          <BudgetSection
+            estimatedCost={data.estimatedCost}
+            dayPlans={data.dayPlans}
+            budgetBreakdown={data.budgetBreakdown}
+            bodyClassName=""
+          />        </div>
       </div>
 
       {/* 思维导图全屏弹窗 */}

@@ -234,10 +234,12 @@ export function ItineraryCardModal({ itineraryId, onClose, originRect }: Props) 
               </div>
             )}
 
-            {/* R3：预算概览统一组件（含空态） */}
+            {/* R3：预算概览统一组件（含空态）；CY 实弹 L10（2026-12-15）：分项透传漏接——饼图组件与接口分项都已就绪，
+                但这里没把 budgetBreakdown 传进去，线上饼图恒为单扇区“估算费用” */}
             <BudgetSection
               estimatedCost={data.estimatedCost}
               dayPlans={data.dayPlans}
+              budgetBreakdown={data.budgetBreakdown}
               bodyClassName="rounded-xl border border-line p-3"
             />
         </>

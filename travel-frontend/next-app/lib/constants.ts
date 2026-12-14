@@ -75,9 +75,10 @@ import { STREAM_MARKDOWN_PREF_KEY } from './storage-keys';
 
 export { STREAM_MARKDOWN_PREF_KEY }; // CX-D6a：单源转 storage-keys
 
-// CX-D7a：任务中心筛选下拉全列单源（原 admin/tasks 页手写）
+// CX-D7a：任务中心筛选下拉全列单源（原 admin/tasks 页手写）；CY 实弹 L8（2026-12-15）：补 BACKFILL
+// （开放时间规范化补算任务已在任务中心出现，但筛选项里没有它——只能靠“全部类型”才看得到）
 export const TASK_STATUSES = ['PENDING', 'RUNNING', 'SUCCESS', 'PARTIAL', 'FAILED'] as const;
-export const TASK_TYPES = ['SINGLE', 'BATCH', 'SCAN'] as const;
+export const TASK_TYPES = ['SINGLE', 'BATCH', 'SCAN', 'BACKFILL'] as const;
 
 /** R3（02-11 §10.2-R4）：行程列表 GENERATING 轮询间隔（M6-54 语义：仅生成中轮询，完成即停） */
 export const ITINERARY_POLL_INTERVAL_MS = 3000;
