@@ -131,9 +131,13 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                     acc.add(batchAcc);
                 } catch (Exception batchEx) {
                     failed += end - from;
-                    failureNotes.add("batch[" + from + "," + end + ") rolled back: " + batchEx.getMessage());
-                    log.warn("[AttractionImport] 批内失败整批回滚（CX-F2 op2）: range=[{},{}), err={}",
-                            from, end, batchEx.getMessage());
+                    // CY 实弹 L9（2026-12-15）：只打印 getMessage() 时，消息为空的异常会留下一行“err=”——实弹里爬虫导入
+                    // 整批回滚 25/25 却查不到原因。补异常类名并带栈；失败清单同步带上类名（对外仍只有原因，不含条目原文）。
+                    String reason = batchEx.getClass().getName()
+                            + (batchEx.getMessage() == null ? "" : ": " + batchEx.getMessage());
+                    failureNotes.add("batch[" + from + "," + end + ") rolled back: " + reason);
+                    log.error("[AttractionImport] 批内失败整批回滚（CX-F2 op2）: range=[{},{}), err={}",
+                            from, end, reason, batchEx);
                 }
             }
         }
@@ -313,14 +317,28 @@ public class AttractionImportServiceImpl implements AttractionImportService {
         // 指标数据经 enrichment/writeback 通道产生
     }
 
+    /** CY 实弹 L9（2026-12-15）：t_attraction_metric.open_hours 的列宽（VARCHAR(100)）。 */
+    static final int OPEN_HOURS_RAW_MAX_LEN = 100;
+
     /**
      * BV-3：指标行原子 upsert——新行插入初值；既有行仅重置 indexed=0。
      * 单条 SQL 同时覆盖新增/更新分支，调用方事务包裹。
      */
     private void upsertMetricRow(Long attractionId, String openHours, java.math.BigDecimal rating) {
-        // CY-C1b：入库时同步产出规范化营业时间（不可识别=null）
-        metricMapper.upsertInitialMetric(attractionId, openHours,
-                com.travel.knowledge.etl.AttractionFieldNormalizer.normalizeOpenHoursRecognized(openHours), rating);
+        // CY-C1b：入库时同步产出规范化营业时间（不可识别=null）——按完整原文计算
+        String openHoursNorm = com.travel.knowledge.etl.AttractionFieldNormalizer.normalizeOpenHoursRecognized(openHours);
+        metricMapper.upsertInitialMetric(attractionId, clipOpenHoursRaw(openHours), openHoursNorm, rating);
+    }
+
+    /**
+     * CY 实弹 L9（2026-12-15）：营业时间原文承接列按列宽截断。高德营业时间原文是季节性作息长文（实弹见到 185 字），
+     * 超宽值在 upsertInitialMetric 触发“数据过长”，而分批事务语义=一条失败整批回滚——实弹里爬虫一页 25 条全部导入失败。
+     */
+    static String clipOpenHoursRaw(String openHours) {
+        if (openHours == null || openHours.length() <= OPEN_HOURS_RAW_MAX_LEN) {
+            return openHours;
+        }
+        return openHours.substring(0, OPEN_HOURS_RAW_MAX_LEN);
     }
 
     /** CG-C1（R2-1 三步②）：Raw Map 提取 openHours——opentime_week 优先/opentime_today

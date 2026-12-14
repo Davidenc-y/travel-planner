@@ -21,6 +21,9 @@ public class EtlTaskServiceImpl implements EtlTaskService {
     /** error 列宽（VARCHAR(500)） */
     private static final int ERROR_MAX = 500;
 
+    /** CY 实弹 L8（2026-12-15）：task_type 列宽（VARCHAR(16)，建表注释 SINGLE/BATCH/SCAN）。 */
+    public static final int TASK_TYPE_MAX_LEN = 16;
+
     private final EtlTaskMapper taskMapper;
 
     @Override
@@ -30,6 +33,16 @@ public class EtlTaskServiceImpl implements EtlTaskService {
 
     @Override
     public EtlTask create(String taskType, int total, Long operatorId, String targetType, Long targetId) {
+        // CY 实弹 L8：超宽类型名原先要到插入时才报“数据过长”（HTTP 500 且难定位）——前置校验给出明确原因
+        if (taskType == null || taskType.isBlank()) {
+            throw new com.travel.common.exception.BusinessException(
+                    com.travel.common.exception.ErrorCode.PARAM_INVALID, "task_type 不能为空");
+        }
+        if (taskType.length() > TASK_TYPE_MAX_LEN) {
+            throw new com.travel.common.exception.BusinessException(
+                    com.travel.common.exception.ErrorCode.PARAM_INVALID,
+                    "task_type 超过列宽 " + TASK_TYPE_MAX_LEN + " 字符: " + taskType);
+        }
         EtlTask task = new EtlTask();
         task.setTaskId(UUID.randomUUID().toString());
         task.setTaskType(taskType);

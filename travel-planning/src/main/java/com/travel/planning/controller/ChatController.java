@@ -382,8 +382,23 @@ public class ChatController {
         }
         // CE-D1（D3 归属校验，R3-1 纯业务侧）：会话属主+幂等绑定核验先于通道读取
         Long userId = AuthUtils.resolveUserId();
-        requireOwnedSession(userId, sessionId);
-        requireIdemBinding(sessionId, lastEventId);
+        try {
+            requireOwnedSession(userId, sessionId);
+            requireIdemBinding(sessionId, lastEventId);
+        } catch (com.travel.common.exception.BusinessException e) {
+            // CY 实弹 L4（2026-12-15）：续连方是 SSE 客户端（Accept: text/event-stream）——业务异常若抛给全局处理器，
+            // JSON 应答体在内容协商下写不出去，退化成裸 500（实弹 R-20b 判例）。与 POST 流同款改以 error 事件承载业务码；
+            // 状态码沿用业务语义，且带事件体，与"通道关闭的裸 404"可区分。
+            int httpStatus;
+            try {
+                httpStatus = ErrorCode.of(e.getCode()).httpStatus();
+            } catch (RuntimeException unknownCode) {
+                httpStatus = 400;
+            }
+            return ResponseEntity.status(httpStatus)
+                    .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
+                    .body(sseError(e.getCode(), e.getMessage()).getBody());
+        }
         var result = httpChannel.get(lastEventId);
         return switch (result.outcome()) {
             case DISABLED -> ResponseEntity.notFound().build();

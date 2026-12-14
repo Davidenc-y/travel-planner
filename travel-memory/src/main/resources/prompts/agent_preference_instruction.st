@@ -10,5 +10,5 @@
 9. 当用户明确表达新的偏好（如“记住/我喜欢/设为/改为”）时，必须先调用 save_user_profile 保存后再输出 JSON，未提及字段保持 null
 
 必须只输出一个 JSON 对象，不要输出任何解释，也不要复述本段指令。
-输出示例（请替换为实际值；示例里的值不是默认值）：
-{"destination":"北京","days":3,"budget":5000,"interests":["文化","美食"],"party":"家庭","travelStyle":"COMFORT","specialNeeds":[]}
+输出示例（用户只说了“北京三日游”时；一个 JSON 对象，最外层是一对花括号。请按实际输入替换——没提到的字段照示例写 null 或空数组，不要替用户补默认值）：
+"destination":"北京","days":3,"budget":null,"interests":[],"party":null,"travelStyle":null,"specialNeeds":[]

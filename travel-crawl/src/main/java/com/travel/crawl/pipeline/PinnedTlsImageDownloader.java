@@ -79,20 +79,25 @@ public class PinnedTlsImageDownloader {
                 .build();
     }
 
-    /** CY-B4：解析即复判——每个候选地址过既有 SSRF 私网判定，任一命中即抛（fail-closed）。 */
+    /** CY-B4：解析即复判——每个候选地址过既有 SSRF 私网判定，任一命中即抛（fail-closed）。
+     *  CY 实弹 L2（2026-12-15）：按已解析地址直判（不再拼 URI 回解——IPv6 字面量会解析不出 host 被误拒）；
+     *  全部候选过检后把 IPv4 排到前面（图床域名普遍 A/AAAA 并存且系统解析器 IPv6 在前；TLS 的 SNI 与
+     *  证书校验按域名做，与地址族无关）。 */
     class ValidatingDnsResolver implements DnsResolver {
         @Override
         public InetAddress[] resolve(String host) throws UnknownHostException {
             InetAddress[] addresses = addressLookup.apply(host);
             for (InetAddress address : addresses) {
-                URI ipLiteral = URI.create("https://" + address.getHostAddress());
-                String reject = CrawlImageUploader.privateTargetRejectReason(ipLiteral);
+                String reject = CrawlImageUploader.privateTargetRejectReason(address);
                 if (reject != null) {
                     throw new UnknownHostException("pinned target rejected: " + address.getHostAddress()
                             + " (" + reject + ")");
                 }
             }
-            return addresses;
+            InetAddress[] ordered = addresses.clone();
+            java.util.Arrays.sort(ordered, (a, b) -> Boolean.compare(a instanceof java.net.Inet6Address,
+                    b instanceof java.net.Inet6Address));
+            return ordered;
         }
 
         @Override

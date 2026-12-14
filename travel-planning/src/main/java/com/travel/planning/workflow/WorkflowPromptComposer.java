@@ -30,7 +30,17 @@ class WorkflowPromptComposer {
      * "Optional[...]" 字符串污染 JSON（F23 D1 修复）。</p>
      */
     // CY-E5 op1：委托 AgentOutputUtils（冗余收敛）
+    // CY 实弹 L5（2026-12-15）：收敛时丢了 AssistantMessage 解包——asNode 写回 state 的是 Optional[AssistantMessage]，
+    // common 的 AgentOutputUtils 只解包 Optional/String，缺这一步下游拿到的是 "AssistantMessage [...]" 字符串
+    // （表单行程的整合节点把路线当字符串嵌进行程 → 产物结构守卫必拒 → 接口 500）。解包在这一层做
+    // （travel-common 不依赖 AssistantMessage，SnapshotNodeWrapper.textOf 是同款处理）。
     static String toText(Object value) {
+        while (value instanceof Optional<?> opt) {
+            value = opt.orElse(null);
+        }
+        if (value instanceof AssistantMessage am) {
+            return am.getText();
+        }
         return com.travel.common.util.AgentOutputUtils.toText(value);
     }
 

@@ -57,6 +57,9 @@ public class EtlController {
     /** CV-B5（op3）：三库对账服务。 */
     private final com.travel.knowledge.service.StorageConsistencyService storageConsistencyService;
 
+    /** CY 实弹 L8：补算任务的类型名——受 t_etl_task.task_type VARCHAR(16) 约束（不得超过 16 字符）。 */
+    public static final String BACKFILL_OPEN_HOURS_NORM_TASK_TYPE = "BACKFILL";
+
     /** CY-C1b：开放时间规范化补算任务（字段注入不改构造器=既有测试构造点零改动）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.travel.knowledge.etl.OpenHoursNormBackfillTask openHoursNormBackfillTask;
@@ -203,12 +206,13 @@ public class EtlController {
         return R.ok(storageConsistencyService.consistency());
     }
 
-    /** CY-C1b：开放时间规范化历史补算（内部令牌拦截面内；异步执行+任务中心记账）。 */
-    @org.springframework.web.bind.annotation.PostMapping("/tasks/backfill/open-hours-norm")
-    public R<Map<String, Object>> backfillOpenHoursNorm(
+    /** CY-C1b：开放时间规范化补算（内部令牌拦截面内；异步执行+任务中心记账）。 */
+    @org.springframework.web.bind.annotation.PostMapping("/tasks/backfill/open-hours-norm")    public R<Map<String, Object>> backfillOpenHoursNorm(
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "2000") Integer batchSize) {
+        // CY 实弹 L8（2026-12-15）：t_etl_task.task_type 是 VARCHAR(16)（建表注释 SINGLE/BATCH/SCAN）——
+        // 原字面量 BACKFILL_OPEN_HOURS_NORM 有 22 字符，插入任务行即“数据过长”，端点必然 500；按列宽改用短类型名
         com.travel.knowledge.entity.EtlTask task =
-                etlTaskService.create("BACKFILL_OPEN_HOURS_NORM", 1, null);
+                etlTaskService.create(BACKFILL_OPEN_HOURS_NORM_TASK_TYPE, 1, null);
         final int size = batchSize == null ? 2000 : batchSize;
         new Thread(() -> {
             try {

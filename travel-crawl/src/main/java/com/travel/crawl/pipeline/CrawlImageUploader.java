@@ -224,6 +224,16 @@ public class CrawlImageUploader {
         } catch (Exception e) {
             return "主机解析失败: " + host;
         }
+        return privateTargetRejectReason(address);
+    }
+
+    /**
+     * CY 实弹 L2（2026-12-15）：已解析地址直判——同一套四类 + IPv6 ULA 判定，供持有 InetAddress 本体的调用方
+     * （固定 IP 下载器的校验解析器）直接使用。原先解析器把地址拼成 URI 再回解：IPv6 字面量不带方括号时
+     * URI 解析不出 host，被上面那条"空 host"分支误拒——图床域名普遍带 AAAA 记录，结果固定 IP 下载一张都下不了。
+     * 返回拒绝原因；null=放行。
+     */
+    static String privateTargetRejectReason(java.net.InetAddress address) {
         byte[] ip = address.getAddress();
         boolean ipv6Ula = ip != null && ip.length == 16
                 && ((ip[0] & 0xFF) == 0xFC || (ip[0] & 0xFF) == 0xFD);
