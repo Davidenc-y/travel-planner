@@ -115,7 +115,10 @@ public enum ErrorCode {
     /** CW-D3：密码强度不足 */
     PASSWORD_TOO_WEAK(40017, 400, "密码强度不足"),
     /** CW-D3：管理端无权执行该操作 */
-    ADMIN_PERMISSION_DENIED(40313, 403, "无权执行该操作");
+    ADMIN_PERMISSION_DENIED(40313, 403, "无权执行该操作"),
+    /** CY 实弹事故修复（2026-12-15）：单次请求用量上限——本次生成的模型调用次数或累计 token 达到上限，
+     *  已在下一次调用前停止。与 40303（账户额度）区分：不提示充值；429=可换条件重试。 */
+    MODEL_TURN_LIMIT_EXCEEDED(40314, 429, "本次生成已达到单次用量上限，已自动停止；请简化需求或更换模型后重试");
 
     private final int code;
     private final int httpStatus;

@@ -68,13 +68,26 @@ public class ItineraryGraphExecutor {
      * M4-8：图执行统一入口（orTimeout 300s + cancel 中断，F23/F24 语义不变）。
      */
     public OverAllState execute(CompiledGraph graph, Map<String, Object> initialState) {
+        return execute(graph, initialState, null);
+    }
+
+    /**
+     * 同上；{@code onUsage} 在图执行结束（成功或失败）时收到本次真实 token 用量，供调用方记每用户配额账。
+     *
+     * <p>CY 事故修复（2026-12-15）：单次请求用量门不再以“追溯上下文是否在场”为前提。此前 requestId 取自
+     * 追溯切面，而切面的切点并不覆盖行程服务——表单路径因此从未装过 token 门（一次请求烧掉 150 万 tokens）。
+     * 现在没有追溯上下文就自建 requestId，token 门与调用次数门始终装入。</p>
+     */
+    public OverAllState execute(CompiledGraph graph, Map<String, Object> initialState,
+                                java.util.function.LongConsumer onUsage) {
         CompletableFuture<Optional<OverAllState>> future = null;
-        // M14-1c：行程图与 Supervisor 同款 token 采集——TraceAspect 已为
-        // ItineraryService.generate 建 requestId，这里 begin/end 同一拦截器并回写 Holder
+        // M14-1c：行程图与 Supervisor 同款 token 采集——追溯在场时复用切面的 requestId 并回写 Holder；
+        // 不在场（切面失配/直构）则自建，门的装配不依赖追溯
         String requestId = TraceContext.active()
-                ? TraceContext.current().requestId : null;
-        boolean collectTokens = requestId != null && !requestId.isBlank()
-                && tokenUsageInterceptor != null;
+                && TraceContext.current().requestId != null
+                && !TraceContext.current().requestId.isBlank()
+                        ? TraceContext.current().requestId : java.util.UUID.randomUUID().toString();
+        boolean collectTokens = tokenUsageInterceptor != null;
         if (collectTokens) {
             tokenUsageInterceptor.begin(requestId);
         }
@@ -110,17 +123,31 @@ public class ItineraryGraphExecutor {
             }
             if (collectTokens) {
                 configBuilder.addMetadata(TokenUsageInterceptor.requestIdKey(), requestId);
-                // W-2c：行程图接入门限——PLANNING 档上限经 metadata 传给 enforceBudget
-                // （M14-1c 注册链静态核实通过：AbstractReactSubAgent:49-62 将 interceptor()
-                // 注册进 ReactAgent，4 个子代理 Bean 被 Supervisor 与行程图共用）
-                configBuilder.addMetadata(TokenUsageInterceptor.budgetMaxTokensKey(),
-                        chatBudgetPresets.resolve("PLANNING").getMaxTokens());
+                // W-2c：行程图接入门限——PLANNING 档上限经 metadata 传给拦截器（跨线程读取）。
+                // token 门 + 模型调用次数门；预算档未绑定（直构/测试）不装=零行为
+                chatBudgetPresets.resolveIfBound("PLANNING").ifPresent(preset ->
+                        configBuilder
+                                .addMetadata(TokenUsageInterceptor.budgetMaxTokensKey(), preset.getMaxTokens())
+                                .addMetadata(TokenUsageInterceptor.budgetMaxCallsKey(),
+                                        TokenUsageInterceptor.modelCallsCapForSteps(preset.getMaxSteps())));
             }
             RunnableConfig config = configBuilder.build();
             future = LlmCallRunner.supplyWithTimeout("planning-graphexecutor-state", WORKFLOW_EXECUTOR,
                     MAX_EXECUTION_SECONDS, TimeUnit.SECONDS, () -> graph.invoke(initialState, config));
-            return future.get()
+            OverAllState state = future.get()
                     .orElseThrow(() -> new ItineraryGenerationException("工作流未返回最终状态"));
+            // CY 事故修复（2026-12-15）：撞上单次请求用量门、被拦的节点以降级文本收场时，图仍会“正常”走完——
+            // 产物不可用就以 40314 结束（带超限原因），不交给下游的结构守卫变成一句笼统的“生成失败”
+            if (collectTokens && state.value("itinerary").isPresent()
+                    && com.travel.planning.workflow.ItineraryOutputGuard.rejectReason(
+                            state.value("itinerary", "").toString()) != null) {
+                com.travel.common.exception.BusinessException capHit = perRequestCapExceeded(
+                        usageOf(requestId)[2], tokenUsageInterceptor.peekCalls(requestId));
+                if (capHit != null) {
+                    throw capHit;
+                }
+            }
+            return state;
         } catch (ExecutionException ee) {
             Throwable cause = ee.getCause();
             if (cause instanceof TimeoutException) {
@@ -142,7 +169,7 @@ public class ItineraryGraphExecutor {
             throw new ItineraryGenerationException("行程生成被中断", ie);
         } finally {
             if (collectTokens) {
-                long[] usage = tokenUsageInterceptor.peek(requestId);
+                long[] usage = usageOf(requestId);
                 tokenUsageInterceptor.endAndGet(requestId);
                 if (TraceContext.active()
                         && requestId.equals(TraceContext.current().requestId)) {
@@ -154,8 +181,36 @@ public class ItineraryGraphExecutor {
                 log.info("[ItineraryTrace] itinerary 图 token 采集: requestId={}, "
                                 + "prompt={}, completion={}, total={}",
                         requestId, usage[0], usage[1], usage[2]);
+                if (onUsage != null) {
+                    onUsage.accept(usage[2]);
+                }
             }
         }
+    }
+
+    /** 拦截器的用量快照（生产恒非空；替身/异常装配下可能为 null，按 0 处理）。 */
+    private long[] usageOf(String requestId) {
+        long[] usage = tokenUsageInterceptor.peek(requestId);
+        return usage != null ? usage : new long[]{0L, 0L, 0L};
+    }
+
+    /**
+     * 本次图执行是否撞上单次请求用量门（按拦截器计数对照 PLANNING 档上限判断；须在 endAndGet 之前取数）。
+     * 命中返回带原因的 40314 业务异常，否则 null；预算档未绑定=恒 null。
+     */
+    private com.travel.common.exception.BusinessException perRequestCapExceeded(long usedTokens, long calls) {
+        return chatBudgetPresets.resolveIfBound("PLANNING").map(preset -> {
+            long capCalls = TokenUsageInterceptor.modelCallsCapForSteps(preset.getMaxSteps());
+            String reason;
+            if (capCalls > 0 && calls >= capCalls) {
+                reason = "模型调用次数达到上限 " + capCalls + " 次";
+            } else if (preset.getMaxTokens() > 0 && usedTokens >= preset.getMaxTokens()) {
+                reason = "累计用量达到上限 " + preset.getMaxTokens() + " tokens";
+            } else {
+                return null;
+            }
+            return com.travel.domain.service.support.ModelQuotaExceptionSupport.turnLimitExceeded(reason);
+        }).orElse(null);
     }
 
     /**

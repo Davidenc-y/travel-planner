@@ -49,6 +49,8 @@ export const ERROR_CODE = {
   GUARD_INJECTION_BLOCKED: 40308,
   /** CS-C3（修订⑦配套）：用户级轮次 token 配额超限（40303 充值语义禁复用） */
   USAGE_LIMIT: 40309,
+  /** CY 事故修复（对齐后端 ErrorCode.MODEL_TURN_LIMIT_EXCEEDED）：单次请求用量上限（调用次数/token），已自动停止；不是额度不足 */
+  MODEL_TURN_LIMIT_EXCEEDED: 40314,
 } as const;
 
 // CS-C3：兜底原因粗归因文案（对齐后端 FallbackReason 枚举；粗粒度 only，禁日志细节）

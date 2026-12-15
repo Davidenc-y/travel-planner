@@ -20,7 +20,6 @@ import com.travel.domain.agent.AbstractReactSubAgent;
 
 import com.agentic.framework.workflow.supervisor.TokenUsageInterceptor;
 import com.travel.common.exception.BusinessException;
-import com.travel.common.exception.ErrorCode;
 import com.agentic.framework.trace.core.TraceContext;
 import com.agentic.framework.stream.cancellation.TurnCancellation;
 
@@ -62,16 +61,19 @@ public abstract class AbstractSupervisorExecutor {
     /** W-2b：重试轮跨轮 token 台账（key=scopeKey=clientMessageId 回退 requestId；E-48 规范 ConcurrentMap，轮 finally 清键；包级可见=单测直连） */
     public final java.util.concurrent.ConcurrentHashMap<String, Long> turnTokenSpend = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** W-2b：轮总预算上限——与预算门（budgetMaxTokensKey() 写入处）同源 budgetPresets.resolve(budgetIntent).getMaxTokens()；budgetIntent 空返回 null=守卫跳过零行为。 */
+    /**
+     * W-2b：轮总预算上限——与预算门（{@link #armPerRequestCaps} 写入处）同源。
+     * CY 事故修复（2026-12-15）：意图未分类同样按 PLANNING 标准档给上限——此前意图为空直接返回 null，
+     * 而生产流式分支不设 budgetIntent，重试准入守卫从未在主路径上生效；预算档未绑定返回 null=守卫跳过零行为。
+     */
     public Long turnBudgetCap() {
-        String intent = TraceContext.active() ? TraceContext.current().budgetIntent : null;
-        if (intent == null || intent.isBlank()) {
-            return null;
-        }
-        return (long) budgetPresets.resolve(intent).getMaxTokens();
+        return budgetPresets.resolveIfBound(
+                        TraceContext.active() ? TraceContext.current().budgetIntent : null)
+                .map(preset -> (long) preset.getMaxTokens())
+                .orElse(null);
     }
 
-    /** W-2b：重试准入裁决（包级可见=单测直连）——turnKey 已耗 + 在途累计 &gt; cap 抛 ChatService:797 同款 40303；budgetIntent 空零行为。 */
+    /** W-2b：重试准入裁决（包级可见=单测直连）——turnKey 已耗 + 在途累计 &gt; cap 抛 40314（单次请求用量上限）；预算档未绑定零行为。 */
     public void enforceRetryTurnBudget(String spendKey, String requestId) {
         Long cap = turnBudgetCap();
         if (cap == null) {
@@ -80,9 +82,45 @@ public abstract class AbstractSupervisorExecutor {
         long projected = turnTokenSpend.getOrDefault(spendKey, 0L)
                 + tokenUsageInterceptor.peek(requestId)[2];
         if (projected > cap) {
-            throw new BusinessException(ErrorCode.MODEL_QUOTA_EXCEEDED.code(),
-                    ErrorCode.MODEL_QUOTA_EXCEEDED.message());
+            throw com.travel.domain.service.support.ModelQuotaExceptionSupport.turnLimitExceeded(
+                    "重试后累计用量将超过上限 " + cap + " tokens");
         }
+    }
+
+    /** 本次轮的预算档：意图未分类按 PLANNING 标准档；预算档未绑定（直构/测试）=empty。 */
+    protected java.util.Optional<com.travel.domain.config.ChatBudgetPresets.BudgetPreset> turnPreset() {
+        return budgetPresets.resolveIfBound(
+                TraceContext.active() ? TraceContext.current().budgetIntent : null);
+    }
+
+    /**
+     * 给一次图执行的配置装上单次请求用量门：token 门 + 模型调用次数门（拦截器经 metadata 跨线程读取，E-48 合规）。
+     * 首轮与整图重试轮同点调用——重试轮是新 requestId、计数从零起，所以另有 {@link #enforceRetryTurnBudget} 做跨轮准入。
+     */
+    public void armPerRequestCaps(com.alibaba.cloud.ai.graph.RunnableConfig.Builder builder) {
+        turnPreset().ifPresent(preset -> builder
+                .addMetadata(TokenUsageInterceptor.budgetMaxTokensKey(), preset.getMaxTokens())
+                .addMetadata(TokenUsageInterceptor.budgetMaxCallsKey(),
+                        TokenUsageInterceptor.modelCallsCapForSteps(preset.getMaxSteps())));
+    }
+
+    /**
+     * 本次图执行是否撞上单次请求用量门：是则返回带原因的业务异常（40314），否则 null。
+     * 入参取拦截器计数（token 用 peek、次数用 peekCalls），须在 endAndGet 之前取。
+     */
+    public BusinessException perRequestCapExceeded(long usedTokens, long calls) {
+        return turnPreset().map(preset -> {
+            long capCalls = TokenUsageInterceptor.modelCallsCapForSteps(preset.getMaxSteps());
+            String reason;
+            if (capCalls > 0 && calls >= capCalls) {
+                reason = "模型调用次数达到上限 " + capCalls + " 次";
+            } else if (preset.getMaxTokens() > 0 && usedTokens >= preset.getMaxTokens()) {
+                reason = "累计用量达到上限 " + preset.getMaxTokens() + " tokens";
+            } else {
+                return null;
+            }
+            return com.travel.domain.service.support.ModelQuotaExceptionSupport.turnLimitExceeded(reason);
+        }).orElse(null);
     }
 
     /** W-2b/M6-42：scopeKey 推导（clientMessageId 非空优先，回退 requestId；两侧原内联推导逐字同构，Z-4d 单点化）。 */

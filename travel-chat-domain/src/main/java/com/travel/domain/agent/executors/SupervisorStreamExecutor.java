@@ -208,11 +208,10 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                         requestId);
             }
             ReactiveBlockSupport.addCancellationMetadata(configBuilder, cancel);
-            // S-C2c：预算 token 门上限经 metadata 显式传递（拦截器跨线程读取，E-48 合规）
-            if (TraceContext.active() && TraceContext.current().budgetIntent != null) {
-                configBuilder.addMetadata(TokenUsageInterceptor.budgetMaxTokensKey(),
-                        budgetPresets.resolve(TraceContext.current().budgetIntent).getMaxTokens());
-            }
+            // S-C2c：预算门上限经 metadata 显式传递（拦截器跨线程读取，E-48 合规）。
+            // CY 事故修复（2026-12-15）：token 门与调用次数门始终装入——此前只在 budgetIntent 存在时写，
+            // 而生产流式分支不设 budgetIntent，单次请求门从未在主路径上生效
+            armPerRequestCaps(configBuilder);
             if (userId != null) {
                 configBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
             }
@@ -326,9 +325,23 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             // M6-22：先 peek 再 endAndGet，补齐图流路径的追溯 token 写入（与阻塞路径对齐）；
             // NodeOutput.tokenUsage 仅作拦截器失效时的兜底（M6-21 证明其口径不可信）。
             long[] streamUsage = tokenUsageInterceptor.peek(requestId);
+            long streamCalls = tokenUsageInterceptor.peekCalls(requestId);
             long interceptorTokens = tokenUsageInterceptor.endAndGet(requestId);
             long totalTokens = interceptorTokens > 0 ? interceptorTokens : nodeTokens[0];
             turnTokenSpend.merge(scopeKey, totalTokens, Long::sum); // W-2b：轮已耗累计入台账
+            // CY 事故修复（2026-12-15）：撞上单次请求用量门且没有可用产物——不整图重试、不直答兜底，
+            // 直接以 40314 结束（重试=同样的花费再来一遍）
+            if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)) {
+                BusinessException capHit = perRequestCapExceeded(
+                        streamUsage == null ? 0L : streamUsage[2], streamCalls);
+                if (capHit != null) {
+                    log.warn("[SupervisorStream] 本次图流撞上单次请求用量门，不再重试: requestId={}, scope={}, tokens={}, calls={}",
+                            requestId, scopeKey, streamUsage == null ? 0L : streamUsage[2], streamCalls);
+                    // 失败轮也把已花用量写进追溯——撞门的轮次正是最需要在对账里看见的
+                    traceSupport.applyTraceTokens(streamUsage);
+                    throw capHit;
+                }
+            }
             if (interceptorTokens <= 0) {
                 log.warn("图流拦截器未采集到 token（可能框架路径变化），使用 NodeOutput 兜底={}",
                         nodeTokens[0]);
@@ -364,6 +377,7 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
                         retryBuilder.addMetadata(ModelRouteInterceptor.modelKey(), model);
                     }
                     ReactiveBlockSupport.addCancellationMetadata(retryBuilder, cancel);
+                    armPerRequestCaps(retryBuilder); // 重试轮同样装单次请求用量门（新 requestId，计数从零起）
                     if (userId != null) {
                         retryBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
                     }

@@ -50,7 +50,19 @@ public class ChatBudgetPresets {
 
     private BudgetPreset standard() {
         BudgetPreset preset = budgetPresets.get("PLANNING");
-        return preset != null ? preset : new BudgetPreset(8, 45_000L, 10_000);
+        // 兜底值与 committed yml 的 PLANNING 档同值（防误配过宽）；Parity 测试锁两处一致
+        return preset != null ? preset : new BudgetPreset(8, 45_000L, 48_000);
+    }
+
+    /**
+     * 同 {@link #resolve}，但预算档未绑定（yml 未装载、直构）时返回 empty 而不是抛错——
+     * 给“有则装、无则不装”的调用面用（单次请求用量门）。
+     */
+    public java.util.Optional<BudgetPreset> resolveIfBound(String intent) {
+        if (budgetPresets == null || budgetPresets.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(resolve(intent));
     }
 
     /**

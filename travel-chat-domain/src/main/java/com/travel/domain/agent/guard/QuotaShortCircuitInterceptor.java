@@ -55,6 +55,14 @@ public final class QuotaShortCircuitInterceptor extends ModelInterceptor {
 
     private final QuotaTripwire quotaTripwire;
 
+    /** 单次请求用量门的计数来源（未装配=门关闭，行为同旧；宿主恒有该 Bean）。 */
+    private TokenUsageInterceptor tokenUsageInterceptor;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTokenUsageInterceptor(TokenUsageInterceptor tokenUsageInterceptor) {
+        this.tokenUsageInterceptor = tokenUsageInterceptor;
+    }
+
     @Override
     public String getName() {
         return "quotaShortCircuitInterceptor";
@@ -63,6 +71,8 @@ public final class QuotaShortCircuitInterceptor extends ModelInterceptor {
     @Override
     public ModelResponse interceptModel(ModelRequest request, ModelCallHandler handler) {
         String scope = scopeOf(request);
+        // 先于绊线判定：越线后的第一次调用给出准确原因（40314），否则会被笼统归成“额度不足”
+        enforcePerRequestCaps(request);
         if (scope != null && quotaTripwire.isTripped(scope)) {
             log.warn("[QuotaShortCircuit] 本轮已触发额度不足，短路后续模型调用: scope={}", scope);
             // 无 cause 的业务异常：ChatService 侧按 40303 统一升级为带模型名文案
@@ -88,6 +98,44 @@ public final class QuotaShortCircuitInterceptor extends ModelInterceptor {
             quotaTripwire.trip(scope);
             log.warn("[QuotaShortCircuit] 模型额度不足，本轮后续模型调用将短路: scope={}", scope);
         }
+    }
+
+    /**
+     * 单次请求用量门（调用前）：本次请求的模型调用次数或累计 token 已达上限 → 40314，不再发起调用。
+     * 上限经 RunnableConfig metadata 传入（token 门={@link TokenUsageInterceptor#budgetMaxTokensKey()}，
+     * 次数门={@link TokenUsageInterceptor#budgetMaxCallsKey()}）；任一未写、非正数或计数来源未装配
+     * 一律静默跳过（关闭态等价）。本门只看“已在手的量”，越线那一次调用本身照常完成——
+     * 所以它挡的是循环失控（很多次便宜调用），不是把正常轮次掐断在半路。
+     */
+    void enforcePerRequestCaps(ModelRequest request) {
+        if (tokenUsageInterceptor == null || request == null || request.getContext() == null) {
+            return;
+        }
+        if (!(request.getContext().get(TokenUsageInterceptor.requestIdKey()) instanceof String requestId)
+                || requestId.isBlank()) {
+            return;
+        }
+        Long capCalls = positiveNumberOf(request.getContext().get(TokenUsageInterceptor.budgetMaxCallsKey()));
+        Long capTokens = positiveNumberOf(request.getContext().get(TokenUsageInterceptor.budgetMaxTokensKey()));
+        if (capCalls == null && capTokens == null) {
+            return;
+        }
+        long calls = tokenUsageInterceptor.peekCalls(requestId);
+        long used = tokenUsageInterceptor.peek(requestId)[2];
+        String reason;
+        if (capCalls != null && calls >= capCalls) {
+            reason = "模型调用次数达到上限 " + capCalls + " 次";
+        } else if (capTokens != null && used >= capTokens) {
+            reason = "累计用量达到上限 " + capTokens + " tokens";
+        } else {
+            return;
+        }
+        log.warn("[QuotaShortCircuit] 本次请求{}，调用前拦截: requestId={}", reason, requestId);
+        throw ModelQuotaExceptionSupport.turnLimitExceeded(reason);
+    }
+
+    private static Long positiveNumberOf(Object value) {
+        return value instanceof Number number && number.longValue() > 0 ? number.longValue() : null;
     }
 
     /**

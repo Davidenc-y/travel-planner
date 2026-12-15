@@ -215,6 +215,12 @@ public final class ModelQuotaExceptionSupport {
                     || be.getCode() == ErrorCode.MODEL_UNAVAILABLE.code())) {
             throw be;
         }
+        // 单次请求用量门（40314）同属终止类：图执行器会把它包在执行异常里，这里沿链取出原样上抛，
+        // 否则会落进“降级阻塞重跑”分支——重跑等于再来一遍同样的花费
+        BusinessException turnLimit = turnLimitExceededOf(e);
+        if (turnLimit != null) {
+            throw turnLimit;
+        }
         if (isModelQuotaExceeded(e)) {
             throw new BusinessException(ErrorCode.MODEL_QUOTA_EXCEEDED.code(),
                     ErrorCode.MODEL_QUOTA_EXCEEDED.message(), e);
@@ -224,6 +230,33 @@ public final class ModelQuotaExceptionSupport {
             throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE.code(),
                     ErrorCode.MODEL_UNAVAILABLE.message(), e);
         }
+    }
+
+    /**
+     * “单次请求用量上限”业务异常（40314）的唯一构造点：消息=ErrorCode 文案 + 括号内的具体原因
+     * （如“模型调用次数达到上限 24 次”）。全链路按终止类处理，见 {@link #turnLimitExceededOf}。
+     */
+    public static BusinessException turnLimitExceeded(String reason) {
+        return new BusinessException(ErrorCode.MODEL_TURN_LIMIT_EXCEEDED.code(),
+                ErrorCode.MODEL_TURN_LIMIT_EXCEEDED.message() + "（" + reason + "）");
+    }
+
+    /**
+     * 沿 cause 链（最多 16 层）找“单次请求用量上限”业务异常（40314）——命中返回该异常本身
+     * （消息里带着超限原因），未命中返回 null。
+     */
+    public static BusinessException turnLimitExceededOf(Throwable e) {
+        Throwable cur = e;
+        int depth = 0;
+        while (cur != null && depth < 16) {
+            if (cur instanceof BusinessException be
+                    && be.getCode() == ErrorCode.MODEL_TURN_LIMIT_EXCEEDED.code()) {
+                return be;
+            }
+            cur = cur.getCause();
+            depth++;
+        }
+        return null;
     }
 
     /**

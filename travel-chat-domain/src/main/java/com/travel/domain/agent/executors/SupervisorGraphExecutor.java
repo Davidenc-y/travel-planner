@@ -256,6 +256,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     .threadId("rag_" + requestId)
                     .addMetadata(TokenUsageInterceptor.requestIdKey(), requestId);
             ReactiveBlockSupport.addCancellationMetadata(configBuilder, cancel);
+            // CY 事故修复（2026-12-15）：阻塞图此前从不写 token 门（只夹了墙钟）——单次请求用量门与图流同律始终装入
+            armPerRequestCaps(configBuilder);
             // F64/B2：聊天链画像工具 userId 透传（metadata → ToolContext）
             if (userId != null) {
                 configBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
@@ -297,9 +299,21 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
             recordBlockingTtft(traceSupport, start, requestId);
             String result = com.travel.domain.agent.render.SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
             long[] mainUsage = tokenUsageInterceptor.peek(requestId);
+            long mainCalls = tokenUsageInterceptor.peekCalls(requestId);
             long totalTokens = tokenUsageInterceptor.endAndGet(requestId);
             turnTokenSpend.merge(scopeKey, totalTokens, Long::sum); // W-2b：轮已耗累计入台账
             traceSupport.applyTraceTokens(mainUsage);
+            // CY 事故修复（2026-12-15）：撞上单次请求用量门且没有可用产物——不整图重试、不直答兜底，
+            // 直接以 40314 结束（重试=同样的花费再来一遍；阻塞路径与图流同律）
+            if (!com.travel.domain.agent.render.SupervisorResponseSupport.hasSectionOutput(finalState)) {
+                BusinessException capHit = perRequestCapExceeded(
+                        mainUsage == null ? 0L : mainUsage[2], mainCalls);
+                if (capHit != null) {
+                    log.warn("[SupervisorGraph] 本次阻塞图撞上单次请求用量门，不再重试: requestId={}, scope={}, tokens={}, calls={}",
+                            requestId, scopeKey, mainUsage == null ? 0L : mainUsage[2], mainCalls);
+                    throw capHit;
+                }
+            }
             // F77/B4-2：路由截断/非 JSON 防护——四键全空且路由 FINISH、且疑似规划类请求时，
             // 用新 requestId 重试一次整图（F63 "playplay" 类问题：解析失败被框架当 FINISH，
             // 预算/规划被跳过）；仍空才走 F66 直答兜底。
@@ -318,6 +332,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                         .threadId("rag_" + retryRequestId)
                         .addMetadata(TokenUsageInterceptor.requestIdKey(), retryRequestId);
                 ReactiveBlockSupport.addCancellationMetadata(retryBuilder, cancel);
+                armPerRequestCaps(retryBuilder); // 重试轮同样装单次请求用量门（新 requestId，计数从零起）
                 if (userId != null) {
                     retryBuilder.addMetadata(ProfileToolProvider.USER_ID_METADATA_KEY, userId);
                 }

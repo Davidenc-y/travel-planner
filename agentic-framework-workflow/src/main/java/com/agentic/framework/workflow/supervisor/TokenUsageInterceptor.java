@@ -61,6 +61,20 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         return nsHolder().prefix() + "_budget_max_tokens";
     }
 
+    /** 单次请求模型调用次数上限（RunnableConfig metadata；与 token 门同机制：达到上限即置位绊线，
+     *  后续调用短路）。防“模型循环调用工具不收口”这类单请求失控——token 门对便宜的小循环不敏感，次数门补这一面。 */
+    public static String budgetMaxCallsKey() {
+        return nsHolder().prefix() + "_budget_max_calls";
+    }
+
+    /**
+     * 次数上限与图步上限的换算（executor 侧单源）：每个图步至多一次模型调用加一轮工具往返，
+     * 再留一倍余量给并行子代理与重试，即 {@code maxSteps * 3}。{@code maxSteps <= 0} 表示不设门（0=不写上限）。
+     */
+    public static long modelCallsCapForSteps(int maxSteps) {
+        return maxSteps <= 0 ? 0L : (long) maxSteps * 3L;
+    }
+
     /**
      * BM-1b：进程内 ns 单源——首例 Bean 构造时播种（ns 对单 JVM 恒定，BL-1a 桥接语义同源）；
      * 未播种（纯单测直构本类之前）兜底 {@link AgenticNamespace#APP_FALLBACK}，运行时恒已播种。
@@ -76,6 +90,8 @@ public class TokenUsageInterceptor extends ModelInterceptor {
     private final ConcurrentMap<String, Long> totals = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Long> promptTotals = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Long> completionTotals = new ConcurrentHashMap<>();
+    /** 按请求计数的模型调用次数（调用发起前 +1；与 totals 同生命周期，begin 置 0 / endAndGet 清除）。 */
+    private final ConcurrentMap<String, Long> callTotals = new ConcurrentHashMap<>();
     /** BW-5④：begin 时间戳（孤儿惰性清扫依据，QuotaTripwire 同款 5min TTL/1024 阈值）。 */
     private final ConcurrentMap<String, Long> beginAt = new ConcurrentHashMap<>();
 
@@ -103,6 +119,7 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         totals.put(requestId, 0L);
         promptTotals.put(requestId, 0L);
         completionTotals.put(requestId, 0L);
+        callTotals.put(requestId, 0L);
         beginAt.put(requestId, System.currentTimeMillis());
         evictOrphansIfLarge();
     }
@@ -118,6 +135,7 @@ public class TokenUsageInterceptor extends ModelInterceptor {
                 totals.remove(e.getKey());
                 promptTotals.remove(e.getKey());
                 completionTotals.remove(e.getKey());
+                callTotals.remove(e.getKey());
                 return true;
             }
             return false;
@@ -130,6 +148,7 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         Long value = totals.remove(requestId);
         promptTotals.remove(requestId);
         completionTotals.remove(requestId);
+        callTotals.remove(requestId);
         return value != null ? value : 0L;
     }
 
@@ -146,6 +165,11 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         };
     }
 
+    /** 本次请求已发起的模型调用次数（含尚未返回的调用）；未 begin 的请求返回 0。 */
+    public long peekCalls(String requestId) {
+        return callTotals.getOrDefault(requestId, 0L);
+    }
+
     @Override
     public ModelResponse interceptModel(ModelRequest request, ModelCallHandler handler) {
         // M6-42：取消短路——图内下一次 LLM 调用前检查登记表；
@@ -154,13 +178,15 @@ public class TokenUsageInterceptor extends ModelInterceptor {
         if (cancellation != null && cancellation.isCancelled()) {
             throw new TurnInterruptedException("轮次已中断");
         }
+        String requestId = requestIdOf(request);
+        if (requestId != null) {
+            // 调用发起前计数（失败的调用也占一次名额——循环失控时失败同样在烧钱）
+            callTotals.computeIfPresent(requestId, (k, current) -> current + 1L);
+        }
         ModelResponse response = handler.call(request);
         if (response == null) {
             return response;
         }
-        String requestId = request.getContext() == null
-                ? null
-                : (String) request.getContext().get(requestIdKey());
         if (requestId == null) {
             return response;
         }
@@ -181,16 +207,27 @@ public class TokenUsageInterceptor extends ModelInterceptor {
                     .doOnComplete(() -> {
                         accumulate(requestId, lastUsage.get());
                         enforceBudget(request, requestId);
-                    });
+                    })
+                    // 失败收尾同样过门：失败调用没有 Usage，但次数已计——循环里连续失败也要能被次数门拦下
+                    .doOnError(err -> enforceBudget(request, requestId));
             return new ModelResponse(tapped);
         }
         return response;
     }
 
+    /** 从 ModelRequest.context（= RunnableConfig metadata 拷贝）取请求 ID；缺失返回 null。 */
+    private static String requestIdOf(ModelRequest request) {
+        if (request.getContext() == null) {
+            return null;
+        }
+        Object rid = request.getContext().get(requestIdKey());
+        return rid instanceof String s && !s.isBlank() ? s : null;
+    }
+
     /**
-     * S-C2c：意图预算 token 门——累计超过 metadata 上限（executor 按意图档写入）时
-     * trip 既有 QuotaShortCircuit wire（后续模型调用短路，超限语义=额度类）；不再新增日志前缀。
-     * 无 tripwire/无上限 一律静默跳过（关闭态等价）。
+     * S-C2c：意图预算门——累计 token 超过 metadata 上限（executor 按意图档写入），或模型调用次数
+     * 达到 metadata 次数上限时，trip 既有 QuotaShortCircuit wire（后续模型调用短路，超限语义=额度类）；
+     * 不再新增日志前缀。无 tripwire/无上限 一律静默跳过（关闭态等价）。
      */
     private void enforceBudget(ModelRequest request, String requestId) {
         QuotaTripwire tripwire = quotaTripwireProvider == null ? null : quotaTripwireProvider.getIfAvailable();
@@ -198,20 +235,21 @@ public class TokenUsageInterceptor extends ModelInterceptor {
             return;
         }
         Object cap = request.getContext().get(budgetMaxTokensKey());
-        if (!(cap instanceof Number number)) {
+        Object maxCalls = request.getContext().get(budgetMaxCallsKey());
+        boolean overTokens = cap instanceof Number number && number.longValue() > 0
+                && peek(requestId)[2] > number.longValue();
+        boolean overCalls = maxCalls instanceof Number limit && limit.longValue() > 0
+                && peekCalls(requestId) >= limit.longValue();
+        if (!overTokens && !overCalls) {
             return;
         }
-        long[] usage = peek(requestId);
-        long total = usage == null ? 0L : usage[2];
-        if (total > number.longValue()) {
-            // CV-A4（A4b）：trip 作用域改从令牌实例取 clientMessageId（语义不变：
-            // 轮次 scope 优先，缺失回退 requestId）
-            Object turnInst = request.getContext().get(cancellationInstanceKey());
-            String scope = (turnInst instanceof TurnCancellation tc
-                    && tc.clientMessageId() != null && !tc.clientMessageId().isBlank())
-                    ? tc.clientMessageId() : requestId;
-            tripwire.trip(scope);
-        }
+        // CV-A4（A4b）：trip 作用域改从令牌实例取 clientMessageId（语义不变：
+        // 轮次 scope 优先，缺失回退 requestId）
+        Object turnInst = request.getContext().get(cancellationInstanceKey());
+        String scope = (turnInst instanceof TurnCancellation tc
+                && tc.clientMessageId() != null && !tc.clientMessageId().isBlank())
+                ? tc.clientMessageId() : requestId;
+        tripwire.trip(scope);
     }
 
     /** CV-A4（op3）：令牌实例元数据键（与 turnCancellationKey 同点写入；A4b 起成唯一通道）。 */

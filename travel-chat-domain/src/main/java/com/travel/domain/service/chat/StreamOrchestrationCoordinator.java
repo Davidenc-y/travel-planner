@@ -937,6 +937,13 @@ public class StreamOrchestrationCoordinator {
     private void classifyStreamFailure(Exception e, String sessionId,
             String clientMessageId, long turnEpoch,
             ChatStreamExecutor.ChatStreamPrepared prepared) {
+        // 单次请求用量门（40314）：终止类，消息自带超限原因，原样上抛——不归入“额度不足”（那会误导用户去充值）
+        BusinessException turnLimit = ModelQuotaExceptionSupport.turnLimitExceededOf(e);
+        if (turnLimit != null) {
+            log.warn("[ChatStream] 本次请求达到单次用量上限: sessionId={}, key={}", sessionId, clientMessageId);
+            chatPersistenceStep.failTurn(clientMessageId, turnEpoch > 0 ? Long.valueOf(turnEpoch) : null);
+            throw turnLimit;
+        }
         if (ModelQuotaExceptionSupport.isRateLimited(e)) {
             log.warn("[ChatStream] 模型限流(429→40301): sessionId={}, key={}, model={}",
                     sessionId, clientMessageId, prepared.model());

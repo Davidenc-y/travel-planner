@@ -71,6 +71,10 @@ public class ItineraryGenerationOrchestrator {
     /** CQ-B1：拼装出口单点守护（消毒+围栏，关闭=字节等价）。 */
     private final ItineraryPromptGuard itineraryPromptGuard;
 
+    /** CY 事故修复（2026-12-15）：每用户轮次配额——此前只覆盖聊天轮，表单生成不查不记（未装配=跳过，直构测试零行为）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.service.quota.UserQuotaService userQuotaService;
+
     public ItineraryGenerationOrchestrator(ItineraryMapper itineraryMapper,
                                            TravelWorkflowBuilder workflowBuilder,
                                            MemoryFacade memoryFacade,
@@ -149,6 +153,12 @@ public class ItineraryGenerationOrchestrator {
             return toDto(existing);
         }
 
+        // CY 事故修复（2026-12-15）：表单路径纳入每用户轮次配额——幂等命中（上面已返回）不查，
+        // 真正要花模型的地方才查；超限 40309。此前只有聊天轮受每用户配额约束
+        if (userQuotaService != null) {
+            userQuotaService.checkQuota(userId);
+        }
+
         TravelProfile profile = memoryFacade.getOrCreateProfile(userId);
         String profileContext = profileContextAssembler.assemble(profile);
         String userInput = buildUserInput(req);
@@ -193,7 +203,12 @@ public class ItineraryGenerationOrchestrator {
         long start = System.currentTimeMillis();
         try {
             CompiledGraph graph = workflowBuilder.buildWorkflow();
-            OverAllState finalState = graphExecutor.execute(graph, initialState);
+            OverAllState finalState = graphExecutor.execute(graph, initialState,
+                    tokens -> {
+                        if (userQuotaService != null && tokens > 0) {
+                            userQuotaService.recordUsage(userId, tokens);
+                        }
+                    });
             String itineraryJson = finalState.value("itinerary", "").toString();
             String mindmapJson = finalState.value("mindmap", "").toString();
             // 2026-12-07 实弹修正：产物结构守卫——子代理输出为异常文本/空壳（预算用尽、供应商限流）时不得落库为
@@ -259,6 +274,9 @@ public class ItineraryGenerationOrchestrator {
             }
             // CY-D4 op1（N-3）：预算超限（40303 族）原样重抛——不裹进行程异常丢失语义
             com.travel.domain.service.support.ModelQuotaExceptionSupport.rethrowIfBudgetExceeded(e);
+            // CY 事故修复（2026-12-15）：额度类原样上抛（单次请求用量门 40314 / 账户额度 40303 / 模型不可用 40302）——
+            // 此前表单路径一律裹成“行程生成失败: …”，用户看不到真实原因
+            com.travel.domain.service.support.ModelQuotaExceptionSupport.rethrowIfQuotaExceeded(e);
             if (e instanceof ItineraryGenerationException ige) {
                 throw ige;
             }

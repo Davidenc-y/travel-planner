@@ -66,6 +66,10 @@ public class ItineraryResumeCoordinator {
     /** CQ-B1：拼装出口单点守护（消毒+围栏，关闭=字节等价；v1.2 扩面=第二拼装出口）。 */
     private final ItineraryPromptGuard itineraryPromptGuard;
 
+    /** CY 事故修复（2026-12-15）：每用户轮次配额——此前只覆盖聊天轮，表单生成/续跑不查不记（未装配=跳过，直构测试零行为）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.service.quota.UserQuotaService userQuotaService;
+
     /** M4-9/P1-5：显式断点续跑入口（守卫 + 归属校验）。 */
     public ItineraryResponseDTO resume(Long id, Long userId) {
         if (userId == null || userId <= 0) {
@@ -90,8 +94,19 @@ public class ItineraryResumeCoordinator {
         return resumeExisting(task);
     }
 
+    /** 每用户配额记账（图执行结束回调，成功失败都记；Redis 异常由配额服务自行 fail-open）。 */
+    void recordUserUsage(long userId, long tokens) {
+        if (userQuotaService != null && tokens > 0) {
+            userQuotaService.recordUsage(userId, tokens);
+        }
+    }
+
     /** 幂等命中/显式 resume 共用：快照断点判定 + 子图续跑 + 终态更新。 */
     public ItineraryResponseDTO resumeExisting(Itinerary task) {
+        // 续跑同样消耗模型：先查每用户配额（超限 40309），结束后按真实用量记账
+        if (userQuotaService != null) {
+            userQuotaService.checkQuota(task.getUserId());
+        }
         Map<String, String> snapshots = sanitizeSnapshots(snapshotPort.loadLatestByTask(task.getId()));
         String resumeFrom = resolveResumeFrom(snapshots);
         log.info("行程断点续跑: taskId={}, resumeFrom={}, 快照节点={}",
@@ -133,7 +148,8 @@ public class ItineraryResumeCoordinator {
         long start = System.currentTimeMillis();
         try {
             var finalState = graphExecutor.execute(
-                    workflowBuilder.buildWorkflow(resumeFrom), initialState);
+                    workflowBuilder.buildWorkflow(resumeFrom), initialState,
+                    tokens -> recordUserUsage(task.getUserId(), tokens));
             String itineraryJson = finalState.value("itinerary", "").toString();
             String mindmapJson = finalState.value("mindmap", "").toString();
             // 2026-12-07 实弹修正：产物结构守卫（与首次生成同款）——异常文本/空壳不得标 GENERATED

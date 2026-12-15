@@ -400,6 +400,17 @@ export function useChatStream(
           store.activeTurn = null;
           return handled;
         }
+        // CY 事故修复：40314 单次请求用量上限（后端已在调用前拦停）——同 40309 的 handled 形态；
+        // handled=true 禁 JSON 重试：重试等于把同样的花费再来一遍
+        if (code === ERROR_CODE.MODEL_TURN_LIMIT_EXCEEDED) {
+          const limitText = getErrorMessage(err);
+          errorHandlers?.onToastError?.(limitText);
+          errorHandlers?.onAssistantError?.(sid, `⚠️ ${limitText}`);
+          const handled: StreamedResult = { text: '', handled: true };
+          stashIfPageGone(handled);
+          store.activeTurn = null;
+          return handled;
+        }
         // P1：中途断线（网络错误、无业务码）且已收到部分内容 → 同键 + Last-Event-ID 续传
         if (!code && lastId && acc && attempt < maxAttempts - 1) {
           await new Promise((r) => setTimeout(r, 1000));
