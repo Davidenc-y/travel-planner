@@ -1,6 +1,5 @@
 package com.agentic.framework.memory.config;
 
-import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -22,14 +21,9 @@ public class AgenticMemoryProperties {
     /** 框架记忆装配总开关（缺省 true=现状开；复合注解 @ConditionalOnAgenticMemory 同源消费）。 */
     private boolean enabled = true;
 
-    /** 窗口轮数镜像（travel.memory.shortterm.max-turns 缺省 10）。 */
-    @Min(1)
-    private int maxTurns = 10;
-
-    /** 历史最大 token 镜像（travel.memory.shortterm.history-max-tokens 缺省 2000）。 */
-    @Min(1)
-    private int historyMaxTokens = 2000;
-
+    // CY-E6b 后记（GATE-E 修复）：maxTurns/historyMaxTokens 两零消费字段退役时，其 @Min(1) 与
+    // javadoc 未随删——悬空注解语法挂上 isEnabled()，校验 Boolean 触发 HV000030 绑定炸
+    // （crawl AppTest 全上下文实证；本地 ValidationTest 已随字段退役删除，此为唯一绑定触发点）。
     public boolean isEnabled() {
         return enabled;
     }
@@ -38,19 +32,4 @@ public class AgenticMemoryProperties {
         this.enabled = enabled;
     }
 
-    public int getMaxTurns() {
-        return maxTurns;
-    }
-
-    public void setMaxTurns(int maxTurns) {
-        this.maxTurns = maxTurns;
-    }
-
-    public int getHistoryMaxTokens() {
-        return historyMaxTokens;
-    }
-
-    public void setHistoryMaxTokens(int historyMaxTokens) {
-        this.historyMaxTokens = historyMaxTokens;
-    }
 }

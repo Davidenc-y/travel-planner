@@ -68,7 +68,7 @@ public class TravelWorkflowBuilder {
 
 
     private static final int MAX_RETRY = 2;
-    private static final double BUDGET_OVERRUN_RATIO = 1.2;
+    // CY-E5 op2：超支比值单源（BudgetPolicy.OVERRUN_RATIO=1.2）
 
     /** M4-8（R2 G2）：resume 断点集合（线性依赖，缓存键空间封闭） */
     public static final String RESUME_FULL = "full";
@@ -97,6 +97,8 @@ public class TravelWorkflowBuilder {
      */
     private final Map<String, CompiledGraph> graphCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final Object graphLock = new Object();
+    /** CY-A4：业务接地校验器（AttractionGroundingChecker bean；观测面用）。 */
+    private final GroundingChecker groundingChecker;
 
     public TravelWorkflowBuilder(
             PreferenceAnalysisAgent prefAgent,
@@ -107,7 +109,8 @@ public class TravelWorkflowBuilder {
             ItineraryTaskSnapshotPort snapshotPort,
             ItineraryConflictValidator conflictValidator,
             ItineraryConflictCheckProperties conflictProperties,
-            com.agentic.framework.core.content.ToolOutputSanitizer toolOutputSanitizer) {
+            com.agentic.framework.core.content.ToolOutputSanitizer toolOutputSanitizer,
+            GroundingChecker groundingChecker) {
         this.prefAgent = prefAgent;
         this.attrAgent = attrAgent;
         this.routeAgent = routeAgent;
@@ -117,6 +120,7 @@ public class TravelWorkflowBuilder {
         this.conflictValidator = conflictValidator;
         this.conflictProperties = conflictProperties;
         this.toolOutputSanitizer = toolOutputSanitizer;
+        this.groundingChecker = groundingChecker;
     }
 
     /** 正常全图（M3-9 语义不变） */
@@ -283,10 +287,10 @@ public class TravelWorkflowBuilder {
                                     WorkflowPromptComposer.toText(state.value("budgetEstimate")));
                             double budget = WorkflowPromptComposer.parseBudgetFromPreference(
                                     WorkflowPromptComposer.toText(state.value("preference")));
-                            boolean overBudget = estimatedCost > budget * BUDGET_OVERRUN_RATIO;
+                            boolean overBudget = estimatedCost > budget * com.travel.common.constant.BudgetPolicy.OVERRUN_RATIO;
                             boolean canRetry = retryCount < MAX_RETRY;
                             log.info("预算判定: estimated={}, budget={}, ratio={}, retry={}/{}, overBudget={}, canRetry={}",
-                                    estimatedCost, budget, BUDGET_OVERRUN_RATIO, retryCount, MAX_RETRY, overBudget, canRetry);
+                                    estimatedCost, budget, com.travel.common.constant.BudgetPolicy.OVERRUN_RATIO, retryCount, MAX_RETRY, overBudget, canRetry);
                             if (overBudget && canRetry) {
                                 log.info("预算超支，进入重试计数节点 (retry {} -> {})", retryCount, retryCount + 1);
                                 return "budget_retry";
@@ -480,40 +484,20 @@ public class TravelWorkflowBuilder {
 
         private void recordGroundingToLog(String candidatesJson, String attractionsText) {
             try {
-                // M8-7：routePlan 是嵌套 days 结构（name 在 attractions[].name），
-                // 且最终回答可能被渲染成文本——统一用 checkText（递归 JSON + 文本行提取）
-                var report = new GroundingChecker(){}.checkText(
-                        extractCandidateNames(candidatesJson), attractionsText);
+                String composed = com.travel.common.prompt.Markers.ATTRACTION_CANDIDATES + "\n" + candidatesJson;
+                var report = groundingChecker.checkText(
+                        com.travel.domain.agent.render.SupervisorResponseSupport.extractCandidateNames(composed),
+                        attractionsText);
                 if (report.checked()) {
                     log.info("[Node:conflict_check] groundingRate={} ({}/{}), unmatched={}",
                             String.format("%.2f", report.rate()), report.matched(),
                             report.total(), report.unmatchedNames());
                 }
             } catch (Exception e) {
-                log.debug("[Node:conflict_check] grounding 观测失败（不阻断）: {}", e.getMessage());
+                log.debug("[TravelWorkflowBuilder] grounding 观测失败（不阻断）: {}", e.getMessage());
             }
         }
 
-        private static java.util.Set<String> extractCandidateNames(String candidatesJson) {
-            String json = GroundingChecker.extractJsonArray(candidatesJson);
-            if (json == null) {
-                return java.util.Set.of();
-            }
-            try {
-                List<?> list = JsonUtils.fromJson(json, List.class);
-                java.util.Set<String> names = new java.util.LinkedHashSet<>();
-                if (list != null) {
-                    for (Object o : list) {
-                        if (o instanceof Map<?, ?> m && m.get("name") != null) {
-                            names.add(String.valueOf(m.get("name")).trim());
-                        }
-                    }
-                }
-                return names;
-            } catch (Exception e) {
-                return java.util.Set.of();
-            }
-        }
     }
 
     /**
@@ -612,6 +596,8 @@ public class TravelWorkflowBuilder {
         public Map<String, Object> apply(OverAllState state) throws Exception {
             String routePlan = WorkflowPromptComposer.toText(state.value("routePlan"));
             String budgetEstimate = WorkflowPromptComposer.toText(state.value("budgetEstimate"));
+            String budgetJsonExtracted = com.agentic.framework.core.content.StructuredOutputExtractor.extractJsonObject(budgetEstimate);
+            budgetEstimate = budgetJsonExtracted != null ? budgetJsonExtracted : budgetEstimate;
             String preference = WorkflowPromptComposer.toText(state.value("preference"));
             String candidates = WorkflowPromptComposer.toText(state.value("candidates"));
             log.info("[Node:itinerary_optimize] 整合路线+预算, routeLen={}, budgetLen={}",

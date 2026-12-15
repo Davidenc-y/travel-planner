@@ -31,13 +31,15 @@ public interface AttractionMetricMapper extends BaseMapper<AttractionMetric> {
      * 承接列 COALESCE 保留既有富化值（种子空/既有富化不被覆盖）。单条 SQL 消除并发窗口。</p>
      */
     @Insert("""
-            INSERT INTO t_attraction_metric (attraction_id, indexed, free_entry, open_hours, rating)
-            VALUES (#{attractionId}, 0, 0, #{openHours}, #{rating})
+            INSERT INTO t_attraction_metric (attraction_id, indexed, free_entry, open_hours, open_hours_norm, rating)
+            VALUES (#{attractionId}, 0, 0, #{openHours}, #{openHoursNorm}, #{rating})
             ON DUPLICATE KEY UPDATE indexed = 0,
                 open_hours = COALESCE(#{openHours}, open_hours),
+                open_hours_norm = COALESCE(#{openHoursNorm}, open_hours_norm),
                 rating = COALESCE(#{rating}, rating)
             """)
     int upsertInitialMetric(@Param("attractionId") Long attractionId,
                             @Param("openHours") String openHours,
+                            @Param("openHoursNorm") String openHoursNorm,
                             @Param("rating") java.math.BigDecimal rating);
 }

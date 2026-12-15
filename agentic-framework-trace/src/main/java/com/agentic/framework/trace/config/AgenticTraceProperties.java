@@ -32,9 +32,8 @@ public class AgenticTraceProperties {
         this.enabled = enabled;
     }
 
-    /** store 选择镜像（CE-E2③：缺省翻转为 log=与框架实现一致；业务 application-chat.yml 早已
-     * 显式 store: mysql 优先生效=行为零变化——R7-1 勘误：R1-9"全域无显式配置"系 grep 同行
-     * 过滤漏检缩进段键；运行装配接线随 BK-5 R19 store 拆分）。 */
+    /** store 选择（CE-E2③：缺省 log=与框架实现一致；CY-E4 op c：与 travel-common
+     *  metadata trace.store 说明对齐——实际承载键 mysql TraceStore 装配条件读取）。 */
     @Pattern(regexp = "mysql|log", message = "store 仅支持 mysql|log")
     private String store = "log";
 

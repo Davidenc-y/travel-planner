@@ -17,6 +17,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "travel.memory.shortterm")
 public class ShortTermMemoryProperties {
 
+    /** CY-D4 op b4（W-9）：摘要保真校验旅行词门——原文不含任一词即跳过校验（零模型调用）；
+     *  置空列表=整体禁用校验面（回滚键） */
+    private java.util.List<String> summaryValidateTravelWords = java.util.List.of(
+            "景点", "行程", "旅游", "旅行", "预算", "酒店", "门票", "城市", "日游", "路线",
+            "攻略", "目的地", "住宿", "交通", "玩");
+
     /** 总开关；false 时退化为纯原文窗口（不生成摘要） */
     private boolean enabled = true;
 

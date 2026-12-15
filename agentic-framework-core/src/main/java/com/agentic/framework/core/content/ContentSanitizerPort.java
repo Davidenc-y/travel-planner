@@ -15,7 +15,9 @@ import java.util.regex.Pattern;
  */
 public class ContentSanitizerPort implements ContentSanitizer { // CL-D2：SPI 接口面（可插拔；既有引用多态兼容零改动）
 
-    private final List<Pattern> patterns;
+    /** CY-D5 op5：活词面（volatile：宿主热更后 sanitize 逐次读到新表）。刷新只经下方受保护方法，
+     *  字段保持私有（审计修复：曾放宽为 protected——子类桥接并不需要直接碰字段）。 */
+    private volatile List<Pattern> patterns;
 
     public ContentSanitizerPort(List<Pattern> patterns) {
         this.patterns = patterns == null ? List.of() : List.copyOf(patterns);
@@ -24,6 +26,11 @@ public class ContentSanitizerPort implements ContentSanitizer { // CL-D2：SPI �
     /** 消毒本体（removal-only never-ADD；空 pattern 集=仅控制字符丢弃）。 */
     public String sanitize(String raw) {
         return PromptSanitizers.sanitize(raw, patterns);
+    }
+
+    /** CY-D5 op5：活词面刷新（protected=宿主业务侧子类桥接面；next 空值防范式） */
+    protected void refreshPatterns(List<Pattern> next) {
+        this.patterns = next == null ? List.of() : List.copyOf(next);
     }
 
     /** CQ-E3：null 透传变体（raw==null 原样返回，非 null 走消毒本体——四调用点 raw-null

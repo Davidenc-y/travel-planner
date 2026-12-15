@@ -1,35 +1,23 @@
 {
-    "properties": [
-        {
-            "name": "agentic.memory.enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "框架记忆装配总开关"
-        },
-        {
-            "name": "agentic.memory.max-turns",
-            "type": "java.lang.Integer",
-            "defaultValue": "10",
-            "description": "窗口轮数镜像"
-        },
-        {
-            "name": "agentic.memory.history-max-tokens",
-            "type": "java.lang.Integer",
-            "defaultValue": "2000",
-            "description": "历史最大 token 镜像"
-        },
-        {
-            "name": "agentic.memory.llm.background-max-concurrent",
-            "type": "java.lang.Integer",
-            "defaultValue": "2",
-            "description": "BG-5 双读新键（旧键 宿主侧镜像键 兜底）"
-        },
-        {
-            "name": "agentic.memory.llm.acquire-timeout-ms",
-            "type": "java.lang.Long",
-            "defaultValue": "5000",
-            "description": "BG-5 双读新键（旧键 宿主侧镜像键 兜底）"
-        }
-    ],
-    "hints": []
+  "properties": [
+    {
+      "name": "agentic.memory.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "框架记忆装配总开关"
+    },
+    {
+      "name": "agentic.memory.llm.background-max-concurrent",
+      "type": "java.lang.Integer",
+      "defaultValue": "2",
+      "description": "BG-5 双读新键（旧键 宿主侧镜像键 兜底）"
+    },
+    {
+      "name": "agentic.memory.llm.acquire-timeout-ms",
+      "type": "java.lang.Long",
+      "defaultValue": "5000",
+      "description": "BG-5 双读新键（旧键 宿主侧镜像键 兜底）"
+    }
+  ],
+  "hints": []
 }

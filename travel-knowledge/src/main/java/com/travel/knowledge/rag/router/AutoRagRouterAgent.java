@@ -36,8 +36,10 @@ import com.agentic.framework.core.exec.LlmCallRunner;
 @Component
 public class AutoRagRouterAgent {
 
-    /** S-A5/A-6（L1a）：墙钟 20s→6s——路由层预算低于 supervisor 执行层（8s），保证降级重试余量 */
-    private static final long TIMEOUT_SECONDS = 6;
+    /** S-A5/A-6（L1a）：墙钟 20s→6s——路由层预算低于 supervisor 执行层（8s），保证降级重试余量。
+     *  CY-D4 op4（W-8）：常量退役→可配字段（E-168 带初始化值；缺省 6=旧行为逐字节等价） */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.route.router-timeout-seconds:6}")
+    private long routerTimeoutSeconds = 6;
     /** F46：与 RagSupervisorAgent 一致使用虚拟线程，避免公共 ForkJoinPool 争用 */
     private static final ExecutorService EXECUTOR = AgenticExecutors.createVirtual("knowledge-autoragrouter-router");
 
@@ -100,7 +102,7 @@ public class AutoRagRouterAgent {
         // get 超时后任务仍滞留虚拟线程，超时/异常路径统一 cancel(true) 消除 zombie 管线。
         // GraphRunnerException 为受检异常，lambda 内包装为 RuntimeException 再统一兜底。
         CompletableFuture<AssistantMessage> future = LlmCallRunner.supplyWithTimeout(
-                "knowledge-autoragrouter-agent", EXECUTOR, TIMEOUT_SECONDS, TimeUnit.SECONDS, () -> {
+                "knowledge-autoragrouter-agent", EXECUTOR, routerTimeoutSeconds, TimeUnit.SECONDS, () -> {
             try {
                 return agent.call(buildInput(intent, topK));
             } catch (Exception e) {
@@ -108,7 +110,7 @@ public class AutoRagRouterAgent {
             }
         });
         try {
-            AssistantMessage message = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            AssistantMessage message = future.get(routerTimeoutSeconds, TimeUnit.SECONDS);
             String text = message == null ? null : message.getText();
             if (rawSink != null) {
                 rawSink.accept(text == null || text.isBlank() ? "empty" : text);

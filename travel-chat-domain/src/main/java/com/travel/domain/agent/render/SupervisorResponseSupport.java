@@ -50,6 +50,31 @@ public final class SupervisorResponseSupport {
     private SupervisorResponseSupport() {
     }
 
+    private static volatile com.agentic.framework.core.content.PromptEchoFilter echoFilter =
+            com.agentic.framework.core.content.PromptEchoFilter.NOOP;
+
+    /** CY-A2：安装提示词回显过滤器（由配置类在单例实例化后调用；null=恢复 NOOP）。 */
+    public static void installPromptEchoFilter(com.agentic.framework.core.content.PromptEchoFilter filter) {
+        echoFilter = filter == null ? com.agentic.framework.core.content.PromptEchoFilter.NOOP : filter;
+    }
+
+    /** CY-A2：段落归一——按 outputKey 期望的 JSON 形态提取（提取结果形态不符=保持原文），再过回显过滤。 */
+    static String normalizeSectionText(String key, String text) {
+        com.agentic.framework.core.content.StructuredOutputExtractor.Kind want =
+                "attractions".equals(key) ? com.agentic.framework.core.content.StructuredOutputExtractor.Kind.ARRAY
+                        : com.agentic.framework.core.content.StructuredOutputExtractor.Kind.OBJECT;
+        com.agentic.framework.core.content.StructuredOutputExtractor.Result r =
+                com.agentic.framework.core.content.StructuredOutputExtractor.extract(text);
+        // CY-D6 op b：抢救面观测（salvaged=原文除 JSON 外还有被丢弃内容；段落键逗号拼接累积）
+        if (r.salvaged() && TraceContext.active()) {
+            TraceContext.Holder cur = TraceContext.current();
+            String prev = cur.attributes.get("output.salvaged");
+            cur.attribute("output.salvaged", prev == null ? key : prev + "," + key);
+        }
+        String normalized = r.present() && r.kind() == want ? r.json() : text;
+        return echoFilter.filter(normalized);
+    }
+
     /**
      * 将最终 state 中的子 Agent 输出组装为面向用户的行程规划回答。
      *
@@ -101,6 +126,7 @@ public final class SupervisorResponseSupport {
                 return null;
             }
             String cleaned = AgentOutputUtils.stripCodeFence(text);
+            cleaned = normalizeSectionText(key, cleaned);
             if (sectionFilter != null) {
                 String filtered = sectionFilter.apply(cleaned);
                 cleaned = filtered == null ? "" : filtered;
@@ -319,20 +345,34 @@ public final class SupervisorResponseSupport {
      */
     public static String annotateGrounding(GroundingChecker checker,
                                            String composed, String response) {
+        return annotateGrounding(checker, composed, response, null);
+    }
+
+    /** CY-A4：候选集=composed 提取 ∪ extraNames（null=空集）；并集为空才原样返回。 */
+    public static String annotateGrounding(GroundingChecker checker,
+                                           String composed, String response, java.util.Set<String> extraNames) {
         if (checker == null || response == null || response.isBlank()) {
             return response;
         }
         Set<String> candidates = extractCandidateNames(composed);
+        if (extraNames != null && !extraNames.isEmpty()) {
+            Set<String> union = new LinkedHashSet<>(candidates);
+            union.addAll(extraNames);
+            candidates = union;
+        }
         if (candidates.isEmpty()) {
             return response;
         }
         String attractionsText = extractSection(response, "推荐景点");
         if (attractionsText == null) {
             String marked = checker.annotate(candidates, response);
-            return marked;
+            return marked == null ? response : marked;
         }
         String marked = checker.annotate(candidates, attractionsText);
-        return marked.equals(attractionsText) ? response : response.replace(attractionsText, marked);
+        if (marked == null || marked.equals(attractionsText)) {
+            return response;
+        }
+        return response.replace(attractionsText, marked);
     }
 
     public static void recordGrounding(GroundingChecker checker,
@@ -359,6 +399,9 @@ public final class SupervisorResponseSupport {
         TraceContext.Holder holder = TraceContext.current();
         holder.groundingRate = report.rate();
         holder.groundingUnmatched = JsonOps.toJson(report.unmatchedNames());
+        // CY-D6 op b：ground.matched/total 观测属性
+        holder.attribute("ground.matched", String.valueOf(report.matched()));
+        holder.attribute("ground.total", String.valueOf(report.total()));
         log.info("[Grounding] rate={} ({}/{}), unmatched={}",
                 String.format("%.2f", report.rate()), report.matched(), report.total(),
                 report.unmatchedNames());
@@ -511,8 +554,11 @@ public final class SupervisorResponseSupport {
     }
 
     /** 从会话知识切片（type=itinerary_day 的 content）提取原行程景点名（CK-C5：checker 参数穿透=G-28 注入面）。 */
-    private static Set<String> extractPreviousAttractionNames(
+    public static Set<String> extractPreviousAttractionNames(
             GroundingChecker checker, List<Map<String, Object>> sessionHits) {
+        if (checker == null || sessionHits == null || sessionHits.isEmpty()) {
+            return Set.of();
+        }
         Set<String> names = new LinkedHashSet<>();
         for (Map<String, Object> hit : sessionHits) {
             if (!"itinerary_day".equals(String.valueOf(hit.getOrDefault("type", "")))) {

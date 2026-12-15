@@ -56,17 +56,18 @@ public class ReindexEtlChannel implements EtlChannel {
             return switch (outcome) {
                 case REINDEXED -> {
                     if (outboxService != null) {
-                        outboxService.recordSuccess(attractionId);
+                        outboxService.recordSuccess(attractionId, batch.taskId());
                     }
                     yield new ChannelResult(true, 1, "reindexed");
                 }
                 case TARGET_MISSING -> new ChannelResult(true, 0, "target-missing");
                 case FAILED -> {
                     boolean dead = outboxService != null
-                            && outboxService.recordFailure(attractionId, "reindex failed");
+                            && outboxService.recordFailure(attractionId, "reindex failed", batch.taskId());
                     if (dead) {
-                        // 超限已置 DEAD：停止空转重投（对消费端=已处理，留人工回放）
-                        yield new ChannelResult(true, 0, "dead-after-retries");
+                        // 超限已置 DEAD：停止空转重投（对消费端=已处理，留人工回放）；
+                        // CY-B5：终态失败——记失败但 ACK，不再空转重投
+                        yield new ChannelResult(true, 0, "dead-after-retries", true);
                     }
                     yield new ChannelResult(false, 0, "reindex-failed");
                 }

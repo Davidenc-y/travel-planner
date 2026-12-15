@@ -26,6 +26,10 @@ public class ChatGuardStep implements ChatPipelineStep {
 
     private final GuardService guardService;
 
+    /** CY-D6 op3：守卫 WARN/DENY 日计数（RagQualityCounters optional；缺位=直构面跳过） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.memory.knowledge.RagQualityCounters ragQualityCounters;
+
     /** CW-E5a：WARN 计数 Micrometer 注册表（optional=直构测试 null 安全跳过）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
@@ -58,6 +62,12 @@ public class ChatGuardStep implements ChatPipelineStep {
             } catch (Exception ignored) {
                 // 观测面失败不阻断（best-effort）
             }
+            // CY-D6 op3：WARN 类别日计数（与 Micrometer 计数并列；空类别与 DENY 分支同记 unknown——
+            // 看板清单按 GuardCategory 展开，没有 "null" 这个键）
+            if (ragQualityCounters != null) {
+                ragQualityCounters.recordGuardWarn(String.valueOf(
+                        guard.category() == null ? "unknown" : guard.category()).toLowerCase());
+            }
             return;
         }
         if (!guard.allowed()) {
@@ -86,6 +96,11 @@ public class ChatGuardStep implements ChatPipelineStep {
                 }
             } catch (Exception ignored) {
                 // 观测面失败不阻断（best-effort）
+            }
+            // CY-D6 op3：DENY 类别日计数（与 Micrometer 计数并列）
+            if (ragQualityCounters != null) {
+                ragQualityCounters.recordGuardDeny(
+                        String.valueOf(guard.category() == null ? "unknown" : guard.category()).toLowerCase());
             }
             throw new BusinessException(code, guard.reason());
         }

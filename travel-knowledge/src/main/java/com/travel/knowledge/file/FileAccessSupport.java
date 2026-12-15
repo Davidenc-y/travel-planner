@@ -51,6 +51,13 @@ public class FileAccessSupport {
         if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
             return "image/jpeg";
         }
+        // CY-B4：gif/webp 一致化（与 ImageValidator 扩展名/Content-Type 白名单同面）
+        if (lower.endsWith(".gif")) {
+            return "image/gif";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
         return "application/octet-stream";
     }
 

@@ -138,7 +138,9 @@ public class TravelProfileServiceImpl implements TravelProfileService {
                     .set(TravelProfile::getBudgetRange, null)
                     .set(TravelProfile::getTravelStyle, null)
                     .set(TravelProfile::getHistoryTrips, null)
-                    .set(TravelProfile::getHistorySummary, null));
+                    .set(TravelProfile::getHistorySummary, null)
+                    // CY-D4 op b5：消费水平槽位一并置空（原链六列漏此列）
+                    .set(TravelProfile::getConsumeLevel, null));
         }
         behaviorProfileService.deleteByUserId(userId);
     }
@@ -417,14 +419,14 @@ public class TravelProfileServiceImpl implements TravelProfileService {
         return JsonUtils.toJson(merged);
     }
 
-    /** F70：travel_style 仅接受三种合法枚举值 */
+    /** F70：travel_style 仅接受三种合法枚举值（CY-A3：合法值域委托枚举单源） */
     private static boolean isValidTravelStyle(String s) {
-        return "ECONOMY".equals(s) || "COMFORT".equals(s) || "LUXURY".equals(s);
+        return com.travel.common.enums.TravelStyle.parseOrNull(s) != null;
     }
 
-    /** M11-4：消费水平仅接受三种合法枚举值 */
+    /** M11-4：消费水平仅接受三种合法枚举值（CY-A3：合法值域委托枚举单源） */
     private static boolean isValidConsumeLevel(String s) {
-        return "ECONOMICAL".equals(s) || "STANDARD".equals(s) || "COMFORT".equals(s);
+        return com.travel.common.enums.ConsumeLevel.parseOrNull(s) != null;
     }
 
     /**

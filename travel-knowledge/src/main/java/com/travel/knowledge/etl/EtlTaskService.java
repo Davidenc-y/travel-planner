@@ -20,6 +20,9 @@ public interface EtlTaskService {
     /** 置 RUNNING。 */
     void start(String taskId);
 
+    /** CY-B5b：PENDING→RUNNING（stage=reindex）；已终态/不存在=零更新（幂等）。 */
+    void markRunningIfPending(String taskId);
+
     /** done+1；全部到位 → SUCCESS（failed==0 前提下）。 */
     void recordSuccess(String taskId);
 

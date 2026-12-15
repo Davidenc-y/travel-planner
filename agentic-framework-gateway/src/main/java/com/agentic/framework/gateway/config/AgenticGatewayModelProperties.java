@@ -143,6 +143,17 @@ public class AgenticGatewayModelProperties {
         private long dailyTokens = 0L;
         private long hourlyTokens = 0L;
         private boolean redisEnabled;
+        /** CY-D7 op3：无 usage 调用的保守估值 tokens（可配；缺省 4000=旧行为逐字节等价） */
+        @jakarta.validation.constraints.Min(1)
+        private long estimateTokensPerNoUsageCall = 4000L;
+
+        public long getEstimateTokensPerNoUsageCall() {
+            return estimateTokensPerNoUsageCall;
+        }
+
+        public void setEstimateTokensPerNoUsageCall(long estimateTokensPerNoUsageCall) {
+            this.estimateTokensPerNoUsageCall = estimateTokensPerNoUsageCall;
+        }
 
         public boolean isEnabled() {
             return enabled;

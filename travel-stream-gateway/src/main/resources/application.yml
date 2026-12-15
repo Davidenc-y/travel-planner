@@ -93,10 +93,10 @@ travel:
   # 代码 @Value 缺省 true 保留=键缺省兜底面；回退=revert）
   cors:
     local-origins-enabled: false
-    # CT-D2：生产白名单键样（默认注释态=键缺失=空列表=保持现状全拒 fail-safe；
-    # 启用=env 注入 TRAVEL_CORS_ORIGINS 逗号分隔（如 https://travel.example.com）；
-    # Nacos travel-gateway.yaml 对齐说明见 docs/zcode/20261122_ct/nacos_payloads/D2-cors-allowed-origins.md）
-    # allowed-origins: ${TRAVEL_CORS_ORIGINS:}
+    # CT-D2 生产白名单键：env 注入 TRAVEL_CORS_ORIGINS（逗号分隔完整 origin，如 https://travel.example.com）；
+    # 未注入=空=不放行任何跨域来源（与键缺失时一致，fail-safe）。
+    # CY-E6 op c4：由注释态改为真键（仓库即真相）；Nacos 对齐说明见 docs/zcode/20261122_ct/nacos_payloads/D2-cors-allowed-origins.md
+    allowed-origins: ${TRAVEL_CORS_ORIGINS:}
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
   # 唯一生效面=下方 agentic.common 块，值等价平移）；CK-E3 语义随新块承载。
   gateway:
@@ -134,6 +134,14 @@ agentic:
       base: NACOS_ADDR,TRAVEL_INTERNAL_TOKEN
       dev-defaults: localhost,127.0.0.1,root,minioadmin   # CX 维护窗修正（L0-08 实弹）：MinIO 出厂密钥（access key 与 secret key 同值）此前不在表里，enforce 下可过闸
       forbidden-prefixes: "192.168."
+
+# CY-D3 op a3（E-6 同款）：actuator 入网关 classpath 后，Sentinel 健康指示器会去连 dashboard，连不上即拉低整体健康——
+# 全部 profile 一律关闭。审计修复（2026-12-13）：本键原先被追加到文件末尾，落进了只对 local profile 生效的文档段，
+# 生产形态下并不存在（网关真实上下文探针实证解析为空）。
+management:
+  health:
+    sentinel:
+      enabled: false
 
 ---
 # CN-K7：本机开发 profile——local origins 附加开启（生产 profile 不含此文档=关闭）

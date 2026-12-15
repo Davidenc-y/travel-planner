@@ -62,15 +62,27 @@ public final class StreamRouteSupport {
     public static String annotateGroundingWithCount(GroundingChecker groundingChecker,
                                                     String composed, String answer,
                                                     RagQualityCounters ragQualityCounters) {
+        return annotateGroundingWithCount(groundingChecker, composed, answer, ragQualityCounters, java.util.Set.of());
+    }
+
+    /** CY-A4：候选∪extraNames 五参重载（台账/历史行程名字注入面；静态工具类，禁注入 bean）。 */
+    public static String annotateGroundingWithCount(GroundingChecker groundingChecker,
+                                                    String composed, String answer,
+                                                    RagQualityCounters ragQualityCounters,
+                                                    java.util.Set<String> extraNames) {
         com.travel.domain.agent.render.SupervisorResponseSupport.recordGrounding(groundingChecker, composed, answer);
         String beforeAnnotate = answer;
         String annotatedAnswer = com.travel.domain.agent.render.SupervisorResponseSupport.annotateGrounding(
-                groundingChecker, composed, answer);
+                groundingChecker, composed, answer, extraNames);
         // S-D2：幻觉标注计数入 Redis metrics 族（RK-13 通道）
         String mark = new com.travel.domain.guard.AttractionGroundingChecker().unknownSourceMark(); // CK-C5：经接口方法取值（框架常量已删）
         int flagged = countOccurrences(annotatedAnswer, mark) - countOccurrences(beforeAnnotate, mark);
         if (flagged > 0 && ragQualityCounters != null) {
             ragQualityCounters.recordHallucinationFlagged(flagged);
+        }
+        // CY-D6 op b：ground.flagged 观测属性（标注条数；含 0=未标注面）
+        if (com.agentic.framework.trace.core.TraceContext.active()) {
+            com.agentic.framework.trace.core.TraceContext.current().attribute("ground.flagged", String.valueOf(flagged));
         }
         return annotatedAnswer;
     }

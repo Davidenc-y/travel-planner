@@ -194,12 +194,18 @@ public final class LLMBudgetGuard {
     }
 
     /** 调用后按 usage 累计（usage 缺失/异常时按保守估值 4,000 计；Redis 开=INCRBY 共享记账，异常降级进程内；CL-A2=开关逐调用读） */
+    /** CY-D7 op3：无 usage 调用的保守估值（budgetSource 逐调用读；缺省/缺载体=4000 旧行为） */
+    private long estimateTokensPerCall() {
+        AgenticGatewayModelProperties.Budget b = budgetSource == null ? null : budgetSource.get();
+        return b == null ? 4_000L : b.getEstimateTokensPerNoUsageCall();
+    }
+
     public void recordAfterCall(Long usageTokens) {
         if (!budgetEnabled()) {
             return;
         }
         rollIfNeeded();
-        long add = usageTokens != null && usageTokens > 0 ? usageTokens : 4_000L;
+        long add = usageTokens != null && usageTokens > 0 ? usageTokens : estimateTokensPerCall();
         if (redisEnabled && redisRecord(add)) {
             return;
         }
@@ -221,10 +227,11 @@ public final class LLMBudgetGuard {
         String dayStamp = LocalDate.now().format(DAY_FMT);
         String hourStamp = LocalDateTime.now().format(HOUR_FMT);
         if (estimated) {
-            if (!(redisEnabled && redisRecord(4_000L,
+            long estimate = estimateTokensPerCall();
+            if (!(redisEnabled && redisRecord(estimate,
                     dayKeyPrefix + dayStamp + ":est", hourKeyPrefix + hourStamp + ":est"))) {
-                estTokensDay.addAndGet(4_000L);
-                estTokensHour.addAndGet(4_000L);
+                estTokensDay.addAndGet(estimate);
+                estTokensHour.addAndGet(estimate);
             }
             if (!(redisEnabled && redisRecord(1L,
                     dayKeyPrefix + dayStamp + ":estn", hourKeyPrefix + hourStamp + ":estn"))) {

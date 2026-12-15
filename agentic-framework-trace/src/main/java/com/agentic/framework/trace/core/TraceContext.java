@@ -46,6 +46,15 @@ public final class TraceContext {
         public Long ttftMs;
         /** S-C2：意图名（预算档解析键；ChatRoutingStep 分类后写入，null=未分类） */
         public String budgetIntent;
+        /** CY-D6：通用观测属性（键控、线程无关；写入即字符串化并截断，键只允许 [a-z0-9_.]、长度 ≤32）。 */
+        public final java.util.concurrent.ConcurrentHashMap<String, String> attributes = new java.util.concurrent.ConcurrentHashMap<>();
+
+        public void attribute(String key, String value) {
+            if (key == null || !key.matches("[a-z0-9_.]{1,32}") || value == null) {
+                return;
+            }
+            attributes.put(key, value.length() > 96 ? value.substring(0, 96) : value);
+        }
 
         public void addPath(String node) {
             path.add(node);
@@ -79,6 +88,10 @@ public final class TraceContext {
                     .ttftMs(ttftMs)
                     .budgetIntent(budgetIntent)
                     .structQueryShadow(trace.getStructQueryShadow())   // CX-B5：影子摘要随 snapshot 落库
+                    // CY-D6：通用观测属性快照（空=不落，快照隔离用不可变拷贝；
+                    // 属性通道落 Holder——02 片段的 trace.attributes 引用按落位语义改为 Holder 直引）
+                    .attributes(attributes == null || attributes.isEmpty()
+                            ? null : java.util.Map.copyOf(attributes))
                     .endTime(now)
                     .durationMs(trace.getStartTime() == null ? null
                             : java.time.Duration.between(trace.getStartTime(), now).toMillis())

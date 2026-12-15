@@ -42,8 +42,8 @@ public class EventbusExcludeEnvironmentPostProcessor implements EnvironmentPostP
         String mode = environment.getProperty("travel.eventbus.mode");
         String consumeFrom = environment.getProperty("travel.eventbus.consume-from");
         // CW-I2：旧键 travel.eventbus.type 退役（以 mode / consume-from 为唯一判定）
-        if (rabbitNeeded(mode, consumeFrom, null)) {
-            logNeeded(mode, consumeFrom, null);
+        if (rabbitNeeded(mode, consumeFrom)) {
+            logNeeded(mode, consumeFrom);
             return;
         }
         // 全缺省=redis 语义→注入 exclude（幂等：既有项集合去重）
@@ -71,16 +71,16 @@ public class EventbusExcludeEnvironmentPostProcessor implements EnvironmentPostP
      * rabbitNeeded 单一判定函数（E-172 单源；复审修正防 E1/E6 互锁断 boot）：
      * mode ∈ {rabbit, dual} || consume-from == rabbit || type == rabbit。
      */
-    static boolean rabbitNeeded(String mode, String consumeFrom, String type) {
+    // CY-E4 op b：恒 null type 形参退役（CW-I2 旧键 travel.eventbus.type 已删）
+    static boolean rabbitNeeded(String mode, String consumeFrom) {
         return "rabbit".equals(mode) || "dual".equals(mode)
-                || "rabbit".equals(consumeFrom)
-                || "rabbit".equals(type);
+                || "rabbit".equals(consumeFrom);
     }
 
-    private static void logNeeded(String mode, String consumeFrom, String type) {
+    private static void logNeeded(String mode, String consumeFrom) {
         // 静态面禁 slf4j（EPP 早于日志装配）——System.out 单行留档（启动日志可见面）
         System.out.println("[EventbusExcludeEPP] rabbitNeeded=true (mode=" + mode
-                + ", consume-from=" + consumeFrom + ", type=" + type
+                + ", consume-from=" + consumeFrom
                 + ") —— 不注入 RabbitAutoConfiguration exclude");
     }
 

@@ -36,6 +36,15 @@ public class CityCatalog {
 
     private final Map<String, Entry> countyByName;
 
+    /** CY-E2：县级行政区条目（县/自治县/旗/区 → 所属地级市短名）。 */
+    public record RegionEntry(String name, String shortName, String type, Integer adcode,
+                              Integer parentAdcode, String parentName, String provinceName) {
+    }
+
+    /** CY-E2：县域目的地层（全名唯一表 + 唯一短名表；建表规则见构造器装载段）。 */
+    private final Map<String, RegionEntry> regionByFullName;
+    private final Map<String, RegionEntry> regionByUniqueShort;
+
     private final Map<Integer, Entry> byAdcode;
 
     public CityCatalog(boolean enabled) {
@@ -44,6 +53,8 @@ public class CityCatalog {
             citiesByName = Map.of();
             provincesByName = Map.of();
             countyByName = Map.of();
+            regionByFullName = Map.of();
+            regionByUniqueShort = Map.of();
             byAdcode = Map.of();
             matchKeys = Set.of();
             return;
@@ -52,6 +63,7 @@ public class CityCatalog {
             ObjectMapper mapper = com.travel.common.util.JsonUtils.getMapper();
             JsonNode base = readResource("/geo/cities-cn.json", mapper);
             JsonNode county = readResource("/geo/cities-cn-county.json", mapper);
+            JsonNode regions = readResource("/geo/counties-cn.json", mapper);
 
             Map<String, Entry> cities = new LinkedHashMap<>();
             Map<String, Entry> provinces = new LinkedHashMap<>();
@@ -66,6 +78,38 @@ public class CityCatalog {
             provincesByName = Collections.unmodifiableMap(provinces);
             countyByName = Collections.unmodifiableMap(countyMap);
             byAdcode = Collections.unmodifiableMap(byAd);
+
+            // CY-E2 op a2：县域目的地层装载——①全名表只收全名在数据集内唯一的条目（全名重复的
+            // 28 个如朝阳区/通州区等不进表，歧义不认）；②短名表只收 unique=true 且短名非空的条目。
+            // 键先过 normalizeBasic 再入表；资源缺失/解析失败=同既有两层 fail-fast（本 try 外抛）。
+            Map<String, RegionEntry> regionFull = new LinkedHashMap<>();
+            Map<String, RegionEntry> regionShort = new LinkedHashMap<>();
+            Map<String, Integer> fullNameSeen = new LinkedHashMap<>();
+            for (com.fasterxml.jackson.databind.JsonNode r : regions.get("counties")) {
+                String name = r.path("name").asText("");
+                if (name.isBlank()) {
+                    continue;
+                }
+                fullNameSeen.merge(name, 1, Integer::sum);
+            }
+            for (com.fasterxml.jackson.databind.JsonNode r : regions.get("counties")) {
+                String name = r.path("name").asText("");
+                if (name.isBlank() || fullNameSeen.getOrDefault(name, 0) != 1) {
+                    continue;
+                }
+                RegionEntry entry = new RegionEntry(name, r.path("shortName").asText(""),
+                        r.path("type").asText(""), r.path("adcode").isInt() ? r.path("adcode").asInt() : null,
+                        r.path("parentAdcode").isInt() ? r.path("parentAdcode").asInt() : null,
+                        r.path("parentName").asText(""), r.path("provinceName").asText(""));
+                regionFull.put(normalizeBasic(name), entry);
+                boolean unique = r.path("unique").asBoolean(false);
+                String shortName = r.path("shortName").asText("");
+                if (unique && !shortName.isBlank()) {
+                    regionShort.put(normalizeBasic(shortName), entry);
+                }
+            }
+            regionByFullName = Collections.unmodifiableMap(regionFull);
+            regionByUniqueShort = Collections.unmodifiableMap(regionShort);
             initMatchKeys();
         } catch (java.io.IOException e) {
             throw new IllegalStateException(
@@ -116,6 +160,70 @@ public class CityCatalog {
     }
 
     /** 省级名集（单列面）。 */
+    /** CY-E2：县域层数量（全名唯一表大小）。 */
+    public int regionCount() {
+        return regionByFullName.size();
+    }
+
+    /** CY-E2：县域层全名集合（唯一全名；重复名不进表）。 */
+    public Set<String> regionFullNames() {
+        return regionByFullName.keySet();
+    }
+
+    /**
+     * CY-E2：县域目的地解析——返回该县级行政区所属的地级市短名；识别不到返回 null。
+     * 规则：①全名（带 县/区/旗 后缀且全国唯一）被文本包含即认，多个命中取更长者；
+     *      ②唯一短名必须“紧邻出行语境”才认——短名之前紧贴 contextPrefixes 之一，或之后紧贴
+     *        contextSuffixes 之一，或之后紧跟“N天/N日…游/行”；短名并列且等长=不认。
+     */
+    public String resolveRegionDestination(String text, java.util.Set<String> contextPrefixes,
+                                           java.util.Set<String> contextSuffixes) {
+        if (text == null || text.isBlank() || !enabled || regionByFullName.isEmpty()) {
+            return null;
+        }
+        String n = normalizeBasic(text);
+        String bestKey = null;
+        RegionEntry best = null;
+        for (Map.Entry<String, RegionEntry> e : regionByFullName.entrySet()) {
+            String key = normalizeBasic(e.getKey());
+            if (n.contains(key) && (best == null || key.length() > bestKey.length())) {
+                bestKey = key;
+                best = e.getValue();
+            }
+        }
+        if (best != null) {
+            com.travel.common.util.CityNames.noteRegionFullName(best.name());   // CY-E2 op b2：全名通报
+            return best.parentName();
+        }
+        boolean ambiguous = false;
+        for (Map.Entry<String, RegionEntry> e : regionByUniqueShort.entrySet()) {
+            String key = normalizeBasic(e.getKey());
+            int at = n.indexOf(key);
+            if (at < 0) {
+                continue;
+            }
+            String before = n.substring(Math.max(0, at - 4), at);
+            String after = n.substring(at + key.length());
+            boolean contextual = contextPrefixes.stream().anyMatch(before::endsWith)
+                    || contextSuffixes.stream().anyMatch(after::startsWith)
+                    || after.matches("^(半|[一二两三四五六七八九十\\d]+)(天|日).{0,3}(游|行|旅).*");
+            if (!contextual) {
+                continue;
+            }
+            if (best == null || key.length() > bestKey.length()) {
+                bestKey = key;
+                best = e.getValue();
+                ambiguous = false;
+            } else if (key.length() == bestKey.length() && !key.equals(bestKey)) {
+                ambiguous = true;
+            }
+        }
+        if (best != null && !ambiguous) {
+            com.travel.common.util.CityNames.noteRegionFullName(best.name());   // CY-E2 op b2：全名通报
+        }
+        return best == null || ambiguous ? null : best.parentName();
+    }
+
     public Set<String> provinces() {
         return provincesByName.keySet();
     }

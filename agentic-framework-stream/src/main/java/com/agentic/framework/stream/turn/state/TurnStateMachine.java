@@ -63,7 +63,7 @@ public final class TurnStateMachine {
         }
     }
 
-    /** 断点跳步泛化：计划步骤序列中已完成步骤集的补集（保持计划序）。
+    /** 断点跳步泛化：跳过计划步骤序列中「已完成的步骤」的交集（保持计划序）。
      *  「已完成步骤集」驱动而非硬编码步骤号——任意步骤拓扑通用。 */
     public static Set<String> stepsToSkip(List<String> plannedSteps, Set<String> completedSteps) {
         Set<String> skip = new LinkedHashSet<>();

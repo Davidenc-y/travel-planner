@@ -151,7 +151,7 @@ public class SqlTemplateCompiler implements SpecCompiler {
             boolean desc = spec.sortDesc() == null
                     ? !"asc".equalsIgnoreCase(fs.sortDirection())
                     : spec.sortDesc();
-            body.append(" ORDER BY ").append(fs.column()).append(desc ? " DESC" : " ASC");
+            body.append(" ORDER BY (").append(fs.column()).append(" IS NULL), ").append(fs.column()).append(desc ? " DESC" : " ASC"); // CY-C1：缺失值（NULL）不参与排名
         }
         int limit = 1 + (spec.topN() != null ? spec.topN()
                 : Math.min(DEFAULT_TOP_N, catalog.maxTopN()));

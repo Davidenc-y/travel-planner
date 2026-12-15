@@ -133,5 +133,42 @@
             <artifactId>jjwt-jackson</artifactId>
             <scope>runtime</scope>
         </dependency>
+
+        <!-- Nacos 启动加固（2026-12-10）：NacosStartupHardeningResolver 及其 SCA 解析器子类仅在编译期需要
+             spring-alibaba-nacos-config 的类型；运行期由四个宿主各自声明的 starter 提供（白名单四件之一：
+             starter 对该坐标是 compile 依赖，版本同由 SCA BOM 管理）。provided=不传递：chat-domain/memory 等
+             依赖 travel-common 的模块类路径零变化（解析器入口类对 SCA 类型做了加载隔离，不在场即沉默）；
+             starter 里的 import-check 后处理器也不随本依赖进入 travel-common 的测试类路径。 -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-alibaba-nacos-config</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- CY-D3（E-18）：Sentinel Nacos 数据源遮蔽三件——仅编译期需要上游类型；运行期由
+             gateway/knowledge/planning 三个宿主 classpath 上的 starter 提供（crawl/common 本就不在
+             遮蔽面内）。provided=不传递：依赖 travel-common 的模块类路径零变化；版本同由 SCA BOM 托管。 -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-sentinel</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-alibaba-sentinel-datasource</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.csp</groupId>
+            <artifactId>sentinel-datasource-nacos</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- CY-D5 op6：ConfigRefreshAuditListener 监听 EnvironmentChangeEvent（类在 spring-cloud-context）；
+             仅编译期需要该类型（宿主均由 spring-cloud-context starter 提供）；provided=不传递，
+             依赖 travel-common 的模块类路径零变化。版本由 spring-cloud BOM 托管。 -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-context</artifactId>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 </project>

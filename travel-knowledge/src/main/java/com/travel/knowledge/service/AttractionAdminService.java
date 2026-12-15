@@ -408,12 +408,18 @@ public class AttractionAdminService {
         row.setType(requireClean(p.type(), "type", row));
         if (p.lat() != null) row.setLat(p.lat());
         if (p.lng() != null) row.setLng(p.lng());
-        if (p.address() != null) row.setAddress(p.address());
+        // CY-D4 op b1（L-6）：地址走 requireClean 同款消毒（null=不改守卫保留——
+        // requireClean(null) 回退 currentValueFor，address/tags 不在其 switch=会误置空）
+        if (p.address() != null) {
+            row.setAddress(requireClean(p.address(), "address", row));
+        }
         if (p.imageUrl() != null) row.setImageUrl(p.imageUrl());
         if (p.tags() != null) {
-            // tags 列=JSON 数组文本（去重保序）
-            List<String> distinct = List.copyOf(new LinkedHashSet<>(p.tags()));
-            row.setTags(JsonUtils.toJson(distinct));
+            // tags 列=JSON 数组文本（L-6：逐项 requireClean 消毒后再去重保序；高危→40010）
+            List<String> cleaned = p.tags().stream()
+                    .map(t -> requireClean(t, "tags", row))
+                    .toList();
+            row.setTags(JsonUtils.toJson(List.copyOf(new LinkedHashSet<>(cleaned))));
         }
     }
 }

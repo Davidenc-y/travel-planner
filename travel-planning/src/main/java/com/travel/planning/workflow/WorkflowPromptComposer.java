@@ -29,14 +29,9 @@ class WorkflowPromptComposer {
      * 本方法递归解包 Optional 并统一转为纯文本，避免下游强转崩溃或
      * "Optional[...]" 字符串污染 JSON（F23 D1 修复）。</p>
      */
+    // CY-E5 op1：委托 AgentOutputUtils（冗余收敛）
     static String toText(Object value) {
-        if (value == null) return "";
-        if (value instanceof Optional<?> opt) {
-            return toText(opt.orElse(null));
-        }
-        if (value instanceof String s) return s;
-        if (value instanceof AssistantMessage am) return am.getText();
-        return value.toString();
+        return com.travel.common.util.AgentOutputUtils.toText(value);
     }
 
     /**
@@ -57,16 +52,9 @@ class WorkflowPromptComposer {
     /**
      * 剥离 LLM 常见输出的 ```json ... ``` Markdown 代码围栏。
      */
+    // CY-E5 op1：委托 AgentOutputUtils（冗余收敛）
     static String stripCodeFence(String text) {
-        String t = text.trim();
-        if (t.startsWith("```")) {
-            int firstNl = t.indexOf('\n');
-            int lastIdx = t.lastIndexOf("```");
-            if (firstNl > 0 && lastIdx > firstNl) {
-                t = t.substring(firstNl + 1, lastIdx).trim();
-            }
-        }
-        return t;
+        return com.travel.common.util.AgentOutputUtils.stripCodeFence(text);
     }
 
     /**

@@ -654,7 +654,8 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
         // 被静默丢弃：聊天回答已是新路线、行程库仍是旧路线，日志还记"REFINE 回写完成"。
         if (budgetJson != null && !budgetJson.isBlank()) {
             try {
-                Object budget = JsonUtils.fromJson(budgetJson, Map.class);
+                Object budget = JsonUtils.fromJson(
+                        com.travel.common.util.AgentOutputUtils.stripCodeFence(budgetJson), Map.class);
                 if (budget != null) {
                     root.put("budgetEstimate", budget);
                 }

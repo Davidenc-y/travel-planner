@@ -3,6 +3,7 @@ package com.travel.planning.controller;
 import com.travel.common.config.ChatWordLists;
 import com.travel.common.result.R;
 import com.travel.planning.client.KnowledgeAdminClient;
+import com.travel.planning.config.UiCopyProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,6 +26,8 @@ public class MetaController {
 
     private final ChatWordLists wordLists;
     private final KnowledgeAdminClient knowledgeAdminClient;
+    /** CY-E3 op b1：示例文案与占位符下发单源 */
+    private final UiCopyProperties uiCopyProperties;
 
     /** 兴趣词 + party 规范值域（前端偏好表单选项；后端 @Size/@PartyCanonicalValue 权威）。 */
     @GetMapping("/preference-options")
@@ -39,5 +42,15 @@ public class MetaController {
     @GetMapping("/attraction-types")
     public R<Object> attractionTypes() {
         return AttractionProxyController.unwrap(knowledgeAdminClient.attractionTypes());
+    }
+
+    /** CY-E3 op b1：首页示例问句与占位符下发（匿名可读；前端 useUiCopy() 消费面）。 */
+    @GetMapping("/ui-copy")
+    public R<Map<String, Object>> uiCopy() {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("suggestedPrompts", uiCopyProperties.getSuggestedPrompts());
+        payload.put("searchPlaceholder", uiCopyProperties.getSearchPlaceholder());
+        payload.put("destinationPlaceholder", uiCopyProperties.getDestinationPlaceholder());
+        return R.ok(payload);
     }
 }

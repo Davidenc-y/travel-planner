@@ -786,6 +786,9 @@ ALLOW = []   # CX-A2：白名单冻结为空——非空即 FAIL；重新加入�
 VALUE = re.compile(r'@\s*(?:org\.springframework\.beans\.factory\.annotation\.)?Value\s*\(\s*(?:value\s*=\s*)?"\$\{([^"]*)"\s*\)')
 # 整串即键的字面量（任意读取通道）
 WHOLE_KEY = re.compile(r'"(agentic\.[A-Za-z0-9_.\-]+)"')
+# 占位符形字面量（CY-E6a，审计补做 2026-12-13）："${agentic.key}" / "${agentic.key:缺省}"——@Value 之外的读取通道
+# （@Scheduled 的 *String 属性、构造实参等）原先两条规则都扫不到。前面的引号不得是转义引号。
+PLACEHOLDER = re.compile(r'(?<!\\)"\$\{(agentic\.[A-Za-z0-9_.\-]+)(?::[^"}]*)?[}"]')
 
 
 def strip_comments(src):
@@ -817,11 +820,16 @@ def strip_comments(src):
 
 
 def violations(code):
-    """返回 (是否 @Value 读 agentic 键, 整串即键字面量的行号列表)。"""
+    """返回 (是否 @Value 读 agentic 键, 整串即键/占位符字面量的行号列表)。"""
     code = strip_comments(code)
-    by_value = any('agentic.' in m.group(1) for m in VALUE.finditer(code))
+    value_spans = [m.span() for m in VALUE.finditer(code)]
+    by_value = any('agentic.' in code[a:b] for a, b in value_spans)
     whole = []
     for m in WHOLE_KEY.finditer(code):
+        whole.append(code.count('\n', 0, m.start()) + 1)
+    for m in PLACEHOLDER.finditer(code):
+        if any(a <= m.start() < b for a, b in value_spans):
+            continue   # @Value 注解内部的占位符已由 VALUE 面判定
         whole.append(code.count('\n', 0, m.start()) + 1)
     return by_value, whole
 
@@ -846,6 +854,12 @@ SAMPLES = [
     ('throw new IllegalStateException("agentic.guard.pattern-rules 非法 action=" + a);', False, 0),   # 提示文案放行
     ('log.warn("agentic.structquery.nl.enabled=false");', False, 0),                     # 提示文案放行
     ('@Value("${travel.x:1}") int a; env.getProperty("travel.auth.x");', False, 0),      # 业务键放行
+    # CY-E6a：占位符形字面量（@Value 之外的读取通道）
+    ('@Scheduled(fixedDelayString = "${agentic.etl.scan:100}") void s();', False, 1),       # 注解属性里的占位符
+    ('@Scheduled(fixedDelayString = "${travel.etl.scan:100}") void s();', False, 0),        # 业务键占位符放行
+    ('String k = "${agentic.a.b:" + x + "}";', False, 1),                                  # 拼接形占位符
+    ('// @Scheduled(fixedDelayString = "${agentic.etl.scan:100}")\nvoid s();', False, 0),   # 注释里的占位符放行
+    ('log.warn("键 ${agentic.x.y} 未配置");', False, 0),                                   # 文案里夹带的占位符形态不算读取通道（字面量不以 ${agentic. 开头）
 ]
 bad = []
 for sample, want_value, want_whole in SAMPLES:

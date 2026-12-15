@@ -219,6 +219,15 @@ public class ChatBudgetStep implements ChatPipelineStep {
     @Autowired(required = false)
     com.travel.common.config.ChatWordLists wordLists;
 
+    /** CY-A5c（审计裁决 CY-AUDIT-5）：本轮城市优先（与 ChatRoutingStep 同键同缺省；@Value 字段带初始化值）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.chat.attraction-search.turn-city-priority-enabled:true}")
+    private boolean turnCityPriorityEnabled = true;
+
+    /** 包级=单测直设面 */
+    void setTurnCityPriorityEnabled(boolean v) {
+        this.turnCityPriorityEnabled = v;
+    }
+
     // ============ BT-7b（L2 组装时防御）：compose 出口单点消毒 ============
     // 词表单源=application-chat.yml travel.guard.prompt-injection.*（与 PromptInjectionRule/L3
     // 用户输入门同源，block+warn 全量）；角色伪装 4 token 代码级固化（与 BT-7a 同表）。
@@ -288,6 +297,13 @@ public class ChatBudgetStep implements ChatPipelineStep {
                     attrs.put("candidateDocIds", candidateDocIds);
                     attrs.put("candidateCount", candidateDocIds.size());
                     attrs.put("toolDocIdCount", toolDocIds.size());
+                    // CY-D6 op b：候选/工具检索计数观测属性
+                    if (com.agentic.framework.trace.core.TraceContext.active()) {
+                        com.agentic.framework.trace.core.TraceContext.current()
+                                .attribute("candidates.count", String.valueOf(candidateDocIds.size()));
+                        com.agentic.framework.trace.core.TraceContext.current()
+                                .attribute("tools.docids", String.valueOf(toolDocIds.size()));
+                    }
                 }
                 spanCollector.endSpan(rid, span, "ok", attrs);
             }
@@ -404,17 +420,18 @@ public class ChatBudgetStep implements ChatPipelineStep {
         // CA-3c：裸 supplyAsync 收敛 LlmCallRunner 无超时重载（R14-1——禁 orTimeout(0)；
         // commonPool 显式传递=执行器语义等价，命名观测+异常统一日志）
         // CO-E6：异步段 trace 搬运（捕获/回放——观测面修复，S-4；lambda 提局部变量=嵌套三元解析歧义规避）
+        // CY-A5c（审计裁决 CY-AUDIT-5）：城市级候选需要目的地，而目的地上下文此前只在路由步骤（步骤 8）设置，
+        // 且本检索在 budget-parallel 线程上执行——这里按与路由“本轮城”同一原语解析城市，并带到工作线程上。
+        // 开关关/本轮无城市=null=旧行为。
+        final String candidateCity = intent == ChatIntent.PLANNING
+                ? turnCityForCandidates(preferenceSection, message) : null;
+        final String candidateQuery = message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix);
+        final int candidateTopK = directAnswerRetrieval ? directAnswerRetrievalTopK
+                : ragInjectionProperties.getAttractionCandidatesTopK();
         java.util.function.Supplier<String> candidatesTask = com.agentic.framework.trace.core.TraceContext
                 .propagate(() -> constraintSpec != null
-                        ? knowledgeRetrievalService.retrieveCandidatesWithConstraints(
-                        message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
-                        directAnswerRetrieval ? directAnswerRetrievalTopK
-                                : ragInjectionProperties.getAttractionCandidatesTopK(),
-                        constraintSpec)
-                        : knowledgeRetrievalService.retrieveCandidates(
-                        message + (preferenceQuerySuffix == null ? "" : preferenceQuerySuffix),
-                        directAnswerRetrieval ? directAnswerRetrievalTopK
-                                : ragInjectionProperties.getAttractionCandidatesTopK()));
+                        ? knowledgeRetrievalService.retrieveCandidatesWithConstraints(candidateQuery, candidateTopK, constraintSpec)
+                        : retrieveCandidatesWithCity(candidateCity, candidateQuery, candidateTopK, intent == ChatIntent.PLANNING));
         // CX-H6（D11）：并行取数改走命名执行器（公共池不可观测、不受纳管、无关任务互相挤占）
         java.util.concurrent.CompletableFuture<String> candidatesFuture = needRetrieval
                 ? com.agentic.framework.core.exec.LlmCallRunner.supplyAsync("chat-budget-candidates",
@@ -486,11 +503,19 @@ public class ChatBudgetStep implements ChatPipelineStep {
         // M4-5a：在线相关性 Judge——不相关段置空（fail-open，见 RagJudge）
         if (judgeApplicable(intent, sessionContext, candidates)) {
             RagJudge.JudgeResult verdict = ragJudge.judge(message, sessionContext, candidates);
-            if (!verdict.sessionKnowledgeRelevant()) {
+            boolean stripSession = !verdict.sessionKnowledgeRelevant();
+            boolean stripCandidates = !verdict.attractionCandidatesRelevant();
+            if (stripSession) {
                 sessionContext = "";
             }
-            if (!verdict.attractionCandidatesRelevant()) {
+            if (stripCandidates) {
                 candidates = "[]";
+            }
+            // CY-D6 op b：RagJudge 剥离面观测（session/candidates/both/none）
+            if (com.agentic.framework.trace.core.TraceContext.active()) {
+                com.agentic.framework.trace.core.TraceContext.current().attribute("judge.stripped",
+                        stripSession && stripCandidates ? "both"
+                                : stripSession ? "session" : stripCandidates ? "candidates" : "none");
             }
         }
         // AF 审计 AR-4 终点守卫（2026-09-28 实弹命中幻觉链闭环）：PLANNING/REFINE 下候选终态为
@@ -526,12 +551,31 @@ public class ChatBudgetStep implements ChatPipelineStep {
     /**
      * F85：意图驱动的知识预检索门控（取代 F66 独立关键词表，避免两套启发式漂移）。
      * PROFILE/CHAT/FUNCTIONAL → 跳过预检索；PLANNING/REFINE/RECALL → 开启。
+     * CY-A7：思考链发射面复用同一判定。
      */
-    private static boolean needsKnowledgeRetrievalByIntent(ChatIntent intent) {
+    public static boolean needsKnowledgeRetrievalByIntent(ChatIntent intent) {
         // CM-F3：PRECISE_CONSTRAINT 纳入 planning 族（总闸 true 时分类器才产该意图=gate-off
         // 零行为；同链预检索/拒答兜底/RagJudge 承载）
         return intent == ChatIntent.PLANNING || intent == ChatIntent.REFINE || intent == ChatIntent.RECALL
                 || intent == ChatIntent.PRECISE_CONSTRAINT;
+    }
+
+    /** CY-A5c：本轮城市（与 ChatRoutingStep 本轮城同一解析原语；开关关/词表缺位=null）。 */
+    private String turnCityForCandidates(String preferenceSection, String message) {
+        if (!turnCityPriorityEnabled || wordLists == null || message == null) {
+            return null;
+        }
+        String input = (preferenceSection == null || preferenceSection.isBlank() ? "" : preferenceSection + "\n") + message;
+        return com.travel.common.util.CityNames.resolveCity(
+                input, wordLists.cityAliasMap(),
+                wordLists.getFact().getCities(), com.travel.common.util.CityNames.blocklist());
+    }
+
+    /** CY-A5c：带着本轮城市执行候选检索——工作线程自己设置、自己读取、自己清空（不跨线程传 ThreadLocal）。 */
+    private String retrieveCandidatesWithCity(String candidateCity, String query, int topK, boolean exploratory) {
+        return com.travel.domain.agent.support.DestinationContext.runWith(candidateCity, () -> {
+            return knowledgeRetrievalService.retrieveCandidates(query, topK, exploratory);
+        });
     }
 
     /**

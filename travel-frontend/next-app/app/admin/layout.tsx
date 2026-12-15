@@ -13,6 +13,7 @@ import { TaskProvider } from '@/lib/task-store';
 import { TaskPoller } from '@/components/admin/task-poller';
 import { TaskToaster } from '@/components/admin/task-toaster';
 import { usePermission } from '@/lib/use-permission';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 /**
  * CV-D6a：管理壳（左侧栏=visibleNav(true) 管理项 + 顶部条用户菜单与"返回站点"；
@@ -23,9 +24,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { username, logout, mounted } = useAuth();
   const { can } = usePermission(); // CW-D7：注入权限判定（rbac 关=回退 isAdmin 旧行为）
+  const confirm = useConfirm(); // CY-B6：登出前确认（与 client-layout 同写法）
   const adminItems = visibleNav(true, can).filter((i) => i.audience === 'admin');
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // CY-B6：退出加确认（与 client-layout.tsx 同写法）
+    if (!(await confirm({ title: '确定退出登录？', danger: true, confirmText: '退出' }))) return;
     logout();
     router.replace('/');
   };

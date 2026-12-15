@@ -24,6 +24,11 @@ public final class LeafTask implements TaskComponent {
     public ParallelPreExecutor.Outcome execute(TaskCtx ctx) {
         java.util.concurrent.Semaphore gate = ctx.concurrencyGate(); // CW-A5：全树共享并发预算（null=不限=扁平时行为等价）
         if (gate == null) {
+            // CY-E5 op7：没有并发闸的路径原先不经过任何取消检查（带闸路径下方本就有）——
+            // 已取消的树仍会把单元跑完；执行前先看取消标记
+            if (ctx.isCancelled()) {
+                throw new com.agentic.framework.stream.cancellation.TurnInterruptedException("leaf cancelled");
+            }
             return runUnit(ctx);
         }
         try {

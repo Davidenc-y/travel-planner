@@ -58,6 +58,8 @@ public class TraceSpan {
     String budgetIntent;
     /** CX-B5：结构化查询影子摘要（status/entity/mode/costMs；禁问句原文）。 */
     String structQueryShadow;
+    /** CY-D6：通用观测属性（键控快照；空=无）。 */
+    java.util.Map<String, String> attributes;
 
     /** 终态（end 参数快照） */
     LocalDateTime endTime;

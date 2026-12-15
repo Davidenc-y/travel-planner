@@ -12,8 +12,8 @@
     </parent>
 
     <!-- 记忆机制件装配：包结构框架化，
-         (BF-4 起 com.travel.memory.{config,knowledge,sessionstore,shortterm} 11 文件已统一 com.agentic.framework.memory.*；
-         Mapper/SessionStoreServiceImpl/MemoryFacade/anchor/longterm 等业务面滞留 travel-memory（分界依据=BE10-memory分界勘查.md+首步精验） -->
+         (BF-4 起宿主记忆配置/知识/会话存储/短时记忆 11 文件已统一 com.agentic.framework.memory.*；
+         其余记忆面仍滞留宿主模块（分界勘查单源在案） -->
     <groupId>com.agentic</groupId>
     <artifactId>agentic-framework-memory</artifactId>
     <packaging>jar</packaging>
@@ -49,6 +49,7 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

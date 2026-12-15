@@ -46,6 +46,8 @@ public class AmapTextSource implements CrawlSource {
     /** CF-B4：致命 info 线程局部旗标（组合器 empty 吞异常为既有语义——致命面经此透出后
      * 由 fetch 上抛止轮；线程局部=并发城市抓取下无共享态竞争） */
     private final ThreadLocal<String> fatalResponseInfo = new ThreadLocal<>();
+    /** CY-D2 op2：页失败原因穿透组合器（guard Outcome 无 cause 字段——照 CF-B4 fatalResponseInfo 同款） */
+    private final ThreadLocal<String> pageFailInfo = new ThreadLocal<>();
 
     public AmapTextSource(ObjectMapper mapper, CrawlProperties props,
             @org.springframework.beans.factory.annotation.Qualifier("amapExternalApiGuard") ExternalApiGuard apiGuard) {
@@ -75,12 +77,20 @@ public class AmapTextSource implements CrawlSource {
         // quota.tryAcquire 为唯一计量点；耗尽=guard 返回 empty（无致命 info）→
         // B6b：配额耗尽=QUOTA 拒绝→CrawlQuotaExhaustedException 止轮（CF-B3 契约）；熔断/探针/异常=单次跳过
         fatalResponseInfo.remove();
+        pageFailInfo.remove();
         com.agentic.framework.core.guard.ExternalApiGuard.Outcome<java.util.List<com.travel.crawl.model.AttractionRaw>> o =
                 apiGuard.executeWithReason(name(), () -> Optional.of(doFetch(query, pageNum)));
         if (o.reject() == com.agentic.framework.core.guard.ExternalApiGuard.Reject.QUOTA) {
             throw new com.travel.crawl.exception.CrawlQuotaExhaustedException("月度配额已用完，停止抓取");
         }
-        List<AttractionRaw> out = o.value().orElse(List.of());
+        // CY-D2 op2：失败不是空页——value 为空=熔断/限流/动作失败短路，显性上抛（调用方不得
+        // 当"该城自然完成"推进游标）；动作失败的原因经 pageFailInfo 穿透组合器（Outcome 无 cause）
+        List<AttractionRaw> out = o.value().orElseThrow(() -> {
+            String pageFail = pageFailInfo.get();
+            pageFailInfo.remove();
+            return new com.travel.crawl.exception.CrawlPageFetchFailedException(
+                    pageFail != null ? pageFail : "guard rejected: " + o.reject());
+        });
         // CF-B4：致命 info（配额/密钥类白名单）穿透组合器后上抛止轮——旧无差别退避重试烧配额 retired
         String fatal = fatalResponseInfo.get();
         fatalResponseInfo.remove();
@@ -122,7 +132,10 @@ public class AmapTextSource implements CrawlSource {
                         continue;
                     }
                     log.warn("[AmapText] HTTP {} city={} page={}", resp.statusCode(), query.city(), pageNum);
-                    return List.of();
+                    // CY-D2 op2：重试耗尽=失败不是空页（原因经 pageFailInfo 穿透组合器）
+                    pageFailInfo.set("http " + resp.statusCode() + " after retries: city=" + query.city() + " page=" + pageNum);
+                    throw new com.travel.crawl.exception.CrawlPageFetchFailedException(
+                            "http " + resp.statusCode() + " after retries: city=" + query.city() + " page=" + pageNum);
                 }
                 JsonNode root = mapper.readTree(resp.body());
                 if (root == null || !"1".equals(root.path("status").asText())) {
@@ -140,7 +153,10 @@ public class AmapTextSource implements CrawlSource {
                         backoff(attempts);
                         continue;
                     }
-                    return List.of();
+                    // CY-D2 op2：重试耗尽=失败不是空页（原因经 pageFailInfo 穿透组合器）
+                    pageFailInfo.set("non-success info=" + info + " after retries: city=" + query.city() + " page=" + pageNum);
+                    throw new com.travel.crawl.exception.CrawlPageFetchFailedException(
+                            "non-success info=" + info + " after retries: city=" + query.city() + " page=" + pageNum);
                 }
                 long count = root.path("count").asLong(0);
                 if (count == 0 && !usedAdcode && query.city() != null) {
@@ -157,7 +173,13 @@ public class AmapTextSource implements CrawlSource {
                 return parsePois(root, query.city());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return List.of();
+                // CY-D2 op2：被中断=失败不是空页（中断标志位保留先置再抛；原因经 pageFailInfo 透出）
+                pageFailInfo.set("interrupted: city=" + query.city() + " page=" + pageNum);
+                throw new com.travel.crawl.exception.CrawlPageFetchFailedException(
+                        "interrupted: city=" + query.city() + " page=" + pageNum);
+            } catch (com.travel.crawl.exception.CrawlPageFetchFailedException e) {
+                // CY-D2 op2：重抛——失败异常不得被兜底 catch 拦截再判重试
+                throw e;
             } catch (Exception e) {
                 attempts++;
                 log.warn("[AmapText] 搜索失败: city={} page={}, error={}", query.city(), pageNum,
@@ -166,7 +188,10 @@ public class AmapTextSource implements CrawlSource {
                     backoff(attempts);
                     continue;
                 }
-                return List.of();
+                // CY-D2 op2：兜底异常重试耗尽=失败不是空页（原因经 pageFailInfo 穿透组合器）
+                pageFailInfo.set("error after retries: city=" + query.city() + " page=" + pageNum + ", err=" + e.getMessage());
+                throw new com.travel.crawl.exception.CrawlPageFetchFailedException(
+                        "error after retries: city=" + query.city() + " page=" + pageNum + ", err=" + e.getMessage());
             }
         }
     }

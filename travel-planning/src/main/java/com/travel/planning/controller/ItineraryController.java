@@ -235,7 +235,9 @@ public class ItineraryController {
 
     /**
      * M13-2e/M15-4：版本切换（选中版本即当前使用，固定版本总数不递增）。
-     * 保留 /rollback 兼容别名。
+     * CY-E4 op a2：/rollback 兼容别名已删（FE 零引用 cy_scan 证明）。
+     * 审计修复（2026-12-13）：上一轮删别名时本注释的结尾符被一并删掉，块注释吞到下一个方法的注释结尾，
+     * switchVersion 整个方法被编译掉（版本切换接口 404）——此处补回。
      */
     @PostMapping("/{id}/versions/{version}/switch")
     public R<java.util.Map<String, Object>> switchVersion(
@@ -244,20 +246,6 @@ public class ItineraryController {
         Integer activeVersion = itineraryVersionService.switchTo(
                 AuthUtils.resolveUserId(), id, version);
         // HC-3：版本切换写点主动失效详情缓存（TTL 10min 兜底）
-        if (itineraryDetailCache != null) {
-            itineraryDetailCache.evict(id);
-        }
-        return R.ok(java.util.Map.of(
-                "itineraryId", id, "version", activeVersion, "activeVersion", activeVersion));
-    }
-
-    @PostMapping("/{id}/versions/{version}/rollback")
-    public R<java.util.Map<String, Object>> rollback(
-            @PathVariable Long id,
-            @PathVariable Integer version) {
-        Integer activeVersion = itineraryVersionService.rollbackTo(
-                AuthUtils.resolveUserId(), id, version);
-        // HC-3：版本回退写点主动失效详情缓存（TTL 10min 兜底）
         if (itineraryDetailCache != null) {
             itineraryDetailCache.evict(id);
         }

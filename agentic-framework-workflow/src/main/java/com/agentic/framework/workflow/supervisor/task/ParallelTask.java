@@ -28,6 +28,9 @@ import java.util.concurrent.CompletableFuture;
  * 跨包不可达，规格预授权"本地同构获取"面）。披露：每叶 +2 线程跳（组合层提交 +
  * 前执行层提交；LLM 秒级调用面=延迟中性）；叶级 [ParallelPreExec] units=1 日志将出现两次（E2 单补跑
  * 语义既有形态，非新噪声）。</p>
+ *
+ * <p>CY-E5 op7：嵌套命名空间（name≠空）当前没有宿主消费者，生产恒用空前缀（扁平形态）；
+ * 命名空间面保留为框架能力，构造期键查重按运行期合并口径的全限定键进行（见构造器）。</p>
  */
 @Slf4j
 public final class ParallelTask implements TaskComponent {
@@ -77,15 +80,12 @@ public final class ParallelTask implements TaskComponent {
         this.name = name == null ? "" : name;
         this.children = List.copyOf(Objects.requireNonNull(children, "children"));
         this.myDepth = myDepth;
-        // CW-A2b：构造期重复 outputKey 校验（原在合并期才抛=已花 tokens 才失败）
+        // CW-A2b：构造期重复 outputKey 校验（原在合并期才抛=已花 tokens 才失败）。
+        // CY-E5 op7：按“对外产出键”的全限定形态查重，与 mergeOutcome 的运行期判定同口径——
+        // 嵌套组合下的叶键带各级命名空间前缀：不同命名空间里的同名叶不是冲突，
+        // 而“叶键 a.b 与兄弟组合 a 内的叶 b”这类运行期才相撞的形态在构造期就拦下。
+        collectOutcomeKeys(this, "", new java.util.HashSet<String>());
         List<LeafTask> allLeaves = TaskVisitor.leaves(this);
-        java.util.Set<String> keys = new java.util.HashSet<>();
-        for (LeafTask leaf : allLeaves) {
-            String key = leaf.unit().outputKey();
-            if (!keys.add(key)) {
-                throw new IllegalStateException("output_key_conflict: " + key);
-            }
-        }
         if (maxTotalLeaves > 0 && allLeaves.size() > maxTotalLeaves) {
             throw new IllegalStateException(
                     "composite leaves exceeded: " + allLeaves.size() + " > maxTotalLeaves=" + maxTotalLeaves);
@@ -95,6 +95,31 @@ public final class ParallelTask implements TaskComponent {
     /** CK-B5：name 版四参构造（CV-A8b（op1）：扇出帽=配置缺省——原绕过面闭合，校验仍单点）。 */
     public ParallelTask(String name, List<TaskComponent> children, int myDepth, int maxDepth) {
         this(name, children, myDepth, maxDepth, AgenticWorkflowProperties.Task.defaultMaxFanout());
+    }
+
+    /**
+     * CY-E5 op7：递归收集组合对外产出的全限定键，同层重复即构造期冲突。前缀规则与 {@link #mergeOutcome}
+     * 一致：组合自身有名=给子项键加 {@code name.}（其中无名子项——叶或无名组合——再按子下标区分）；
+     * 组合自身无名=前缀透传（是否加下标由上一层决定）。
+     */
+    private static void collectOutcomeKeys(ParallelTask composite, String prefix, java.util.Set<String> keys) {
+        String base = composite.name.isEmpty() ? prefix : prefix + composite.name + ".";
+        boolean nested = !composite.name.isEmpty();
+        int index = 0;
+        for (TaskComponent child : composite.children()) {
+            boolean unnamedChild = child.name() == null || child.name().isEmpty();
+            String childPrefix = nested && unnamedChild ? base + index + "." : base;
+            if (child instanceof LeafTask leaf) {
+                String key = childPrefix + leaf.unit().outputKey();
+                if (!keys.add(key)) {
+                    throw new IllegalStateException("output_key_conflict: " + key);
+                }
+            } else if (child instanceof ParallelTask childComposite) {
+                collectOutcomeKeys(childComposite, childPrefix, keys);
+            }
+            // 其余 TaskComponent 实现（如测试里的 lambda 单元）产出键不可静态得知——留给运行期合并判定
+            index++;
+        }
     }
 
     /** CV-A8b（op2）：本组合命名空间读取面（嵌套子项键生成/冲突判定用）。 */
@@ -112,6 +137,10 @@ public final class ParallelTask implements TaskComponent {
     public ParallelPreExecutor.Outcome execute(TaskCtx ctx) {
         if (children.isEmpty()) {
             return ParallelPreExecutor.Outcome.EMPTY;
+        }
+        // CY-E5 op7：提交子任务前先看取消标记——组合在提交前已被取消就不再往下派发
+        if (ctx.isCancelled()) {
+            throw new com.agentic.framework.stream.cancellation.TurnInterruptedException("composite cancelled");
         }
         if (ctx.depth() != myDepth) {
             throw new IllegalStateException(

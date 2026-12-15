@@ -319,6 +319,12 @@ public class SummaryAssembler {
      */
     @SuppressWarnings("unchecked")
     private List<String> validateSummary(String original, String summary) {
+        // CY-D4 op b4（W-9）：原文不含任何旅行词=非旅行会话，直接通过（零模型调用）
+        List<String> travelWords = props.getSummaryValidateTravelWords();
+        if (travelWords == null || travelWords.isEmpty()
+                || travelWords.stream().noneMatch(original::contains)) {
+            return List.of();
+        }
         try {
             // CB-1c/E-134：校验面消毒——original 经 scrub 进判定 prompt（与压缩输入同水位；
             // summary 面已在 callLlm 出口 scrub 过）
@@ -326,6 +332,10 @@ public class SummaryAssembler {
             String response = chatModel.call(prompt);
             String json = extractJson(response);
             if (json == null) {
+                // CY-D6 op3：解析失败视为通过面也计数（孤儿指标接读）
+                if (ragQualityCounters != null) {
+                    ragQualityCounters.recordSummaryValidateFail();
+                }
                 return List.of(); // 解析失败视为通过，避免误降级
             }
             Map<String, Object> map = JsonUtils.fromJson(json, Map.class);
@@ -341,6 +351,10 @@ public class SummaryAssembler {
             return List.of();
         } catch (Exception e) {
             log.debug("[SessionMemory] 保真校验解析失败，视为通过: {}", e.getMessage());
+            // CY-D6 op3：异常视为通过面也计数（孤儿指标接读）
+            if (ragQualityCounters != null) {
+                ragQualityCounters.recordSummaryValidateFail();
+            }
             return List.of();
         }
     }

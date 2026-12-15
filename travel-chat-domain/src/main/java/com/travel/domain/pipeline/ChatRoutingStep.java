@@ -384,6 +384,14 @@ public class ChatRoutingStep implements ChatPipelineStep {
         String turnCity = com.travel.common.util.CityNames.resolveCity(
                 turnInput, chatWordLists.cityAliasMap(),
                 chatWordLists.getFact().getCities(), com.travel.common.util.CityNames.blocklist());
+        // CY-E2 op b2：目的地来自县级回退时写 trace 属性（值=命中的县级行政区全名；签名 (String,String)）
+        if (com.agentic.framework.trace.core.TraceContext.active()) {
+            String regionFull = com.travel.common.util.CityNames.lastRegionMatchName();
+            if (regionFull != null) {
+                com.agentic.framework.trace.core.TraceContext.current()
+                        .attribute("destination.region", regionFull);
+            }
+        }
         if (turnCity != null) {
             return turnCity;
         }

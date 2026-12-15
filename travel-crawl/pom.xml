@@ -29,6 +29,12 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- CY-B4：图片下载改用 HttpClient5——连接固定到 SSRF 判定通过的 IP，TLS 仍按域名做 SNI 与证书校验
+             （JDK 自带 HttpClient 连接 IP 字面量时证书校验必败 → fail-closed → 转存成功率≈0）。 -->
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+        </dependency>
         <!-- BL-1b：guard 机制件消费（CircuitBreaker/RateLimiter/QuotaGuard 族自 travel-core 收编迁入 com.agentic.framework.core.guard） -->
         <dependency>
             <groupId>com.agentic</groupId>
@@ -50,6 +56,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- CY-D3 op a3：actuator health 面（CrawlImportChainHealthIndicator；Boot 托管版本） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
         <!-- BT-6 补全（2026-10-15）：crawl 消费 com.travel.common.{data,util}（原 travel-core 类，
              BT-6a/6b 迁移）——依赖与被移除的 travel-core 1:1 对位声明；骨架解耦注释废止

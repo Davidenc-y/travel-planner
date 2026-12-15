@@ -54,16 +54,17 @@ public class EtlOutboxService {
                 .isSynchronizationActive()) {
             final Long aid = attractionId;
             final String ct = changeType;
+            final String tid = taskId;
             org.springframework.transaction.support.TransactionSynchronizationManager
                     .registerSynchronization(
                             new org.springframework.transaction.support.TransactionSynchronization() {
                                 @Override
                                 public void afterCommit() {
-                                    publishToStream(aid, ct);
+                                    publishToStream(aid, ct, tid);
                                 }
                             });
         } else {
-            publishToStream(attractionId, changeType);
+            publishToStream(attractionId, changeType, taskId);
         }
         log.info("[EtlOutbox] 事件写入: attractionId={}, changeType={}, taskId={}",
                 attractionId, changeType, taskId);
@@ -71,8 +72,13 @@ public class EtlOutboxService {
 
     /** CV-B1（op2）：重索引成功收口（status=CONSUMED；recordFailure 异常不阻断主链路）。 */
     public void recordSuccess(Long attractionId) {
+        recordSuccess(attractionId, null);
+    }
+
+    /** CY-B5：按任务收口（taskId=null=旧的按景点批量语义，其它调用方零改动）。 */
+    public void recordSuccess(Long attractionId, String taskId) {
         try {
-            outboxMapper.recordSuccess(attractionId);
+            outboxMapper.recordSuccess(attractionId, taskId);
         } catch (Exception e) {
             log.warn("[EtlOutbox] recordSuccess 失败（不阻断）: attractionId={}, err={}",
                     attractionId, e.getMessage());
@@ -84,19 +90,28 @@ public class EtlOutboxService {
      * {@code travel.etl.outbox.max-retry}（默认 5）→ 置 DEAD 停止空转重投（留人工回放）。
      */
     public boolean recordFailure(Long attractionId, String error) {
+        return recordFailure(attractionId, error, null);
+    }
+
+    /** CY-B5：按任务失败累计（taskId=null=旧批量语义；超限判断只看本次范围内的 PENDING 行）。 */
+    public boolean recordFailure(Long attractionId, String error, String taskId) {
         try {
             String trimmed = error == null ? "" : error.substring(0, Math.min(500, error.length()));
-            outboxMapper.recordFailure(attractionId, trimmed);
+            outboxMapper.recordFailure(attractionId, trimmed, taskId);
             int maxRetry = etlOutboxMaxRetry();
-            var rows = outboxMapper.selectList(
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<EtlOutbox>()
-                            .eq(EtlOutbox::getAttractionId, attractionId));
+            var wrapper = new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<EtlOutbox>()
+                    .eq(EtlOutbox::getAttractionId, attractionId)
+                    .eq(EtlOutbox::getStatus, "PENDING");
+            if (taskId != null) {
+                wrapper.eq(EtlOutbox::getTaskId, taskId);
+            }
+            var rows = outboxMapper.selectList(wrapper);
             boolean overLimit = rows.stream().anyMatch(r -> r.getRetryCount() != null
                     && r.getRetryCount() >= maxRetry);
             if (overLimit) {
-                outboxMapper.markDead(attractionId, trimmed);
+                outboxMapper.markDead(attractionId, trimmed, taskId);
                 log.error("[EtlOutbox] 失败累计超限置 DEAD（停止空转重投，留人工回放）: "
-                        + "attractionId={}, maxRetry={}", attractionId, maxRetry);
+                        + "attractionId={}, taskId={}, maxRetry={}", attractionId, taskId, maxRetry);
                 return true;
             }
             return false;
@@ -125,17 +140,29 @@ public class EtlOutboxService {
      * CE-D1（R2-5）：改 MapRecord+XAddOptions.maxlen(10_000).approximateTrimming(true)——逐字照
      * RedisStreamEventBus.java 先例形态（防无界积压，与 writeback 主流对齐；XLEN 现值 2823≪10k 零回收影响）。 */
     private void publishToStream(Long attractionId, String changeType) {
+        publishToStream(attractionId, changeType, null);
+    }
+
+    /** CY-B5：三参 XADD（taskId 可空，空串占位=旧消费端忽略未知字段）。 */
+    private void publishToStream(Long attractionId, String changeType, String taskId) {
         try {
+            java.util.LinkedHashMap<String, Object> fields = new java.util.LinkedHashMap<>();
+            fields.put("attractionId", String.valueOf(attractionId));
+            fields.put("changeType", changeType == null ? "" : changeType);
+            fields.put("taskId", taskId == null ? "" : taskId);
             redisTemplate.opsForStream().add(
                     org.springframework.data.redis.connection.stream.StreamRecords.newRecord()
-                            .in(streamKey()).ofMap(Map.of(
-                                    "attractionId", String.valueOf(attractionId),
-                                    "changeType", changeType == null ? "" : changeType)),
+                            .in(streamKey()).ofMap(fields),
                     org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
                             .maxlen(10_000L).approximateTrimming(true));
         } catch (Exception e) {
             log.warn("[EtlOutbox] XADD 失败（outbox 行已落库，不回滚不阻断）: attractionId={}, err={}",
                     attractionId, e.getMessage());
         }
+    }
+
+    /** CY-B5：补投（供 EtlOutboxRepublisher 调用；内部即三参 XADD）。 */
+    public void republish(Long attractionId, String changeType, String taskId) {
+        publishToStream(attractionId, changeType, taskId);
     }
 }

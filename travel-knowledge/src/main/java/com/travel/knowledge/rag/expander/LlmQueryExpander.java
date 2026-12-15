@@ -132,6 +132,15 @@ public class LlmQueryExpander implements QueryExpander, com.agentic.framework.ra
         this.expandCacheEnabled = enabled;
     }
 
+    /** CY-A6：原问句恒为首个查询变体（travel.rag.query.llm-expand.raw-first-enabled，默认 true；false=旧行为）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.query.llm-expand.raw-first-enabled:true}")
+    private boolean rawFirstEnabled = true;
+
+    /** 包级=单测直设面 */
+    void setRawFirstEnabled(boolean v) {
+        this.rawFirstEnabled = v;
+    }
+
     /** 多变体扩展：无 JSON/空数组→单变体（原 query），异常上抛由骨架 fail-open 承接。 */
     @Override
     public List<String> augment(String rawQuery) {
@@ -196,6 +205,13 @@ public class LlmQueryExpander implements QueryExpander, com.agentic.framework.ra
                 log.info("[LlmQueryExpand] empty variants array, single variant");
                 DegradationRecorder.shared().record("expand_single_variant");
             }
+            // CY-A6：原问句恒为首个变体（模型变体不含原句时前置；rawFirstEnabled=false=旧行为）
+            if (rawFirstEnabled && !list.isEmpty() && !list.get(0).trim().equals(rawQuery.trim())) {
+                java.util.List<String> withRaw = new java.util.ArrayList<>(list.size() + 1);
+                withRaw.add(rawQuery.trim());
+                withRaw.addAll(list);
+                return List.copyOf(withRaw);
+            }
             return list.isEmpty() ? List.of(rawQuery) : list;
         }
     }
@@ -239,6 +255,13 @@ public class LlmQueryExpander implements QueryExpander, com.agentic.framework.ra
                     list.add(v.trim());
                 }
             });
+        }
+        // CY-A6：原问句恒为首个变体（缓存命中路径同规则；rawFirstEnabled=false=旧行为）
+        if (rawFirstEnabled && !list.isEmpty() && !list.get(0).trim().equals(rawQuery.trim())) {
+            java.util.List<String> withRaw = new java.util.ArrayList<>(list.size() + 1);
+            withRaw.add(rawQuery.trim());
+            withRaw.addAll(list);
+            return List.copyOf(withRaw);
         }
         return list.isEmpty() ? List.of(rawQuery) : list;
     }

@@ -65,6 +65,16 @@ public class RagQualityCounters {
         incr("summaryvalidatefail");
     }
 
+    /** CY-D6 op3：守卫 WARN 类别计数（端点 metric=guardwarn.&lt;category&gt;；与 Micrometer 计数并列） */
+    public void recordGuardWarn(String category) {
+        incr("guardwarn." + category);
+    }
+
+    /** CY-D6 op3：守卫 DENY 类别计数（端点 metric=guarddeny.&lt;category&gt;；与 Micrometer 计数并列） */
+    public void recordGuardDeny(String category) {
+        incr("guarddeny." + category);
+    }
+
     /** CE-C1：全滤兜底保留候选次数（D1 kept 兜底；端点 metric=lowconfkept） */
     public void recordLowConfidenceKept(int n) {
         incrBy("lowconfkept", n);

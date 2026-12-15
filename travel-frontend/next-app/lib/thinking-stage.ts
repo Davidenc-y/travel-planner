@@ -1,7 +1,8 @@
 /**
  * CR-A3：thinking stage 分组时间线纯函数——stage→图标/标签映射（集合=发射面实证：
- * 编排层 knowledge/intent/memory/budget/routing + 复用提示亦用 routing + A1 supervisor
- * + A2 writeback；未列 stage 走通用兜底渲染）+ 连续同 stage 合并分组。
+ * 编排层 knowledge/intent/context/preference/resume/budget/routing + 复用提示亦用
+ * routing + A1 supervisor + A2 writeback；未列 stage 走通用兜底渲染）
+ * + 连续同 stage 合并分组。
  * RevealQueue 逐行揭示节奏不变（分组仅作用于已揭示集合，纯展示层）。
  */
 import type { ThinkingLine } from '@/types';
@@ -11,7 +12,9 @@ export interface StageMeta { icon: string; label: string }
 const STAGES: Record<string, StageMeta> = {
   knowledge:  { icon: '📚', label: '知识检索' },
   intent:     { icon: '🎯', label: '意图理解' },
-  memory:     { icon: '🧠', label: '记忆回顾' },
+  context:    { icon: '📂', label: '准备上下文' },
+  preference: { icon: '🧭', label: '偏好分析' },
+  resume:     { icon: '⏯', label: '断点恢复' },
   budget:     { icon: '🧩', label: '上下文组装' },
   supervisor: { icon: '🤖', label: '规划执行' },
   routing:    { icon: '✍️', label: '生成回答' },

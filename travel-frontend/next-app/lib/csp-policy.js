@@ -3,7 +3,7 @@
 // 两域（A2 底图降级联动）。"删裸 https:" 仅适用 next.config.js 面（A1b），middleware 面本无。
 // planningBase/knowledgeBase/streamBase 默认值=middleware 既有 env 推导的回落字面值；
 // A1b 调用点须继续传 env 推导值并显式传 reportUri=${planningBase}/api/v1/csp-report。
-const IMG_SRC_HOSTS = ["https://*.is.autonavi.com", "https://*.tile.openstreetmap.org"];
+const IMG_SRC_HOSTS = ["https://*.is.autonavi.com", "https://*.amap.com", "https://*.tile.openstreetmap.org"];
 /** CN-A1b 预检适配：JSDoc 型注解——TS(allowJs) 对无默认值解构属性的推断缺失，显式补齐
  *  scriptSrc/reportUri 必填面（运行时行为零变化）。
  *  CQ-B3：img-src MinIO 源改 NEXT_PUBLIC_MINIO_ENDPOINT 推导（缺省 http://localhost:9000

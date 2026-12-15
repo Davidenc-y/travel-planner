@@ -251,7 +251,7 @@ function ItineraryDetailContent() {
             itineraryId={data.id}
             destination={data.destination}
             dayPlans={data.dayPlans}
-            initialBudget={(data as unknown as { budgetBreakdown?: Partial<import('@/components/feature/editable-itinerary-section').BudgetDraft> }).budgetBreakdown} // BY-3b①（J-5 上半，实测名适配：详情线字段=budgetBreakdown，ItineraryDtoAssembler 从 content.budgetEstimate 解析）
+            initialBudget={data.budgetBreakdown ?? undefined}
             confirmedOverlap={editConfirmedOverlap}
             onSaved={handleEditSaved}
             onError={handleEditError}

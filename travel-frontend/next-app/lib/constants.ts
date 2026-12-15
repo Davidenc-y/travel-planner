@@ -87,7 +87,7 @@ export const POLL_MS = {
   quotaBadge: 60_000,      // QuotaBadge 60s 兜底轮询（D2）
   sessionClock: 30_000,    // SessionList useNow 会话时钟
   adminList: 30_000,       // reliability 页 staleMs（RAG 质量/灰度/事件消费者/预算）
-  modelList: 600_000,      // 模型清单 staleMs（ModelSelector/ChatPage/景点城市）
+  modelList: 60_000,      // CY-B6：模型清单 staleMs（与 lib/api/model.ts 60 秒 TTL 对齐）
 } as const;
 
 /** CX-D7a：管理列表默认页幅（users/attractions 两页 size:20 散写收敛） */
@@ -95,6 +95,30 @@ export const DEFAULT_ADMIN_PAGE_SIZE = 20;
 
 /** RK-18/E-11：分页可选页幅（itinerary 页现状 [8,10,20,50] 具名化） */
 export const PAGE_SIZE_OPTIONS = [8, 10, 20, 50];
+
+/** CY-B1：景点数据来源的中文文案（后端 source 码 → 展示文案；未知码兜底“知识库”）。 */
+export const ATTRACTION_SOURCE_LABELS: Record<string, string> = {
+  amap: '高德地图', manual: '人工录入', mock: '示例数据', web_enrich: '联网补充',
+  es: '知识库', self_rag: '知识库', corrective_rag: '知识库', graph: '知识图谱', structquery: '知识库',
+};
+export function attractionSourceLabel(source?: string | null): string {
+  if (!source) return '知识库';
+  return ATTRACTION_SOURCE_LABELS[source] ?? '知识库';
+}
+
+/** CY-B1：景点类型徽标配色（未知码 → neutral）。 */
+export const ATTRACTION_TYPE_TONE: Record<string, 'brand' | 'success' | 'warning' | 'danger' | 'neutral'> = {
+  CULTURE: 'warning', NATURE: 'success', FOOD: 'danger', SHOPPING: 'brand',
+  FAMILY: 'warning', LEISURE: 'neutral', HOTEL: 'brand', TRANSPORT: 'neutral',
+};
+export function attractionTypeTone(code?: string | null): 'brand' | 'success' | 'warning' | 'danger' | 'neutral' {
+  return ATTRACTION_TYPE_TONE[code ?? ''] ?? 'neutral';
+}
+
+/** CY-B1：自由标签按文案字符码散列在四种浅色间轮换。 */
+export function tagTone(tag: string): 'brand' | 'success' | 'warning' | 'danger' {
+  return (['brand', 'success', 'warning', 'danger'] as const)[[...tag].reduce((a, c) => a + c.charCodeAt(0), 0) % 4];
+}
 
 /** RK-18/E-11：分页组件默认页幅（paged-options 现状 [10,20,50] 具名化；与上者现状默认不同，按 03 两具名常量保留） */
 export const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 50];

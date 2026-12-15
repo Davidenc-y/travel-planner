@@ -272,22 +272,8 @@ public class ChatWordLists {
         if (hardRoutes == null) {
             hardRoutes = new ArrayList<>();
         }
-        // 硬路由正则面：启动期编译（非法正则 fail-fast 并点名规则——配置错误不留到运行期）
-        for (HardRoute hr : hardRoutes) {
-            if (hr == null) {
-                throw new IllegalStateException("travel.chat.word-lists.hard-routes 含 null 规则");
-            }
-            List<Pattern> cps = new ArrayList<>();
-            for (String rx : hr.getPatterns() == null ? List.<String>of() : hr.getPatterns()) {
-                try {
-                    cps.add(Pattern.compile(rx));
-                } catch (Exception e) {
-                    throw new IllegalStateException(
-                            "travel.chat.word-lists.hard-routes[" + hr.getName() + "].patterns 非法正则", e);
-                }
-            }
-            hr.setCompiledPatterns(List.copyOf(cps));
-        }
+        // 硬路由正则面：启动期编译（CY-D5 op3：抽私有方法供热重编译复用）
+        compileHardRoutes();
 
         // 意图词跨组重复：语义提示（不阻断——优先级靠前的意图生效是既有语义）
         Set<String> seen = new HashSet<>();
@@ -357,14 +343,51 @@ public class ChatWordLists {
     }
 
     /** CK-C2：regex 热重编译——volatile 列表交换（新表编译失败抛出=监听器保留旧面+ERROR；
-     *  @PostConstruct 校验不重跑）。 */
+     *  @PostConstruct 校验不重跑）。CY-D5 op3：扩展为同时重编 hardRoutes 的 patterns。 */
     public synchronized void recompileRegex() {
         List<Pattern> fresh = new ArrayList<>();
         for (String regex : chunker.getConstraintRegex()) {
             fresh.add(Pattern.compile(regex));
         }
+        // 审计修复：整体两阶段——分块器正则与硬路由正则都编译成功后才统一写入
+        //（原先先换分块器再编硬路由，硬路由非法时分块器已是新表）
+        List<List<Pattern>> routes = compileAllHardRoutes();
         chunker.setCompiledRegex(fresh);
+        swapHardRoutes(routes);
         log.info("[WordLists] chunker regex 热重编译完成: {} 条", fresh.size());
+    }
+
+    /** CY-D5 op3：硬路由正则编译循环单源（validate 启动期/recompileRegex 热更共用）。 */
+    private void compileHardRoutes() {
+        swapHardRoutes(compileAllHardRoutes());
+    }
+
+    /** 第一阶段：把全部规则编译进局部表——任一条非法即抛，此时尚未触碰任何路由（非法正则 fail-fast）。 */
+    private List<List<Pattern>> compileAllHardRoutes() {
+        List<List<Pattern>> compiledRoutes = new ArrayList<>(hardRoutes.size());
+        for (HardRoute hr : hardRoutes) {
+            if (hr == null) {
+                throw new IllegalStateException("travel.chat.word-lists.hard-routes 含 null 规则");
+            }
+            List<Pattern> cps = new ArrayList<>();
+            for (String rx : hr.getPatterns() == null ? List.<String>of() : hr.getPatterns()) {
+                try {
+                    cps.add(Pattern.compile(rx));
+                } catch (Exception e) {
+                    throw new IllegalStateException(
+                            "travel.chat.word-lists.hard-routes[" + hr.getName() + "].patterns 非法正则", e);
+                }
+            }
+            compiledRoutes.add(List.copyOf(cps));
+        }
+        return compiledRoutes;
+    }
+
+    /** 第二阶段：全部编译成功后统一写入（原先逐条编译就地写入，后一条非法会留下“前几条已换新”的半更新态）。 */
+    private void swapHardRoutes(List<List<Pattern>> compiledRoutes) {
+        for (int i = 0; i < hardRoutes.size(); i++) {
+            hardRoutes.get(i).setCompiledPatterns(compiledRoutes.get(i));
+        }
     }
 
     /** 调试/测试辅助：词表摘要 JSON。 */

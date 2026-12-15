@@ -131,7 +131,9 @@ public class AttractionController {
                     com.travel.common.exception.ErrorCode.PARAM_INVALID, "检索词过短或无有效字符");
         }
         log.info("景点检索: query={}, ragType={}, topK={}", com.travel.common.util.LogHash.of(req.query()), req.ragType(), req.topK());   // CX-B6（S-15）
-        return R.ok(attractionService.search(req.query(), req.ragType(), req.topK()));
+        // CY-F3 G-3：topK 上界 50（缺省/非正仍 10；防超大批量拉取）
+        return R.ok(attractionService.search(req.query(), req.ragType(),
+                Math.min(req.topK() <= 0 ? 10 : req.topK(), 50)));
     }
 
     /**
@@ -148,7 +150,7 @@ public class AttractionController {
         boolean jsonMode = com.agentic.framework.stream.transport.AcceptNegotiator.negotiate(accept)
                 == com.agentic.framework.stream.transport.AcceptNegotiator.Mode.JSON;
         String ragType = req.ragType() == null || req.ragType().isBlank() ? "hybrid" : req.ragType();
-        int topK = req.topK() <= 0 ? 10 : req.topK();
+        int topK = Math.min(req.topK() <= 0 ? 10 : req.topK(), 50); // CY-F3 G-3：上界 50
         StreamRequest request = new StreamRequest("rag", null, null, req.query(), null,
                 Map.of("ragType", ragType, "topK", topK), null);
         StreamPreflight pre = ragStreamingPipeline.preflight(request);

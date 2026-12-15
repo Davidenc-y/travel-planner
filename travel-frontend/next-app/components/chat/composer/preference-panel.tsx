@@ -1,5 +1,6 @@
 'use client';
 
+import { useUiCopy } from '@/lib/ui-copy';
 import { useState } from 'react';
 import { Tags, X } from 'lucide-react';
 import { DestinationAutocomplete } from '@/components/plan/DestinationAutocomplete';
@@ -87,6 +88,8 @@ export function PreferencePanel({
 }) {
   // CV-G4b：选项后端下发装载触发（快照经状态翻转触发重渲染）
   useMetaOptions();
+  // CY-E3 op b2：目的地占位符后端下发
+  const { destinationPlaceholder } = useUiCopy();
   const [error, setError] = useState<string | null>(null);
   if (!open) return null;
 
@@ -125,7 +128,7 @@ export function PreferencePanel({
         <DestinationAutocomplete
           value={tags.destination ?? ''}
           onChange={(v) => set({ destination: v })}
-          placeholder="如：成都"
+          placeholder={destinationPlaceholder}
         />
       </div>
       <div className="grid grid-cols-2 gap-2">

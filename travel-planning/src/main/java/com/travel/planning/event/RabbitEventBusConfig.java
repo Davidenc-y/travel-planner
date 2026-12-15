@@ -19,7 +19,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
  * binder 无 binding 配置=惰性零连接；{@code management.health.rabbit.enabled=false}
  * 显式默认关（r1：防 actuator 聚合 rabbit 健康误报 DOWN）。</p>
  *
- * <p>type=rabbit 时装配 {@link RabbitEventBus}：spring-cloud-stream {@link StreamBridge}
+ * <p>travel.eventbus.mode=rabbit 时装配 {@link RabbitEventBus}：spring-cloud-stream {@link StreamBridge}
  * 发 {@link #TRAVEL_EVENT_CHANNEL} channel，信封整体 JSON 化为消息载荷（type/key/payloadJson/ts
  * 全量传输——redis 通道仅扁平 type+载荷字段，两通道消息体不同属预期，对照实弹见 Y-3d）。
  * 发布失败返回 false 不抛出（EventBusPort 契约，调用方回退同步执行）。</p>
@@ -39,9 +39,9 @@ public class RabbitEventBusConfig {
     private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = com.travel.common.util.JsonUtils.getMapper();
 
     /**
-     * Y-3c：type 路由消解——type=rabbit 时 RedisStreamEventBus（@Component 无条件）与本 Bean
+     * Y-3c：路由消解——mode=rabbit 时 RedisStreamEventBus（@Component 无条件）与本 Bean
      * 并存为两个 EventBusPort，@Primary 使 Publisher 的单点注入路由到 rabbit 通道；
-     * 默认 type=redis 时本配置零装配、唯一 Bean=RedisStreamEventBus（注入无歧义）。
+     * 默认 mode=redis 时本配置零装配、唯一 Bean=RedisStreamEventBus（注入无歧义）。
      */
     /** CW-G1b：publisher confirm nack 指标名 */
     static final String PUBLISH_NACK_METRIC = "travel.eventbus.publish.nack";

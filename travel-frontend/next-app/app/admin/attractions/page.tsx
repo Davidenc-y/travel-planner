@@ -20,6 +20,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { Dialog } from '@/components/ui/dialog';
 import { FilterBar } from '@/components/ui/filter-bar';
 import { DEFAULT_ADMIN_PAGE_SIZE } from '@/lib/constants';
+import { attractionTypeLabelsSnapshot } from '@/lib/meta-options';
 import {
   attractionPatchSchema,
   ALLOWED_ATTRACTION_TYPES,
@@ -141,7 +142,7 @@ export default function AdminAttractionsPage() {
           <option value="">全部类型</option>
           {ALLOWED_ATTRACTION_TYPES.map((t) => (
             <option key={t} value={t}>
-              {t}
+              {attractionTypeLabelsSnapshot()[t] || t}
             </option>
           ))}
         </select>
@@ -484,7 +485,7 @@ function EditDialog({
             <select {...register('type')} className={field}>
               {ALLOWED_ATTRACTION_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {attractionTypeLabelsSnapshot()[t] || t}
                 </option>
               ))}
             </select>

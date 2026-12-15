@@ -53,6 +53,9 @@ public class MysqlTraceStore implements TraceStore {
         t.setBudgetIntent(cut(span.getBudgetIntent(), 32));
         t.setDegradedReason(cut(span.getDegradedReason(), 64));
         t.setStructQueryShadow(cut(span.getStructQueryShadow(), 256));
+        // CY-D6：通用观测属性 JSON 落库（空=不落；列=DDL-W0B w0_4）
+        t.setAttributes(span.getAttributes() == null || span.getAttributes().isEmpty()
+                ? null : JsonUtils.toJson(span.getAttributes()));
         List<String> path = new ArrayList<>(span.getPath());
         // M9-4/M9-3：观测扩展字段编码进 callPath JSON（不新增 DB 列，后端日志/DB 可查）
         if (span.getChatConflictViolations() != null) {

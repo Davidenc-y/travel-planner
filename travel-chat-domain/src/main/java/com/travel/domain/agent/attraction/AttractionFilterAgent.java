@@ -147,7 +147,8 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
                     && query != null && !query.contains(destination)) {
                 query = destination + " " + query;
             }
-            var resp = knowledgeClient.search("hybrid", query, req.topK() > 0 ? req.topK() : 10);
+            var resp = knowledgeClient.search("hybrid", query,
+                    Math.min(req.topK() > 0 ? req.topK() : 10, 50)); // CY-F3 G-3：上界 50
             if (resp == null || resp.getData() == null) {
                 log.warn("[AttractionFilterAgent] 知识库检索返回空: query={}, destination={}",
                         query, destination);
@@ -163,6 +164,7 @@ public class AttractionFilterAgent extends AbstractReactSubAgent implements Work
                         .filter(id -> id != null && !id.isBlank())
                         .toList();
                 toolDocIdLedger.append(rid, ids);
+                toolDocIdLedger.appendNames(rid, resp.getData().stream().map(item -> item == null ? null : item.title()).filter(java.util.Objects::nonNull).toList());
             }
             // BW-1/E-116：工具结果 JSON 组装（进模型上下文）前过过滤单源
             return toolOutputSanitizer.sanitize(JsonUtils.toJson(resp.getData()));

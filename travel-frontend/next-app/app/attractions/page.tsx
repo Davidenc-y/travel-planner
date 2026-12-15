@@ -21,7 +21,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { attractionTypeLabelsSnapshot, useMetaOptions } from '@/lib/meta-options';
-import { POLL_MS } from '@/lib/constants';
+import { POLL_MS, attractionSourceLabel, attractionTypeTone, tagTone } from '@/lib/constants';
+import { parseAttractionTags } from '@/lib/attraction-tags';
+import { useUiCopy } from '@/lib/ui-copy';
 
 const ragTypes = [
   { value: 'auto', label: '智能路由（自动选择最优策略）' },
@@ -34,11 +36,17 @@ const ragTypes = [
 const ALL_CITY = '__all__';
 const PAGE_SIZE = 12;
 
+/** CY-B1：类型标签统一兜底（快照缺失/未知码 → “其他”）。 */
+function typeLabel(code?: string | null): string {
+  if (!code) return '其他';
+  return attractionTypeLabelsSnapshot()[code] || '其他';
+}
+
 /** B3/B4（04 §4.6 / F-16）：统一景点卡片——检索结果与浏览模式共用一套视觉 */
 function AttractionCard({ item, onOpen }: { item: Attraction; onOpen: (a: Attraction) => void }) {
   return (
     <div
-      className="card overflow-hidden magnetic cursor-pointer animate-rise hover:shadow-2 transition-shadow"
+      className="card overflow-hidden magnetic cursor-pointer animate-rise hover:shadow-2 transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
       onClick={() => onOpen(item)}
       role="button"
       tabIndex={0}
@@ -56,7 +64,7 @@ function AttractionCard({ item, onOpen }: { item: Attraction; onOpen: (a: Attrac
         <h3 className="font-semibold mb-1">{item.name}</h3>
         <div className="flex items-center gap-2 text-xs text-ink-faint mb-2">
           <MapPin className="h-3 w-3" /> {item.city}
-          <Badge tone="brand">{attractionTypeLabelsSnapshot()[item.type] || item.type}</Badge>
+          <Badge tone={attractionTypeTone(item.type)}>{typeLabel(item.type)}</Badge>
         </div>
         <p className="text-sm text-ink-secondary line-clamp-2 mb-2">{item.description}</p>
         <div className="flex items-center gap-3 text-xs">
@@ -124,7 +132,7 @@ function AttractionDetailDialog({
           <h2 className="text-xl font-bold mb-1 pr-8">{detail.name}</h2>
           <div className="flex items-center gap-2 text-xs text-ink-faint mb-3">
             <MapPin className="h-3 w-3" /> {detail.city}
-            <Badge tone="brand">{attractionTypeLabelsSnapshot()[detail.type] || detail.type}</Badge>
+            <Badge tone="brand">{typeLabel(detail.type)}</Badge>
             <span className="flex items-center gap-0.5">
               <Star className="h-3 w-3 text-yellow-400" /> {detail.rating}
             </span>
@@ -145,8 +153,8 @@ function AttractionDetailDialog({
           )}
           {detail.tags && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {detail.tags.split(/[,，;；]/).filter(Boolean).map((tag) => (
-                <Badge key={tag} tone="neutral">{tag}</Badge>
+              {parseAttractionTags(detail.tags, attractionTypeLabelsSnapshot()).map((tag) => (
+                <Badge key={tag} tone={tagTone(tag)}>{tag}</Badge>
               ))}
             </div>
           )}
@@ -174,7 +182,9 @@ export default function AttractionsPage() {
   const [typeFilter, setTypeFilter] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [mode, setMode] = useState<'search' | 'browse'>('search');
+  const [mode, setMode] = useState<'search' | 'browse'>('browse');
+  // CY-E3 op b2：搜索占位符后端下发（travel.ui.copy.search-placeholder；审计修复：此前取值未接线）
+  const { searchPlaceholder } = useUiCopy();
   // B4（M5）：详情弹窗
   const [detailItem, setDetailItem] = useState<Attraction | null>(null);
 
@@ -346,7 +356,7 @@ export default function AttractionsPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder="搜索景点，如：北京 文化景点"
+                placeholder={searchPlaceholder}
                 aria-label="搜索景点"
                 className="flex-1 px-4 py-2 rounded-lg border border-line bg-transparent outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500"
               />
@@ -379,7 +389,7 @@ export default function AttractionsPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between mb-1 gap-2">
                     <h3 className="font-semibold">{r.title}</h3>
-                    <Badge tone="neutral">{r.source} · {r.score.toFixed(4)}</Badge>
+                    <Badge tone="neutral">{attractionSourceLabel(r.source)}</Badge>
                   </div>
                   <p className="text-sm text-ink-secondary line-clamp-2">{r.snippet}</p>
                 </div>

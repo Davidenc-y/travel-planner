@@ -118,7 +118,8 @@ public class UserServiceImpl implements UserService {
         user.setPassword(passwordEncoder.encode(password));
         user.setEmail(email);
         userMapper.insert(user);
-        log.info("用户注册成功: id={}, username={}", user.getId(), username);
+        log.info("用户注册成功: id={}, username={}", user.getId(),
+                com.travel.common.util.LogHash.of(username));   // CY-D4 op b2（L-9）
         return generateTokenPair(user);
     }
 
@@ -133,11 +134,6 @@ public class UserServiceImpl implements UserService {
     /** CV-F5（op4）：失败计数键（login:fail:{用户名摘要}——审计修正：原文改摘要，键长有界）。 */
     private String loginFailKey(String username) {
         return agenticNamespace.prefix() + "login:fail:" + LoginThrottle.keyId(username);
-    }
-
-    public Map<String, Object> login(String username, String password) {
-        // CX-A3：两参保持既有调用/测试零改动——委托 ip=""
-        return login(username, password, "");
     }
 
     /** CX-A3（S-5）：入口每 IP 滑窗（0=关/空 IP 直通）→ scope 分派：username_ip=(用户名,IP) 配对退避；
@@ -175,7 +171,8 @@ public class UserServiceImpl implements UserService {
         }
         throttle.clear(username, ip);
         redisTemplate.delete(loginFailKey(username));
-        log.info("用户登录成功: id={}, username={}", user.getId(), username);
+        log.info("用户登录成功: id={}, username={}", user.getId(),
+                com.travel.common.util.LogHash.of(username));   // CY-D4 op b2（L-9）
         return generateTokenPair(user);
     }
 
@@ -203,7 +200,8 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
         redisTemplate.delete(loginFailKey(username));
-        log.info("用户登录成功: id={}, username={}", user.getId(), username);
+        log.info("用户登录成功: id={}, username={}", user.getId(),
+                com.travel.common.util.LogHash.of(username));   // CY-D4 op b2（L-9）
         return generateTokenPair(user);
     }
 

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -71,6 +72,10 @@ public class StructQueryNlFacade {
     /** 可空=NL 翻译器未装配（引擎 enabled=true 而 nl.enabled=false 时本 Facade 仍被装配）。 */
     private final SpecTranslator translator;
 
+    /** CY-C4b：确定性直入编译器（optional 字段注入不改构造器=直构单测零随迁；缺位=全走 LLM）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DeterministicSpecCompiler deterministicCompiler;
+
     private final QueryExecutor executor;
 
     private final SchemaRegistry registry;
@@ -102,13 +107,32 @@ public class StructQueryNlFacade {
         this.registry = registry;
     }
 
+    /** CY-C4b：确定性直入——规则命中且通过校验=零模型调用；未命中或被校验拒绝=走 LLM 翻译器（含修复环）。 */
+    private TranslationResult deterministicTranslate(String question, java.util.Map<String, Object> hints) {
+        if (deterministicCompiler != null && question != null && !question.isBlank()) {
+            Optional<DeterministicSpecCompiler.Spec> direct = deterministicCompiler.compile(question);
+            if (direct.isPresent()) {
+                try {
+                    new com.agentic.framework.structquery.validate.DefaultSpecValidator(
+                            registry.require("attraction"), true).validate(direct.get().spec());
+                    return com.agentic.framework.structquery.nl.TranslationResult.of(
+                            com.agentic.framework.structquery.nl.TranslationResult.Status.OK,
+                            "attraction", direct.get().spec(), null);
+                } catch (RuntimeException rejected) {
+                    // 规则产物不合规（如 no_predicates / 值非法）：交给 LLM 翻译器
+                }
+            }
+        }
+        return translator.translate(question, hints);
+    }
+
     public StructQueryAnswer ask(String question, Map<String, Object> hints,
                                  String userId, String requestId) {
         if (translator == null) {
             return StructQueryAnswer.of(STATUS_NL_DISABLED, null, null, List.of(), List.of(),
                     "agentic.structquery.nl.enabled=false");
         }
-        TranslationResult tr = translator.translate(question, hints);
+        TranslationResult tr = deterministicTranslate(question, hints);
         if (tr.status() != TranslationResult.Status.OK) {
             return StructQueryAnswer.of(tr.status().name(), tr.entity(), tr.spec(),
                     List.of(), List.of(), tr.rejectReason());
@@ -122,8 +146,10 @@ public class StructQueryNlFacade {
             return StructQueryAnswer.of(e.reason.toUpperCase(), tr.entity(), tr.spec(),
                     List.of(), List.of(), e.reason);
         } catch (Exception e) {
+            // CY-C2b：错误面改截断异常消息（类名→消息，截 120 字符；不含堆栈）+ WARN
+            log.warn("[StructQuery] 执行失败: entity={}, error={}", tr.entity(), e.toString());
             return StructQueryAnswer.of("EXEC_ERROR", tr.entity(), tr.spec(),
-                    List.of(), List.of(), e.getClass().getSimpleName());
+                    List.of(), List.of(), truncateMessage(e.toString()));
         }
         boolean aggregateFace = !result.rows().isEmpty()
                 && result.rows().get(0).fields() != null
@@ -165,8 +191,10 @@ public class StructQueryNlFacade {
             return StructQueryAnswer.of(e.reason.toUpperCase(), entity, spec,
                     List.of(), List.of(), e.reason);
         } catch (Exception e) {
+            // CY-C2b：错误面改截断异常消息（类名→消息，截 120 字符；不含堆栈）+ WARN
+            log.warn("[StructQuery] 执行失败: entity={}, error={}", entity, e.toString());
             return StructQueryAnswer.of("EXEC_ERROR", entity, spec,
-                    List.of(), List.of(), e.getClass().getSimpleName());
+                    List.of(), List.of(), truncateMessage(e.toString()));
         }
         boolean aggregateFace = !result.rows().isEmpty()
                 && result.rows().get(0).fields() != null
@@ -205,5 +233,13 @@ public class StructQueryNlFacade {
                         null, null, null, null, null, null,
                         null, null, null))   // CX-C6：三新字段缺省 null
                 .toList();
+    }
+
+    /** CY-C2b：异常消息截断到 120 字符（不含堆栈；null 安全）。 */
+    private static String truncateMessage(String message) {
+        if (message == null) {
+            return "";
+        }
+        return message.length() > 120 ? message.substring(0, 120) : message;
     }
 }

@@ -49,14 +49,6 @@ public class RagRouteDecider {
                     "self_rag", "corrective_rag", true);
         }
 
-        /** 兼容 BU-9b 旧五参测试/直构面；新四策略使用规范构造器。 */
-        public Heuristics(Set<String> structuredMarkers,
-                          Set<String> naiveFriendlyKeywords,
-                          String hybridType, String naiveType,
-                          boolean allowNaiveSimple) {
-            this(structuredMarkers, naiveFriendlyKeywords, Set.of(), Set.of(),
-                    hybridType, naiveType, "self_rag", "corrective_rag", allowNaiveSimple);
-        }
     }
 
     private final Mode mode;

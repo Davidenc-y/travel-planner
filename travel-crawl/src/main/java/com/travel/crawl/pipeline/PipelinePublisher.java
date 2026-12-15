@@ -13,15 +13,6 @@ public interface PipelinePublisher {
     /** 导入结果（ok=是否成功；inserted/updated/skipped/failed 来自 knowledge X-Import-Stats，BW-4c②） */
     record PipelineResult(boolean ok, int inserted, int updated, int skipped, int failed, FailureKind failureKind) {
 
-        /** 兼容既有 5 参调用方（缺省 failureKind=NONE） */
-        public PipelineResult(boolean ok, int inserted, int updated, int skipped, int failed) {
-            this(ok, inserted, updated, skipped, failed, FailureKind.NONE);
-        }
-
-        /** 兼容既有 4 参调用方（无 failed 场景） */
-        public PipelineResult(boolean ok, int inserted, int updated, int skipped) {
-            this(ok, inserted, updated, skipped, 0, FailureKind.NONE);
-        }
     }
 
     /** 发布一个待处理文件给导入+向量化；返回是否成功 */

@@ -36,14 +36,6 @@ public interface ChatStreamExecutor {
                               java.util.List<Long> anchorIds,
                               java.util.Map<String, Object> preferences)
             implements StreamPreflightContext {
-        /** M23 前的七参兼容构造（锚定空集/无偏好），既有测试/调用点零改动。 */
-        public ChatStreamPrepared(String sessionId, String message, Long userId,
-                                  String clientMessageId, TurnGate gate,
-                                  String sessionTitle, String model) {
-            this(sessionId, message, userId, clientMessageId, gate, sessionTitle, model,
-                    java.util.List.of(), null);
-        }
-
         public boolean replay() {
             return !gate.proceed();
         }

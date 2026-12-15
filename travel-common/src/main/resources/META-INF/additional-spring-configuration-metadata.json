@@ -4,7 +4,7 @@
       "name": "travel.trace.store",
       "type": "java.lang.String",
       "deprecation": {
-        "reason": "CJ-C5：store 键已归位 agentic.trace.store（CE-E2③ 缺省翻转为 log），此键为高频桥接遗留，仅 Nacos 旧值兼容面"
+        "reason": "CY-E4 op c：实际承载键（mysql TraceStore 装配条件读取本键）"
       }
     },
     {
@@ -36,6 +36,24 @@
       "type": "java.lang.Integer",
       "defaultValue": 15,
       "description": "首次锁定的时长（分钟）；之后逐次翻倍"
+    },
+    {
+      "name": "travel.minio.policy-audit.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "CY-D3：MinIO 桶策略启动期自检开关（false=跳过审计）"
+    },
+    {
+      "name": "travel.minio.policy-audit.enforce",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "true=自检发现非公开桶带匿名读策略时代为清除（false=仅告警）"
+    },
+    {
+      "name": "travel.minio.policy-audit.private-buckets",
+      "type": "java.lang.String",
+      "defaultValue": "avatars",
+      "description": "需保持私有的桶名单（逗号分隔；不在 publicBuckets 内的桶被审计）"
     },
     {
       "name": "travel.auth.login-fail-window-minutes",
@@ -130,6 +148,18 @@
       "name": "travel.rag.quality.metrics-key-prefix",
       "type": "java.lang.String",
       "description": "RAG 质量计数键前缀；空=按命名空间派生"
+    },
+    {
+      "name": "travel.nacos.startup-hardening.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "Nacos 配置导入的启动加固开关：首次登录前先做就绪探测，配置读取失败按节拍重试；仅在配置了 Nacos 用户名时生效。关闭后与原行为逐字节一致（optional 导入失败即静默跳过）"
+    },
+    {
+      "name": "travel.nacos.startup-hardening.max-wait",
+      "type": "java.time.Duration",
+      "defaultValue": "60s",
+      "description": "启动加固的总预算：就绪探测与配置读取重试共用，用尽后按 optional 语义继续启动并打一行 ERROR 说明未加载 Nacos 配置"
     }
   ],
   "hints": []

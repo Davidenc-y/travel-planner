@@ -79,11 +79,6 @@ public class GrayReleaseManager {
     @Value("${travel.gray.dynamic-write.enabled:false}")
     private boolean dynamicWriteEnabled;
 
-    /** 兼容构造：无 Redis 装配/既有单测（纯 Environment 语义，覆盖层仅本地内存）。 */
-    public GrayReleaseManager(Environment environment) {
-        this(environment, null);
-    }
-
     /** E-4a：完整构造（ObjectProvider 可选注入——无 Redis bean 时 getIfAvailable()=null）。 */
     @Autowired
     public GrayReleaseManager(Environment environment,

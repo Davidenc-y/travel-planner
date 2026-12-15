@@ -110,3 +110,7 @@ travel-stream-gateway/src/main/resources/gateway-local.yml
 
 # CK-B8 (2026-11-02): root run-residue
 /logs_*.log
+# archify diagrams (2026-12-08): generated diagrams and their receipts stay local
+/archify/
+# tool output at repository root (2026-12-14): documents produced by other tool sessions stay local
+/output/

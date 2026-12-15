@@ -165,7 +165,11 @@ public class QueryExecutor {
         // PlanBuilder → PlanValidator → PlanOptimizer → PhysicalPlanCompiler → SQL → PostFilter）
         if (planEnabled && planBuilder != null && planOptimizer != null && planCompiler != null) {
             try {
-                return executeWithPlan(catalog, spec, qc);
+                StructQueryResult planned = executeWithPlan(catalog, spec, qc);
+                if (planned != null) {
+                    return planned;
+                }
+                // CY-C3：计划编译器不支持（返回 null）→ 回退编译器择优旧路径，不再直接拒绝
             } catch (IllegalStateException e) {
                 // CX-C3（E5/E6）：聚合+残余谓词 fail-closed → unsupported_plan（上层回退既有链）
                 if ("aggregate_with_residual_predicate".equals(e.getMessage())) {
@@ -243,10 +247,13 @@ public class QueryExecutor {
         List<StructQueryResult.Row> capped = all.size() > maxRows ? all.subList(0, maxRows) : all;
         List<StructQueryResult.Row> rows = sentinel
                 ? capped.subList(0, Math.min(limitN, capped.size())) : capped;
+        // CY-C2a：只有未指定 topN 而被默认上限截断才算截断（用户要的就是前 N 条）
+        boolean cappedByTopN = spec.topN() != null;
         var result = new StructQueryResult(rows, all.size(), rows.size(), unknown,
                 chosen.getClass().getSimpleName(),
-                compiled.inMemoryFace() || (!sentinel && unknown == 0),
-                !compiled.inMemoryFace() && (sentinel || unknown > 0), "");
+                compiled.inMemoryFace() || (!sentinel && unknown == 0) || (cappedByTopN && unknown == 0),
+                !compiled.inMemoryFace() && (unknown > 0 || (!cappedByTopN && all.size() > limitN)),
+                spec.sortBy() == null ? "" : spec.sortBy());
         auditSafely(record(qc, "SUCCESS", spec, compiled.inMemoryFace() ? null : compiled.sql(),
                 compiled.inMemoryFace() ? null : compiled.bindings(), costMs,
                 all.size(), rows.size(), unknown, null));
@@ -265,8 +272,8 @@ public class QueryExecutor {
             planValidator.validate(catalog, optimized);
         }
         if (!planCompiler.supports(catalog, optimized)) {
-            auditSafely(record(qc, "NO_COMPILER", spec, null, null, 0L, 0, 0, 0, "no_compiler"));
-            throw new RejectException("no_compiler", "无支持该逻辑计划的物理编译器");
+            // CY-C3：计划编译器不支持 → 返回 null 回退编译器择优旧路径（不再直接拒绝）
+            return null;
         }
         var phys = planCompiler.compile(catalog, optimized);
         if (sqlFn == null) {
@@ -297,14 +304,25 @@ public class QueryExecutor {
         }
         boolean complete = all.size() <= maxRows;
         List<StructQueryResult.Row> working = all.size() > maxRows ? all.subList(0, maxRows) : all;
-        boolean hasPostFilter = phys.postStage() != null && !phys.postStage().isEmpty() && operatorRegistry != null;
+        // CY-C2a：残余后过滤存在性与其可用性拆开——存在而注册表缺位=显性失败（不再静默吞）
+        boolean residualPresent = phys.postStage() != null && !phys.postStage().isEmpty();
+        boolean hasPostFilter = residualPresent && operatorRegistry != null;
+        if (residualPresent && operatorRegistry == null) {
+            auditSafely(record(qc, "NO_COMPILER", spec, phys.sqlStage(), phys.bindings(), 0L, 0, 0, 0,
+                    "missing_post_filter_registry"));
+            throw new RejectException("no_compiler", "缺失后过滤算子注册表");
+        }
         int limitN = spec.topN() != null && spec.topN() > 0
                 ? Math.min(spec.topN(), catalog.maxTopN()) : Math.min(10, catalog.maxTopN());
+        // CY-C2a：用户指定 topN 的截断不算截断（要的就是前 N 条）；未指定 topN 被默认帽截断仍算截断
+        //（审计修复：上一轮把两处置位删成了无条件不置，本通道对默认帽截断恒报“未截断”，
+        // 与非计划通道口径不一致，下游闸门会把被截断的结果当完整结果采信）
+        boolean cappedByTopN = spec.topN() != null;
         boolean truncated = false;
         if (!hasPostFilter && all.size() > limitN) {
-            // CX-C3（E6）：无后过滤路径 SQL 以 topN+1 取哨兵行=可能还有（保守置 true）
+            // CX-C3（E6）：无后过滤路径 SQL 以 topN+1 取哨兵行——哨兵行仍丢弃
             working = all.subList(0, limitN);
-            truncated = true;
+            truncated = !cappedByTopN;
         }
         // 内存后过滤阶段（如时间段覆盖等不可下推算子）
         if (hasPostFilter) {
@@ -337,15 +355,15 @@ public class QueryExecutor {
             }
             working = filtered.size() > limitN ? filtered.subList(0, limitN) : filtered;
             if (filtered.size() > limitN) {
-                truncated = true;   // CX-C3：后过滤截断提示
+                truncated = !cappedByTopN;   // 后过滤截断：用户指定 topN 的不算，默认帽的算
             }
         }
         long costMs = System.currentTimeMillis() - t0;
         int unknown = Math.max(0, all.size() - maxRows);
         var result = new StructQueryResult(List.copyOf(working), all.size(), working.size(), unknown,
-                planCompiler.getClass().getSimpleName(), complete && !truncated, truncated,
-                // complete=没有任何行被丢弃（maxRows 溢出/topN 截断/后过滤截断任一发生即 false；
-                // CX-C3 审计修正：原先 complete 只看 maxRows 溢出，取满 topN 时会同时报 complete=true+truncated=true）
+                planCompiler.getClass().getSimpleName(), complete, truncated,
+                // complete=没有任何行被丢弃（maxRows 溢出/无 topN 的默认帽截断任一发生即 false；
+                // CY-C2a：用户指定 topN 的截断不算截断）
                 phys.ordering() == null ? "" : phys.ordering());
         auditSafely(record(qc, "SUCCESS", spec, phys.sqlStage(), phys.bindings(), costMs,
                 all.size(), working.size(), unknown, null));

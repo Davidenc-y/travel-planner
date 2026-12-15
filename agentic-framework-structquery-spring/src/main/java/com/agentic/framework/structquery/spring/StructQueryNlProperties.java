@@ -8,15 +8,18 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 两键面分工：本键=引擎装配形态，C9 键=意图接入形态，缺省 off）。
  */
 @ConfigurationProperties(prefix = "agentic.structquery.nl")
+@org.springframework.validation.annotation.Validated
 public class StructQueryNlProperties {
 
     /** NL 引擎装配开关（默认 false=不装配；true=translator bean 面）。 */
     private boolean enabled = false;
 
     /** 生成器超时（默认 4000ms；超时 future.cancel(true) 面）。 */
+    @jakarta.validation.constraints.Min(100)
     private long timeoutMs = 4000;
 
     /** 修复环轮数（默认 1；LlmSpecTranslator maxRepairRounds）。 */
+    @jakarta.validation.constraints.Min(0)
     private int repairRounds = 1;
 
     public boolean isEnabled() {

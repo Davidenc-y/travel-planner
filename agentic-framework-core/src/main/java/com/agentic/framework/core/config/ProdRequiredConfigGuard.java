@@ -41,6 +41,12 @@ public class ProdRequiredConfigGuard implements org.springframework.boot.env.Env
                 required.add(k.trim());
             }
         }
+        // CY-E6 op b5：生产形态下必填键集合为空=守卫未生效（EnvironmentPostProcessor 早于日志装配，
+        // 沿用本类 System.out 单行留档）。审计修复：生产形态判定与上方提前返回处同一口径
+        //（getActiveProfiles 含 prod）——原写法比对 spring.profiles.active 整串，多 profile 时漏判。
+        if (required.isEmpty() && java.util.Arrays.asList(env.getActiveProfiles()).contains("prod")) {
+            System.out.println("[ProdRequiredConfigGuard] 生产形态下必填键集合为空，守卫未生效");
+        }
         // CW-H1 V5：禁用值默认改空（业务 yml 承载）
         String devDefaultsCfg = env.getProperty("agentic.common.prod-required.dev-defaults", "");
         java.util.Set<String> devDefaults = new java.util.TreeSet<>();

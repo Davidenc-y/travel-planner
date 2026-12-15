@@ -66,6 +66,17 @@ public class EtlTaskServiceImpl implements EtlTaskService {
         taskMapper.updateById(task);
     }
 
+    /** CY-B5b：PENDING→RUNNING（stage=reindex）；已终态/不存在=零更新（幂等）。 */
+    @Override
+    public void markRunningIfPending(String taskId) {
+        taskMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<EtlTask>()
+                .eq(EtlTask::getTaskId, taskId)
+                .eq(EtlTask::getStatus, EtlTask.STATUS_PENDING)
+                .set(EtlTask::getStatus, EtlTask.STATUS_RUNNING)
+                .set(EtlTask::getStage, "reindex")
+                .set(EtlTask::getUpdatedAt, LocalDateTime.now()));
+    }
+
     @Override
     public void recordSuccess(String taskId) {
         EtlTask task = require(taskId);

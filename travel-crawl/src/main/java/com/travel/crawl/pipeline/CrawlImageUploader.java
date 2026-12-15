@@ -77,6 +77,10 @@ public class CrawlImageUploader {
         return countUnrecognized.get();
     }
 
+    /** CY-B4：pinned-tls 下载器（optional 字段注入不改构造器=审计修订 CY-AUDIT-6 测试构造点零改动；缺位=JDK 旧行为）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PinnedTlsImageDownloader pinnedTlsDownloader;
+
     @Autowired
     public CrawlImageUploader(ObjectMapper mapper, CrawlProperties props) {
         this(mapper, props, null, null);
@@ -386,6 +390,11 @@ public class CrawlImageUploader {
      * 域名直连现行为（计数面 pinFallbackCount 承载）；键关=原域名直连面逐字保留。
      */
     HttpResponse<InputStream> openDownload(java.net.URI uri, String imageUrl) throws Exception {
+        // CY-B4：downloader=pinned-tls 时改走固定 IP+域名 TLS 下载器（字段注入不改构造器=审计修订 CY-AUDIT-6；
+        // 下载器缺位（直构单测）=回退 JDK 旧行为）
+        if ("pinned-tls".equals(props.getImage().getDownloader()) && pinnedTlsDownloader != null) {
+            return pinnedTlsDownloader.open(uri);
+        }
         boolean failClosed = props.getImage().isPinFallbackFailClosed();
         if (!props.getImage().isPinDnsEnabled()) {
             return sendGet(imageUrl);

@@ -17,4 +17,13 @@ public interface FileStoragePort {
     InputStream read(String bucket, String object);
 
     void delete(String bucket, String object);
+
+    /** CY-D3 op a1：读桶策略（审计面）——缺省 empty（实现方可不暴露）；实现异常自行兜底 */
+    default java.util.Optional<String> bucketPolicy(String bucket) {
+        return java.util.Optional.empty();
+    }
+
+    /** CY-D3 op a1：清桶策略（置空=私有默认）；缺省空操作 */
+    default void clearBucketPolicy(String bucket) {
+    }
 }

@@ -152,7 +152,8 @@ travel:
     allowed-origins: 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100'   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   rate-limit:
     anonymous-per-ip: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
-    per-minute: 100   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    per-minute: 100
+    per-user-per-minute: 60   # CY-E6 op c2：与 Nacos 现值相等（零行为变化；单源下沉）   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   trace:
     enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
@@ -162,6 +163,9 @@ travel:
   # 消费=WebEnrichExtractor 嵌套 HighRiskWordsYmlLoader boot 期装载，静态面签名零迁移）
   # CW-E1：城市目录开关 committed 化（与 Nacos 现值一致）
   geo:
+    # CY-E3 op5：城市后缀剥离表单源（长在前；GeoProperties 码内默认退役→yml 单源；空=启动失败）
+    # GATE-E 修复：GeoProperties 直绑 travel.geo.city-suffixes——原挂 city-catalog 层下是死键（上下文加载实证）
+    city-suffixes: [特别行政区, 自治州, 自治县, 地区, 矿区, 林区, 市, 盟, 县, 区, 旗, 省]
     city-catalog:
       enabled: true
   knowledge:
@@ -274,7 +278,7 @@ travel:
     # AI_EMBEDDING_MODEL 环境变量可覆盖（闸门 B 冒烟带旧值 text-embedding-v2 走旧向量自洽）
     embedding:
       # CX-E2 下沉（值=Nacos 现值 2026-12-03；原 env 占位形按"载荷为准"覆写——env 覆盖面消失，登记待审计知悉）
-      model: qwen3.7-text-embedding   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+      model: ${AI_EMBEDDING_MODEL:qwen3.7-text-embedding}   # CY-D4 op b3（L-7）：环境可覆盖（恢复 BX-3 注释声明的 env 面）
     # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     model-circuit:
       enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
@@ -389,6 +393,7 @@ travel:
     query:
       llm-expand:
         variants: 3   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    expand-cache-enabled: true   # CY-A6：同一问句的扩展结果进程内缓存（LRU 256、TTL 1h）
     # CM-E6/CN-F3/CR-C2（E-164 三件套）：图检索 primary label 键（中性化改名 primary-attr-key→
     # primary-label-key，值不变=零行为；旧键 city-attr-key 双读桥已随 CR-C2 终删=旧键不再生效）
     primary-label-key: city
@@ -457,22 +462,7 @@ travel:
     # 值=原框架默认两字段=committed 面行为字节不变；local 面 enrich-fields 三字段含 description 属既有差异保留）
     web-search:
       # CX-E2 下沉（值=Nacos 现值 2026-12-03）
-      daily-quota: 100   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
-      enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
       fill-mode: async   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
-
-      providers:
-        - api-key-env: TAVILY_API_KEY
-          base-url: https://api.tavily.com/search
-          enabled: false
-          name: tavily
-          priority: 1
-          timeout-ms: 10000
-        - enabled: false
-          name: duckduckgo
-          priority: 2
-      rate-limit-per-minute: 10   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
-      timeout-ms: 1500   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
       writeback-enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
       # CK-C5：hostSuffix 业务显式（框架默认空化后现值承接；pingDomain 双面判例复刻）
       hostSuffix: "-knowledge"
@@ -529,51 +519,7 @@ travel:
         "春城=昆明", "金陵=南京", "姑苏=苏州", "长安=西安", "鹭岛=厦门", "岛城=青岛", "椰城=海口", "雾都=重庆", "申城=上海", "锦官城=成都",
         "泰山=泰安", "华山=渭南", "五台山=忻州", "普陀山=舟山", "千岛湖=杭州", "周庄=苏州", "西塘=嘉兴", "雪乡=牡丹江",]
       cities-extra: [定州, 辛集]
-      # CH-A2（H4+H4b）：type 词表 yml 单源（E-148：QueryUnderstandingProperties 码内实例
-      # 初始化块已删+@PostConstruct fail-fast 非空六型；逐字照抄码内默认=行为等价红线；
-      # A5 将扩展 HOTEL/TRANSPORT 两型）
-      # CN-G4a：+8 词（FOOD 海鲜/糕点、NATURE 草原/雪山、FAMILY 研学=亲子教育游归族、
-      # LEISURE 露营地/音乐节；本块行内禁尾注释+紧邻裸行=CM-D4 ③ 闸解析面约束）
-      type-keywords:
-        CULTURE: [文化, 博物馆, 古迹, 历史, 人文, 艺术, 展览, 寺庙, 古镇, 遗址]
-        NATURE: [自然, 山水, 公园, 湖泊, 风景, 山, 海边, 森林, 草原, 雪山]
-        FOOD: [美食, 小吃, 餐厅, 吃, 特产, 夜市, 海鲜, 糕点]
-        SHOPPING: [购物, 逛街, 商场, 买]
-        FAMILY: [亲子, 家庭, 乐园, 儿童, 带娃, 游乐, 研学]
-        LEISURE: [休闲, 度假, 放松, 温泉, 演出, 露营地, 音乐节]
 
-      # CH-A5（R1-4①）：HOTEL/TRANSPORT 扩展型（高德 POI 酒店 100000/交通 150000；
-      # DB 当前无此类型 POI 但配置先行=声明增强面；不入 REQUIRED_TYPES 强制序——
-      # fail-fast 六核心型语义不变，LLM 抽出该型经关键词/同义支撑校验自然门控）
-        HOTEL: [酒店, 住宿, 客栈, 民宿, 旅馆]
-
-        TRANSPORT: [交通, 机场, 火车站, 高铁站, 汽车站, 公交]
-
-      # CV-G4b：型→展示标签单源（原前端 constants ATTRACTION_TYPE_LABELS retired；
-      # 首词推导会漂移〔HOTEL 首词=酒店≠标签住宿〕，故独立键值搬运）
-      type-labels:
-        CULTURE: 文化
-        NATURE: 自然
-        FOOD: 美食
-        SHOPPING: 购物
-        FAMILY: 亲子
-        LEISURE: 休闲
-        HOTEL: 住宿
-        TRANSPORT: 交通
-
-      type-synonyms:
-        # CI-B8：六型 synonyms 扩充（不解封路径照落——数据裁决 2026-10-31 实测 HOTEL/TRANSPORT
-        # 语料 0 行，解封会使过滤后空集劣于现 null 降级语义检索；两型保持 CH-A5 现状待爬虫补齐后下批解封）
-        CULTURE: [文物, 遗址, 民俗, 展览, 古迹, 博物馆, 寺庙, 古镇, 古城, 教堂, 纪念馆, 非遗, 艺术展, 人文, 艺术, 书院, 陵, 坛]
-        NATURE: [爬山, 风景, 森林, 海边, 湖泊, 登山, 露营, 滑雪, 漂流, 骑行, 潜水, 草原, 瀑布, 赏花, 湿地, 观鸟, 沙滩, 海岛, 峡谷, 溶洞, 雪山, 日出]
-        FOOD: [好吃, 火锅, 烧烤, 美食街, 小吃街, 吃, 菜, 夜市, 海鲜, 老字号, 特色菜, 咖啡, 下午茶, 素食, 自助餐, 甜品, 川菜, 粤菜, 苍蝇馆子, 地道, 湘菜, 鲁菜, 面食] # CN-G4a：+湘菜/鲁菜/面食
-        SHOPPING: [购物街, 买, 步行街, 集市, 免税店, 奥特莱斯, 伴手礼, 免税, 手信, 特产店, 商圈]
-        FAMILY: [孩子, 带娃, 儿童, 婴儿, 遛娃, 动物园, 海洋馆, 游乐园]
-        LEISURE: [温泉, 慢生活, 酒吧, 演出, 演唱会, 剧场, SPA, 足疗, 音乐节, 市集]
-        # CN-G4a：HOTEL/TRANSPORT 两型补词（各 5≥3；CH-A5 配置先行面同批——
-        # 数据裁决 0 行现状态不变，词面支撑校验就绪待爬虫补齐后下批解封）
-        HOTEL: [住宿, 客栈, 民宿, 旅馆, 度假村]
-        TRANSPORT: [机场, 高铁, 车站, 航班, 地铁]
 
       # CH-A5（H6⑤）：免票词单源上提（原 QU ServiceImpl:251 与 RagFilterBuilder.stripFreeWords
       # 双写硬编码；两处消费方改读本键=逐字同值）
@@ -588,6 +534,9 @@ travel:
   # （框架属性类无这两个字段=死键），致 shadow 双跑开关静默由 true 变 false；审计窗迁至业务父节点，
   # 值=迁移前生效值。
   structquery:
+    # CY-C3：计划驱动通道——COVERS 走“SQL 下推其余谓词 + 内存后过滤”（旧路径对 COVERS 返回 no_compiler）
+    plan:
+      enabled: true
     # CT-F2：shadow 双跑对照开关（仅观测不改返回面）
     shadow-enabled: true
     # 只读源连接初始化护栏（SET SESSION TRANSACTION READ ONLY）；false=仅靠池级 setReadOnly
@@ -626,7 +575,7 @@ agentic:
       stream-key: "${agentic.namespace:app}:eventbus:writeback"
   # CR-C1：agentic.* 主键载体（值=travel.common 旧载体值等价平移；双读拆除后唯一生效面）
   common:
-    prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST,MYSQL_USER,MINIO_ACCESS_KEY,MINIO_SECRET_KEY
+    prod-required-keys: MYSQL_HOST,REDIS_HOST,DASHSCOPE_API_KEY,MILVUS_HOST,ES_HOST,MYSQL_USER,MINIO_ACCESS_KEY,MINIO_SECRET_KEY,MIDDLEWARE_HOST   # CY-E6 op c5：+MIDDLEWARE_HOST
     # CV-H1⑤ / CW-G1a：必填基集/禁用值外置（点分形态对齐代码读取前缀 agentic.common.prod-required.*）
     prod-required:
       base: NACOS_ADDR,TRAVEL_INTERNAL_TOKEN
@@ -659,13 +608,24 @@ agentic:
     # CW-G1a：E 类下沉（Nacos 快照现值；nl.mode 留 Nacos-only 不下沉）
     enabled: true
     nl:
-      enabled: false
-    # CW-C6：业务提示词规则外置（注入 structquery_spec.st 的 {{promptNotes}}，中立化不含具体地名）
+      enabled: true   # CY-C4：NL 翻译器装配（是否参与聊天由 travel.structquery.nl.mode 决定，mode=off 时只装配不调用）
+      timeout-ms: 4000
+      repair-rounds: 1
+    # CW-C6：业务提示词规则外置（注入 structquery_spec.st 的 {{promptNotes}}，中立化不含具体地名）；
+    # CY-C4a：few-shot 示例与规则同样业务侧承载（框架 .st 资源禁业务词=中立化不变式）
     prompt-notes:
-      - "Every query needs at least one predicate (or a distance clause / non-empty orGroups); only an aggregate with groupBy is exempt."
+      - "Every query needs at least one predicate (or a distance clause / non-empty orGroups), unless it is a global aggregate, a grouped aggregate, or a pure sort with topN."
       - "For COUNT(*) omit the aggregate field entirely; set aggregate.field only when allowed by the schema."
       - "City values must be the canonical short name defined in the schema value dictionary."
       - "Distance constraints must use the distance clause only; never put distance_km in predicates."
+      - "Examples:"
+      - "- \"北京有多少个景点\" -> {\"entity\":\"attraction\",\"predicates\":[{\"field\":\"city\",\"op\":\"EQ\",\"value\":\"北京\"}],\"aggregate\":{\"func\":\"COUNT\"}}"
+      - "- \"北京评分最高的10个景点\" -> {\"entity\":\"attraction\",\"predicates\":[{\"field\":\"city\",\"op\":\"EQ\",\"value\":\"北京\"}],\"topN\":10,\"sortBy\":\"rating\",\"sortDesc\":true}"
+      - "- \"门票最便宜的前5个景点\" -> {\"entity\":\"attraction\",\"topN\":5,\"sortBy\":\"ticket_price\",\"sortDesc\":false}"
+      - "- \"北京晚上9点以后还开放的景点\" -> {\"entity\":\"attraction\",\"predicates\":[{\"field\":\"city\",\"op\":\"EQ\",\"value\":\"北京\"},{\"field\":\"open_hours\",\"op\":\"COVERS\",\"value\":\"21:00,21:00\"}]}"
+      - "- \"离故宫博物院最近的5个景点\" -> {\"entity\":\"attraction\",\"topN\":5,\"distance\":{\"refName\":\"故宫博物院\",\"radiusKm\":500,\"sortByDistance\":true}}"
+      - "- \"选3个门票总和不超过100元的北京景点\" -> {\"reject\":\"combination_not_expressible\"}"
+      - "Rules: never add a predicate with a null or placeholder value just to satisfy the predicate requirement; a top-N question takes NO aggregate; enumerate values must be copied from the schema dictionary; a single time point is written as \"HH:mm,HH:mm\"; when the question gives no radius use radiusKm 500."
     entities:
       attraction:
         table-from-join: t_attraction a JOIN t_attraction_metric m ON m.attraction_id=a.id
@@ -695,15 +655,15 @@ agentic:
             ops: [EQ, IN] # CV-C4a：IN 算子扩面（方案字面 EQ/IN）
             description: 景点类型
           rating:
-            column: m.rating
+            column: m.rating_eff # CY-C1：有效评分列，0=无评分→NULL
             type: double
             ops: [GTE, LTE]
             range: "0,5"
             description: 评分（0~5，一位小数）
           ticket_price:
-            column: m.ticket_price
+            column: m.ticket_price_eff
             type: decimal
-            ops: [LTE]
+            ops: [GT, GTE, LTE, LT]
             description: 门票价格（元）
           free_entry:
             column: m.free_entry
@@ -724,6 +684,8 @@ agentic:
               segment-separators: [";", "；", ",", "，"]
               range-separators: ["-", "~", "—", "–", "至", "到"]
         sort-keys: [rating, ticket_price, name]
+        allow-global-aggregate: true # CY-C2a：聚合/排序输出行数天然有界（topN 帽 20），非全表扫风险；回退=置 false
+        allow-global-sort: true      # CY-C2a：同上；回退=置 false
         max-top-n: 20
         query-timeout-ms: 3000
         max-rows: 200

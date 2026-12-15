@@ -267,10 +267,11 @@ public class QueryUnderstandingServiceImpl implements QueryUnderstandingService 
             String fencedQuery = userFenceEnabled?
                     com.agentic.framework.core.content.UserFence.SYSTEM_HINT + com.agentic.framework.core.content.UserFence.fence(query)
                     : query;
-            // CV-G4a：type 枚举面由 type-keywords 键集渲染（模板占位符；码内枚举 retired）
-            String typeEnum = String.join("/", properties.getTypeKeywords().keySet());
+            // CY-E3 op a4：type 枚举面单源=TypeTaxonomy（type-keywords 覆盖块已删）；
+            // 第 6/7 两行占位符同一来源传两次（不引入第二份词表）
+            String typeEnum = String.join("/", com.travel.common.geo.TypeTaxonomy.loadDefault().typeKeywords().keySet());
             String prompt = com.travel.common.util.PromptFiles.get("query_understanding")
-                    .formatted(fencedQuery, typeEnum);
+                    .formatted(fencedQuery, typeEnum, typeEnum);
             String response = chatModel.call(prompt);
             String json = extractJson(response);
             if (json == null) {

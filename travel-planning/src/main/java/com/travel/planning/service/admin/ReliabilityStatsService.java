@@ -163,6 +163,12 @@ public class ReliabilityStatsService {
         // CV-H8a 切片 3：无样本=null（FE 显示为 —）；groundingRate 维持现状
         out.put("retentionRate", agg.get("retentionAvg") == null ? null : doubleOf(agg.get("retentionAvg")));
         out.put("degraded", longOf(agg.get("degraded")));
+        // CY-D6 op4：降级原因分布（窗口内按 degraded_reason 分组计数；fail-soft 不阻断看板）
+        try {
+            out.put("degradedReasons", agentTraceMapper.selectDegradedReasonStats(since));
+        } catch (Exception e) {
+            log.warn("[ReliabilityStats] degradedReasons 读取失败（跳过）: {}", e.getMessage());
+        }
         out.put("tokensTotal", longOf(agg.get("tokensTotal")));
         out.put("tokenDailyTrend", buildTokenTrend(dailyTokens, since.toLocalDate()));
         out.put("modelDuration", buildModelDuration(durationsByModel));

@@ -128,6 +128,11 @@ public class LlmSpecTranslator implements SpecTranslator {
                                                String[] rejectHolder) {
         String json = extractFirstJsonObject(out);
         if (json == null) {
+            // CY-C2b：allowRepair=修复环信号（UNPARSEABLE 亦可修复重试）
+            if (allowRepair) {
+                rejectHolder[0] = "no_json_object";
+                return null;
+            }
             return TranslationResult.of(TranslationResult.Status.UNPARSEABLE, entityFace, null,
                     "no_json_object");
         }
@@ -135,6 +140,10 @@ public class LlmSpecTranslator implements SpecTranslator {
         try {
             root = mapper.readTree(json);
         } catch (Exception e) {
+            if (allowRepair) {
+                rejectHolder[0] = "bad_json";
+                return null;
+            }
             return TranslationResult.of(TranslationResult.Status.UNPARSEABLE, entityFace, null,
                     "bad_json");
         }
@@ -152,6 +161,10 @@ public class LlmSpecTranslator implements SpecTranslator {
         // ②解析（未知字段/算子→UNPARSEABLE；值归一/refName 解析面）
         Parsed parsed = parseSpec(entity, root);
         if (parsed.unparseable != null) {
+            if (allowRepair) {
+                rejectHolder[0] = parsed.unparseable;
+                return null;
+            }
             return TranslationResult.of(TranslationResult.Status.UNPARSEABLE, entity, null,
                     parsed.unparseable);
         }
@@ -252,7 +265,11 @@ public class LlmSpecTranslator implements SpecTranslator {
         if (dist.isObject() && !dist.isEmpty()) {
             double radius = dist.path("radiusKm").asDouble(Double.NaN);
             boolean sortByDistance = dist.path("sortByDistance").asBoolean(false);
-            if (Double.isNaN(radius) || radius <= 0) {
+            if (Double.isNaN(radius)) {
+                // CY-C2b：问句没有半径=取校验帽 500 公里=不限半径（约定面）
+                radius = 500.0;
+            }
+            if (radius <= 0) {
                 p.unparseable = "bad_distance_radius";
                 return p;
             }

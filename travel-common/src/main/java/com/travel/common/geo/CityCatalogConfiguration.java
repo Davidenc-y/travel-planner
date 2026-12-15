@@ -23,8 +23,14 @@ public class CityCatalogConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(CityCatalog.class)
-    public CityCatalog cityCatalog() {
-        return new CityCatalog(true);
+    public CityCatalog cityCatalog(GeoProperties geoProps) {
+        CityCatalog catalog = new CityCatalog(true);
+        // CY-E2 op4：县域目的地回退钩子安装（目录装配后；语境词表经 GeoProperties 注入）
+        com.travel.common.util.CityNames.setRegionResolver(text -> catalog.resolveRegionDestination(
+                text,
+                geoProps.getRegionContextPrefixes() == null ? java.util.Set.of() : new java.util.HashSet<>(geoProps.getRegionContextPrefixes()),
+                geoProps.getRegionContextSuffixes() == null ? java.util.Set.of() : new java.util.HashSet<>(geoProps.getRegionContextSuffixes())));
+        return catalog;
     }
 
     /**

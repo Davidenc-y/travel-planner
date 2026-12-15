@@ -3,7 +3,11 @@ package com.agentic.framework.gateway.core;
 import com.agentic.framework.gateway.config.AgenticGatewayModelProperties;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -111,12 +115,15 @@ public class ModelRegistry {
         // CN-H2：同键双载体检测（E-158 前提显性化）——apiKeyEnv 同时被 OS env 与属性源
         // （Nacos/committed yml）承载：同值 WARN（双载体在案，替代 ISE 风险）；异值 WARN
         // （Spring 占位符 env 优先语义显性化）。零拒启零改值——纯观测面。
+        // 2026-12-10 修订：属性源载体值改取"非系统源"——environment.getProperty 会先命中
+        // systemEnvironment（OS env 自己也是属性源），原写法只要 OS env 有键就恒报"同值"双载体
+        // （.env 起服时每个启用的模型各一行假阳性 WARN），而真正的"属性源另持有异值"反而报不出来。
         for (ModelDescriptor d : resolved.values()) {
             if (!d.enabled() || d.apiKeyEnv() == null) {
                 continue;
             }
             String state = dualCarrierState(System.getenv(d.apiKeyEnv()),
-                    environment.getProperty(d.apiKeyEnv()));
+                    configSourcePropertyValue(environment, d.apiKeyEnv()));
             if (state != null) {
                 log.warn("[ModelRegistry] 模型 {} 的 apiKeyEnv={} 双载体在场（OS env+属性源）：{}"
                                 + "（同值=双载体确认面；异值=env 优先生效，属性源值被遮蔽）",
@@ -212,6 +219,11 @@ public class ModelRegistry {
 
     private static final java.util.Set<String> ALLOWED_ROLES = java.util.Set.of("main", "light", "mid");
 
+    /** OS env / JVM 属性在 Environment 里的两个系统源名——是 OS env 的投影，不算独立的"属性源载体"。 */
+    private static final Set<String> SYSTEM_SOURCES = Set.of(
+            StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+            StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+
     public void setRoles(java.util.List<String> roles) {
         this.roles = roles == null || roles.isEmpty()
                 ? java.util.List.of("main", "light", "mid") : List.copyOf(roles);
@@ -247,6 +259,26 @@ public class ModelRegistry {
             return null;
         }
         return envValue.equals(propValue) ? "同值" : "异值";
+    }
+
+    /**
+     * 属性源载体值（2026-12-10 修订）：按属性源优先级取第一个持有该键的<b>非系统</b>属性源的原始值；
+     * systemEnvironment / systemProperties 是 OS env 的投影而非独立载体，跳过；都没有则返回 null。
+     */
+    static String configSourcePropertyValue(Environment environment, String key) {
+        if (key == null || !(environment instanceof ConfigurableEnvironment configurable)) {
+            return null;
+        }
+        for (PropertySource<?> source : configurable.getPropertySources()) {
+            if (SYSTEM_SOURCES.contains(source.getName()) || source instanceof SystemEnvironmentPropertySource) {
+                continue;
+            }
+            if (source.containsProperty(key)) {
+                Object value = source.getProperty(key);
+                return value == null ? null : String.valueOf(value);
+            }
+        }
+        return null;
     }
 
     /** CO-H1a：diff 比对面（快照 volatile 读——listener 重建前比对描述符集）。 */

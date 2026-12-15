@@ -57,18 +57,21 @@ final class SupervisorPostProcessor {
     private final ArtifactConflictPort itineraryConflictPort;
     private final QualityGateProperties qualityGateProperties;
     private final AttractionLinkAnnotator attractionLinkAnnotator;
+    private final @org.springframework.lang.Nullable com.travel.domain.agent.support.ToolDocIdLedger toolDocIdLedger;
 
     SupervisorPostProcessor(
             GroundingChecker groundingChecker,
             RagQualityCounters ragQualityCounters,
             ArtifactConflictPort itineraryConflictPort,
             QualityGateProperties qualityGateProperties,
-            AttractionLinkAnnotator attractionLinkAnnotator) {
+            AttractionLinkAnnotator attractionLinkAnnotator,
+            @org.springframework.lang.Nullable com.travel.domain.agent.support.ToolDocIdLedger toolDocIdLedger) {
         this.groundingChecker = groundingChecker;
         this.ragQualityCounters = ragQualityCounters;
         this.itineraryConflictPort = itineraryConflictPort;
         this.qualityGateProperties = qualityGateProperties;
         this.attractionLinkAnnotator = attractionLinkAnnotator;
+        this.toolDocIdLedger = toolDocIdLedger;
     }
 
     PostResult process(
@@ -105,9 +108,21 @@ final class SupervisorPostProcessor {
             return new PostResult(
                     com.travel.domain.agent.support.DegradeMarkers.PLANNING_FALLBACK, null, true);
         }
-        // 1. 引用校验 + 未命中标注 + 幻觉计数
+        // 1. 引用校验 + 未命中标注 + 幻觉计数（CY-A4：extraNames=历史行程切片 ∪ 工具检索名字台账；
+        //    台账在图执行之后、编排器 finally 清理之前读取=正是本轮子代理工具检索到的名字。
+        //    CY-gate-A fix：extraNames=观测面——任何异常降级为空集不断主路）
+        java.util.Set<String> extraNames = new java.util.LinkedHashSet<>();
+        try {
+            extraNames.addAll(SupervisorResponseSupport.extractPreviousAttractionNames(groundingChecker, sessionHits));
+            if (toolDocIdLedger != null && com.agentic.framework.trace.core.TraceContext.active()) {
+                extraNames.addAll(toolDocIdLedger.peekNames(com.agentic.framework.trace.core.TraceContext.current().requestId));
+            }
+        } catch (Exception extraNamesFailure) {
+            log.debug("[ChatRouting] extraNames 观测面失败（降级空集，不断主路）: {}",
+                    extraNamesFailure.getMessage());
+        }
         String answer = StreamRouteSupport.annotateGroundingWithCount(
-                groundingChecker, composed, rawAnswer, ragQualityCounters);
+                groundingChecker, composed, rawAnswer, ragQualityCounters, extraNames);
         // 2. 保留性观测
         if (recordRetention) {
             SupervisorResponseSupport.recordRetention(groundingChecker, sessionHits, answer);

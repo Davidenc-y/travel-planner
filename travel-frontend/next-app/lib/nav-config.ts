@@ -13,7 +13,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/chat', label: '聊天', audience: 'user' },
   { href: '/itinerary', label: '行程', audience: 'user' },
   { href: '/attractions', label: '景点', audience: 'any' },
-  { href: '/profile', label: '我的', audience: 'any' },
   { href: '/admin/attractions', label: '景点数据', audience: 'admin', capability: 'attraction:view' },
   { href: '/admin/users', label: '用户管理', audience: 'admin', capability: 'user:view' },
   { href: '/admin/permissions', label: '权限分配', audience: 'admin', capability: 'role:view' },

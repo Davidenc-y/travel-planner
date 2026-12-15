@@ -216,8 +216,16 @@ public class ItineraryServiceImpl implements ItineraryService {
         // @Autowired 缺 bean 启动即断，不会走到 null）。
         int anchorsCleaned = sessionAnchorStore == null ? 0
                 : sessionAnchorStore.removeItineraryFromUserAnchors(userId, id);
-        log.info("行程删除: id={}, userId={}, versionSnapshotsRemoved={}, anchoredSessionsCleaned={}",
-                id, userId, removed, anchorsCleaned);
+        // CY-B5b：删除行程级联清任务快照（快照表 task_id=行程 id；失败不回滚——孤儿快照仅占存储）
+        int taskSnapshotsRemoved = 0;
+        try {
+            taskSnapshotsRemoved = snapshotPort.deleteByTask(id);
+        } catch (Exception snapshotFailure) {
+            log.warn("[ItineraryDelete] 任务快照级联清理失败（不回滚）: id={}, err={}",
+                    id, snapshotFailure.getMessage());
+        }
+        log.info("行程删除: id={}, userId={}, versionSnapshotsRemoved={}, anchoredSessionsCleaned={}, taskSnapshotsRemoved={}",
+                id, userId, removed, anchorsCleaned, taskSnapshotsRemoved);
         cleanupItinerarySlicesAfterCommit(userId, id, entity);
     }
 

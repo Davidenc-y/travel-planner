@@ -11,6 +11,9 @@ public interface KnowledgeRetrievalService {
     /** RAG 检索候选 JSON（query→检索/降级路径，retrieve 主入口）。 */
     String retrieveCandidates(String query, int topK);
 
+    /** CY-A5b：探索面三参——exploratory=true 且规划态可并入城市级确定性候选（false=旧行为）。 */
+    String retrieveCandidates(String query, int topK, boolean exploratory);
+
     /**
      * CN-D1b：约束参数检索（precise-constraint 面）——spec 非空且 present 时经 Port
      * searchWithConstraints 传参（filter/abstain/degrade 全复用=语义零分叉）；

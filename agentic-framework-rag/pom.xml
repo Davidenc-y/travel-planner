@@ -11,9 +11,8 @@
         <relativePath>../agentic-bom</relativePath>
     </parent>
 
-    <!-- BE-6b（E-61）：rag 可净移动集 38 文件同单元改名 com.agentic.framework.rag.*；
-         strategy/rerank/router/graph/RagDispatcher/AttractionEnricher 等 26 文件滞留
-         knowledge（分界依据=BE6-rag分界勘查.md） -->
+    <!-- BE-6b（E-61）：可净移动集 38 文件同单元归位 com.agentic.framework.rag.*；
+         其余检索面宿主侧文件仍滞留宿主模块（分界勘查单源在案） -->
     <groupId>com.agentic</groupId>
     <artifactId>agentic-framework-rag</artifactId>
     <packaging>jar</packaging>

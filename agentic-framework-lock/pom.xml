@@ -56,6 +56,7 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
+            <optional>true</optional>
         </dependency>
         <!-- RedissonLockPort/Config（既有依赖树 artifact：chat-domain 原样搬移声明，版本由根管理） -->
         <dependency>

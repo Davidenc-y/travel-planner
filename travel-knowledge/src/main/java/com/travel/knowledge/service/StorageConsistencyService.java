@@ -30,6 +30,10 @@ public class StorageConsistencyService {
     private static final String ES_INDEX = "attraction_index";
     private static final String MILVUS_COLLECTION = "attraction_vectors";
 
+    /** CY-D4 op2（N-4）：Milvus 对账探测有界超时 ms（E-168 带初始化值；缺省 5000=旧行为上界等价面） */
+    @org.springframework.beans.factory.annotation.Value("${travel.etl.consistency.milvus-probe-timeout-ms:5000}")
+    private long probeTimeoutMs = 5000;
+
     private final AttractionMapper attractionMapper;
     private final com.travel.knowledge.store.EsDocumentStore esDocumentStore;
     private final MilvusServiceClient milvusClient;
@@ -62,13 +66,34 @@ public class StorageConsistencyService {
         List<String> milvusIds = new ArrayList<>();
         String milvusError = null;
         try {
-            io.milvus.param.R<io.milvus.grpc.QueryResults> resp = milvusClient.query(
-                    QueryParam.newBuilder()
-                            .withCollectionName(milvusConfig.collectionName())
-                            .withExpr("id != \"\"")
-                            .withOutFields(List.of("id"))
-                            .withLimit((long) Math.max(1000, mysqlIds.size() + 100))
-                            .build());
+            // CY-D4 op2（N-4）：Milvus 探测有界执行——外层超时+f.get 上限，超时取消并显性记 probe timeout
+            java.util.concurrent.Future<io.milvus.param.R<io.milvus.grpc.QueryResults>> f =
+                    com.agentic.framework.core.exec.LlmCallRunner.supplyWithTimeout(
+                            "knowledge-consistency-milvus",
+                            com.agentic.framework.core.exec.AgenticExecutors.sharedVirtual("consistency-probe"),
+                            probeTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS,
+                            () -> milvusClient.query(
+                                    QueryParam.newBuilder()
+                                            .withCollectionName(milvusConfig.collectionName())
+                                            .withExpr("id != \"\"")
+                                            .withOutFields(List.of("id"))
+                                            .withLimit((long) Math.max(1000, mysqlIds.size() + 100))
+                                            .build()));
+            io.milvus.param.R<io.milvus.grpc.QueryResults> resp;
+            try {
+                resp = f.get(probeTimeoutMs + 1000, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.TimeoutException te) {
+                f.cancel(true);
+                milvusError = "probe timeout";
+                resp = null;
+            } catch (java.util.concurrent.ExecutionException ee) {
+                // get()（异于 join()）把异常 completion 包成 ExecutionException——TimeoutException
+                // 因子按超时面记（CY-D4 op2 补：JDK 包装语义，02 计划字面未含）
+                f.cancel(true);
+                milvusError = ee.getCause() instanceof java.util.concurrent.TimeoutException
+                        ? "probe timeout" : String.valueOf(ee.getCause() == null ? ee : ee.getCause());
+                resp = null;
+            }
             if (resp != null && resp.getStatus() == 0 && resp.getData() != null) {
                 QueryResultsWrapper wrapper = new QueryResultsWrapper(resp.getData());
                 for (QueryResultsWrapper.RowRecord rec : wrapper.getRowRecords()) {
@@ -77,7 +102,8 @@ public class StorageConsistencyService {
                         milvusIds.add(String.valueOf(id));
                     }
                 }
-            } else {
+            } else if (milvusError == null) {
+                // CY-D4 op2：显性超时/执行异常标记不被 null-response 面覆盖
                 milvusError = resp == null ? "null response" : String.valueOf(resp.getMessage());
             }
         } catch (Exception e) {

@@ -36,16 +36,21 @@ travel:
   api:
     http-status-aligned: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   geo:
+    # CY-E3 op5：城市后缀剥离表单源（长在前；GeoProperties 码内默认退役→yml 单源；空=启动失败）
+    # GATE-E 修复：GeoProperties 直绑 travel.geo.city-suffixes——原挂 city-catalog 层下是死键（上下文加载实证）
+    city-suffixes: [特别行政区, 自治州, 自治县, 地区, 矿区, 林区, 市, 盟, 县, 区, 旗, 省]
     city-catalog:
       enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）（行为变更=修复缺 21 城；回退=false）
   rate-limit:
     anonymous-per-ip: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
-    per-minute: 100   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    per-minute: 100
+    per-user-per-minute: 60   # CY-E6 op c2：与 Nacos 现值相等（零行为变化；单源下沉）   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
   # 唯一生效面=文件尾 agentic.common 块，值等价平移）；CK-E3 语义随新块承载。
   crawl:
     # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    file-dir: ${ETL_IMPORT_BASE_DIR:}   # CY-D1：与 knowledge 导入白名单共用同一环境键（绝对路径）；空=启动即失败
     # CX-E3（建成未开闭环）：导入链启动期就绪探针（调 knowledge readiness；configured=false 时 WARN；回退=false）
     import-chain-check:
       enabled: true
@@ -96,6 +101,9 @@ travel:
     page-limit-per-city: 3   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     queue-type: "local"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     quota-type: "local"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
+    # CY-D2 op b1：认领空闲时长须大于单文件导入超时 300s，否则在途消息会被另一实例重复认领
+    queue:
+      claim-min-idle-ms: 330000
     schedule-cron: "0 0 * * * ?"   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     test-endpoint-enabled: false   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
     internal-token: ${TRAVEL_INTERNAL_TOKEN:}
@@ -179,7 +187,7 @@ agentic:
     setnx:
       enabled: true   # CX-E2 下沉（值=Nacos 现值 2026-12-03）
   common:
-    prod-required-keys: CRAWL_REDIS_HOST
+    prod-required-keys: CRAWL_REDIS_HOST,AMAP_WEB_API_KEY   # CY-E6 op c5：+AMAP_WEB_API_KEY（高德 Web 服务 Key；缺省空=抓取不可用）
     prod-required:
       base: NACOS_ADDR,TRAVEL_INTERNAL_TOKEN
       dev-defaults: localhost,127.0.0.1,root,minioadmin   # CX 维护窗修正（L0-08 实弹）：MinIO 出厂密钥（access key 与 secret key 同值）此前不在表里，enforce 下可过闸

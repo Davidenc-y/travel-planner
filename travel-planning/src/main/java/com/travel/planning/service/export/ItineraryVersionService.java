@@ -32,6 +32,5 @@ public interface ItineraryVersionService {
     /** 切换当前版本。 */
     Integer switchTo(Long userId, Long itineraryId, Integer targetVersion);
 
-    /** 回滚至历史版本（生成新版本号）。 */
-    Integer rollbackTo(Long userId, Long itineraryId, Integer targetVersion);
+    // CY-E4 op a2：M13-2e 历史兼容别名已删（主端点 switchTo 保留）
 }

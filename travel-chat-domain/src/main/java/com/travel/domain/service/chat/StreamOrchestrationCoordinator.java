@@ -432,12 +432,15 @@ public class StreamOrchestrationCoordinator {
         int inputTokens;
         String candidates;
         List<Map<String, Object>> sessionHits;
+        // CY-A7：知识检索轮判定（两分支各自赋值；知识检索完成事件在双面汇聚点按此门控）
+        boolean retrievalTurn;
 
         // M6-36：断点恢复——跳过步骤 3~7，直达路由（复用已组装上下文）
         Map<String, Object> breakpoint = breakpointStore.loadBreakpoint(sessionId, clientMessageId);
         if (!breakpoint.isEmpty()) {
             l.onThinking("resume", "正在从断点恢复…");
             intent = ChatIntent.valueOf(String.valueOf(breakpoint.get("intent")));
+            retrievalTurn = com.travel.domain.pipeline.ChatBudgetStep.needsKnowledgeRetrievalByIntent(intent);
             // CW-F3（#137）：断点恢复跳过 ChatIntentStep → 显式回填 trace 身份与路径
             com.travel.domain.pipeline.ChatIntentStep.fillTraceIdentity(userId, sessionId, intent);
             if (com.agentic.framework.trace.core.TraceContext.active()) {
@@ -451,7 +454,8 @@ public class StreamOrchestrationCoordinator {
                     ? 0 : ((Number) breakpoint.get("inputTokens")).intValue();
             candidates = (String) breakpoint.get("candidates");
         } else {
-            l.onThinking("preference", "正在分析您的偏好…");
+            // CY-A7：旧行发射时意图尚未分类——先中性文案，分类后按意图补发（见步骤 5/6 之后）
+            l.onThinking("context", "正在准备对话上下文…");
             // M23（E3）：DETOUR 闸门（默认关）——detour 轮跳过偏好落库/会话切片，
             // 主线记忆不被偶然偏移污染（闸门 1/2；观察日志见 [ChatFocus]）
             boolean detourSkip = detourIsolationProperties.isEnabled()
@@ -487,13 +491,22 @@ public class StreamOrchestrationCoordinator {
             if (!(detourSkip && detourIsolationProperties.isProfileSkip())) {
                 sctx = pipelineOrchestrator.run(sctx, 3, 3);
             }
-            l.onThinking("knowledge", "正在整理会话知识…");
             if (!(detourSkip && detourIsolationProperties.isSliceSkip())) {
                 sctx = pipelineOrchestrator.run(sctx, 4, 4);
             }
             l.onThinking("intent", "正在理解您的意图…");
             sctx = pipelineOrchestrator.run(sctx, 5, 6);
             intent = sctx.intent();
+            // CY-A7：按意图发射思考链（紧接分类之后、步骤 7 检索之前；规划族发偏好、检索族发知识）
+            boolean planningTurn = intent == ChatIntent.PLANNING || intent == ChatIntent.REFINE
+                    || intent == ChatIntent.PROFILE;
+            if (planningTurn) {
+                l.onThinking("preference", "正在分析您的偏好…");
+            }
+            retrievalTurn = com.travel.domain.pipeline.ChatBudgetStep.needsKnowledgeRetrievalByIntent(intent);
+            if (retrievalTurn) {
+                l.onThinking("knowledge", "正在整理会话知识…");
+            }
             ChatMemoryStep.MemoryContext memory = sctx.memory();
             profileContext = memory.profileContext();
             historySection = memory.historySection();
@@ -567,9 +580,9 @@ public class StreamOrchestrationCoordinator {
             } catch (Exception candidateParseFailure) {
                 // 候选 JSON 不可解析→回退会话命中计数（如实表述）
             }
-            if (knowledgeCandidateCount >= 0) {
+            if (retrievalTurn && knowledgeCandidateCount >= 0) {
                 l.onThinking("knowledge", "知识检索完成，" + knowledgeCandidateCount + " 条候选");
-            } else {
+            } else if (retrievalTurn && sessionHits != null && !sessionHits.isEmpty()) {
                 l.onThinking("knowledge", "知识检索完成，会话命中 "
                         + (sessionHits == null ? 0 : sessionHits.size()) + " 条");
             }
@@ -660,7 +673,6 @@ public class StreamOrchestrationCoordinator {
         // 原"询问卡"在该场景冗余——已默认锚定，后续轮 getAnchors 非空不再触发。
         // 询问卡载荷/前端卡片保留为兼容死代码，不再发送）
         Long routedItineraryId = routed == null ? null : routed.writtenItineraryId();
-        ChatServiceImpl.AnchorSuggestion suggestion = null;
         if (routedItineraryId != null
                 && chatAnchorPolicy.shouldAutoAnchor(anchorIds) // M28-13：用户已显式携带锚定（含新会话预选）时不被新行程覆盖
                 // CE-C2（D3）消费侧防御：经有效性过滤的锚定判定（replaceAnchors 自带 briefOf
@@ -727,10 +739,9 @@ public class StreamOrchestrationCoordinator {
     private java.util.Map<String, Object> assembleDoneExtras(
             ChatServiceImpl.PreferenceConflict preferenceConflict, ChatServiceImpl.PreferenceSync preferenceSync,
             Long routedItineraryId, String response, ChatRoutingStep.StreamRouteResult routed) {
-        // 兼容死代码（恒 null，原实现同形）：询问卡载荷保留
-        ChatServiceImpl.AnchorSuggestion suggestion = null;
         // BW-13：doneExtras 组装（M25/M26/M28 条件逻辑自框架 ChatStreamServiceImpl 逐行搬迁；
-        // 键序=原 done 帧业务键序：preferenceConflict?→preferenceSync?→suggestion?）
+        // 键序=原 done 帧业务键序：preferenceConflict?→preferenceSync?→itineraryId?——
+        // CY-E4 op a1：suggestion 兼容死分支已删）
         java.util.Map<String, Object> doneExtras = new java.util.LinkedHashMap<>();
         // M25（E4 收尾）：目的地冲突信号（null 不追加=旧契约字节不变）
         if (preferenceConflict != null) {
@@ -766,13 +777,7 @@ public class StreamOrchestrationCoordinator {
                 doneExtras.put("preferenceSync", sync);
             }
         }
-        // M23（P-D）：锚定询问载荷（null 不追加=旧契约字节不变；parity 兼容）
-        if (suggestion != null) {
-            doneExtras.put("suggestion", java.util.Map.of(
-                    "type", suggestion.type(),
-                    "itineraryId", suggestion.itineraryId(),
-                    "title", suggestion.title() == null ? "" : suggestion.title()));
-        }
+        // CY-E4 op a1：锚定询问载荷死分支已删（恒 null 兼容面；前端渲染分支同批删）
         // T-2：JSON 响应 itineraryId 填充（CK-C5：框架字段退役→doneExtras 承载；
         // 非规划/replay 轮 null 不放键；不入 done 帧=SSE 金样字节不变）
         if (routedItineraryId != null) {

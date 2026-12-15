@@ -19,10 +19,6 @@ public interface TokenAuthService {
 
     long getRemainingMillis(String token);
 
-    String generateAccessToken(Long userId, String username);
-
-    String generateRefreshToken(Long userId, String username);
-
     /** CV-D2：带令牌版本签发（tv claim；旧令牌按版本失效面）。 */
     String generateAccessToken(Long userId, String username, int tokenVersion);
 

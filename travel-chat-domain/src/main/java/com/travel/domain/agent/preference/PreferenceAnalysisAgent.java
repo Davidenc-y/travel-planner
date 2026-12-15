@@ -30,6 +30,14 @@ public class PreferenceAnalysisAgent extends AbstractReactSubAgent implements Wo
     private final ProfileToolProvider profileToolProvider;
     private final PromptTemplates promptTemplates;
 
+    /** CY-A3（审计修订 CY-AUDIT-2）：运行时兴趣词表（setter 注入，构造器签名不变；null=原样模板）。 */
+    private com.travel.common.config.ChatWordLists wordLists;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWordLists(com.travel.common.config.ChatWordLists wordLists) {
+        this.wordLists = wordLists;
+    }
+
     public PreferenceAnalysisAgent(AgentModelResolver modelResolver,
                                    TokenUsageInterceptor tokenUsageInterceptor,
                                    ModelRouteInterceptor modelRouteInterceptor,
@@ -73,7 +81,11 @@ public class PreferenceAnalysisAgent extends AbstractReactSubAgent implements Wo
 
     @Override
     protected String instruction() {
-        return promptTemplates.agentPreferenceInstruction();
+        String tpl = promptTemplates.agentPreferenceInstruction();
+        if (wordLists == null || wordLists.getInterestWords() == null || wordLists.getInterestWords().isEmpty()) {
+            return tpl;   // 未注入（非 Spring 直构）：原样返回模板
+        }
+        return tpl.formatted(String.join("/", wordLists.getInterestWords()));
     }
 
     @Override

@@ -1,101 +1,107 @@
 {
-    "properties": [
-        {
-            "name": "agentic.gateway.enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": "true",
-            "description": "G-4 保留（消费接线已核）：运行时总开关，AiGatewayAutoConfiguration @ConditionalOnProperty 条件消费（CE-E2① 键归位面）；HealthIndicator 同键。"
-        },
-        {
-            "name": "agentic.ai.legacy.multimodal-endpoint",
-            "type": "java.lang.Boolean",
-            "defaultValue": true,
-            "description": "CJ-C6：legacy 回退路径 multimodal 端点判定开关（默认 true=qwen3.8 前缀行为字节等价；false=回退族一律 text-generation）"
-        },
-        {
-            "name": "agentic.ai.roles",
-            "type": "java.util.List<java.lang.String>",
-            "description": "CV-H1②：角色集配置（缺省 main/light/mid；首位=primary）",
-            "defaultValue": "main,light,mid"
-        },
-        {
-            "name": "agentic.ai.models.main",
-            "type": "java.lang.String",
-            "description": "CE-E2②：legacy 回退主模型名（缺省空=启动 fail-fast 显式配置面）"
-        },
-        {
-            "name": "agentic.ai.models.light",
-            "type": "java.lang.String",
-            "description": "CE-E2②：legacy 回退 light 模型名（缺省空=同上）"
-        },
-        {
-            "name": "agentic.ai.model-registry.enabled",
-            "type": "java.lang.Boolean",
-            "description": "模型注册表总开关（false=LegacyModelFallbackConfig 回退链经 SPI provider 装配）"
-        },
-        {
-            "name": "agentic.ai.model-registry.allow-empty",
-            "type": "java.lang.Boolean",
-            "description": "CV-H8b②：空注册表放行（false=enabled 且解析后空表 rebuild fail-fast，且判定先于换快照；配置条目全为 none 哨兵=冷克隆显式弃用，无需置本键）",
-            "defaultValue": "false"
-        },
-        {
-            "name": "agentic.ai.budget.enabled",
-            "type": "java.lang.Boolean",
-            "description": "LLM 预算护栏开关（CV-H1③：daily/hourly=0 时 checkBeforeCall fail-fast）",
-            "defaultValue": "true"
-        },
-        {
-            "name": "agentic.ai.budget.daily-tokens",
-            "type": "java.lang.Long",
-            "description": "CV-H1③：日限额（业务默认退役=0 未配置面；业务 yml 显式承载）",
-            "defaultValue": 0
-        },
-        {
-            "name": "agentic.ai.budget.hourly-tokens",
-            "type": "java.lang.Long",
-            "description": "CV-H1③：时限额（同上）",
-            "defaultValue": 0
-        },
-        {
-            "name": "agentic.ai.legacy.multimodal-model-prefixes",
-            "type": "java.util.List<java.lang.String>",
-            "description": "CV-H1①：multimodal 端点前缀族（框架缺省空=业务 yml 承载 qwen3.8）"
-        },
-        {
-            "name": "agentic.ai.model-circuit.enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": true,
-            "description": "模型调用熔断开关"
-        },
-        {
-            "name": "agentic.ai.model-circuit.failure-threshold",
-            "type": "java.lang.Integer",
-            "defaultValue": 5,
-            "description": "计数窗口内触发熔断的连续失败次数"
-        },
-        {
-            "name": "agentic.ai.model-circuit.window-ms",
-            "type": "java.lang.Long",
-            "defaultValue": 60000,
-            "description": "熔断失败计数窗口（毫秒）"
-        },
-        {
-            "name": "agentic.ai.model-circuit.open-ms",
-            "type": "java.lang.Long",
-            "defaultValue": 60000,
-            "description": "熔断打开后到半开探测的间隔（毫秒）"
-        },
-        {
-            "name": "agentic.ai.budget.redis-enabled",
-            "type": "java.lang.Boolean",
-            "defaultValue": false,
-            "description": "token 预算计数是否落 Redis（多实例共享计数）；false=仅进程内计数（不随热更新改变）"
-        },
-        {
-            "name": "agentic.ai.model-registry.default-timeout-seconds",
-            "type": "java.lang.Integer",
-            "description": "模型注册表条目未单独配置时的默认调用超时（秒）；0 或负数按 120 处理"
-        }
-    ]
+  "properties": [
+    {
+      "name": "agentic.gateway.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": "true",
+      "description": "G-4 保留（消费接线已核）：运行时总开关，AiGatewayAutoConfiguration @ConditionalOnProperty 条件消费（CE-E2① 键归位面）；HealthIndicator 同键。"
+    },
+    {
+      "name": "agentic.ai.legacy.multimodal-endpoint",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "CJ-C6：legacy 回退路径 multimodal 端点判定开关（默认 true=qwen3.8 前缀行为字节等价；false=回退族一律 text-generation）"
+    },
+    {
+      "name": "agentic.ai.roles",
+      "type": "java.util.List<java.lang.String>",
+      "description": "CV-H1②：角色集配置（缺省 main/light/mid；首位=primary）",
+      "defaultValue": "main,light,mid"
+    },
+    {
+      "name": "agentic.ai.models.main",
+      "type": "java.lang.String",
+      "description": "CE-E2②：legacy 回退主模型名（缺省空=启动 fail-fast 显式配置面）"
+    },
+    {
+      "name": "agentic.ai.models.light",
+      "type": "java.lang.String",
+      "description": "CE-E2②：legacy 回退 light 模型名（缺省空=同上）"
+    },
+    {
+      "name": "agentic.ai.model-registry.enabled",
+      "type": "java.lang.Boolean",
+      "description": "模型注册表总开关（false=LegacyModelFallbackConfig 回退链经 SPI provider 装配）"
+    },
+    {
+      "name": "agentic.ai.model-registry.allow-empty",
+      "type": "java.lang.Boolean",
+      "description": "CV-H8b②：空注册表放行（false=enabled 且解析后空表 rebuild fail-fast，且判定先于换快照；配置条目全为 none 哨兵=冷克隆显式弃用，无需置本键）",
+      "defaultValue": "false"
+    },
+    {
+      "name": "agentic.ai.budget.enabled",
+      "type": "java.lang.Boolean",
+      "description": "LLM 预算护栏开关（CV-H1③：daily/hourly=0 时 checkBeforeCall fail-fast）",
+      "defaultValue": "true"
+    },
+    {
+      "name": "agentic.ai.budget.daily-tokens",
+      "type": "java.lang.Long",
+      "description": "CV-H1③：日限额（业务默认退役=0 未配置面；业务 yml 显式承载）",
+      "defaultValue": 0
+    },
+    {
+      "name": "agentic.ai.budget.hourly-tokens",
+      "type": "java.lang.Long",
+      "description": "CV-H1③：时限额（同上）",
+      "defaultValue": 0
+    },
+    {
+      "name": "agentic.ai.legacy.multimodal-model-prefixes",
+      "type": "java.util.List<java.lang.String>",
+      "description": "CV-H1①：multimodal 端点前缀族（框架缺省空=业务 yml 承载 qwen3.8）"
+    },
+    {
+      "name": "agentic.ai.model-circuit.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "模型调用熔断开关"
+    },
+    {
+      "name": "agentic.ai.model-circuit.failure-threshold",
+      "type": "java.lang.Integer",
+      "defaultValue": 5,
+      "description": "计数窗口内触发熔断的连续失败次数"
+    },
+    {
+      "name": "agentic.ai.model-circuit.window-ms",
+      "type": "java.lang.Long",
+      "defaultValue": 60000,
+      "description": "熔断失败计数窗口（毫秒）"
+    },
+    {
+      "name": "agentic.ai.model-circuit.open-ms",
+      "type": "java.lang.Long",
+      "defaultValue": 60000,
+      "description": "熔断打开后到半开探测的间隔（毫秒）"
+    },
+    {
+      "name": "agentic.ai.budget.redis-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "token 预算计数是否落 Redis（多实例共享计数）；false=仅进程内计数（不随热更新改变）"
+    },
+    {
+      "name": "agentic.ai.model-registry.default-timeout-seconds",
+      "type": "java.lang.Integer",
+      "description": "模型注册表条目未单独配置时的默认调用超时（秒）；0 或负数按 120 处理"
+    },
+    {
+      "name": "agentic.ai.budget.estimate-tokens-per-no-usage-call",
+      "type": "java.lang.Long",
+      "defaultValue": 4000,
+      "description": "CY-D7：无 usage 调用的保守估值 tokens（LLMBudgetGuard 主账本与估值分账共用；缺省 4000=旧行为）"
+    }
+  ]
 }

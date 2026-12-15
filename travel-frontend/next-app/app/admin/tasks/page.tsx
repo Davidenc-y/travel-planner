@@ -38,7 +38,8 @@ export default function AdminTasksPage() {
   const [page, setPage] = useState(1);
   const pageSize = DEFAULT_ADMIN_PAGE_SIZE;
   const [busyId, setBusyId] = useState<string | null>(null);
-  const { upsert } = useTaskStore();
+  const [retryNotice, setRetryNotice] = useState('');
+  const { upsert, byId } = useTaskStore();
 
   // CX-D7b：7 个手写 useState/load() 收敛 useApiQuery（deps=[status,type,page]；
   // cacheKey 随参数后缀——静态键会跨筛选误用旧键数据，useApiQuery 契约明载）
@@ -53,7 +54,11 @@ export default function AdminTasksPage() {
     [status, type, page],
     { cacheKey: `admin:tasks:${status}:${type}:${page}` },
   );
-  const rows: TaskRow[] = (list.data?.rows ?? []).map((t) => ({ ...t, id: t.taskId }));
+  // CY-B6：表格行合并任务 store 的实时状态（store 里有该任务=用它的最新状态覆盖列表旧状态）
+  const rows: TaskRow[] = (list.data?.rows ?? []).map((t) => {
+    const live = byId[t.taskId];
+    return { ...t, ...(live ?? {}), id: t.taskId };
+  });
   const total = list.data?.total ?? 0;
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -64,6 +69,7 @@ export default function AdminTasksPage() {
       const res = await adminTaskApi.retry(row.taskId);
       const newId = res.data.data?.taskId ?? '';
       toast.success(`已重新发起：${newId || row.taskId}`);
+      setRetryNotice(`已重新发起任务 #${newId || row.taskId}，进度见右下角通知`);
       upsert({ ...row, taskId: newId || row.taskId, status: 'PENDING', done: 0, failed: 0, error: undefined });
       invalidateApiQuery('admin:tasks'); // CX-D7b：retry→upsert→invalidate 时序（原 void load() 同效）
     } catch (err) {
@@ -120,6 +126,10 @@ export default function AdminTasksPage() {
   return (
     <div className="space-y-4" data-testid="admin-tasks-page">
       <PageHeader title="任务中心" description="ETL / 重索引任务进度与重试" />
+
+      {retryNotice && (
+        <p role="status" className="mb-2 text-sm text-ink-secondary">{retryNotice}</p>
+      )}
 
       {/* CX-D5b：筛选栏外壳收敛 FilterBar（原壳 gap-2+计数 self-center text-xs，类面保持） */}
       <FilterBar

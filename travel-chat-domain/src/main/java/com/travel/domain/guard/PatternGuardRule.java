@@ -123,6 +123,179 @@ public class PatternGuardRule implements GuardRule, GuardVocabRefreshListener.St
         return GuardResult.allow();
     }
 
+    /** CY-F3 G-2：输出面 PII 扫描——返回第一个命中类别名（category 在 travel.guard.pii-categories
+     *  内且 action==BLOCK 的规则；不回显命中内容）；未编译/无命中 → empty。
+     *  匹配面与 check() 同口径（GuardTextNormalizer 归一化）。 */
+    public java.util.Optional<String> firstPiiCategory(String text) {
+        if (text == null || text.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        List<CompiledPatternRule> snapshot = compiled;
+        if (snapshot.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        String normalized = GuardTextNormalizer.normalizeForMatch(text);
+        for (CompiledPatternRule rule : piiRules(snapshot)) {
+            if (rule.pattern().matcher(normalized).find()) {
+                return java.util.Optional.of(rule.category());
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** CY-F3 G-2：输出面 PII 遮蔽——同一批规则（BLOCK 且 pii-categories 内）命中片段替换 ****。
+     *  审计修复（2026-12-13）：匹配面与 {@link #firstPiiCategory} 对齐，都在归一化视图上匹配
+     *  （原实现在原文上跑同一批规则——带空格/全角/同形字的号码扫描判命中却遮不掉）。
+     *  逐行处理：把归一化命中区间经“逐码点对齐”映射回原文坐标后替换；某行对不出归一化串
+     *  （存在跨字符的组合变换）时，该行退回原文匹配。 */
+    public String maskPii(String text) {
+        if (text == null || text.isBlank()) {
+            return text;
+        }
+        List<CompiledPatternRule> snapshot = compiled;
+        if (snapshot.isEmpty()) {
+            return text;
+        }
+        List<CompiledPatternRule> piiRules = piiRules(snapshot);
+        if (piiRules.isEmpty()) {
+            return text;
+        }
+        Matcher lineBreaks = java.util.regex.Pattern.compile("\\R").matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        int last = 0;
+        while (lineBreaks.find()) {
+            out.append(maskPiiLine(text.substring(last, lineBreaks.start()), piiRules))
+                    .append(text, lineBreaks.start(), lineBreaks.end());
+            last = lineBreaks.end();
+        }
+        out.append(maskPiiLine(text.substring(last), piiRules));
+        return out.toString();
+    }
+
+    /** BLOCK 且类别在 pii-categories 内的规则（扫描与遮蔽共用同一筛选）。 */
+    private List<CompiledPatternRule> piiRules(List<CompiledPatternRule> snapshot) {
+        java.util.Set<String> piiCats = properties.getPiiCategories() == null
+                ? java.util.Set.of() : java.util.Set.copyOf(properties.getPiiCategories());
+        List<CompiledPatternRule> out = new java.util.ArrayList<>();
+        for (CompiledPatternRule rule : snapshot) {
+            if ("BLOCK".equalsIgnoreCase(rule.action()) && piiCats.contains(rule.category())) {
+                out.add(rule);
+            }
+        }
+        return out;
+    }
+
+    private static String maskPiiLine(String line, List<CompiledPatternRule> piiRules) {
+        if (line.isBlank()) {
+            return line;
+        }
+        String norm = GuardTextNormalizer.normalizeForMatch(line);
+        if (norm == null || norm.isEmpty()) {
+            return line;
+        }
+        java.util.List<int[]> ranges = new java.util.ArrayList<>();
+        for (CompiledPatternRule rule : piiRules) {
+            Matcher m = rule.pattern().matcher(norm);
+            while (m.find()) {
+                ranges.add(new int[]{m.start(), m.end()});
+            }
+        }
+        if (ranges.isEmpty()) {
+            return line;
+        }
+        int[][] aligned = align(line, norm);
+        if (aligned == null) {
+            return maskPiiRaw(line, piiRules);
+        }
+        int[] rawStart = aligned[0];
+        int[] rawEnd = aligned[1];
+        ranges.sort(java.util.Comparator.comparingInt(a -> a[0]));
+        StringBuilder sb = new StringBuilder(line.length());
+        int emittedUpTo = 0;    // 原文：已写出到此
+        int coveredNormUpTo = 0;   // 归一化：已被遮蔽区间覆盖到此
+        boolean anyMasked = false; // 本行是否已写出过遮蔽星号
+        for (int[] r : ranges) {
+            if (r[0] == r[1] || r[1] <= coveredNormUpTo) {
+                continue;   // 空匹配，或完全落在已遮蔽区间内
+            }
+            int from = Math.max(r[0], coveredNormUpTo);
+            int rs = rawStart[from];
+            int re = rawEnd[r[1] - 1];
+            if (!anyMasked || rs > emittedUpTo) {
+                // 首个命中（含位于行首的情形），或与前一个遮蔽区间之间有未遮蔽的原文
+                sb.append(line, emittedUpTo, rs).append("****");
+                emittedUpTo = Math.max(emittedUpTo, re);
+                anyMasked = true;
+            } else if (re > emittedUpTo) {
+                emittedUpTo = re;   // 与前一个遮蔽区间相接或重叠：直接延伸，不再追加一组星号
+            } else {
+                continue;
+            }
+            coveredNormUpTo = Math.max(coveredNormUpTo, r[1]);
+        }
+        sb.append(line.substring(emittedUpTo));
+        return sb.toString();
+    }
+
+    /**
+     * 逐码点对齐：对原文每个码点单独做归一化，拼起来必须与整行归一化串逐字相等才返回映射
+     * （[0]=每个归一化字符对应原文码点的起始下标，[1]=结束下标）；不等则返回 null（调用方退回原文匹配）。
+     */
+    private static int[][] align(String line, String norm) {
+        int n = norm.length();
+        int[] start = new int[n];
+        int[] end = new int[n];
+        if (line.length() == n && line.equals(norm)) {
+            for (int j = 0; j < n; j++) {
+                start[j] = j;
+                end[j] = j + 1;
+            }
+            return new int[][]{start, end};
+        }
+        StringBuilder recon = new StringBuilder(n);
+        for (int i = 0; i < line.length(); ) {
+            int cpLen = Character.charCount(line.codePointAt(i));
+            String piece = GuardTextNormalizer.normalizeForMatch(line.substring(i, i + cpLen));
+            if (piece == null || piece.isEmpty()) {
+                i += cpLen;
+                continue;
+            }
+            if (recon.length() + piece.length() > n) {
+                return null;
+            }
+            for (int k = 0; k < piece.length(); k++) {
+                int j = recon.length() + k;
+                start[j] = i;
+                end[j] = i + cpLen;
+            }
+            recon.append(piece);
+            i += cpLen;
+        }
+        return recon.length() == n && recon.toString().equals(norm)
+                ? new int[][]{start, end} : null;
+    }
+
+    /** 退路：在原文上直接跑规则（对不齐的行）。 */
+    private static String maskPiiRaw(String line, List<CompiledPatternRule> piiRules) {
+        String out = line;
+        for (CompiledPatternRule rule : piiRules) {
+            Matcher m = rule.pattern().matcher(out);
+            StringBuilder sb = new StringBuilder();
+            boolean any = false;
+            int last = 0;
+            while (m.find()) {
+                any = true;
+                sb.append(out, last, m.start()).append("****");
+                last = m.end();
+            }
+            if (any) {
+                sb.append(out.substring(Math.min(last, out.length())));
+                out = sb.toString();
+            }
+        }
+        return out;
+    }
+
     /** CM-A3 两阶段：校验+编译（零交换暂存）；PatternSyntaxException=词表面同律 fail-fast。 */
     @Override
     public void reload(GuardProperties props) {

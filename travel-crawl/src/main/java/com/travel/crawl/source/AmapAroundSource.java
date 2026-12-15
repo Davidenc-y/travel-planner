@@ -153,8 +153,10 @@ public class AmapAroundSource implements CrawlSource {
             String type = typeDeriver != null
                     ? typeDeriver.deriveType(poiType)
                     : fallbackTypeOnce();
+            // CY-D2 op b3：deriveTags 首参=typecode（前缀表按键 startsWith 查表）——传 POI 原生
+            // typecode，不再传派生类型名（原传 type 恒匹配不到前缀表=tags 恒空面）
             String tags = typeDeriver != null
-                    ? typeDeriver.deriveTags(type, poiType)
+                    ? typeDeriver.deriveTags(poi.path("typecode").asText(""), poiType)
                     : "[\"景点\"]";
             items.add(new AttractionRaw(
                     poi.path("id").asText(null),
@@ -173,7 +175,11 @@ public class AmapAroundSource implements CrawlSource {
             deriverWarned = true;
             log.warn("[Crawl] around 源缺主源派生器（text 源未启用），type 降级 fallbackType 字面量");
         }
+        // CY-E3 op a2：兜底字面量退役——缺配即显性失败（词表/枚举单源纪律）
         String fb = props.getAmap().getFallbackType();
-        return fb != null && !fb.isBlank() ? fb : "CULTURE";
+        if (fb == null || fb.isBlank()) {
+            throw new IllegalStateException("travel.crawl.amap.fallback-type 未配置");
+        }
+        return fb;
     }
 }

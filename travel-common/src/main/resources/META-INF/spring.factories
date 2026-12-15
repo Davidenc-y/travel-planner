@@ -1,0 +1,4 @@
+# Nacos 配置导入的启动加固（2026-12-10）：排在 SCA 的 NacosConfigDataLocationResolver 之前。
+# 类路径上没有 SCA 时该解析器不认领任何 location（说明见类注释）。
+org.springframework.boot.context.config.ConfigDataLocationResolver=\
+  com.travel.common.nacos.NacosStartupHardeningResolver

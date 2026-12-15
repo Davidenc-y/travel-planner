@@ -8,6 +8,10 @@
 # 且进程 yml 中的同名键优先级高于本文件（可按进程覆盖）。
 # 键值与 2026-09-05 单源化前两进程重复段完全一致（行为等价红线）。
 travel:
+  # CY-C3：聚合意图触发词（原 committed 为空=聚合问句永远过不了意图门；放 committed=仓库即真相）
+  structquery:
+    enforce:
+      aggregate-trigger-words: [有多少, 多少个, 几个, 数量, 平均, 最高, 最低, 总共, 合计, 最多, 最少, 分布]
   # M22-1（Phase 3A）：路径级认证强制模式（planning MVC 拦截器消费）
   # observe=灰度观测（would-deny 日志不阻断）；on=未认证一律 40101；off=回退纯解析
   auth:
@@ -143,7 +147,7 @@ travel:
       # CK-C5：name-suffixes 业务显式（原框架 SUFFIXES 7 词迁业务；空=无后缀剥除）
       name-suffixes: 博物院,博物馆,风景区,景区,公园,寺,塔
     session-context-top-k: 8
-    attraction-candidates-top-k: 5
+    attraction-candidates-top-k: 10   # CY-A5：与筛选提示词“最多 10 个”对齐（原 5）
     attraction-candidates:
       low-confidence-policy: hard-filter   # CH-A4b（R2-2）：跨进程统一至 planning 面 AF-1a 语义（soft 级保留注入；filter=旧行为全丢回退键；webflux 不 import travel-planning.yaml 故原 Nacos hard-filter 值不达 chat 面=同策略按进程分叉，本行收敛）
       # CI-B2（CH E2E D3）：开启 CE-C1 兜底闸——kept=0 且被滤最高分≥floor(0.02) 时取 top2
@@ -612,6 +616,10 @@ travel:
         category: "email"
         action: "WARN"
         description: "邮箱地址结构面（CV-G8 构造性占位自测）"
+      - pattern: '(https?://|www\.)[\w\-]+(\.[\w\-]+)+'
+        category: "url"
+        action: "WARN"   # CY-F3 G-4：URL 结构面观测窗（新防线默认 WARN；翻 BLOCK=审计段裁决）
+        description: "URL 结构面（http/https/www 前缀+域名；CY-F3 op4）"
       - pattern: '[A-Z]{1,2}[0-9]{6,9}'
         category: "passport"
         action: "WARN"

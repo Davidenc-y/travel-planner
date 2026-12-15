@@ -15,10 +15,7 @@ public interface UserService {
     /** 注册。 */
     Map<String, Object> register(String username, String password, String email);
 
-    /** 登录。 */
-    Map<String, Object> login(String username, String password);
-
-    /** 登录（CX-A3：携带来源 IP——每 IP 滑窗 + (用户名,IP) 配对退避锁定；两参委托 ip=""）。 */
+    /** 登录。CY-E4 op b：两参 login 重载已删（三参为主端点）。 */
     Map<String, Object> login(String username, String password, String ip);
 
     /** 按 id 可空查询（不存在返回 null；头像清理等 best-effort 场景）。

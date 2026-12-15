@@ -22,9 +22,20 @@ public interface EtlOutboxMapper extends BaseMapper<EtlOutbox> {
     /** CV-B1（op2）：重索引成功收口（status=CONSUMED；只标未终态行，幂等） */
     int recordSuccess(@Param("attractionId") Long attractionId);
 
+    /** CY-B5：按任务收口（taskId=null=按景点批量语义；XML 侧 <if> 条件生效） */
+    int recordSuccess(@Param("attractionId") Long attractionId, @Param("taskId") String taskId);
+
     /** CV-B1（op2）：重索引失败累计（retry_count+1+error 覆写；只标未终态行） */
     int recordFailure(@Param("attractionId") Long attractionId, @Param("error") String error);
 
+    /** CY-B5：按任务失败累计（taskId=null=按景点批量语义） */
+    int recordFailure(@Param("attractionId") Long attractionId, @Param("error") String error,
+            @Param("taskId") String taskId);
+
     /** CV-B1（op2）：超限置 DEAD（按 attractionId，停止空转重投留人工回放） */
     int markDead(@Param("attractionId") Long attractionId, @Param("error") String error);
+
+    /** CY-B5：按任务置 DEAD（taskId=null=按景点批量语义） */
+    int markDead(@Param("attractionId") Long attractionId, @Param("error") String error,
+            @Param("taskId") String taskId);
 }

@@ -54,6 +54,24 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
     @Value("${travel.rag.query.hyde.cache-size:256}")
     int cacheSize = 256;
 
+    /** CY-F1：多假设条数（缺省 1=旧行为单段；模板 %d 占位符同源；@Value 单值字段带初始化值）。 */
+    @Value("${travel.rag.query.hyde.assumptions:1}")
+    private int assumptions = 1;
+
+    /** CY-F1：assumptions 直设面（包级=单测直设）。 */
+    void setAssumptions(int assumptions) {
+        this.assumptions = assumptions;
+    }
+
+    /** CY-F1：领域门控（可选注入；null=不拦=旧行为，非 Spring 直构单测零影响）。 */
+    @Autowired(required = false)
+    private HydeQueryGate hydeQueryGate;
+
+    /** CY-F1：门控直设面（包级=单测直设）。 */
+    void setHydeQueryGate(HydeQueryGate gate) {
+        this.hydeQueryGate = gate;
+    }
+
     /** CC-2c②：缓存条目 TTL（毫秒）=1h——语料热更新（enrich 回写→ETL 重索引）后旧改写最长
      * 驻留 1h，改写重建成本可接受（E-127 正面时效性披露：过期后首次请求重建=改写对齐最新语料）。
      * 原 0=永不过期（AO-1c/BZ-1e 有意保留现状）随本批接线退役。 */
@@ -80,11 +98,6 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         this.ragMetrics = ragMetrics;
     }
 
-    /** CK-C3：测试面兼容——setEnabled 映射为 mode 直设（true→"hyde"；false→"none"）。 */
-    void setEnabled(boolean enabled) {
-        this.modeSupplier = () -> enabled ? "hyde" : "none";
-    }
-
     /** CJ-gateA/E-145：hyde 门控只读访问器——HybridRagStrategy 掩蔽告警（CJ-A5）经此读键，
      *  替代策略侧新增 agentic.* @Value 镜像（键属主=本类在 E-145 九文件白名单内，
      *  策略侧镜像=白名单外 FAIL 实锚）。 */
@@ -93,8 +106,28 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         return "hyde".equalsIgnoreCase(mode) || "both".equalsIgnoreCase(mode);
     }
 
+    /** CY-F1：领域门控代理面（shouldRun=gate.shouldHyde；门控 bean 经 setter 注入，缺 null=不拦=旧行为）。 */
+    public boolean shouldRun(QueryIntent intent) {
+        return hydeQueryGate == null || hydeQueryGate.shouldHyde(intent == null ? "" : intent.rawQuery());
+    }
+
     /**
-     * 向量路检索文本：关闭/fail-open → 原 query；开启 → light 假设性文档文本（trim）。
+     * CY-F1：多假设文本入口（shouldRun 为真时由宿主调用；复用 vectorQueryText 缓存链，
+     * augment 返回多段后按 assumptions 截取——首行语义与 vectorQueryText 一致）。
+     */
+    public List<String> assumptionTexts(QueryIntent intent) {
+        if (!isHydeEnabled()) {
+            return List.of(intent == null ? "" : intent.rawQuery());
+        }
+        String raw = intent == null ? "" : intent.rawQuery();
+        if (raw == null || raw.isBlank()) {
+            return List.of("");
+        }
+        return augmentSafely(raw);
+    }
+
+    /**
+     * 向量路检索文本：关闭/fail-open → 原 query；开启 → light 假设性文档文本（trim；CY-F1=多段首行）。
      */
     public String vectorQueryText(QueryIntent intent) {
         String raw = intent == null ? "" : intent.rawQuery();
@@ -134,7 +167,7 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
         this.userFenceEnabled = enabled;
     }
 
-    /** HYDE 单元素增强：LLM 假设文本（blank→fallback 不缓存，仅成功入 LruTextCache）。 */
+    /** HYDE 多假设增强（CY-F1）：LLM 假设文本按行拆多段（blank→fallback 不缓存，仅成功入 LruTextCache 且缓存存整段原文）。 */
     @Override
     public List<String> augment(String rawQuery) {
             // CN-K1b：用户段围栏统一（QU 面 :228-231 内联三元=本模块复用形态——UserFence 类在
@@ -142,18 +175,23 @@ public class HydeQueryRewriter implements com.agentic.framework.rag.augment.Quer
             String fencedQuery = userFenceEnabled?
                     com.agentic.framework.core.content.UserFence.SYSTEM_HINT + com.agentic.framework.core.content.UserFence.fence(rawQuery)
                     : rawQuery;
-        String hypothetical = lightModel.call(PromptFiles.get("hyde_rewrite").formatted(fencedQuery));
+        // CY-F1：模板三占位符（%d %s %d）——计划片段原写两实参系笔误（第三 %d 无实参=运行时
+        // MissingFormatArgument，E3a 同款判例），实证修正为三实参
+        String hypothetical = lightModel.call(PromptFiles.get("hyde_rewrite").formatted(assumptions, fencedQuery, assumptions));
         if (hypothetical == null || hypothetical.isBlank()) {
             log.info("[HydeRewrite] blank output, fallback to raw query (len={})", rawQuery.length());
             return List.of(rawQuery);
         }
         // 二次审批补观测（2026-09-18）：门控开启后无日志无法确认生效——授权新前缀
         log.info("[HydeRewrite] invoked, rawLen={} rewrittenLen={}", rawQuery.length(), hypothetical.trim().length());
-        // AO-1c：仅成功结果可缓存（P0㉑）——blank/fail-open 回退路径到不了此处
+        // AO-1c：仅成功结果可缓存（P0㉑）——blank/fail-open 回退路径到不了此处（缓存存整段原文，CY-F1 保持）
         if (cacheSize > 0) {
             cache().put(rawQuery, hypothetical.trim());
         }
-        return List.of(hypothetical.trim());
+        // CY-F1：按行拆多段（trim、滤空、limit assumptions；=1 即旧行为单段）
+        java.util.List<String> parts = java.util.Arrays.stream(hypothetical.split("\\R")).map(String::trim)
+                .filter(s -> !s.isEmpty()).limit(Math.max(1, assumptions)).toList();
+        return parts.isEmpty() ? List.of(rawQuery) : parts;
     }
 
     /** CA-1c：hyde 有界超时（毫秒），与 {@link LlmQueryExpander#VARIANT_TIMEOUT_MS} 同值对齐。 */

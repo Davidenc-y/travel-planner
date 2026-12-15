@@ -54,19 +54,19 @@
       "name": "agentic.common.prod-required.base",
       "type": "java.lang.String",
       "description": "CV-H1⑤：必填基集（缺省 NACOS_ADDR=现值逐字）",
-      "defaultValue": "NACOS_ADDR"
+      "defaultValue": ""
     },
     {
       "name": "agentic.common.prod-required.dev-defaults",
       "type": "java.lang.String",
       "description": "CV-H1⑤：开发默认值集（缺省 localhost,127.0.0.1）",
-      "defaultValue": "localhost,127.0.0.1"
+      "defaultValue": ""
     },
     {
       "name": "agentic.common.prod-required.forbidden-prefixes",
       "type": "java.lang.String",
       "description": "CV-H1⑤：禁用网段前缀（缺省 192.168.）",
-      "defaultValue": "192.168."
+      "defaultValue": ""
     },
     {
       "name": "agentic.common.prod-required-guard.enabled",

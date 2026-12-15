@@ -100,5 +100,8 @@ public class AgentTrace implements Serializable {
     /** CX-B5：结构化查询影子摘要，禁问句原文（列 struct_query_shadow VARCHAR(256)） */
     private String structQueryShadow;
 
+    /** CY-D6：通用观测属性 JSON 串（列 attributes JSON，DDL-W0B w0_4；读写按字符串） */
+    private String attributes;
+
     private LocalDateTime createdAt;
 }

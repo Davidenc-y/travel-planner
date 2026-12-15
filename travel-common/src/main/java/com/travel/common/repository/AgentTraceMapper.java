@@ -20,6 +20,15 @@ import java.util.Map;
 public interface AgentTraceMapper extends BaseMapper<AgentTrace> {
 
     /**
+     * CY-D6 op4：窗口内 degraded_reason 分组计数（降级原因分布观测）。
+     */
+    @org.apache.ibatis.annotations.Select("SELECT degraded_reason AS reason, COUNT(*) AS cnt "
+            + "FROM t_agent_trace WHERE created_at >= #{since} AND degraded_reason IS NOT NULL "
+            + "GROUP BY degraded_reason ORDER BY cnt DESC")
+    java.util.List<java.util.Map<String, Object>> selectDegradedReasonStats(
+            @org.apache.ibatis.annotations.Param("since") java.time.LocalDateTime since);
+
+    /**
      * E-5b：窗口内逐轮（模型, 时长）明细（供服务层按模型聚合 P50/P95；
      * MySQL 8 无 PERCENTILE_CONT，百分位在 Java 侧计算）。
      * AX-3 后由聚合查询取代，保留兼容。

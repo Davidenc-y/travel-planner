@@ -55,6 +55,16 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>
         </dependency>
+        <!-- CY-E6 op b1：显式声明（reactive redis 面；五框架 pom redis 已改 optional 后需显式依赖补齐） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
+        <!-- CY-D3 op a3：actuator health 面（Boot 3.5.0 托管版本） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
         <!-- Reactor Netty（WebClient 连接栈；webflux starter 已含，方案字面显式列出） -->
         <dependency>
             <groupId>io.projectreactor.netty</groupId>

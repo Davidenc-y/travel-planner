@@ -14,9 +14,14 @@ public final class CityNames {
     private CityNames() {
     }
 
-    /** CW-E2 + CW 审计修复：可注入后缀表（缺省与 GeoProperties 逐项同序——长在前）。 */
-    private static volatile List<String> suffixes = List.of(
+    /** CW-E2 + CW 审计修复：可注入后缀表（缺省与 GeoProperties 逐项同序——长在前；
+     *  CY-E3 op5 尝试退役但 normalize() 无 Spring 路径也需后缀剥离→保留缺省表=安全回退）。
+     *  缺省表单列为常量：CY-E3 起后缀单源在 committed yml（travel.geo.city-suffixes），
+     *  本表是非 Spring 路径的回退——两者逐项相等由本地测试 GeoCitySuffixParityTest 钉住。 */
+    static final List<String> DEFAULT_SUFFIXES = List.of(
             "特别行政区", "自治州", "自治县", "地区", "矿区", "林区", "市", "盟", "县", "区", "旗", "省");
+
+    private static volatile List<String> suffixes = DEFAULT_SUFFIXES;
 
     /** Spring 装配面（GeoProperties 注入点；静态 volatile 覆写与既有调用零涟漪）。 */
     public static void setSuffixes(List<String> s) {
@@ -56,6 +61,9 @@ public final class CityNames {
                                      java.util.Map<String, String> aliases,
                                      java.util.Collection<String> cities,
                                      java.util.Set<String> blocklist) {
+        // CY-E2 op b2：本轮县级命中位清零（仅区域回退本轮再通报）。
+        // 审计修复：清位须在空输入早退之前——否则空输入那轮不清，同线程上一轮的县级命中会被误读成“本轮命中”
+        LAST_REGION_FULL.remove();
         if (text == null || text.isBlank()) {
             return null;
         }
@@ -92,12 +100,42 @@ public final class CityNames {
         } else if (aliasBest != null) {
             winner = aliases.get(aliasBest);
         } else {
-            return null;
+            // CY-E2 op4：城市层无命中 → 县域目的地回退钩子（单入口；目录层异常不影响主链）
+            return resolveRegion(text);
         }
         if (blocklist != null && !blocklist.isEmpty() && blocklist.contains(winner)) {
             return null;
         }
         return winner;
+    }
+
+    /** CY-E2：县域目的地回退——城市层识别不到时调用；由 CityCatalogConfiguration 在目录装配后安装。 */
+    private static volatile java.util.function.Function<String, String> regionResolver;
+
+    /** CY-E2 op b2：本轮县级命中全名（resolveCity 入口清位；目录命中通报；供路由层 trace 属性读）。 */
+    private static final ThreadLocal<String> LAST_REGION_FULL = new ThreadLocal<>();
+
+    /** CY-D6/E2：目录命中县级全名通报（目录层调用）。 */
+    public static void noteRegionFullName(String name) {
+        LAST_REGION_FULL.set(name);
+    }
+
+    /** CY-E2 op b2：本轮县级命中全名（null=本轮未走县级回退）。 */
+    public static String lastRegionMatchName() {
+        return LAST_REGION_FULL.get();
+    }
+
+    public static void setRegionResolver(java.util.function.Function<String, String> resolver) {
+        regionResolver = resolver;
+    }
+
+    private static String resolveRegion(String text) {
+        java.util.function.Function<String, String> r = regionResolver;
+        try {
+            return r == null ? null : r.apply(text);
+        } catch (RuntimeException e) {
+            return null;   // 目录层任何异常都不影响城市识别主链
+        }
     }
 
     /** 城市块名单单源载体（classpath；与 geo/cities-cn.json 同一取数方式，全宿主共享）。 */

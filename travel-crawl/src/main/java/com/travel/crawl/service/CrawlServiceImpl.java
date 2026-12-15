@@ -209,6 +209,7 @@ public class CrawlServiceImpl implements CrawlService {
         int updated = 0;
         int skipped = 0;
         int failed = 0;
+        int fetchFailedPages = 0;   // CY-D2 op2：页抓取失败计数（失败≠空页，本轮该城游标不推进）
         List<String> done = new ArrayList<>();
         boolean quotaExhausted = false;
         int maxRequests = Math.max(1, props.getMaxRequestsPerRound());
@@ -216,6 +217,7 @@ public class CrawlServiceImpl implements CrawlService {
         for (String c : cities) {
             String adcode = props.getAmap().cityAdcodeMap().get(c);
             boolean cityFinished = false;
+            boolean pageFailed = false;   // CY-D2 op2：本轮该城任一页抓取失败→不计完成
             for (int page = 1; page <= pageLimit; page++) {
                 if (requests >= maxRequests) {
                     log.info("[Crawl] 本轮请求数已达上限 {}，停止抓取", maxRequests);
@@ -228,6 +230,12 @@ public class CrawlServiceImpl implements CrawlService {
                         | com.travel.crawl.exception.AmapFatalResponseException e) {
                     quotaExhausted = true;
                     log.warn("[Crawl] 配额耗尽，提前停止: {}", e.getMessage());
+                    break;
+                } catch (com.travel.crawl.exception.CrawlPageFetchFailedException e) {
+                    // CY-D2 op2：页抓取失败（非空页）——本轮不推进该城游标，下轮重试同页
+                    log.warn("[Crawl] 页抓取失败（非空页），本轮不推进该城游标: city={}, err={}", c, e.getMessage());
+                    pageFailed = true;
+                    fetchFailedPages++;
                     break;
                 }
                 requests++;
@@ -264,8 +272,8 @@ public class CrawlServiceImpl implements CrawlService {
             if (quotaExhausted) {
                 break;
             }
-            // CW-F9b：页循环自然跑满 pageLimit（未因 maxRequests/配额中断）=该城完成
-            if (!quotaExhausted && requests < maxRequests) {
+            // CW-F9b：页循环自然跑满 pageLimit（未因 maxRequests/配额/页失败中断）=该城完成
+            if (!quotaExhausted && !pageFailed && requests < maxRequests) {
                 cityFinished = true;
             }
             if (cityFinished) {
@@ -298,6 +306,7 @@ public class CrawlServiceImpl implements CrawlService {
         m.put("descriptionFillRate", descRate);
         m.put("imported", imported);
         m.put("failed", failed);
+        m.put("fetchFailedPages", fetchFailedPages);
         m.put("updated", updated);
         m.put("skipped", skipped);
         m.put("quotaUsed", quotaGuard.used());
@@ -371,6 +380,8 @@ public class CrawlServiceImpl implements CrawlService {
 
     /** 多源抓取：优先 amap-text（adcode 优先），空结果依次回退其余启用源 */
     private List<AttractionRaw> fetch(CrawlQuery query, int page) {
+        // CY-D2 op2：某源真空页而另一源失败时也按失败处理（无法断定该城已抓完）
+        boolean anyFailed = false;
         for (CrawlSource source : sources) {
             if (!source.enabled()) {
                 continue;
@@ -386,7 +397,11 @@ public class CrawlServiceImpl implements CrawlService {
                 throw e;
             } catch (Exception e) {
                 log.warn("[Crawl] 源 {} 异常: {}", source.name(), e.getMessage());
+                anyFailed = true;
             }
+        }
+        if (anyFailed) {
+            throw new com.travel.crawl.exception.CrawlPageFetchFailedException("all sources failed: page=" + page);
         }
         return List.of();
     }
@@ -415,7 +430,7 @@ public class CrawlServiceImpl implements CrawlService {
      *  旧格式（纯整数）一次性迁移为当前城市表对应城市名并回写；IO 失败 fail-soft */
     private int loadCursor() {
         try {
-            Path p = Path.of(props.getFileDir(), "city-cursor.txt");
+            Path p = Path.of(props.getFileDir(), "city-cursor.txt").toAbsolutePath().normalize(); // CY-D1
             if (Files.exists(p)) {
                 String raw = Files.readString(p).trim();
                 List<String> all = props.getAmap().getCities();
@@ -444,7 +459,7 @@ public class CrawlServiceImpl implements CrawlService {
     /** CW-E4：城市名形态持久化（同时保留整数游标内存面）。 */
     private void persistCityName(String cityName) {
         try {
-            Path dir = Path.of(props.getFileDir());
+            Path dir = Path.of(props.getFileDir()).toAbsolutePath().normalize(); // CY-D1
             Files.createDirectories(dir);
             Files.writeString(dir.resolve("city-cursor.txt"), cityName);
         } catch (Exception e) {
@@ -454,7 +469,7 @@ public class CrawlServiceImpl implements CrawlService {
 
     private void persistCursor() {
         try {
-            Path dir = Path.of(props.getFileDir());
+            Path dir = Path.of(props.getFileDir()).toAbsolutePath().normalize(); // CY-D1
             Files.createDirectories(dir);
             // CW-E4：城市名形态（loadCursor 兼容旧整数格式=一次性迁移）
             List<String> all = props.getAmap().getCities();

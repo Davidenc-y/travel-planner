@@ -52,14 +52,14 @@ public class Attraction extends BaseEntity {
     /** JSON 数组: ["文化","历史"] */
     private String tags;
 
-    /** 图片 OSS URL */
+    /** 图片 URL（MinIO 等对象存储） */
     private String imageUrl;
 
     /** 数据源 POI ID（F110-B 幂等键：高德 poi id 等） */
     @TableField("poi_id")
     private String poiId;
 
-    /** 来源: ctrip/mafengwo/manual */
+    /** 来源: amap/manual（实际来源=amap 爬虫或人工录入） */
     private String source;
 
 }

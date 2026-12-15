@@ -57,6 +57,10 @@ public class EtlController {
     /** CV-B5（op3）：三库对账服务。 */
     private final com.travel.knowledge.service.StorageConsistencyService storageConsistencyService;
 
+    /** CY-C1b：开放时间规范化补算任务（字段注入不改构造器=既有测试构造点零改动）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.knowledge.etl.OpenHoursNormBackfillTask openHoursNormBackfillTask;
+
     /** CK-B7b：压实开关（travel.etl.post-reindex-compaction.enabled，committed true；
      *  回退 false=零压实；失败 fail-soft 仅 WARN）。 */
     @org.springframework.beans.factory.annotation.Value(
@@ -197,6 +201,28 @@ public class EtlController {
     @org.springframework.web.bind.annotation.GetMapping("/consistency")
     public R<Map<String, Object>> consistency() {
         return R.ok(storageConsistencyService.consistency());
+    }
+
+    /** CY-C1b：开放时间规范化历史补算（内部令牌拦截面内；异步执行+任务中心记账）。 */
+    @org.springframework.web.bind.annotation.PostMapping("/tasks/backfill/open-hours-norm")
+    public R<Map<String, Object>> backfillOpenHoursNorm(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "2000") Integer batchSize) {
+        com.travel.knowledge.entity.EtlTask task =
+                etlTaskService.create("BACKFILL_OPEN_HOURS_NORM", 1, null);
+        final int size = batchSize == null ? 2000 : batchSize;
+        new Thread(() -> {
+            try {
+                int updated = openHoursNormBackfillTask.backfill(size);
+                etlTaskService.recordSuccess(task.getTaskId());
+                log.info("[EtlController] open-hours-norm 补算完成: taskId={}, updated={}",
+                        task.getTaskId(), updated);
+            } catch (Exception failure) {
+                etlTaskService.recordFailure(task.getTaskId(), String.valueOf(failure.getMessage()));
+                log.warn("[EtlController] open-hours-norm 补算失败: taskId={}, err={}",
+                        task.getTaskId(), failure.getMessage());
+            }
+        }, "open-hours-norm-backfill").start();
+        return R.ok(Map.of("taskId", task.getTaskId()));
     }
 
     /**
@@ -395,9 +421,12 @@ public class EtlController {
         }
     }
 
-    /** CW-B5（#43）：导入链就绪探针（内部令牌保护；不回显路径）。configured=白名单已配置；dirAvailable=目录可解析。 */
+    /** CW-B5（#43）+CY-D1 op3：导入链就绪探针（内部令牌保护；不回显路径）。
+     *  configured=白名单已配置；dirAvailable=目录可解析；CY-D1 candidateDir=爬虫侧自查入参
+     *  （非空时按 requireImportPathAllowed 同款 base/候选归一前缀断言计算 inBase，不回显路径）。 */
     @org.springframework.web.bind.annotation.GetMapping("/import/readiness")
-    public com.travel.common.result.R<java.util.Map<String, Object>> importReadiness() {
+    public com.travel.common.result.R<java.util.Map<String, Object>> importReadiness(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String candidateDir) {
         boolean configured = importBaseDir != null && !importBaseDir.isBlank();
         boolean available = false;
         if (configured) {
@@ -407,6 +436,22 @@ public class EtlController {
                 available = false;
             }
         }
-        return com.travel.common.result.R.ok(java.util.Map.of("configured", configured, "dirAvailable", available));
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("configured", configured);
+        body.put("dirAvailable", available);
+        if (candidateDir != null && !candidateDir.isBlank()) {
+            boolean inBase = false;
+            if (configured) {
+                try {
+                    java.nio.file.Path base = java.nio.file.Paths.get(importBaseDir).toRealPath().normalize();
+                    java.nio.file.Path cand = java.nio.file.Paths.get(candidateDir).toRealPath().normalize();
+                    inBase = cand.startsWith(base);
+                } catch (java.io.IOException ignored) {
+                    inBase = false;
+                }
+            }
+            body.put("inBase", inBase);
+        }
+        return com.travel.common.result.R.ok(body);
     }
 }

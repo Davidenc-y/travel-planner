@@ -98,7 +98,14 @@ public class DefaultSpecValidator implements SpecValidator {
         boolean orPresent = orGroups != null
                 && orGroups.stream().anyMatch(g -> g != null && !g.isEmpty());
         boolean aggExempt = spec.aggregate() != null && spec.aggregate().groupBy() != null;
-        if (predicates.isEmpty() && dist == null && !orPresent && !aggExempt) {
+        // CY-C2a：目录级开关放行全局聚合/纯排序（开关关=旧行为）
+        boolean globalAgg = spec.aggregate() != null && spec.aggregate().groupBy() == null
+                && catalog != null && catalog.allowGlobalAggregate();
+        // 审计修复：纯排序放行必须真的带排序键——否则开关开着时空规格（无谓词/无聚合/无排序）
+        // 也能过校验，E-171“禁全表扫”形同虚设
+        boolean pureSort = spec.aggregate() == null && spec.sortBy() != null
+                && catalog != null && catalog.allowGlobalSort();
+        if (predicates.isEmpty() && dist == null && !orPresent && !aggExempt && !globalAgg && !pureSort) {
             throw new SpecRejectException("no_predicates");
         }
         for (StructQuerySpec.Predicate p : predicates) {

@@ -12,7 +12,7 @@
  */
 import { useCallback } from 'react';
 import { MessagesSquare } from 'lucide-react';
-import { SUGGESTED_PROMPTS } from '@/lib/suggested-prompts';
+import { useUiCopy } from '@/lib/ui-copy';
 import { DUR_MS, useMinDisplay } from '@/lib/motion-tokens';
 import type { ChatMessage } from '@/types';
 import type { StreamState } from '@/hooks/useChatStream';
@@ -91,6 +91,8 @@ export function MessageStreamWrapper({
   handleEditResend,
   handleRetry,
 }: MessageStreamWrapperProps) {
+  // CY-E3 op b2：示例问句后端下发 hook（后端 travel.ui.copy 单源；失败回落通用缺省）
+  const { suggestedPrompts } = useUiCopy();
   // FE-A3：thinking 指示器最少展示 400ms（--dur-slow 档）——SSE 快速到达时
   // phase 短暂闪过 thinking，按 minDisplay 补足展示防"闪现即逝"。
   const thinkingActive = currentStreamState?.phase === 'thinking';
@@ -112,7 +114,7 @@ export function MessageStreamWrapper({
           <p className="text-sm">开始一段新的旅游规划对话</p>
           <p className="mt-1 text-xs">我可以规划行程、检索景点，并记住你的旅行偏好</p>
           <div className="mt-6 grid w-full max-w-md grid-cols-1 sm:grid-cols-2 gap-2">
-            {SUGGESTED_PROMPTS.map((prompt) => (
+            {suggestedPrompts.map((prompt) => (
               <button
                 key={prompt}
                 type="button"

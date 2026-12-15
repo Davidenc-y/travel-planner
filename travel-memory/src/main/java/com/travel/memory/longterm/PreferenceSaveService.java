@@ -172,10 +172,7 @@ public class PreferenceSaveService {
             return null;
         }
         String s = String.valueOf(value).trim().toUpperCase();
-        if ("ECONOMY".equals(s) || "COMFORT".equals(s) || "LUXURY".equals(s)) {
-            return s;
-        }
-        return null;
+        return com.travel.common.enums.TravelStyle.parseOrNull(s) != null ? s : null;
     }
 
     /** M11-4：consumeLevel 归一（经济/穷游→ECONOMICAL，品质/舒适→COMFORT，其余合法原样）。 */
@@ -196,7 +193,6 @@ public class PreferenceSaveService {
             return "COMFORT";
         }
         String upper = s.toUpperCase();
-        return "ECONOMICAL".equals(upper) || "STANDARD".equals(upper)
-                || "COMFORT".equals(upper) ? upper : null;
+        return com.travel.common.enums.ConsumeLevel.parseOrNull(upper) != null ? upper : null;
     }
 }

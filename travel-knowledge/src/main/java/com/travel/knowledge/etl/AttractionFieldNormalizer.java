@@ -23,9 +23,9 @@ import java.util.regex.Pattern;
  */
 public final class AttractionFieldNormalizer {
 
-    /** 营业时间段：HH:mm-HH:mm（时间段连接符兼容 - ~ — – 与两侧空白） */
+    /** 营业时间段：HH:mm-HH:mm（时间段连接符兼容 - ~ — – 至 到 与两侧空白；CY-C1b） */
     private static final Pattern OPEN_HOURS_SEGMENT =
-            Pattern.compile("(\\d{1,2}:\\d{2})\\s*[-~—–]\\s*(\\d{1,2}:\\d{2})");
+            Pattern.compile("(\\d{1,2}:\\d{2})\\s*[-~—–至到]\\s*(\\d{1,2}:\\d{2})");
     /** 段间分隔符（规范化后统一为英文分号） */
     private static final String SEGMENT_SEPARATOR = "[;；,，、\\s]+";
     /** 时长：数值区间（小时）→ 取中值；其次小时+分钟组合、单值小时、单值分钟 */

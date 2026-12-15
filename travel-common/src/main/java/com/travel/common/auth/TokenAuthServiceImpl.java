@@ -63,11 +63,6 @@ public class TokenAuthServiceImpl implements TokenAuthService {
         this.enforceType = enforceType;
     }
 
-    /** 兼容构造（测试/显式装配）：默认启用 type 强校验。 */
-    public TokenAuthServiceImpl(String secret, long expiration, long refreshExpiration) {
-        this(secret, expiration, refreshExpiration, true);
-    }
-
     /**
      * M21-4（SEC-01-02 止血）：accessToken 专用校验——验签之外还要求
      * type=access（enforceType 开关控制）；refreshToken 冒充 access 在此被拒绝。
@@ -117,14 +112,6 @@ public class TokenAuthServiceImpl implements TokenAuthService {
         } catch (Exception e) {
             return -1L;
         }
-    }
-
-    public String generateAccessToken(Long userId, String username) {
-        return generateAccessToken(userId, username, 0); // 旧签名委托 0=存量令牌兼容面
-    }
-
-    public String generateRefreshToken(Long userId, String username) {
-        return generateRefreshToken(userId, username, 0);
     }
 
     /** CV-D2：带令牌版本签发（tv claim；重置密码/禁用递增后旧令牌失效面）。 */

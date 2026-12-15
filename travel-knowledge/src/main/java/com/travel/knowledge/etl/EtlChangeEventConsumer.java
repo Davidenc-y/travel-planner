@@ -143,27 +143,50 @@ public class EtlChangeEventConsumer {
         // 二次修复（实弹：同一景点 1.5s 内连发 8 次编辑只记了 1 个任务）：recordSuccess 是按 attractionId
         // 的**批量**收口（该景点全部未终态行一次置 CONSUMED），而一次重索引覆盖这些行的全部修改——
         // 故须快照该景点**全部**待处理任务 id 并逐一记账，否则其余任务永久 PENDING（进度卡无限轮询）。
-        List<String> taskIdsForOutcome = pendingTaskIds(attractionId);
+        // CY-B5：流消息带 taskId 就只认它（升级前旧消息无该字段=仍按旧逻辑快照全部待处理任务）
+        Object taskIdRaw = record.getValue().get("taskId");
+        String taskId = taskIdRaw == null || String.valueOf(taskIdRaw).isBlank() ? null : String.valueOf(taskIdRaw);
+        List<String> taskIdsForOutcome = taskId == null ? pendingTaskIds(attractionId) : List.of(taskId);
         try {
             // E-33 等价载体：version 现网流无此字段（-1 占位）；payload=changeType
             ChangeBatch batch = new ChangeBatch(attractionId, -1L,
-                    changeType == null ? "" : String.valueOf(changeType));
+                    changeType == null ? "" : String.valueOf(changeType), taskId);
             List<EtlChannel> ordered = channelsByName.values().stream()
                     .sorted(Comparator.comparingInt(EtlChannel::order))
                     .toList();
+            // CV-B3（op3 尾）：任务进度挂钩（失败/成功均计；无任务行=零动作；task id=通道前快照）
+            // CY-B5b：通道循环前标记 RUNNING（PENDING→RUNNING；异常吞并 WARN 不阻断消费）。
+            // 审计修复：原先这段实际放在通道循环之后、记账之前——注释写“循环前”，运行态却从未可见；
+            // 挪到循环之前使其名副其实（处理中被看板看到的是 RUNNING）。
+            for (String tid : taskIdsForOutcome) {
+                try {
+                    etlTaskService.markRunningIfPending(tid);
+                } catch (Exception runningFailure) {
+                    log.warn("[EtlChangeEventConsumer] markRunning 失败（不阻断）: taskId={}, err={}",
+                            tid, runningFailure.getMessage());
+                }
+            }
+            // CY-B5：非终态失败=不 ACK；终态失败=记失败但 ACK（不再空转重投）
             String failureMsg = null;
+            boolean terminal = false;
             for (EtlChannel channel : ordered) {
                 ChannelResult result = channel.apply(batch);
-                if (!result.success()) {
+                if (!result.success() || result.terminalFailure()) {
                     failureMsg = channel.name() + ": " + result.message();
-                    log.warn("[EtlChangeEventConsumer] 通道 {} 应用失败不 ACK（留待重投）: record={}, attractionId={}, msg={}",
-                            channel.name(), record.getId(), attractionId, result.message());
+                    if (!result.success()) {
+                        log.warn("[EtlChangeEventConsumer] 通道 {} 应用失败不 ACK（留待重投）: record={}, attractionId={}, msg={}",
+                                channel.name(), record.getId(), attractionId, result.message());
+                        break;
+                    }
+                    // CY-B5：终态失败（如重试超限置 DEAD）——记任务失败、ACK，不再空转重投
+                    terminal = true;
+                    log.error("[EtlChangeEventConsumer] 通道 {} 终态失败（已 ACK）: record={}, attractionId={}, taskId={}, msg={}",
+                            channel.name(), record.getId(), attractionId, taskId, result.message());
                     break;
                 }
             }
-            // CV-B3（op3 尾）：任务进度挂钩（失败/成功均计；无任务行=零动作；task id=通道前快照）
             recordTaskOutcomes(taskIdsForOutcome, attractionId, failureMsg == null, failureMsg);
-            if (failureMsg != null) {
+            if (failureMsg != null && !terminal) {
                 return false;
             }
             // DG-3c-fix：ACK 前标记 outbox consumed=1（PD-1 断言①；markConsumed 异常同走不 ACK 重投）
@@ -209,6 +232,11 @@ public class EtlChangeEventConsumer {
 
     /** CW-F2：任务记账幂等键（{ns}:etl:task:settled:{taskId}:{attractionId}）。 */
     String settledDedupeKey(String taskId, String attractionId) {
+        return settledDedupeKey(taskId, attractionId, true);
+    }
+
+    /** CY-B5b：按结果分族——成功键不变（与存量兼容），失败键 +":fail"（先失败后成功=各记一次）。 */
+    String settledDedupeKey(String taskId, String attractionId, boolean success) {
         String ns = "app";
         if (outboxService != null) {
             String sk = outboxService.streamKey();
@@ -216,7 +244,7 @@ public class EtlChangeEventConsumer {
                 ns = sk.substring(0, sk.indexOf(':'));
             }
         }
-        return ns + ":etl:task:settled:" + taskId + ":" + attractionId;
+        return ns + ":etl:task:settled:" + taskId + ":" + attractionId + (success ? "" : ":fail");
     }
 
     /** CV-B3（op3 尾）/ CW-F2（#144）：单任务进度记账（含 Redis SETNX 去重，fail-open）；异常吞并 WARN（不阻断消费主链）。 */
@@ -230,7 +258,7 @@ public class EtlChangeEventConsumer {
                 var ops = redisTemplate.opsForValue();
                 if (ops != null) {
                     Boolean first = ops.setIfAbsent(
-                            settledDedupeKey(taskId, attractionId), "1", java.time.Duration.ofDays(1));
+                            settledDedupeKey(taskId, attractionId, success), "1", java.time.Duration.ofDays(1));
                     if (Boolean.FALSE.equals(first)) {
                         log.debug("[EtlChangeEventConsumer] 重投记账去重跳过: taskId={}, attractionId={}",
                                 taskId, attractionId);

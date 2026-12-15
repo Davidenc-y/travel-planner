@@ -1,6 +1,7 @@
 package com.travel.common.file;
 
 import io.minio.BucketExistsArgs;
+import io.minio.GetBucketPolicyArgs;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.GetObjectArgs;
 import io.minio.MakeBucketArgs;
@@ -96,6 +97,27 @@ public class MinioFileStorage implements FileStoragePort {
             } else {
                 log.info("[MinIO] 已创建私有桶: {}", bucket);
             }
+        }
+    }
+
+    /** CY-D3 op a1：读桶策略（审计面）——任何异常返回 empty（审计按无策略处理） */
+    @Override
+    public java.util.Optional<String> bucketPolicy(String bucket) {
+        try {
+            return java.util.Optional.ofNullable(client.getBucketPolicy(
+                    GetBucketPolicyArgs.builder().bucket(bucket).build()));
+        } catch (Exception e) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    /** CY-D3 op a1：清桶策略（置空=回私有默认）；失败仅 WARN（调用方审计面 fail-soft） */
+    @Override
+    public void clearBucketPolicy(String bucket) {
+        try {
+            client.setBucketPolicy(SetBucketPolicyArgs.builder().bucket(bucket).config("").build());
+        } catch (Exception e) {
+            log.warn("[MinIO] 清除桶策略失败: {} -> {}", bucket, e.getMessage());
         }
     }
 }

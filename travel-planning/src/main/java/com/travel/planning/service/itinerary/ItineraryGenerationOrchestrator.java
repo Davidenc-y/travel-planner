@@ -257,6 +257,8 @@ public class ItineraryGenerationOrchestrator {
                     log.warn("行程失败状态标记异常: taskId={}, {}", taskId, markEx.getMessage());
                 }
             }
+            // CY-D4 op1（N-3）：预算超限（40303 族）原样重抛——不裹进行程异常丢失语义
+            com.travel.domain.service.support.ModelQuotaExceptionSupport.rethrowIfBudgetExceeded(e);
             if (e instanceof ItineraryGenerationException ige) {
                 throw ige;
             }

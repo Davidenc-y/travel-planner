@@ -41,6 +41,18 @@ public class MemorySanitizerWiring {
                 patterns.addAll(PromptSanitizers.buildPatterns(agg));
             }
         }
-        return new ContentSanitizerPort(patterns);
+        return new LiveSanitizerPort(patterns);
+    }
+
+    /** CY-D5 op5：活词面端口——桥接 protected refreshPatterns 给同包 SanitizerPatternsRefresher。 */
+    static class LiveSanitizerPort extends ContentSanitizerPort {
+        LiveSanitizerPort(List<Pattern> patterns) {
+            super(patterns);
+        }
+
+        /** 同包 Refresher 桥接（包私有；内部走 protected refreshPatterns） */
+        void refreshLive(List<Pattern> next) {
+            refreshPatterns(next);
+        }
     }
 }

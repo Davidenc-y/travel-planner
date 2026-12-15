@@ -25,6 +25,12 @@ public class YmlSchemaCatalog implements SchemaCatalog {
     /** 可排序列集合（SORT_KEY op 白名单）。 */
     private Set<String> sortKeys = new LinkedHashSet<>();
 
+    /** CY-C2a：目录级开关——放行全局聚合（缺省 false=旧行为；yml allow-global-aggregate）。 */
+    private boolean allowGlobalAggregate = false;
+
+    /** CY-C2a：目录级开关——放行纯排序（缺省 false=旧行为；yml allow-global-sort）。 */
+    private boolean allowGlobalSort = false;
+
     /** topN 帽（默认 20；D5b validator topN≤maxTopN 强制）。 */
     private int maxTopN = 20;
 
@@ -228,6 +234,18 @@ public class YmlSchemaCatalog implements SchemaCatalog {
         return sortKeys;
     }
 
+    /** CY-C2a：全局聚合放行开关（缺省 false=旧行为）。 */
+    @Override
+    public boolean allowGlobalAggregate() {
+        return allowGlobalAggregate;
+    }
+
+    /** CY-C2a：纯排序放行开关（缺省 false=旧行为）。 */
+    @Override
+    public boolean allowGlobalSort() {
+        return allowGlobalSort;
+    }
+
     /** CV-C6a：字段名枚举（NL schema 渲染面；fields 键集单源）。 */
     @Override
     public java.util.Set<String> fieldNames() {
@@ -321,6 +339,15 @@ public class YmlSchemaCatalog implements SchemaCatalog {
     public Set<String> getSortKeys() { return sortKeys; }
 
     public void setSortKeys(Set<String> sortKeys) { this.sortKeys = sortKeys; }
+
+    /** CY-C2a：yml 属性绑定面（allow-global-aggregate / allow-global-sort）。 */
+    public boolean isAllowGlobalAggregate() { return allowGlobalAggregate; }
+
+    public void setAllowGlobalAggregate(boolean allowGlobalAggregate) { this.allowGlobalAggregate = allowGlobalAggregate; }
+
+    public boolean isAllowGlobalSort() { return allowGlobalSort; }
+
+    public void setAllowGlobalSort(boolean allowGlobalSort) { this.allowGlobalSort = allowGlobalSort; }
 
     public int getMaxTopN() { return maxTopN; }
 

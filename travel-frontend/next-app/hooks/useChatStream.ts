@@ -20,11 +20,7 @@ export interface StreamState {
   streamingText: string;
 }
 
-export interface AnchorSuggestion {
-  type: string;
-  itineraryId: number;
-  title: string;
-}
+// CY-E4 op a1：AnchorSuggestion 类型已删（后端 suggestion 载荷退役，渲染分支同批删）
 
 export interface StreamedResult {
   text: string;
@@ -35,7 +31,6 @@ export interface StreamedResult {
   fallbackReason?: string;
   /** M10-1b：业务错误已在 hook 内处理（如 40303 已提示+气泡），调用方不再兜底 */
   handled?: boolean;
-  suggestion?: AnchorSuggestion;
   /** M25（E4 收尾）/M28-4：偏好-行程目的地冲突（source=anchor|itinerary，供提示卡） */
   preferenceConflict?: { preferredDestination: string; anchoredDestination: string; source?: string };
   /** M26-F3：本轮有效约束回写（供偏好标签动态同步） */
@@ -266,7 +261,6 @@ export function useChatStream(
       fallbackReason?: string;
       /** CR-A3：done 帧可选终稿（图流 token 流=裸文本，标注后全文经此替换展示） */
       finalContent?: string;
-      suggestion?: { type: string; itineraryId: number; title: string };
       preferenceConflict?: { preferredDestination: string; anchoredDestination: string; source?: string };
       preferenceSync?: {
         destination?: string;
@@ -337,7 +331,6 @@ export function useChatStream(
             if (p.finalContent) {
               doneState.finalContent = p.finalContent;
             }
-            doneState.suggestion = p.suggestion;
             doneState.preferenceConflict = p.preferenceConflict;
             doneState.preferenceSync = p.preferenceSync;
             if (p.anchorCleared) {
@@ -368,7 +361,6 @@ export function useChatStream(
           sessionTitle: doneState.sessionTitle,
           tokens: doneState.tokens,
           fallbackReason: doneState.fallbackReason,
-          suggestion: doneState.suggestion,
           preferenceConflict: doneState.preferenceConflict,
           preferenceSync: doneState.preferenceSync,
           anchorCleared: doneState.anchorCleared,

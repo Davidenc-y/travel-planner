@@ -28,6 +28,11 @@ public class ItineraryTaskSnapshotPort {
 
     private final ItineraryTaskSnapshotMapper snapshotMapper;
 
+    /** CY-B5b：删除行程级联清任务快照（t_itinerary GENERATING 占位行的 task_id=行程 id）。 */
+    public int deleteByTask(Long taskId) {
+        return snapshotMapper.deleteByTaskId(taskId);
+    }
+
     /** 异步写快照（不阻塞节点执行；失败仅 WARN） */
     public void writeAsync(Long taskId, String node, String payload) {
         if (taskId == null || node == null || payload == null) {

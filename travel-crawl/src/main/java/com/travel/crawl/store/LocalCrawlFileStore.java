@@ -39,7 +39,13 @@ public class LocalCrawlFileStore implements CrawlFileStore {
 
     public LocalCrawlFileStore(ObjectMapper mapper, CrawlProperties props, Normalizer normalizer) throws IOException {
         this.mapper = mapper;
-        this.dir = Path.of(props.getFileDir());
+        // CY-D1：目录单源 fail-fast——空配置=显性启动失败（消息指向环境键）
+        String configured = props.getFileDir();
+        if (configured == null || configured.isBlank()) {
+            throw new IllegalStateException(
+                    "travel.crawl.file-dir 未配置：请设置环境变量 ETL_IMPORT_BASE_DIR（绝对路径，与 travel-knowledge 导入目录共用）");
+        }
+        this.dir = Path.of(configured).toAbsolutePath().normalize();
         Files.createDirectories(dir);
         this.normalizer = normalizer;
         this.deadLetterThreshold = props.getDeadLetterThreshold();

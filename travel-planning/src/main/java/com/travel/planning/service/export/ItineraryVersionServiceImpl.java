@@ -250,11 +250,6 @@ public class ItineraryVersionServiceImpl implements ItineraryVersionService {
         }
     }
 
-    /** M13-2e 兼容别名：历史“恢复此版本”行为等同 switchTo（不新增版本）。 */
-    public Integer rollbackTo(Long userId, Long itineraryId, Integer targetVersion) {
-        return switchTo(userId, itineraryId, targetVersion);
-    }
-
     private String ensureMindmap(Itinerary current, ItineraryVersion target) {
         if (target.getMindmapData() != null && !target.getMindmapData().isBlank()) {
             return target.getMindmapData();

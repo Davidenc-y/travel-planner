@@ -265,7 +265,8 @@ travel:
   rate-limit:
     anonymous-per-ip: true
     # CX-E1 下沉（值=Nacos 现值 2026-12-03）
-    per-minute: 100   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    per-minute: 100
+    per-user-per-minute: 60   # CY-E6 op c2：与 Nacos 现值相等（零行为变化；单源下沉）   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   # audit1（CR 审计段）：旧 travel.common.prod-required-keys 死块已清（CR-C1 双读拆除后
   # 唯一生效面=下方 agentic.common 块，值等价平移）；CK-E3/CL-C5 语义随新块承载。
   # CW-D6：RBAC Phase 0（授权新键；false=按 isAdmin 旧行为回退）——并入下方既有
@@ -296,7 +297,7 @@ travel:
   # M11-3：可靠性看板管理员白名单（空=无管理员，生产用环境变量 ADMIN_USER_IDS 注入）
   admin:
     # CW-D6：RBAC Phase 0（授权新键；false=按 isAdmin 旧行为回退）
-    rbac-enabled: false
+    rbac-enabled: true   # CY-E6 op c1：线上已启用，值下沉（回退=false）
     permissions:
       ADMIN: ["*"]
       USER: []
@@ -322,6 +323,9 @@ travel:
   # CW-G1b：E 类下沉（Nacos 快照现值对齐，使冷克隆与真实运行一致）
   # CW-E1：城市目录开关 committed 化（与 Nacos 现值一致）
   geo:
+    # CY-E3 op5：城市后缀剥离表单源（长在前；GeoProperties 码内默认退役→yml 单源；空=启动失败）
+    # GATE-E 修复：GeoProperties 直绑 travel.geo.city-suffixes——原挂 city-catalog 层下是死键（上下文加载实证）
+    city-suffixes: [特别行政区, 自治州, 自治县, 地区, 矿区, 林区, 市, 盟, 县, 区, 旗, 省]
     city-catalog:
       enabled: true
   eventbus:
@@ -341,7 +345,7 @@ travel:
     forecast-base-url: https://api.open-meteo.com/v1   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
     forecast-cache-ttl-hours: 24   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
     geocode-cache-ttl-days: 30   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
-    geocoding-base-url: https://geocoding-api.open-meteo.com   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
+    geocoding-base-url: https://geocoding-api.open-meteo.com/v1   # CY-E6 op c3：补 /v1（与线上现值一致；代码有补后缀容错）   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
     max-qps: 1   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
     timeout-ms: 8000   # CX-E1 下沉（值=Nacos 现值 2026-12-03）
   profile:
@@ -385,6 +389,11 @@ travel:
     attractions-bucket: attractions
     avatars-bucket: avatars
 # ============ Actuator ============
+  ui:
+    copy:   # CY-E3 op b1：首页示例问句与占位符后端下发（原写死在前端代码里，含城市名）
+      suggested-prompts: ["帮我规划成都 3 日游，预算 3000 元", "厦门亲子 4 日游，喜欢海边", "北京文化景点两日游", "杭州美食一日游"]
+      search-placeholder: "搜索景点，如：北京 文化景点"
+      destination-placeholder: "如：成都"
 management:
   endpoints:
     web:
@@ -450,7 +459,7 @@ agentic:
       - budget_estimation
   # CR-C1 + CW 审计修复（V5）：补齐点分基线键，避免框架空默认后 prod 形态丧失基线校验
   common:
-    prod-required-keys: MYSQL_HOST,REDIS_HOST,ES_HOST,MYSQL_USER,MINIO_ACCESS_KEY,MINIO_SECRET_KEY
+    prod-required-keys: MYSQL_HOST,REDIS_HOST,ES_HOST,MYSQL_USER,MINIO_ACCESS_KEY,MINIO_SECRET_KEY,MIDDLEWARE_HOST   # CY-E6 op c5：+MIDDLEWARE_HOST（MinIO 等端点的主机键）
     prod-required:
       base: NACOS_ADDR,TRAVEL_INTERNAL_TOKEN
       dev-defaults: localhost,127.0.0.1,root,minioadmin   # CX 维护窗修正（L0-08 实弹）：MinIO 出厂密钥（access key 与 secret key 同值）此前不在表里，enforce 下可过闸

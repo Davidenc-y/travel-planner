@@ -121,7 +121,6 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     /** CJ-A5：hyde 掩蔽一次性告警标记（静态 final 键控=JVM 级单次；包内可见=单测复位观测面）。
      *  CJ-gateA/E-145：hyde 门控镜像 @Value 字段删——改经 hydeQueryRewriter.isHydeEnabled()
      *  读键（键属主在 E-145 九文件白名单内；策略侧镜像=白名单外 FAIL 实锚）。 */
-    static final AtomicBoolean HYDE_MASKED_WARNED = new AtomicBoolean(false);
     /** S-B2/B-2a（L1c）：对冲单飞注册表（optional 注入，bean 缺省=关闭态零变更，构造签名零变更——MR-D2 先例；BN-1 定界实例=RetrievedSearchDoc，BL-5b Coalescer 同款） */
     private HedgeInFlightRegistry<RetrievedSearchDoc> hedgeRegistry;
     /** S-B2：hedge-enabled 默认 false=关闭态逐字节等价（E-33） */
@@ -518,8 +517,11 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                 spanCollector.end(bm25Span, bm25Results.isEmpty() ? "empty" : "ok", Map.of("count", bm25Results.size()));
             }
             if (knnSpan != null) {
-                spanCollector.end(knnSpan, knnResults.isEmpty() ? "empty" : "ok",
-                        Map.of("count", knnResults.size(), "expanded", llmQueryExpander != null));
+                // CY-D4 op3（N-5）：有失败即 failed（不再把失败路标成 empty/ok）
+                spanCollector.end(knnSpan, knnFailure.get() != null ? "failed" : knnResults.isEmpty() ? "empty" : "ok",
+                        Map.of("count", knnResults.size(), "expanded", llmQueryExpander != null,
+                                "knnError", knnFailure.get() == null ? ""
+                                        : knnFailure.get().getClass().getSimpleName()));
             }
             if (bm25Failure.get() != null && knnFailure.get() != null) {
                 // E-58：两路全败→抛原首异常（bm25=首路；单路失败已按空融合不抛）
@@ -528,6 +530,12 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
                     throw ex;
                 }
                 throw new IllegalStateException(first);
+            }
+            // CY-D4 op3（N-5）：knn 路失败且两路皆空——上游非 200/异常应答体按"检索失败"上抛
+            // （聊天侧既有 knowledge 不可用分支承接），不再标成 knowledge_empty
+            if (knnResults.isEmpty() && bm25Results.isEmpty() && knnFailure.get() != null) {
+                throw new IllegalStateException(
+                        "retrieval legs failed: " + knnFailure.get().getClass().getSimpleName());
             }
             fused = RRFusion.fuse(bm25Results, knnResults, poolSize);
         }
@@ -673,16 +681,7 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
     }
 
     /**
-     * CJ-A5：hyde 掩蔽互斥告警（一次性）。hyde.enabled=true 而 LlmQueryExpander 在场时，
-     * knnMultiQuery 仅在 variants 空时兜底走 hyde——掩蔽态下 hyde 永不执行。A/B 实测 FAIL
-     * 维持 llm-expand（CI 审计段）；如需 hyde：置 llm-expand.enabled=false 并重启。
-     * E-158：agentic.rag.query.hyde.enabled 的 Nacos 运行面核对归审计段，本告警零配置动作。
-     */
-    void warnHydeMaskedOnce() {
-        if (!HYDE_MASKED_WARNED.compareAndSet(false, true)) {
-            return;
-        }
-        log.warn("[HybridRagStrategy] agentic.rag.query.hyde.enabled=true 但 LlmQueryExpander 在场，"
+       log.warn("[HybridRagStrategy] agentic.rag.query.hyde.enabled=true 但 LlmQueryExpander 在场，"
                 + "hyde 永不执行（A/B 实测 FAIL 维持 llm-expand；如需 hyde：置 llm-expand.enabled=false 并重启）");
     }
 
@@ -690,6 +689,16 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
      * MR-D2：LLM 多 Query 路——变体各自向量检索，RRFusion 级联合并去重（复用 G11）；
      * 变体数由扩展器决定（fail-open 单变体=退化为单路）。
      */
+    /**
+     * HyDE 兜底文本：领域门控放行才取 HyDE 文本，否则回原问句。
+     * 审计补全（CY-F1）：三处 expander 缺席/变体为空的兜底分支原先直通 HyDE、绕过了门控——
+     * 实体查询（问地址/开放时间）在任何装配形态下都不该被改写成假设性描述。
+     */
+    private String hydeTextOrRaw(QueryIntent intent) {
+        return hydeQueryRewriter.shouldRun(intent)
+                ? hydeQueryRewriter.vectorQueryText(intent) : intent.rawQuery();
+    }
+
     private List<RRFusion.ScoredItem> knnMultiQuery(QueryIntent intent, int poolSize,
             com.travel.knowledge.rag.support.ConstraintRequestParams constraint) {
         // CK-C3（G-23）：四值单选分派——llm-expand=现行为（variants 路径逐字保留）；
@@ -702,37 +711,46 @@ public class HybridRagStrategy extends com.agentic.framework.rag.strategy.Abstra
             return knnSearch(intent, intent.rawQuery(), poolSize, constraint);
         }
         if ("hyde".equals(m)) {
+            // CY-F1：领域门控——shouldRun 不过=回原问句检索（实体查询不上 HyDE）
+            if (!hydeQueryRewriter.shouldRun(intent)) {
+                return knnSearch(intent, intent.rawQuery(), poolSize, constraint);
+            }
             return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
         }
         if ("both".equals(m) && llmQueryExpander == null) {
             // both=expand 后 hyde 兜底；expander 缺席=hyde 直通（现 llm-expand 缺省态同构）
-            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
+            return knnSearch(intent, hydeTextOrRaw(intent), poolSize, constraint);
         }
         if (llmQueryExpander == null) {
             // llm-expand 缺省态（bean 仍注册但分派面不在=旧装配门语义镜像）：hyde 兜底
-            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
+            return knnSearch(intent, hydeTextOrRaw(intent), poolSize, constraint);
         }
         // S-B5b：LLM 多路扩展段 span
         SpanCollector.Span expandSpan = spanCollector.start("expand", "expand");
         List<String> variants = llmQueryExpander.variantsOf(intent);
         // CV-E3（op2）：both 修正——expander 在场时 KNN 文本=LLM 变体 ∪ HyDE 文本
         //（此前 HyDE 在 both+expander 态永不执行=both 等价 llm-expand）
-        if ("both".equals(m) && variants != null && !variants.isEmpty()) {
-            String hydeText = hydeQueryRewriter.vectorQueryText(intent);
-            if (hydeText != null && !hydeText.isBlank()
-                    && !variants.stream().anyMatch(v -> v.trim().equals(hydeText.trim()))) {
-                List<String> union = new ArrayList<>(variants);
-                union.add(hydeText);
-                variants = union;
-                log.info("[HybridRAG] both 模式：HyDE 文本并入变体（共 {} 条）", union.size());
+        // CY-F1：门控过后取多假设段逐段并入（去重）；门控不过=不并入（仅 LLM 变体）
+        if ("both".equals(m) && variants != null && !variants.isEmpty() && hydeQueryRewriter.shouldRun(intent)) {
+            List<String> union = new ArrayList<>(variants);
+            for (String hydeText : hydeQueryRewriter.assumptionTexts(intent)) {
+                if (hydeText == null || hydeText.isBlank()) {
+                    continue;
+                }
+                boolean dup = union.stream().anyMatch(v -> v.trim().equals(hydeText.trim()));
+                if (!dup) {
+                    union.add(hydeText);
+                }
             }
+            variants = union;
+            log.info("[HybridRAG] both 模式：HyDE 多假设并入变体（共 {} 条）", union.size());
         }
         if (expandSpan != null) {
             spanCollector.end(expandSpan, variants == null || variants.isEmpty() ? "empty" : "ok",
                     Map.of("variants", variants == null ? 0 : variants.size()));
         }
         if (variants == null || variants.isEmpty()) {
-            return knnSearch(intent, hydeQueryRewriter.vectorQueryText(intent), poolSize, constraint);
+            return knnSearch(intent, hydeTextOrRaw(intent), poolSize, constraint);
         }
         List<RRFusion.ScoredItem> acc = knnSearch(intent, variants.get(0), poolSize, constraint);
         for (int i = 1; i < variants.size(); i++) {

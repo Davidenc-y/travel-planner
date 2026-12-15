@@ -72,12 +72,119 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         this.failureNoteEnabled = v;
     }
 
+    /** CY-A5a：候选条数帽（travel.rag.candidates-top-k-cap，默认 50>10=既有调用零影响；
+     *  @Value 字段带初始化值=直构测试拿到的就是缺省；包级 setter=单测直设面，E-189 断言随 b 切片测试交付）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.candidates-top-k-cap:50}")
+    private int topKCap = 50;
+
+    void setTopKCap(int v) {
+        this.topKCap = v;
+    }
+
+    /** CY-A5b：城市级确定性候选开关（travel.rag.city-candidates.enabled，默认 true；false=旧行为）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.city-candidates.enabled:true}")
+    private boolean cityCandidatesEnabled = true;
+
+    /** CY-A5b：城市级候选条数（travel.rag.city-candidates.top-n，默认 20；运行时帽=再 min 20）。 */
+    @org.springframework.beans.factory.annotation.Value("${travel.rag.city-candidates.top-n:20}")
+    private int cityCandidatesTopN = 20;
+
+    void setCityCandidatesEnabled(boolean v) {
+        this.cityCandidatesEnabled = v;
+    }
+
+    void setCityCandidatesTopN(int v) {
+        this.cityCandidatesTopN = v;
+    }
+
     /**
      * 检索候选景点并返回紧凑 JSON 数组（结构化事实卡片）；
      * 失败/空返回 "[]"，不阻断流程。
      */
     public String retrieveCandidates(String query, int topK) {
-        return retrieveCandidatesWithConstraints(query, topK, null);
+        return retrieveCandidates(query, topK, false);
+    }
+
+    /** CY-A5b：探索面三参——exploratory=false=旧行为逐字。 */
+    @Override
+    public String retrieveCandidates(String query, int topK, boolean exploratory) {
+        return retrieveCandidatesInternal(query, topK, null, exploratory);
+    }
+
+    /** CY-A5b：城市级确定性候选并入（纯函数便于单测，包级=测试取用面）——结构化卡在前、
+     *  按类型轮流取（CULTURE、NATURE、其余，各桶内保序=评分降序到达序），最多 limit-2 张；
+     *  再补语义检索结果里 docId 未出现的卡补到 limit。空 SQL 结果=原样返回语义卡。 */
+    java.util.List<java.util.Map<String, Object>> mergeCityCandidates(
+            List<Map<String, Object>> semantic, List<Map<String, Object>> cityCards, int limit) {
+        List<Map<String, Object>> semanticSafe = semantic == null ? List.of() : semantic;
+        if (cityCards == null || cityCards.isEmpty()) {
+            return semanticSafe;
+        }
+        int sqlQuota = Math.max(0, limit - 2);
+        Map<String, List<Map<String, Object>>> buckets = new LinkedHashMap<>();
+        for (Map<String, Object> card : cityCards) {
+            String t = String.valueOf(card.get("type"));
+            String bucket = "CULTURE".equals(t) ? "CULTURE" : "NATURE".equals(t) ? "NATURE" : "OTHER";
+            buckets.computeIfAbsent(bucket, k -> new ArrayList<>()).add(card);
+        }
+        List<Map<String, Object>> culture = buckets.getOrDefault("CULTURE", new ArrayList<>());
+        List<Map<String, Object>> nature = buckets.getOrDefault("NATURE", new ArrayList<>());
+        List<Map<String, Object>> other = buckets.getOrDefault("OTHER", new ArrayList<>());
+        List<Map<String, Object>> rotated = new ArrayList<>();
+        java.util.Set<Object> seen = new java.util.LinkedHashSet<>();
+        int maxLen = Math.max(culture.size(), Math.max(nature.size(), other.size()));
+        for (int i = 0; i < maxLen && rotated.size() < sqlQuota; i++) {
+            if (i < culture.size() && rotated.size() < sqlQuota) {
+                rotated.add(culture.get(i));
+                seen.add(culture.get(i).get("docId"));
+            }
+            if (i < nature.size() && rotated.size() < sqlQuota) {
+                rotated.add(nature.get(i));
+                seen.add(nature.get(i).get("docId"));
+            }
+            if (i < other.size() && rotated.size() < sqlQuota) {
+                rotated.add(other.get(i));
+                seen.add(other.get(i).get("docId"));
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>(rotated);
+        for (Map<String, Object> s : semanticSafe) {
+            if (out.size() >= limit) {
+                break;
+            }
+            if (seen.add(s.get("docId"))) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** CY-A5b：SQL 行 → 候选卡（与候选卡片同键名；description 消毒后截 80 字）。 */
+    private Map<String, Object> cityCard(Map<String, Object> row) {
+        Map<String, Object> c = new LinkedHashMap<>();
+        c.put("docId", row.get("id"));
+        String name = row.get("name") == null ? "" : String.valueOf(row.get("name"));
+        c.put("name", contentSanitizer == null ? name : contentSanitizer.sanitize(name));
+        putIfNotNull(c, "city", row.get("city"));
+        putIfNotNull(c, "district", sanitizedText(row.get("district"))); // CY-F3 G-1
+        putIfNotNull(c, "type", row.get("type"));
+        // 审计修复：CY-F3 消毒三个自由文本字段时把评分写入一并删掉了（方案 G-1 只动三字段）——
+        // 城市级候选卡缺评分，模型对这批候选无法按评分取舍；恢复（0=缺失语义不注入，与另两个卡片构造同口径）
+        if (row.get("rating") instanceof Number n && n.doubleValue() > 0) {
+            c.put("rating", row.get("rating"));
+        }
+        if (Boolean.TRUE.equals(row.get("freeEntry"))) {
+            c.put("ticketPrice", 0);
+        } else if (row.get("ticketPrice") instanceof Number p && p.doubleValue() > 0) {
+            c.put("ticketPrice", row.get("ticketPrice"));
+        }
+        putIfNotNull(c, "openHours", sanitizedText(row.get("openHours"))); // CY-F3 G-1
+        putIfNotNull(c, "recommendedDuration", sanitizedText(row.get("recommendedDuration"))); // CY-F3 G-1
+        c.put("dataSource", "structquery");
+        String desc = row.get("description") == null ? "" : String.valueOf(row.get("description"));
+        desc = contentSanitizer == null ? desc : contentSanitizer.sanitize(desc);
+        c.put("description", desc.length() > 80 ? desc.substring(0, 80) + "…" : desc);
+        return c;
     }
 
     /** CW-C1：enforce 意图门开关（true=仅约束请求触发 enforceProbe；false=旧行为）。 */
@@ -95,6 +202,13 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
     @Override
     public String retrieveCandidatesWithConstraints(String query, int topK,
                                                     com.travel.domain.constraint.ConstraintSpec spec) {
+        return retrieveCandidatesInternal(query, topK, spec, false);
+    }
+
+    /** CY-A5b：内部主实现（exploratory 仅影响城市级候选并入面）。 */
+    private String retrieveCandidatesInternal(String query, int topK,
+                                              com.travel.domain.constraint.ConstraintSpec spec,
+                                              boolean exploratory) {
         try {
             // CV-C9b：enforce 面头插（mode=off/shadow=零行为走原链；enforce+OK 列表=跳过
             // rag/search 直用 SQL 回补结果；OK 聚合=事实段 JSON+routeHint=DIRECT〔trace 列〕；
@@ -146,6 +260,7 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                                 body.put("entity", "attraction");
                                 body.put("spec", d.spec());
                                 body.put("userId", uid != null ? uid : "anonymous");
+                                body.put("requestId", rid); // CY-C3：审计主体面透传（rid 作用域已声明）
                                 var execResp = directKnowledgeClient.structQueryExecute(body);
                                 if (execResp != null && execResp.getCode() == 200 && execResp.getData() != null
                                         && "OK".equals(execResp.getData().get("status"))) {
@@ -193,14 +308,58 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             // null 参数 Feign 不发 query=服务端缺省零行为）
             var resp = (spec != null && spec.present())
                     ? knowledgeClient.searchWithConstraints("auto", query,
-                            Math.max(1, Math.min(topK, 10)),
+                            Math.max(1, Math.min(topK, topKCap)),
                             spec.ticketPriceMax() == null ? null : spec.ticketPriceMax().toPlainString(),
                             spec.ratingMin() == null ? null : spec.ratingMin().toPlainString(),
                             spec.openHoursAfter(), spec.openHoursBefore(),
                             spec.topN() == null ? null : String.valueOf(spec.topN()),
                             spec.sortBy(),
                             spec.freeOnly()) // CO-D1：传输落点接通（supersede CN-D1b QU 面承接裁定）
-                    : knowledgeClient.search("auto", query, Math.max(1, Math.min(topK, 10)));
+                    : knowledgeClient.search("auto", query, Math.max(1, Math.min(topK, topKCap)));
+            // CY-A5b：城市级确定性候选（探索面才取；结构化端点任何异常/非 OK=sqlCards 空=零行为变化）
+            java.util.List<java.util.Map<String, Object>> sqlCards = new ArrayList<>();
+            if (exploratory && cityCandidatesEnabled && spec == null && directKnowledgeClient != null) {
+                String routedCity = com.travel.domain.agent.support.DestinationContext.routed();
+                if (routedCity != null && !routedCity.isBlank()) {
+                    try {
+                        String uid = "anonymous";
+                        String rid = null;
+                        if (com.agentic.framework.trace.core.TraceContext.active()) {
+                            var h = com.agentic.framework.trace.core.TraceContext.current();
+                            uid = h.trace.getUserId() == null ? "anonymous" : String.valueOf(h.trace.getUserId());
+                            rid = h.requestId;
+                        }
+                        Map<String, Object> specBody = new LinkedHashMap<>();
+                        Map<String, Object> inner = new LinkedHashMap<>();
+                        Map<String, Object> predicate = new LinkedHashMap<>();
+                        predicate.put("field", "city");
+                        predicate.put("op", "EQ");
+                        predicate.put("value", routedCity);
+                        inner.put("predicates", List.of(predicate));
+                        inner.put("topN", Math.min(cityCandidatesTopN, 20));
+                        inner.put("sortBy", "rating");
+                        inner.put("sortDesc", true);
+                        specBody.put("entity", "attraction");
+                        specBody.put("userId", uid);
+                        specBody.put("requestId", rid);
+                        specBody.put("spec", inner);
+                        var cityResp = directKnowledgeClient.structQueryExecute(specBody);
+                        if (cityResp != null && cityResp.getCode() == 200 && cityResp.getData() != null
+                                && "OK".equals(cityResp.getData().get("status"))
+                                && cityResp.getData().get("rows") instanceof List<?> rows) {
+                            for (Object row : rows) {
+                                if (row instanceof Map<?, ?> m) {
+                                    @SuppressWarnings("unchecked")
+                                    Map<String, Object> r = (Map<String, Object>) m;
+                                    sqlCards.add(cityCard(r));
+                                }
+                            }
+                        }
+                    } catch (Exception cityEx) {
+                        log.warn("[CityCandidates] 城市级结构化取数失败（零行为回退）: {}", cityEx.getMessage());
+                    }
+                }
+            }
             if (resp == null || resp.getData() == null || resp.getData().isEmpty()) {
                 if (fallbackReplace != null) {
                     log.info("[StructQueryGate] filter_then_rank_empty（既有链无候选）→ 回退 REPLACE");
@@ -263,10 +422,10 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 // 搁置=P0⑩ 锚点冲突：SearchResultDTO 19 键无 address（编译不可达）+索引侧恒 null
                 // （AttractionEnricher:30 javadoc；方案引 SearchResult:44-45 实为 district 注记），
                 // 真注入需 DTO 第 20 键+knowledge 富化链=跨模块契约变更，移交审计裁决（状态文件搁置区）。
-                putIfNotNull(c, "district", item.district());
+                putIfNotNull(c, "district", sanitizedText(item.district())); // CY-F3 G-1
                 putIfNotNull(c, "type", item.type());
-                putIfNotNull(c, "openHours", item.openHours());
-                putIfNotNull(c, "recommendedDuration", item.recommendedDuration());
+                putIfNotNull(c, "openHours", sanitizedText(item.openHours())); // CY-F3 G-1
+                putIfNotNull(c, "recommendedDuration", sanitizedText(item.recommendedDuration())); // CY-F3 G-1
                 // CS-B1（E-186）：0 值=W-1 缺失语义，不注入候选卡片（评测判分 0=不可见口径对齐）
                 putIfPositive(c, "rating", item.rating());
                 putIfNotNull(c, "dataSource", item.dataSource());
@@ -288,6 +447,8 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
                 }
                 compact.add(c);
             }
+            // CY-A5b：城市级确定性候选并入（结构化在前、类型轮换、语义补位到 limit）
+            compact = mergeCityCandidates(compact, sqlCards, Math.max(1, Math.min(topK, topKCap)));
             if (hardFilterIds != null && hardFilterKept[0] == 0 && fallbackReplace != null) {
                 log.info("[StructQueryGate] filter_then_rank_empty（交集为空）→ 回退 REPLACE");
                 return renderEnforced(fallbackReplace);
@@ -393,10 +554,10 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
             putIfNotNull(card, "docId", row.get("id"));
             putIfNotNull(card, "name", row.get("name"));
             putIfNotNull(card, "city", row.get("city"));
-            putIfNotNull(card, "district", row.get("district"));
+            putIfNotNull(card, "district", sanitizedText(row.get("district"))); // CY-F3 G-1
             putIfNotNull(card, "type", row.get("type"));
-            putIfNotNull(card, "openHours", row.get("openHours"));
-            putIfNotNull(card, "recommendedDuration", row.get("recommendedDuration"));
+            putIfNotNull(card, "openHours", sanitizedText(row.get("openHours"))); // CY-F3 G-1
+            putIfNotNull(card, "recommendedDuration", sanitizedText(row.get("recommendedDuration"))); // CY-F3 G-1
             // CS-B1（E-186）同口径：0 值=缺失不注入；freeEntry=true 显式计 0 元
             if (Boolean.TRUE.equals(row.get("freeEntry"))) {
                 card.put("ticketPrice", 0);
@@ -476,6 +637,15 @@ public class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalService 
         if (value != null) {
             c.put(key, value);
         }
+    }
+
+    /** CY-F3 G-1：自由文本字段消毒包装（null 直通；端口缺位=原样=旧行为——非 Spring 直构单测零影响）。 */
+    private Object sanitizedText(Object v) {
+        if (v == null) {
+            return null;
+        }
+        String s = String.valueOf(v);
+        return contentSanitizer == null ? s : contentSanitizer.sanitize(s);
     }
 
     /** CX-C7b：聚合意图触发判定——词表键 travel.structquery.enforce.aggregate-trigger-words（缺省空=不放宽）；

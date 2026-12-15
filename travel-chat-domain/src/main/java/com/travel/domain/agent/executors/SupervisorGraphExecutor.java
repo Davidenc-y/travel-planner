@@ -131,6 +131,19 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** BZ-1：确定性尾链单元（route→budget 顺序直调；闸门开且预执行产出一键以上时接管图内路由）。 */
     private volatile List<com.agentic.framework.workflow.supervisor.ParallelPreExecutor.Unit> sequentialTailUnits = List.of();
 
+    /** CY-F3 G-7：用户输入围栏开关（缺省 true=safe-by-default，与 TravelSupervisorAgent 缺省一致）。 */
+    private boolean userFenceEnabled = true;
+
+    /** CY-F3 G-7：围栏开关 setter（回滚面=false=原文直传=改动前行为）。 */
+    public void setUserFenceEnabled(boolean userFenceEnabled) {
+        this.userFenceEnabled = userFenceEnabled;
+    }
+
+    /** CY-F3 G-7：入口围栏包装（厂商回退/厂商整图/并行预执行三入口；启发式判定仍用原文）。 */
+    private String fencedInput(String s) {
+        return userFenceEnabled ? com.agentic.framework.core.content.UserFence.wrap(true, s) : s;
+    }
+
     public SupervisorGraphExecutor(TokenUsageInterceptor tokenUsageInterceptor,
                             CircuitBreaker.Registry circuitBreakerRegistry,
                             PromptTemplates promptTemplates,
@@ -312,6 +325,11 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 if (retryDestination != null && !retryDestination.isBlank()) {
                     retryBuilder.addMetadata(com.travel.domain.agent.support.DestinationContext.DESTINATION_METADATA_KEY,
                             retryDestination);
+                }
+                // CY-D7 op2：retry 链路由载体补全（提交线程已捕获的 model 非空时透传）
+                if (model != null && !model.isBlank()) {
+                    retryBuilder.addMetadata(
+                            com.agentic.framework.workflow.supervisor.ModelRouteInterceptor.modelKey(), model);
                 }
                 try {
                     CompletableFuture<Optional<OverAllState>> retryFuture = LlmCallRunner.supplyWithTimeout(
@@ -498,7 +516,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                     && !planningHeuristics.isRecallQuery(userInput)) {
                 return invokeParallel(supervisor, userInput, config, deadlineMs, cancel, sink, scope);
             }
-            return supervisor.invoke(userInput, config);
+            // CY-F3 G-7：入口围栏（厂商回退路径——指令里的 {input} 是字面量，围栏必须在输入上）
+            return supervisor.invoke(fencedInput(userInput), config);
         } catch (Exception e) {
             // CW-A4：中断信号原样上抛（原无条件包成 RuntimeException → 流式守卫 instanceof 恒假=死分支，
             // 中断回合回退 vendor Flux 继续烧预算）
@@ -693,6 +712,12 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                         truncateForLog(outputs.get("preference")),
                         truncateForLog(outputs.get("budgetEstimate")));
             }
+            // CY-D6 op b：预算超支判定观测（该线程无 TraceContext 则不写，不额外传播）
+            if (com.agentic.framework.trace.core.TraceContext.active()) {
+                com.agentic.framework.trace.core.TraceContext.current().attribute("budget.overrun",
+                        overrunState == BUDGET_RETRY_TRIGGERED ? "TRIGGERED"
+                                : overrunState == BUDGET_RETRY_PASS ? "PASS" : "SKIP");
+            }
             if (overrunState == BUDGET_RETRY_TRIGGERED) {
                 double total = numericField(outputs.get("budgetEstimate"), "totalCost");
                 double budget = numericField(outputs.get("preference"), "budget");
@@ -728,7 +753,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                 }
                 }
             }
-            OverAllState state = buildParallelInitialState(userInput);
+            OverAllState state = buildParallelInitialState(fencedInput(userInput)); // CY-F3 G-7：并行预执行入口围栏
             state.updateState(outputs);
             log.info("[ParallelPipeline] deterministic four-node complete: keys={}", outputs.keySet());
             return Optional.of(state);
@@ -788,6 +813,9 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         if ("attractions".equals(outputKey) && !isNonEmptyJsonArray(text)) {
             return false;
         }
+        if ("preference".equals(outputKey) && !isJsonObject(text)) {
+            return false;
+        }
         if ("budgetEstimate".equals(outputKey) && !isJsonWithoutErrorKey(text)) {
             return false;
         }
@@ -817,6 +845,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         }
     }
 
+    static boolean isJsonObject(String text) { return com.agentic.framework.core.content.StructuredOutputExtractor.extract(text).kind() == com.agentic.framework.core.content.StructuredOutputExtractor.Kind.OBJECT; }
+
     /** CM-A4：阶段边界取消检查（cancel-on-interrupt 键控；键 false=零行为=旧路径逐字节等价）。
      *  令牌经 invokeSupervisorSafely/invokeParallel 直传入参持有=不再依赖登记表 key 回查
      *  （消除协调器 finally 移除登记后的失效窗）。 */
@@ -830,7 +860,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     /** BZ-1：vendor 整图直调（预执行不可行时的完全回退=BY-2a3 原路径）。 */
     private Optional<OverAllState> invokeVendorGraph(
             SupervisorAgent supervisor, String userInput, RunnableConfig config) throws Exception {
-        OverAllState state = buildParallelInitialState(userInput);
+        OverAllState state = buildParallelInitialState(fencedInput(userInput)); // CY-F3 G-7：厂商整图入口围栏
         RunnableConfig.Builder builder = config == null
                 ? RunnableConfig.builder()
                 : RunnableConfig.builder(config);
@@ -859,9 +889,6 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
     public static String escapeSectionBody(String text) {
         return text.replace("<section", "&lt;section");
     }
-
-    /** BZ-2c（R1-1 ⑤ 移植 planning TravelWorkflowBuilder BUDGET_OVERRUN_RATIO）：超支判定比值。 */
-    private static final double BUDGET_OVERRUN_RATIO = 1.2;
 
     /** BZ-2c（R11-2）：重试判定三态——1=超支触发 / 0=未超支直通 / -1=解析失败或预算缺失跳过。 */
     public static final int BUDGET_RETRY_TRIGGERED = 1;
@@ -916,7 +943,7 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
         if (total < 0 || budget < 0) {
             return BUDGET_RETRY_SKIP;
         }
-        return (total > BUDGET_OVERRUN_RATIO * budget && budget > 0)
+        return (total > com.travel.common.constant.BudgetPolicy.OVERRUN_RATIO * budget && budget > 0)
                 ? BUDGET_RETRY_TRIGGERED : BUDGET_RETRY_PASS;
     }
 

@@ -292,7 +292,7 @@ function ChatContent() {
   // M23（E1/E2）：会话锚定（per-turn truth 随消息发送；服务端存储仅恢复用）
   const anchor = useSessionAnchor(currentSessionId);
   const [anchorPanelOpen, setAnchorPanelOpen] = useState(false);
-  const [pendingSuggestion, setPendingSuggestion] = useState<{ itineraryId: number; title: string } | null>(null);
+  // CY-E4 op a1：pendingSuggestion 状态已删（后端 suggestion 载荷退役）
   const [conflictNotice, setConflictNotice] = useState<{ preferredDestination: string; anchoredDestination: string; source?: string } | null>(null);
   const anchorState = anchor.stateOf(currentSessionId);
 
@@ -434,9 +434,6 @@ function ChatContent() {
         preference.mergeTags(currentSessionId,
           (prev) => mergePreferenceSync(prev, { ...(away.preferenceSync ?? {}), anchorCleared: away.anchorCleared }));
       }
-      if (away.suggestion?.type === 'ANCHOR_NEW_ITINERARY') {
-        setPendingSuggestion({ itineraryId: away.suggestion.itineraryId, title: away.suggestion.title });
-      }
       if (away.preferenceConflict) {
         setConflictNotice(away.preferenceConflict);
       }
@@ -471,9 +468,6 @@ function ChatContent() {
           if (away.preferenceSync || away.anchorCleared) {
             // M28-17 + CW-F6：透传 anchorCleared
             preference.mergeTags(sid, (prev) => mergePreferenceSync(prev, { ...(away.preferenceSync ?? {}), anchorCleared: away.anchorCleared }));
-          }
-          if (away.suggestion?.type === 'ANCHOR_NEW_ITINERARY') {
-            setPendingSuggestion({ itineraryId: away.suggestion.itineraryId, title: away.suggestion.title });
           }
           if (away.preferenceConflict) {
             setConflictNotice(away.preferenceConflict);
@@ -767,13 +761,6 @@ function ChatContent() {
       const streamed = await chatStream.sendStreamWithRetry(
         sid!, text, clientMessageId, modelPref.model, effectiveAnchorIds,
         Object.keys(cleanedPrefs).length > 0 ? cleanedPrefs : undefined);
-      // M23（P-D）：AI 生成新规划且会话无可选规划 → 询问是否加入（done.suggestion）
-      if (streamed.suggestion && streamed.suggestion.type === 'ANCHOR_NEW_ITINERARY') {
-        setPendingSuggestion({
-          itineraryId: streamed.suggestion.itineraryId,
-          title: streamed.suggestion.title,
-        });
-      }
       // M28-4/M28-13/M28-16：新会话首条消息成功——草稿偏好迁移到真实 sid（仅当
       // 草稿非空）；预选锚定已随后端消息携带持久化（ChatService replaceAnchors）
       if (hadNoSession) {
@@ -1243,30 +1230,6 @@ function ChatContent() {
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setConflictNotice(null)}>
               保留锚定
-            </Button>
-          </div>
-        )}
-        {/* M23（P-D）：锚定询问确认卡片（确定性 done.suggestion，非 LLM 问句） */}
-        {pendingSuggestion && (
-          <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg border border-brand/40 bg-brand/5 px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 truncate">
-              是否将「{pendingSuggestion.title}」加入本会话作为基准规划？
-            </span>
-            <Button
-              size="sm"
-              onClick={() => {
-                if (currentSessionId) {
-                  void anchor
-                    .toggle(currentSessionId, pendingSuggestion.itineraryId)
-                    .then(() => anchor.load(currentSessionId));
-                }
-                setPendingSuggestion(null);
-              }}
-            >
-              加入
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setPendingSuggestion(null)}>
-              暂不
             </Button>
           </div>
         )}

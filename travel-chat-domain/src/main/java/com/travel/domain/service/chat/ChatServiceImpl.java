@@ -76,9 +76,7 @@ public class ChatServiceImpl implements ChatService {
                                      String source) {
     }
 
-    /** M23（P-D）：done.suggestion 载荷（null=done.data 不追加该键，旧契约字节不变）。 */
-    public record AnchorSuggestion(String type, Long itineraryId, String title) {
-    }
+    // CY-E4 op a1：锚定询问卡 record 已删（兼容死分支清理，前端渲染分支同批删）
 
     // CV 审计（R-4 余面②）：构造注入的 final 协作件按域归组为三个嵌套协作对象（pipeline/session/insight）；
     // 字段声明与原注释整体迁入各类；显式构造器与 Lombok @RequiredArgsConstructor 生成的逐位相同（25 参、声明序）
@@ -149,18 +147,13 @@ public class ChatServiceImpl implements ChatService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProfileCollector profileCollector;
 
+    /** CY-F3 G-6：会话标题消毒端口（optional 注入；null=原样=旧行为——直构单测零影响）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.agentic.framework.core.content.ContentSanitizerPort contentSanitizer;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setProfileCollector(ProfileCollector profileCollector) {
         this.profileCollector = profileCollector;
-    }
-
-    /** AB-5c：测试直连兼容面（AC-3a 起委托 ProfileCollector；缺省懒建仅测试路径触达，生产走 Spring 注入）。 */
-    void setProfileSlotCollector(boolean enabled,
-                                 com.travel.memory.longterm.ProfileSlotPort port) {
-        if (profileCollector == null) {
-            profileCollector = new ProfileCollector();
-        }
-        profileCollector.setProfileSlotCollector(enabled, port);
     }
 
     /**
@@ -168,7 +161,10 @@ public class ChatServiceImpl implements ChatService {
      * <p>Z-4b：方法体迁出至 {@link ChatSessionQueryService}（公共 API 签名零变）。</p>
      */
     public String createSession(Long userId, String title) {
-        return session.chatSessionQueryService.createSession(userId, title);
+        // CY-F3 G-6：标题落库前消毒（端口缺位或 null 原样=旧行为）
+        String safeTitle = (contentSanitizer == null || title == null) ? title
+                : contentSanitizer.sanitize(title);
+        return session.chatSessionQueryService.createSession(userId, safeTitle);
     }
 
     /**
@@ -440,15 +436,6 @@ public class ChatServiceImpl implements ChatService {
         return false;
     }
 
-    /**
-     * M8-9h/M8-9i：识别模型额度不足异常。
-     * 实现收敛到 {@link ModelQuotaExceptionSupport}，供 ChatRoutingStep 与
-     * ChatService 共用（此处保留薄封装以兼容既有测试与调用点）。
-     */
-    static boolean isModelQuotaExceeded(Throwable e) {
-        return ModelQuotaExceptionSupport.isModelQuotaExceeded(e);
-    }
-
     /** M8-9m：统一额度失败判定（含短路场景的无 cause 40303）。 */
     static boolean isQuotaFailure(Throwable e) {
         return ModelQuotaExceptionSupport.isQuotaFailure(e);
@@ -493,7 +480,10 @@ public class ChatServiceImpl implements ChatService {
      */
     public void updateTitle(Long userId, String sessionId, String title) {
         requireOwnedSession(userId, sessionId);
-        session.chatTurnTitlePolicy.updateTitle(session.sessionStorePort, sessionId, title);
+        // CY-F3 G-6：标题落库前消毒（端口缺位或 null 原样=旧行为）
+        String safeTitle = (contentSanitizer == null || title == null) ? title
+                : contentSanitizer.sanitize(title);
+        session.chatTurnTitlePolicy.updateTitle(session.sessionStorePort, sessionId, safeTitle);
     }
 
     /** M5-1：基于首条用户消息生成会话标题（不引 LLM：短全量、长截断） */

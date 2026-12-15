@@ -13,6 +13,16 @@ import java.util.Set;
  *  八参兼容构造=既有直构零随迁）。 */
 public interface SchemaCatalog {
 
+    /** CY-C2a：目录级开关——放行全局聚合（无 groupBy 的聚合）；缺省 false=旧行为。 */
+    default boolean allowGlobalAggregate() {
+        return false;
+    }
+
+    /** CY-C2a：目录级开关——放行纯排序（无谓词无聚合只排序取 topN）；缺省 false=旧行为。 */
+    default boolean allowGlobalSort() {
+        return false;
+    }
+
     FieldSpec field(String name);
 
     /** CV-C6a：字段名枚举面（NL schema 渲染用；缺省空=无枚举能力=渲染面跳过该实体字段清单）。 */

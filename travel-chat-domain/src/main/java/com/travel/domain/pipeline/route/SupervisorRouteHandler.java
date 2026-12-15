@@ -150,6 +150,14 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
         this.ragQualityCounters = ragQualityCounters;
     }
 
+    /** CY-A4：工具检索名字台账（optional setter 注入，ragQualityCounters 同款；缺失=extraNames 仅历史行程面）。 */
+    private com.travel.domain.agent.support.ToolDocIdLedger toolDocIdLedger;
+
+    @Autowired(required = false)
+    void setToolDocIdLedger(com.travel.domain.agent.support.ToolDocIdLedger toolDocIdLedger) {
+        this.toolDocIdLedger = toolDocIdLedger;
+    }
+
     /** BW-4b：节点产物台账（optional setter 注入，ragQualityCounters 同款；缺失=门控退回旧行为） */
     @Autowired(required = false)
     void setSupervisorResultLedger(com.travel.domain.memory.SupervisorResultLedger ledger) {
@@ -378,7 +386,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
             // CW-K1：合并 answer()/answerStream() 同构后处理链至 SupervisorPostProcessor
             SupervisorPostProcessor postProcessor = new SupervisorPostProcessor(
                     groundingChecker, ragQualityCounters, itineraryConflictPort,
-                    qualityGateProperties, attractionLinkAnnotator);
+                    qualityGateProperties, attractionLinkAnnotator, toolDocIdLedger);
             SupervisorPostProcessor.PostResult post = postProcessor.process(
                     response, composed, sessionId, sessionHits, result.routePlanJson(),
                     placeholderWords(), shouldRecordRetention(intent, sessionId), cancellation, think,
@@ -459,7 +467,7 @@ public class SupervisorRouteHandler implements IntentRouteHandler {
                 // CW-K1：合并 answer()/answerStream() 同构后处理链至 SupervisorPostProcessor
                 SupervisorPostProcessor postProcessor = new SupervisorPostProcessor(
                         groundingChecker, ragQualityCounters, itineraryConflictPort,
-                        qualityGateProperties, attractionLinkAnnotator);
+                        qualityGateProperties, attractionLinkAnnotator, toolDocIdLedger);
                 SupervisorPostProcessor.PostResult post = postProcessor.process(
                         r.answer(), composed, sessionId, sessionHits, r.routePlanJson(),
                         placeholderWords(), shouldRecordRetention(intent, sessionId), cancellation, think,

@@ -91,7 +91,22 @@ public final class SupervisorResponseFormatter {
         // R9 豁免定版：travelStyle=done 载荷输出契约字段名（P0⑬/㉑ 冻结面）——命名中立化禁触
         addPreference(items, "出行风格", node.get("travelStyle"));
         addPreference(items, "特殊需求", node.get("specialNeeds"));
+        // CY-D6 op b：偏好缺省观测——兴趣与出行风格均空（写入点恒守卫）
+        if (com.agentic.framework.trace.core.TraceContext.active()
+                && isBlankPreference(node.get("interests"))
+                && isBlankPreference(node.get("travelStyle"))) {
+            com.agentic.framework.trace.core.TraceContext.current().attribute("pref.defaulted", "true");
+        }
         return items.isEmpty() ? json : String.join("；", items);
+    }
+
+    /** CY-D6 op b：偏好槽位空判定（缺省/空串/“未指定”占位均算空）。 */
+    private static boolean isBlankPreference(com.fasterxml.jackson.databind.JsonNode value) {
+        if (value == null || value.isNull()) {
+            return true;
+        }
+        String text = nodeText(value);
+        return text == null || text.isBlank() || "未指定".equals(text);
     }
 
     private static void addPreference(List<String> items, String label, JsonNode value) {

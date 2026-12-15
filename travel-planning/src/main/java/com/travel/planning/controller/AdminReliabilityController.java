@@ -128,7 +128,16 @@ public class AdminReliabilityController {
         LocalDate today = LocalDate.now();
         List<String> days = new ArrayList<>();
         Map<String, List<Long>> metrics = new LinkedHashMap<>();
-        for (String metric : List.of("abstain", "lowconf", "degraded", "hallucflag", "judgefallback", "lowconfkept")) {
+        // CY-D6 op3：孤儿指标接读——summaryvalidatefail + 守卫 WARN/DENY 类别计数
+        // （键名=RagQualityCounters.incr 实际拼法 guardwarn.<category>/guarddeny.<category>）
+        java.util.List<String> metricNames = new ArrayList<>(List.of("abstain", "lowconf", "degraded",
+                "hallucflag", "judgefallback", "lowconfkept", "summaryvalidatefail"));
+        for (com.agentic.framework.core.content.GuardCategory gc
+                : com.agentic.framework.core.content.GuardCategory.values()) {
+            metricNames.add("guardwarn." + gc.name().toLowerCase());
+            metricNames.add("guarddeny." + gc.name().toLowerCase());
+        }
+        for (String metric : metricNames) {
             metrics.put(metric, new ArrayList<>());
         }
         for (int i = 6; i >= 0; i--) {

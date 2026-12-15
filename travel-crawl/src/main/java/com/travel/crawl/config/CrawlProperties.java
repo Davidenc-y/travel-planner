@@ -58,9 +58,8 @@ public class CrawlProperties {
      *  false=新行为（仅导入失败计数，读取零副作用，默认）。 */
     private boolean deadLetterCountOnRead = false;
 
-    /** 抓取产物目录（0/1 前缀文件所在目录） */
-    /** CG-E1④：相对路径（工作目录锚定；开发机绝对路径退役——local yml 可覆盖回绝对） */
-    private String fileDir = "scripts/data/crawl";
+    /** 抓取产物目录（0/1 前缀文件所在目录）；CY-D1：yml 单源（ETL_IMPORT_BASE_DIR 环境键），空=启动即失败 */
+    private String fileDir = "";
 
     /** knowledge 导入地址（读取后调用导入+向量化） */
     private String knowledgeBaseUrl = "http://localhost:8082";
@@ -398,6 +397,9 @@ public class CrawlProperties {
 
         /** 图片下载+转存并行度（F119，默认 4，范围 1~8） */
         private int parallelism = 4;
+
+        /** CY-B4：图片下载器（jdk=JDK HttpClient 旧行为；pinned-tls=固定 IP+域名 TLS 的 HttpClient5）。 */
+        private String downloader = "jdk";
 
         /** CK-E7：DNS rebinding 固定解析（解析一次 IP→IP 直连，判连原子闭 TOCTOU 主窗；
          *  pinned 下载失败回退域名直连+WARN=BY-4d 在册残余窗；false=回现行为） */

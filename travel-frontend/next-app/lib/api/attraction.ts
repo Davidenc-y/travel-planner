@@ -14,6 +14,9 @@ export const attractionApi = {
   /** CV-G4b：景点类型标签后端下发单源（原前端 ATTRACTION_TYPE_LABELS retired） */
   attractionTypes: () =>
     planningApi.get<R<Record<string, string>>>('/api/v1/meta/attraction-types'),
+  /** CY-E3 op b2：首页示例问句与占位符后端下发单源 */
+  uiCopy: () =>
+    planningApi.get<R<{ suggestedPrompts: string[]; searchPlaceholder: string; destinationPlaceholder: string }>>('/api/v1/meta/ui-copy'),
   getById: (id: number) =>
     planningApi.get<R<import('@/types').Attraction>>(`/api/v1/attractions/${id}`),
   search: (query: string, ragType = 'hybrid', topK = 10) =>

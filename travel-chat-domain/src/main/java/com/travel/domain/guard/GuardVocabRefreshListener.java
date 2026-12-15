@@ -28,6 +28,11 @@ public class GuardVocabRefreshListener {
     /** CW-E5a + 审计修复：热更时同步刷新 GuardVariantFolder 激活链。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private java.util.List<com.agentic.framework.core.content.GuardVariantFolder> variantFolders = java.util.List.of();
+    /** CY-D5 op5：记忆消毒面热更链（optional 注入，缺位跳过） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.agentic.framework.core.content.PatternProvider patternProvider;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.travel.domain.memory.SanitizerPatternsRefresher sanitizerPatternsRefresher;
 
     public GuardVocabRefreshListener(org.springframework.core.env.Environment environment,
                                      java.util.List<com.agentic.framework.core.content.GuardRule> rules,
@@ -44,6 +49,8 @@ public class GuardVocabRefreshListener {
     }
 
     @org.springframework.context.event.EventListener
+    // CY-D5 op1：最低优先级——保证在配置重绑（ConfigurationPropertiesRebinder）之后执行
+    @org.springframework.core.annotation.Order(org.springframework.core.Ordered.LOWEST_PRECEDENCE)
     public void onChange(org.springframework.cloud.context.environment.EnvironmentChangeEvent event) {
         boolean guard = event.getKeys().stream().anyMatch(k ->
                 k.startsWith(com.agentic.framework.core.content.GuardProperties.PREFIX + ".") || k.startsWith("travel.guard."));
@@ -71,10 +78,14 @@ public class GuardVocabRefreshListener {
                         }
                     }
                 } catch (RuntimeException e) {
+                    // CY-D5 op4（L-8）：折叠链已先行换新——stageReload 失败先还原旧链再退出（零更新语义不变）
+                    GuardDomainConfig.applyVariantFolders(liveProps.getIfAvailable(), variantFolders);
                     log.warn("[GuardVocabRefresh] 两阶段构建失败，零更新保留旧面（暂存全部丢弃）rules={}",
                             rules.size(), e);
                     return;
                 }
+                // CY-D5 op4（L-8）：折叠链先行——先换折叠链再交换新词面，两侧对称
+                GuardDomainConfig.applyVariantFolders(fresh, variantFolders);
                 staged.forEach(Runnable::run); // 第二阶段：逐规则 volatile 交换（构建已全成功）
                 // CV-H8b①：守卫开关热更（四布尔直拷+输出扫描族开关；同一 try 内=词面已换后同步生效）
                 com.agentic.framework.core.content.GuardProperties live = liveProps.getIfAvailable();
@@ -90,8 +101,20 @@ public class GuardVocabRefreshListener {
                     lv.setIndirectTriggerBlock(fv.getIndirectTriggerBlock());
                     lv.setExfiltrationBlock(fv.getExfiltrationBlock());
                     lv.setFamilyPairs(fv.getFamilyPairs());
+                    // CY-D5 op2：注入词族/毒性族同步拷贝——输出面 Sanitizer 持常驻 bean 逐调用读，
+                    // 只拷开关与 vocab-families 时 prompt-injection/toxicity 词族仍用启动词表（直到重启）
+                    if (live.getPromptInjection() != null && fresh.getPromptInjection() != null) {
+                        live.getPromptInjection().setBlockKeywords(fresh.getPromptInjection().getBlockKeywords());
+                        live.getPromptInjection().setWarnKeywords(fresh.getPromptInjection().getWarnKeywords());
+                        live.getPromptInjection().setRoleLinePrefixes(fresh.getPromptInjection().getRoleLinePrefixes());
+                    }
+                    if (live.getToxicity() != null && fresh.getToxicity() != null
+                            && live.getToxicity().getFamilies() != null
+                            && fresh.getToxicity().getFamilies() != null) {
+                        live.getToxicity().getFamilies().clear();
+                        live.getToxicity().getFamilies().putAll(fresh.getToxicity().getFamilies());
+                    }
                 }
-                GuardDomainConfig.applyVariantFolders(fresh, variantFolders);
                 // CV 审计修复（H8b① 规格缺陷）：两类各读自身的构造键——
                 // obfuscation-decode 规则 ← travel.guard.obfuscation-decode.enabled，
                 // 输出扫描 Sanitizer ← travel.guard.output-scan.enabled。
@@ -108,6 +131,18 @@ public class GuardVocabRefreshListener {
                 if (sanitizerPort.getIfAvailable()
                         instanceof com.travel.domain.guard.sanitizer.VocabFamilyOutputSanitizer vfos) {
                     vfos.setEnabled(outputScan);
+                }
+                // CY-D5 op5：记忆消毒面热更——注入词族重建（fresh 词表 join 原文面）+活词面刷新（缺位跳过）
+                if (patternProvider != null && fresh.getPromptInjection() != null) {
+                    java.util.List<String> bk = fresh.getPromptInjection().getBlockKeywords();
+                    java.util.List<String> wk = fresh.getPromptInjection().getWarnKeywords();
+                    java.util.List<String> rp = fresh.getPromptInjection().getRoleLinePrefixes();
+                    patternProvider.rebuild(bk == null ? "" : String.join(",", bk),
+                            wk == null ? "" : String.join(",", wk),
+                            rp == null ? "" : String.join(",", rp));
+                }
+                if (sanitizerPatternsRefresher != null) {
+                    sanitizerPatternsRefresher.refresh();
                 }
                 log.info("[GuardVocabRefresh] guard 词表热重建完成 rules={}", rules.size());
             } catch (RuntimeException e) {

@@ -101,6 +101,13 @@ public class ItineraryGraphExecutor {
                         com.travel.domain.agent.support.DestinationContext.DESTINATION_METADATA_KEY,
                         destination);
             }
+            // CY-D7 op1：模型路由载体补全——请求级 model 经 metadata 透传（调用线程上取 current）
+            String requestModel = com.agentic.framework.core.context.ModelRoutingContext.current();
+            if (requestModel != null && !requestModel.isBlank()) {
+                configBuilder.addMetadata(
+                        com.agentic.framework.workflow.supervisor.ModelRouteInterceptor.modelKey(),
+                        requestModel);
+            }
             if (collectTokens) {
                 configBuilder.addMetadata(TokenUsageInterceptor.requestIdKey(), requestId);
                 // W-2c：行程图接入门限——PLANNING 档上限经 metadata 传给 enforceBudget

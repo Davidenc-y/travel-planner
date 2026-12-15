@@ -16,9 +16,6 @@ package com.travel.common.prompt;
  *       ContextComposer 生产</li>
  *   <li>{@link #USER_PROFILE}：ProfileContextAssembler 生产（聊天链与行程链注入）</li>
  *   <li>{@link #WEATHER_REFERENCE}：WeatherContextBuilder 生产（planning 侧）</li>
- *   <li>{@link #LEGACY_USER_ID_SUFFIX}：历史遗留防御契约（早期版本曾把
- *       {@code ", userId=N"} 拼在问题尾部，当前主链路无生产方，ArtifactSyncAdapter
- *       解析时仍防御性截取）</li>
  * </ul>
  */
 public final class Markers {

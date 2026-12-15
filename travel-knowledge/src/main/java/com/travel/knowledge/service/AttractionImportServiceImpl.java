@@ -167,8 +167,10 @@ public class AttractionImportServiceImpl implements AttractionImportService {
                 String cleanDescription = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(a.getDescription());
                 String cleanAddress = com.travel.knowledge.rag.support.WebEnrichExtractor.checkExternalText(a.getAddress());
                 // 哨兵判定：仅"非空输入→null（高危命中）"计拒入；null 输入=无表面原样透传
+                // CY-D2 op1：复制粘贴错误修正——地址哨兵应比对自己的 cleanAddress（原比对
+                // cleanDescription 致高危地址不被拒且旧值被置空）
                 boolean rejected = (a.getDescription() != null && cleanDescription == null)
-                        || (a.getAddress() != null && cleanDescription == null);
+                        || (a.getAddress() != null && cleanAddress == null);
                 if (rejected) {
                     acc.skip++;
                     failureNotes.add("high-risk external text rejected: " + a.getName());
@@ -316,7 +318,9 @@ public class AttractionImportServiceImpl implements AttractionImportService {
      * 单条 SQL 同时覆盖新增/更新分支，调用方事务包裹。
      */
     private void upsertMetricRow(Long attractionId, String openHours, java.math.BigDecimal rating) {
-        metricMapper.upsertInitialMetric(attractionId, openHours, rating);
+        // CY-C1b：入库时同步产出规范化营业时间（不可识别=null）
+        metricMapper.upsertInitialMetric(attractionId, openHours,
+                com.travel.knowledge.etl.AttractionFieldNormalizer.normalizeOpenHoursRecognized(openHours), rating);
     }
 
     /** CG-C1（R2-1 三步②）：Raw Map 提取 openHours——opentime_week 优先/opentime_today

@@ -16,7 +16,6 @@ const NAV_ICONS: Record<string, typeof Compass> = {
   '/chat': MessageSquare,
   '/itinerary': MapPin,
   '/attractions': Search,
-  '/profile': Compass,
   '/admin/attractions': Database,
   '/admin/users': Users,
   '/admin/permissions': ShieldCheck,

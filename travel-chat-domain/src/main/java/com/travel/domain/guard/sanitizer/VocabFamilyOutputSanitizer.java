@@ -3,7 +3,10 @@ package com.travel.domain.guard.sanitizer;
 import com.agentic.framework.core.content.GuardProperties;
 import com.agentic.framework.core.content.GuardTextNormalizer;
 import com.agentic.framework.core.content.OutputSanitizerPort;
+import com.travel.domain.guard.PatternGuardRule;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.util.List;
 
@@ -56,6 +59,24 @@ public class VocabFamilyOutputSanitizer implements com.agentic.framework.core.co
         this.enabled = enabled;
     }
 
+    /** CY-F3 G-2：输出面 PII 扫描端口（可选注入；构造器不变——9 处直构单测 null=跳过=改动前一致）。 */
+    @Autowired(required = false)
+    private PatternGuardRule patternGuardRule;
+
+    /** CY-F3 G-2：输出 PII 扫描开关（缺省 true=safe-by-default；@Value 直构不处理=保持初始化值）。 */
+    @Value("${travel.guard.output-pii-scan-enabled:true}")
+    private boolean outputPiiScanEnabled = true;
+
+    /** CY-F3 G-2：单测/装配直设面（public setter 供 GuardDomainConfig 与单测）。 */
+    public void setPatternGuardRule(PatternGuardRule patternGuardRule) {
+        this.patternGuardRule = patternGuardRule;
+    }
+
+    /** CY-F3 G-2：PII 扫描开关直设面（单测/装配）。 */
+    public void setOutputPiiScanEnabled(boolean outputPiiScanEnabled) {
+        this.outputPiiScanEnabled = outputPiiScanEnabled;
+    }
+
     /** CX-F3a：最长敏感片段字面长度（流式 hold-back 窗口=该值−1；空词族=0）。
      *  披露随迁：归一形态变体可长于字面（redact 面本只遮字面原文，修订③-7 同口径）。 */
     public int maxPatternLength() {
@@ -83,21 +104,27 @@ public class VocabFamilyOutputSanitizer implements com.agentic.framework.core.co
      *  PromptSanitizers 偏移映射=CP 候选）。 */
     @Override
     public String redact(String modelOutput) {
-        if (!redactAction() || !enabled || modelOutput == null || modelOutput.isBlank()) {
-            return modelOutput; // observe 态 redact 面=原样返回（回退面语义自洽）
-        }
-        List<String> live = guardProperties.getVocabFamilies().getExfiltrationBlock();
-        if (live == null || live.isEmpty()) {
+        if (modelOutput == null || modelOutput.isBlank()) {
             return modelOutput;
         }
         String out = modelOutput;
-        for (String kw : compiledForCurrentVocab()) {
-            String rawKw = live.stream()
-                    .filter(w -> w != null && !w.isBlank()
-                            && GuardTextNormalizer.normalizeForMatch(w).toLowerCase().equals(kw))
-                    .findFirst()
-                    .orElse(kw);
-            out = out.replaceAll("(?i)" + java.util.regex.Pattern.quote(rawKw), "▇▇▇");
+        if (redactAction() && enabled) {
+            List<String> live = guardProperties.getVocabFamilies().getExfiltrationBlock();
+            if (live != null && !live.isEmpty()) {
+                for (String kw : compiledForCurrentVocab()) {
+                    String rawKw = live.stream()
+                            .filter(w -> w != null && !w.isBlank()
+                                    && GuardTextNormalizer.normalizeForMatch(w).toLowerCase().equals(kw))
+                            .findFirst()
+                            .orElse(kw);
+                    out = out.replaceAll("(?i)" + java.util.regex.Pattern.quote(rawKw), "▇▇▇");
+                }
+            }
+        }
+        // CY-F3 G-2：输出面 PII 遮蔽（独立开关 output-pii-scan-enabled；端口缺位=null 时跳过
+        // =9 处直构单测与改动前字节一致；observe 态词族面原样但 PII 面独立生效）
+        if (outputPiiScanEnabled && patternGuardRule != null) {
+            out = patternGuardRule.maskPii(out);
         }
         return out;
     }
@@ -108,20 +135,30 @@ public class VocabFamilyOutputSanitizer implements com.agentic.framework.core.co
             return OutputScanResult.cleanResult();
         }
         List<String> live = guardProperties.getVocabFamilies().getExfiltrationBlock();
-        if (live == null || live.isEmpty()) {
-            return OutputScanResult.cleanResult();
+        // CY-F3 G-2 修复（门禁测试实证）：空词族不再早退——PII 追加面必须可达
+        // （原实现空词族直接 cleanResult，宿主未配词族时输出 PII 永不扫描）
+        if (live != null && !live.isEmpty()) {
+            String normalized = GuardTextNormalizer.normalizeForMatch(modelOutput).toLowerCase();
+            // CM-A3：编译词面匹配（逐词子串判定保持）；命中载荷回映原词（hitFragment 语义不变）
+            for (String kw : compiledForCurrentVocab()) {
+                if (normalized.contains(kw)) {
+                    String rawKw = live.stream()
+                            .filter(w -> w != null && !w.isBlank()
+                                    && GuardTextNormalizer.normalizeForMatch(w).toLowerCase().equals(kw))
+                            .findFirst()
+                            .orElse(kw);
+                    log.info("[OutputScan] 命中外泄词族（观察期标记）: family=exfiltration-block");
+                    return OutputScanResult.hit("exfiltration-block", rawKw);
+                }
+            }
         }
-        String normalized = GuardTextNormalizer.normalizeForMatch(modelOutput).toLowerCase();
-        // CM-A3：编译词面匹配（逐词子串判定保持）；命中载荷回映原词（hitFragment 语义不变）
-        for (String kw : compiledForCurrentVocab()) {
-            if (normalized.contains(kw)) {
-                String rawKw = live.stream()
-                        .filter(w -> w != null && !w.isBlank()
-                                && GuardTextNormalizer.normalizeForMatch(w).toLowerCase().equals(kw))
-                        .findFirst()
-                        .orElse(kw);
-                log.info("[OutputScan] 命中外泄词族（观察期标记）: family=exfiltration-block");
-                return OutputScanResult.hit("exfiltration-block", rawKw);
+        // CY-F3 G-2：词族未命中 → 输出面 PII 扫描（独立开关；端口缺位=null 时跳过=改动前一致；
+        // hitFragment 回类别名不回显命中内容）
+        if (outputPiiScanEnabled && patternGuardRule != null) {
+            var piiCat = patternGuardRule.firstPiiCategory(modelOutput);
+            if (piiCat.isPresent()) {
+                log.info("[OutputScan] 命中输出 PII: category={}", piiCat.get());
+                return OutputScanResult.hit("pii", piiCat.get());
             }
         }
         return OutputScanResult.cleanResult();

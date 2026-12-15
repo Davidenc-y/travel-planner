@@ -48,7 +48,22 @@ export interface MindmapData {
   sections: MindmapSection[];
 }
 
+/** CY-B2：预算消费分项（与后端 DTO 字段同名；null=后端该字段缺失）。 */
+export interface BudgetBreakdown {
+  ticketCost?: number | null;
+  mealCost?: number | null;
+  transportCost?: number | null;
+  hotelCost?: number | null;
+  otherCost?: number | null;
+  totalCost?: number | null;
+  perPersonCost?: number | null;
+  currency?: string | null;
+  notes?: string | null;
+}
+
 export interface ItineraryResponse {
+  /** CY-B2：预算消费分项（后端 ItineraryDtoAssembler 从 content.budgetEstimate 解析） */
+  budgetBreakdown?: BudgetBreakdown | null;
   id: number;
   /** M25（E5）：同行人（分享页展示） */
   party?: string;

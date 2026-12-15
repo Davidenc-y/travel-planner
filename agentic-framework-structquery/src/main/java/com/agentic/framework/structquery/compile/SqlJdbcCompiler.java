@@ -207,7 +207,7 @@ public class SqlJdbcCompiler implements PhysicalPlanCompiler, SpecCompiler {
                     throw new IllegalStateException(
                             "compile-face sort whitelist reject: " + key.field());
                 }
-                orderParts.add(fs.column() + (key.ascending() ? " ASC" : " DESC"));
+                orderParts.add("(" + fs.column() + " IS NULL), " + fs.column() + (key.ascending() ? " ASC" : " DESC")); // CY-C1：缺失值（NULL）不参与排名
             }
             if (!orderParts.isEmpty()) {
                 body.append(" ORDER BY ").append(String.join(", ", orderParts));
