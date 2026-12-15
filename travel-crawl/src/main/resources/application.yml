@@ -70,7 +70,10 @@ travel:
     # CK-E7（04 键目录 34 行预置）：DNS rebinding 固定解析——解析一次 IP 绑定连接+SSRF 判定
     # 同源闭 TOCTOU 主窗；pinned 失败回退域名直连+WARN（回退面=BY-4d 在册残余窗）；false=回现行为
     image:
-      # CV-G1：键名对齐平铺字段 pinDnsEnabled/pinDnsFailClosed（原 pin-dns.* 嵌套死键退役）
+      # CY 裁决 6（2026-12-15）：图片下载器缺省 = pinned-tls（固定 IP + 域名 TLS）。原缺省 jdk 对 HTTPS 图床
+      # 按 IP 直连证书不匹配，实弹 0/25 转存；pinned-tls 25/25。回退=改回 jdk
+      downloader: pinned-tls
+      # CV-G1：键名对齐平铺字段 pinDnsEnabled/pinFallbackFailClosed（原 pin-dns.* 嵌套死键退役）
       pin-dns-enabled: true
         # CM-C4（E-164）：pinned 回退 fail-closed（true=三处回退改计数+放弃该图，零二次外连；
         # false=域名直连原路径；CN-K4：false→true（审计代行 2026-11-14 授权——SSRF 残余窗

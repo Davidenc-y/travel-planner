@@ -446,15 +446,17 @@ public class ItineraryConflictValidator {
         }
         // CL-C2/E-148：代码缺省词组（13 词）删除——partySizeMap 哨兵（yml 单源，
         // 空表/缺失=ISE 指明键名，拒绝代码回退词组；未命中仍=0 跳过校验语义不变）
-        java.util.Map<String, Integer> sizeMap = wordLists == null ? null : wordLists.getPartySizeMap();
+        // CY 修正（2026-12-15）：键迁到 travel.chat.word-lists.party-size（k=v 数组）——原 fact.party-size-map
+        // 挂错层级绑定为空，这里的哨兵对“情侣”这类非数字同行人一直在线上抛 ISE（表单生成失败的隐藏路径）
+        java.util.Map<String, Integer> sizeMap = wordLists == null ? null : wordLists.partySizeMap();
         if (sizeMap == null || sizeMap.isEmpty()) {
             throw new IllegalStateException(
-                    "travel.chat.word-lists.fact.party-size-map 未配置或为空（E-148 fail-fast：词→人数映射 yml 单源，"
+                    "travel.chat.word-lists.party-size 未配置或为空（E-148 fail-fast：词→人数映射 yml 单源，"
                             + "拒绝以代码回退词组静默兜底）");
         }
         for (java.util.Map.Entry<String, Integer> e : sizeMap.entrySet()) {
-            String k = e.getKey() == null ? "" : e.getKey().replace("[", "").replace("]", "");
-            if (!k.isBlank() && text.contains(k)) {
+            String k = e.getKey();
+            if (k != null && !k.isBlank() && text.contains(k)) {
                 return e.getValue() == null ? 0 : e.getValue();
             }
         }

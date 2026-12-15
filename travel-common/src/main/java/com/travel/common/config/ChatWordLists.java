@@ -78,13 +78,33 @@ public class ChatWordLists {
      *  yml 显式值承载；码内"你好"缺省 retired——空/缺键=validate() fail-fast）。 */
     private String chatGreetingWord = "";
 
-    /** CK-D2a：party→style 映射单源（键 travel.chat.word-lists.fact.party-style-map；
-     *  空/缺键=未识别走 default COMFORT=现状语义，非 fail-fast）。 */
-    private java.util.Map<String, String> partyStyleMap = new java.util.LinkedHashMap<>();
+    /** CK-D2b：party→人数映射单源（键 travel.chat.word-lists.party-size，形态="词=人数"数组）。
+     *  CY 修正（2026-12-15）：原键 fact.party-size-map 挂在 fact 层级而本字段在顶层，绑定恒为空
+     *  （同层 fact.party-canonical 的中文键能正常绑定，问题只在层级）：校验器 parsePeople 对非数字同行人
+     *  直接抛 ISE（表单填“情侣”=生成失败）。改 k=v 数组（与 city-aliases 同款），解析视图见
+     *  {@link #partySizeMap()}；空/缺键/未命中=0 跳过校验。 */
+    private List<String> partySize = new ArrayList<>();
 
-    /** CK-D2b：party→人数映射单源（键 travel.chat.word-lists.fact.party-size-map；
-     *  空/缺键/未命中=0 跳过校验=现状 default 语义，非 fail-fast）。 */
-    private java.util.Map<String, Integer> partySizeMap = new java.util.LinkedHashMap<>();
+    /** party→人数的映射视图（"独行=1" → 独行→1）。条目格式在 {@link #validate()} 里 fail-fast，
+     *  这里对非法条目只是防御性跳过。 */
+    public java.util.Map<String, Integer> partySizeMap() {
+        java.util.Map<String, Integer> view = new java.util.LinkedHashMap<>();
+        if (partySize == null) {
+            return view;
+        }
+        for (String pair : partySize) {
+            int eq = pair == null ? -1 : pair.indexOf('=');
+            if (eq <= 0 || eq == pair.length() - 1) {
+                continue;
+            }
+            try {
+                view.put(pair.substring(0, eq).trim(), Integer.parseInt(pair.substring(eq + 1).trim()));
+            } catch (NumberFormatException ignore) {
+                // 非法条目：validate() 已在装配期拒绝，这里不会在正常运行的宿主里出现
+            }
+        }
+        return view;
+    }
 
     /** CL-C3：兴趣词单源（键 travel.chat.word-lists.interest-words；与前端 INTEREST_OPTIONS
      *  同款契约词表；原 PreferenceVocabulary.INTEREST_WORDS 代码常量退役=E-169 单源）。
@@ -227,6 +247,23 @@ public class ChatWordLists {
         requireGroup(chunker.getConstraintSubstrings(), "travel.chat.word-lists.chunker.constraint-substrings");
         requireGroup(chunker.getFeedbackPatterns(), "travel.chat.word-lists.chunker.feedback-patterns");
         requireGroup(chunker.getConstraintRegex(), "travel.chat.word-lists.chunker.constraint-regex");
+        // CY 修正（2026-12-15）：party→人数映射改 k=v 数组后在此 fail-fast——此前那张表挂错层级绑定为空，
+        // 装配期无人察觉，直到校验器对“情侣”这类同行人抛 ISE 才暴露
+        requireGroup(partySize, "travel.chat.word-lists.party-size");
+        for (String pair : partySize) {
+            int eq = pair == null ? -1 : pair.indexOf('=');
+            boolean wellFormed = eq > 0 && eq < pair.length() - 1 && !pair.substring(0, eq).trim().isEmpty();
+            if (wellFormed) {
+                try {
+                    wellFormed = Integer.parseInt(pair.substring(eq + 1).trim()) > 0;
+                } catch (NumberFormatException e) {
+                    wellFormed = false;
+                }
+            }
+            if (!wellFormed) {
+                throw new IllegalStateException("travel.chat.word-lists.party-size 条目非法（应为 词=正整数）: " + pair);
+            }
+        }
         // CV-G5 B3：问候词单源 fail-fast（码内"你好"兜底 retired）
         if (chatGreetingWord == null || chatGreetingWord.isBlank()) {
             throw new IllegalStateException(

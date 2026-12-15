@@ -44,8 +44,18 @@ public final class AttractionFieldNormalizer {
     /**
      * 营业时间规范化：识别"HH:mm-HH:mm"段（支持多段与 ;；,，、 分隔，小时统一补零、
      * 连接符统一为 -、段间统一为 ;）、"全天"、"暂无"（原词返回）。
-     * 整串含段以外说明文字、时间段越界（时>23/分>59）或无任何合法段时原样返回；
      * null → null，空白 → ""。
+     *
+     * <p>CY 裁决 4（2026-12-15）扩展——只做<b>不丢信息</b>的归一（实弹：库内 1458 条不可识别里
+     * 1285 条属于下面四类，补齐后覆盖率 7% → 90%）：</p>
+     * <ol>
+     *   <li>全天的等价说法（"全天开放""24小时开放""00:00-24:00"…）→ "全天"；</li>
+     *   <li>剥掉开头"每天都一样"的说明（周一至周日 / 每天 / 全年 …）；</li>
+     *   <li>剥掉尾部纯提示性说明（"以现场公示为准""最晚进入18:00""17:00停止入场"…）；</li>
+     *   <li>结束时间 24:00 = 当日结束 → 23:59（与开放时间解析器同义）。</li>
+     * </ol>
+     * <p>出现按星期/季节/节假日区分的另一套时间（"工作日…；周末…""1月至5月 …"）时，
+     * 单一日程段表达不了，仍原样返回——那是数据本身的问题，不靠解析器硬压。</p>
      */
     public static String normalizeOpenHours(String raw) {
         if (raw == null) {
@@ -58,32 +68,83 @@ public final class AttractionFieldNormalizer {
         if ("全天".equals(trimmed) || "暂无".equals(trimmed)) {
             return trimmed;
         }
-        Matcher matcher = OPEN_HOURS_SEGMENT.matcher(trimmed);
+        if (ALL_DAY_PHRASE.matcher(trimmed).matches()) {
+            return "全天";
+        }
+        String core = ALL_DAYS_PREFIX.matcher(trimmed).replaceFirst("");
+        Matcher matcher = OPEN_HOURS_SEGMENT.matcher(core);
         StringBuilder normalized = new StringBuilder();
         int last = 0;
         int found = 0;
         while (matcher.find()) {
-            String gap = trimmed.substring(last, matcher.start());
+            String gap = core.substring(last, matcher.start());
             if (!(gap.isBlank() || gap.matches(SEGMENT_SEPARATOR))) {
                 return raw;
             }
             String open = matcher.group(1);
             String close = matcher.group(2);
-            if (!isValidTime(open) || !isValidTime(close)) {
+            if (!isValidStart(open) || !isValidEnd(close)) {
                 return raw;
             }
             if (found > 0) {
                 normalized.append(';');
             }
-            normalized.append(canonicalTime(open)).append('-').append(canonicalTime(close));
+            normalized.append(canonicalTime(open)).append('-').append(canonicalEndTime(close));
             last = matcher.end();
             found++;
         }
-        String tail = trimmed.substring(last);
-        if (found == 0 || !(tail.isBlank() || tail.matches(SEGMENT_SEPARATOR))) {
+        String tail = core.substring(last);
+        if (found == 0 || !(tail.isBlank() || tail.matches(SEGMENT_SEPARATOR) || isStrippableNote(tail))) {
             return raw;
         }
-        return normalized.toString();
+        String result = normalized.toString();
+        return "00:00-23:59".equals(result) ? "全天" : result;
+    }
+
+    /** 全天的等价说法（整串命中即"全天"）。 */
+    private static final Pattern ALL_DAY_PHRASE = Pattern.compile(
+            "全天开放|全天|24小时(?:开放)?|全天24小时(?:开放)?|全年全天开放|00:00-24:00|全年无休");
+
+    /** 开头“每天都一样”的说明（可带冒号/逗号）——剥掉不丢信息。 */
+    private static final Pattern ALL_DAYS_PREFIX = Pattern.compile(
+            "^(?:周一至周日|周一到周日|星期一至星期日|星期一到星期日|每日|每天|全年无休|全年)\\s*[:：]?\\s*[，,]?\\s*");
+
+    /** 说明文字里出现这些词，就意味着存在按日期区分的另一套时间——不能剥。 */
+    private static final Pattern DAY_OR_SEASON_WORD = Pattern.compile(
+            "周[一二三四五六日天]|星期|工作日|周末|节假日|假日|假期|淡季|旺季|春季|夏季|秋季|冬季|暑期|法定|\\d+月|月");
+
+    /** “节假日以官方通知为准”这类只做免责、不给另一套时间的说明，允许剥。 */
+    private static final Pattern HOLIDAY_DISCLAIMER = Pattern.compile(
+            "节假日以官方(?:通知|公告|公告通知)(?:为准|为准，不再另行通知)?");
+
+    /** 纯提示性说明的一小段：以…为准 / 仅供参考 / 最晚进入… / …停止入场 …。 */
+    private static final Pattern BOILERPLATE_NOTE = Pattern.compile(
+                ".*以.*(?:为准|公示)"
+                + "|仅供参考"
+                + "|最晚(?:进入|入场|售检票|检票|购票|入馆|入园)[\\d:：]*"
+                + "|(?:[\\d:：]+\\s*)?(?:停止|截止)(?:入场|进入|售票|售检票|检票|购票|入馆|入园)(?:时间)?[\\d:：]*");
+
+    /** 尾部说明是否可以剥掉：逐段（按 , ， ; ； 切）都必须是纯提示，且不含按日期区分的措辞。 */
+    static boolean isStrippableNote(String tail) {
+        String note = tail.strip()
+                .replaceFirst("^[\\s,，;；(（]+", "")
+                .replaceFirst("[\\s,，;；)）]+$", "");
+        if (note.isEmpty()) {
+            return true;
+        }
+        for (String piece : note.split("[,，;；(（]")) {
+            String p = piece.strip().replaceAll("^[)）]|[)）]$", "").strip();
+            if (p.isEmpty()) {
+                continue;
+            }
+            if (HOLIDAY_DISCLAIMER.matcher(p).matches()) {
+                continue;
+            }
+            if (DAY_OR_SEASON_WORD.matcher(p).find() || !BOILERPLATE_NOTE.matcher(p).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -158,6 +219,19 @@ public final class AttractionFieldNormalizer {
 
     private static Integer toMinutes(double hours) {
         return (int) Math.round(hours * 60.0);
+    }
+
+    private static boolean isValidStart(String hhmm) {
+        return isValidTime(hhmm);
+    }
+
+    /** 结束时间额外允许 24:00（当日结束；与 OpenHoursParser 同义）。 */
+    private static boolean isValidEnd(String hhmm) {
+        return "24:00".equals(hhmm) || isValidTime(hhmm);
+    }
+
+    private static String canonicalEndTime(String hhmm) {
+        return "24:00".equals(hhmm) ? "23:59" : canonicalTime(hhmm);
     }
 
     private static boolean isValidTime(String hhmm) {

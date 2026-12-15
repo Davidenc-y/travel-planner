@@ -42,10 +42,6 @@ import java.util.List;
 @Service
 public class TravelProfileServiceImpl implements TravelProfileService {
 
-    /** CK-D2a：词表单源注入（optional=直构兼容；null=map 空→default COMFORT）。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.travel.common.config.ChatWordLists wordLists;
-
     /** 历史行程条目数超阈值触发 LLM 压缩（F64/B2） */
     private static final int HISTORY_COMPACT_THRESHOLD = 10;
     /** 历史行程压缩后文本长度上限 */
@@ -159,7 +155,9 @@ public class TravelProfileServiceImpl implements TravelProfileService {
             profile.setPreferredDestinations("[]");
             profile.setPreferredInterests("[]");
             profile.setBudgetRange("");
-            profile.setTravelStyle("COMFORT");
+            // CY 裁决 3（2026-12-15）：新画像的出行风格留空——原先落默认 COMFORT，偏好分析按提示词“读画像”
+            // 就把系统默认当成了用户偏好（库内 59 个画像 52 个是 COMFORT，“不臆测”只做到了一半）
+            profile.setTravelStyle(null);
             profile.setConsumeLevel("STANDARD");
             profile.setHistoryTrips("[]");
             profile.setTotalTrips(0);
@@ -301,11 +299,14 @@ public class TravelProfileServiceImpl implements TravelProfileService {
         for (int attempt = 0; ; attempt++) {
             TravelProfile profile = getByUserId(userId);
 
-            // F53：预算区间与出行风格随行程更新（此前从未更新）。
+            // F53：预算区间随行程更新（此前从未更新）。
             if (budget != null) {
                 profile.setBudgetRange(budget + "元");
             }
-            profile.setTravelStyle(mapTravelStyle(party));
+            // CY 裁决 3（2026-12-15）：出行风格不再随行程回写。原先这里按“同行人→风格”映射无条件覆盖
+            // （未填同行人=默认 COMFORT）——用户说过“豪华”会被一次没填同行人的行程改回“舒适”；而且那张映射表
+            // 在 yml 里挂在 fact 层级而字段在顶层，绑定出来恒为空，线上实际一直是“每次行程都写 COMFORT”。
+            // 风格只来自两处：用户明说（画像更新 / 偏好抽取）与行为推断（applyInferredStyle，标注 inferred）。
 
             // 添加目的地（去重）
             List<String> destinations = JsonUtils.parseList(profile.getPreferredDestinations(), String.class);
@@ -340,8 +341,10 @@ public class TravelProfileServiceImpl implements TravelProfileService {
 
             // 更新行程计数
             profile.setTotalTrips(profile.getTotalTrips() + 1);
-            // M17-1：写入来源观测
-            profile.setUpdatedSource("record-trip");
+            // M17-1：写入来源观测（用户显式设置的 "update" 标记保留——推断回写据此跳过显式值）
+            if (!"update".equals(profile.getUpdatedSource())) {
+                profile.setUpdatedSource("record-trip");
+            }
 
             // F53：显式刷新 updated_at。
             profile.setUpdatedAt(LocalDateTime.now());
@@ -557,22 +560,6 @@ public class TravelProfileServiceImpl implements TravelProfileService {
             }
             return null;
         });
-    }
-
-    /**
-     * 出行人员 → 出行风格映射（F53；未识别默认 COMFORT）
-     */
-    /** CK-D2a：party→style 映射 yml 单源（wordLists.partyStyleMap；空/缺键/未识别=
-     *  default COMFORT=现状语义，非 fail-fast）。 */
-    private String mapTravelStyle(String party) {
-        if (party == null) {
-            return "COMFORT";
-        }
-        java.util.Map<String, String> map = wordLists == null ? null : wordLists.getPartyStyleMap();
-        if (map == null || map.isEmpty()) {
-            return "COMFORT";
-        }
-        return map.getOrDefault(party, "COMFORT");
     }
 
 }

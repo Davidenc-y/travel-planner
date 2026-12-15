@@ -301,6 +301,35 @@ travel:
         constraint-substrings: [预算改成, 预算是, 预算上限, 预算控制, 预算调整, 降低预算, 想去, 喜欢, 不要, 必须, 免费, 亲子, 家庭, 独行, 情侣, 朋友, 住, 酒店, 门票]
         constraint-regex: ['预算\s*\d', '\d+\s*天', '带(小孩|娃|老人|父母|孩子|朋友|宠物)']
         feedback-patterns: [改, 超支, 太贵, 换, 调整, 取消, 便宜, 重新, 不行]
+      # CK-D2b：party→人数映射单源（原 ItineraryConflictValidator.parsePeople 词面组迁入）。
+      # CY 修正（2026-12-15）：原键 fact.party-size-map 挂在 fact 层级而字段在顶层，绑定恒为空：
+      # 校验器对非数字同行人（“情侣”“家庭”）直接抛 IllegalStateException，表单填这类同行人=生成失败。
+      # 改为 k=v 数组（与 city-aliases 同款），由 ChatWordLists.partySizeMap() 解析成映射；装配期校验条目格式。
+      # 13 个人数不定词（家庭/家人/朋友/闺蜜/同事/同学/兄弟/姐妹/团队/团建/全家/几个人/研学）
+      # =不列=0 跳过校验（强配计数=伪造校验数据引入假阳性）；数字写法仍走 PERSON_PATTERN 通道。
+      party-size:
+        - "独行=1"
+        - "独自=1"
+        - "自己=1"
+        - "单人=1"
+        - "一人=1"
+        - "情侣=2"
+        - "两人=2"
+        - "双人=2"
+        - "亲子=2"
+        - "带娃=2"
+        - "带小孩=2"
+        - "三口之家=3"
+        - "一家三口=3"
+        - "两个人=2"
+        - "俩人=2"
+        - "夫妻=2"
+        - "一家四口=4"
+        - "一家五口=5"
+        - "带孩子=2"
+        - "带父母=3"
+        - "带老人=3"
+        - "宝妈=2"
       fact:
         # CV-G4a：事实整合主题触发词单源（原 SessionFactConsolidator 码内触发字面 retired；
         # 键=BUDGET/DAY-MARKER/DESTINATION/INTEREST，validate() 四键 fail-fast）
@@ -319,40 +348,9 @@ travel:
         party-patterns: [带小孩, 带娃, 亲子, 家庭, 家人, 情侣, 夫妻, 两个人, 朋友, 闺蜜, 同事, 独行, 一个人, 带孩子, 一家三口, 一家四口, 全家, 独自, 单人, 同学, 兄弟, 姐妹, 团队, 团建, 研学, 俩人, 几个人, 一家五口, 三口之家, 带父母, 带老人, 宝妈]
         # CH-A3（H6）：party 规范值映射 yml 单源（E-148：PreferenceVocabulary.PARTY_CANONICAL 已删；
         # 消费方 SessionFactConsolidator/ExplicitInputParser 经 ChatWordLists 注入读取；13 键逐字迁移）
-        # CK-D2a：party→style 映射单源（原 TravelProfileServiceImpl case 迁入；空=未识别走 default COMFORT）
-        party-style-map:
-          "[独行]": ECONOMY
-          "[情侣]": COMFORT
-          "[家庭]": COMFORT
-          "[朋友]": COMFORT
-        # CK-D2b：party→人数映射单源（原 ItineraryConflictValidator.parsePeople 词面组迁入；
-        # 空/缺键/未命中=0 跳过校验）
-        party-size-map:
-          "[独行]": 1
-          "[独自]": 1
-          "[自己]": 1
-          "[单人]": 1
-          "[一人]": 1
-          "[情侣]": 2
-          "[两人]": 2
-          "[双人]": 2
-          "[亲子]": 2
-          "[带娃]": 2
-          "[带小孩]": 2
-          "[三口之家]": 3
-          "[一家三口]": 3
-          # CN-G4a：+9 确定数词（带族按 带小孩=2 先例、双亲按 三口之家=3 同构、X口按字面）；
-          # 13 个人数不定词（家庭/家人/朋友/闺蜜/同事/同学/兄弟/姐妹/团队/团建/全家/几个人/研学）
-          # =0 跳过校验设计保留态（强配计数=伪造校验数据引入假阳性，披露入 commit）
-          "[两个人]": 2
-          "[俩人]": 2
-          "[夫妻]": 2
-          "[一家四口]": 4
-          "[一家五口]": 5
-          "[带孩子]": 2
-          "[带父母]": 3
-          "[带老人]": 3
-          "[宝妈]": 2
+        # CY 裁决 3（2026-12-15）：原 party-style-map（同行人→出行风格）整块退役——该表挂在 fact 层级而字段在顶层，
+        # 绑定恒为空、线上从未生效；语义上也是把刻板推断写成用户偏好。风格只来自用户明说与行为推断。
+        # 原 party-size-map 已迁到 word-lists 顶层的 party-size（k=v 数组），见上方说明
         party-canonical:
           "[带小孩]": 家庭
           "[带娃]": 家庭
@@ -531,14 +529,17 @@ travel:
         max-steps: 4
         wall-ms: 20000
         max-tokens: 4000
+      # CY 事故修复（2026-12-15）：PLANNING/REFINE 的 token 门 10000 → 48000。原值低于规划轮实测中位数
+      # （2026-12-14/15 实弹 69 轮：p50=12846、p95=29311、最大 33265），门从未真正拦过；
+      # 现定位为防失控上限（约为最大值的 1.4 倍），调用次数门见 TokenUsageInterceptor.modelCallsCapForSteps
       PLANNING:
         max-steps: 8
         wall-ms: 45000
-        max-tokens: 10000
+        max-tokens: 48000
       REFINE:
         max-steps: 8
         wall-ms: 45000
-        max-tokens: 10000
+        max-tokens: 48000
       RECALL:
         max-steps: 12
         wall-ms: 75000

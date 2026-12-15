@@ -398,8 +398,12 @@ public class CrawlProperties {
         /** 图片下载+转存并行度（F119，默认 4，范围 1~8） */
         private int parallelism = 4;
 
-        /** CY-B4：图片下载器（jdk=JDK HttpClient 旧行为；pinned-tls=固定 IP+域名 TLS 的 HttpClient5）。 */
-        private String downloader = "jdk";
+        /**
+         * CY-B4：图片下载器（jdk=JDK HttpClient 旧行为；pinned-tls=固定 IP+域名 TLS 的 HttpClient5）。
+         * CY 裁决 6（2026-12-15）：缺省 jdk → pinned-tls。实弹 25/25 张图：jdk 路径对 HTTPS 图床按 IP 直连
+         * 证书不匹配、一张也转存不了；pinned-tls 25/25。冷克隆、Nacos 与真实运行形态三面取齐。
+         */
+        private String downloader = "pinned-tls";
 
         /** CK-E7：DNS rebinding 固定解析（解析一次 IP→IP 直连，判连原子闭 TOCTOU 主窗；
          *  pinned 下载失败回退域名直连+WARN=BY-4d 在册残余窗；false=回现行为） */
