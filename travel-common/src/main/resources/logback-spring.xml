@@ -29,11 +29,13 @@
   <logger name="org.springaicommunity.mcp.provider.elicitation.SyncMcpElicitationProvider" level="ERROR"/>
   <!-- CY 追加轮（2026-12-15）：Nacos 客户端在“监听请求发送失败”时以 ERROR 整段打印请求头
        （ConfigBatchListenRequest{headers={accessToken=<明文>, …}}）——短时令牌也是凭证，不该进日志。
-       无开关可关，改为在输出模式里替换掉（见 CONSOLE 的第二层 %replace）。 -->
+       无开关可关，改为在输出模式里替换掉（见 CONSOLE 的第二层 %replace）。
+       注意：选项串里不能出现右花括号（logback 的选项分词器会在那里截断、整份配置装载失败、服务起不来——
+       2026-12-15 追加轮判例），所以值域写成“到逗号或空白为止”；占位符写成 XML 实体。 -->
 
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
-      <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}  %5p ${PID:- } --- [%t] %-40.40logger{39} [TID=%tid] : %replace(%replace(%msg){'(accessToken|password|secretKey|secret)=[^,}\s]+','$1=&lt;masked&gt;'}){'[
+      <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}  %5p ${PID:- } --- [%t] %-40.40logger{39} [TID=%tid] : %replace(%replace(%msg){'(accessToken|password|secretKey|secret)=[^,\s]+','$1=&lt;masked&gt;'}){'[
 ]',' '}%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}</pattern>
     </encoder>
   </appender>
