@@ -131,6 +131,12 @@ public final class QuotaShortCircuitInterceptor extends ModelInterceptor {
             return;
         }
         log.warn("[QuotaShortCircuit] 本次请求{}，调用前拦截: requestId={}", reason, requestId);
+        // 被门拦下的调用不一定让整轮失败（图里已有部分产物时轮次仍会“成功”收尾）——
+        // 给追溯打上降级原因，看板上能看到这一轮没按设计跑完（2026-12-15 实弹：拦了 2 次、轨迹却是 SUCCESS）
+        if (com.agentic.framework.trace.core.TraceContext.active()
+                && com.agentic.framework.trace.core.TraceContext.current().degradedReason == null) {
+            com.agentic.framework.trace.core.TraceContext.current().degradedReason = "turn_limit";
+        }
         throw ModelQuotaExceptionSupport.turnLimitExceeded(reason);
     }
 

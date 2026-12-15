@@ -321,6 +321,8 @@ public final class SupervisorStreamExecutor extends AbstractSupervisorExecutor {
             if (finalState == null) {
                 throw new IllegalStateException("图流未返回最终状态");
             }
+            // 出行风格不臆测守卫（画像没有、用户没说 → 置空），先于渲染与落库
+            guardPreferenceStyle(finalState, userInput);
             String result = com.travel.domain.agent.render.SupervisorResponseSupport.buildFinalResponse(finalState, degradeFilter::filter);
             // M6-22：先 peek 再 endAndGet，补齐图流路径的追溯 token 写入（与阻塞路径对齐）；
             // NodeOutput.tokenUsage 仅作拦截器失效时的兜底（M6-21 证明其口径不可信）。

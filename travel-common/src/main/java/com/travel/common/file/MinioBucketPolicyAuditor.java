@@ -59,22 +59,34 @@ public class MinioBucketPolicyAuditor implements ApplicationRunner {
         }
     }
 
-    private void auditOne(FileStoragePort storage, String bucket) {
+    /** @return true=本次确实把匿名读策略清掉了（清除后复读确认）；其余情况 false。包级可见=单测直连。 */
+    boolean auditOne(FileStoragePort storage, String bucket) {
         try {
             String policy = storage.bucketPolicy(bucket).orElse("");
             if (policy.isEmpty()) {
-                return;
+                return false;
             }
             if (policy.contains("Principal") && policy.contains("*") && policy.contains("s3:GetObject")) {
                 log.warn("[MinioPolicy] 非公开桶带匿名读策略: bucket={}, 修复命令=mc anonymous set private <alias>/{}",
                         bucket, bucket);
                 if (enforce) {
                     storage.clearBucketPolicy(bucket);
+                    // CY 追加轮（2026-12-15）：清除后复读确认。此前只要调用不抛就记“已清除”——而实现把
+                    // 服务端的拒绝吞在了 WARN 里（空串策略被 MinIO 以“缺 Content-Length”拒绝），日志报了成功、
+                    // 桶其实还是匿名可读。
+                    String after = storage.bucketPolicy(bucket).orElse("");
+                    if (after.contains("Principal") && after.contains("*") && after.contains("s3:GetObject")) {
+                        log.warn("[MinioPolicy] 清除后仍检测到匿名读策略，请人工处理: bucket={}, 修复命令=mc anonymous set private <alias>/{}",
+                                bucket, bucket);
+                        return false;
+                    }
                     log.info("[MinioPolicy] 已清除匿名读策略: bucket={}", bucket);
+                    return true;
                 }
             }
         } catch (Exception e) {
             log.warn("[MinioPolicy] 桶 {} 策略读取/清除失败（跳过）: {}", bucket, e.getMessage());
         }
+        return false;
     }
 }

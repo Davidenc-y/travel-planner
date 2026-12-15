@@ -292,7 +292,7 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
                 String turnDest = explicitInputParser.parseDestination(explicitInput);
                 if (anchorDest != null && turnDest != null && !turnDest.isBlank()
                         && !turnDest.equals(anchorDest)) {
-                    Optional<Long> created = createFromChat(userId, sessionId, explicitInput,
+                    Optional<Long> created = createFromChat(userId, sessionId, explicitInput, userInput,
                             routePlanJson, budgetJson, clientRequestId, intent);
                     created.ifPresent(id -> triggerBehaviorRecompute(userId));
                     return created;
@@ -328,7 +328,7 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
             if (!createOnChat) {
                 return Optional.empty();
             }
-            Optional<Long> created = createFromChat(userId, sessionId, explicitInput, routePlanJson, budgetJson, clientRequestId, intent);
+            Optional<Long> created = createFromChat(userId, sessionId, explicitInput, userInput, routePlanJson, budgetJson, clientRequestId, intent);
             created.ifPresent(id -> triggerBehaviorRecompute(userId));
             return created;
         } catch (Exception e) {
@@ -388,12 +388,22 @@ public class ArtifactSyncAdapter implements ArtifactSyncPort {
         return Optional.of(current.getId());
     }
 
-    private Optional<Long> createFromChat(Long userId, String sessionId, String userInput,
+    private Optional<Long> createFromChat(Long userId, String sessionId, String userInput, String composedInput,
                                           String routePlanJson, String budgetJson,
                                           String clientRequestId,
                                           com.travel.common.config.ChatIntent intent) {
+        // CY 追加轮（2026-12-15）：新建行程的目的地先看用户本轮原话（【当前问题】段），再看纯净化输入——
+        // 偏好约束段可能带着锚定行程的城，而城市匹配并列时按清单顺序取胜，会把跨城新建的行程存成锚定城
+        // （实弹：锚定青岛 + “再规划一个西安2日游” → 标题“青岛2日游”、内容却是西安）。本轮原话无城=回退既有口径。
+        String destination = null;
+        String currentQuestion = ExplicitInputParser.extractCurrentQuestion(composedInput);
+        if (currentQuestion != null) {
+            destination = explicitInputParser.parseDestinationWhitelist(currentQuestion);
+        }
         // CN-B2b：dest 白名单主源（E-173 同族）——未命中回退 parseDestination 正则兜底
-        String destination = explicitInputParser.parseDestinationWhitelist(userInput);
+        if (destination == null || destination.isBlank()) {
+            destination = explicitInputParser.parseDestinationWhitelist(userInput);
+        }
         if (destination == null || destination.isBlank()) {
             destination = explicitInputParser.parseDestination(userInput);
         }

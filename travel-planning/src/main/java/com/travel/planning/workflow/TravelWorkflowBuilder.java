@@ -100,6 +100,14 @@ public class TravelWorkflowBuilder {
     /** CY-A4：业务接地校验器（AttractionGroundingChecker bean；观测面用）。 */
     private final GroundingChecker groundingChecker;
 
+    /** 出行风格不臆测守卫的词表（未装配=守卫关闭，直构测试零行为）。 */
+    private com.travel.common.config.ChatWordLists wordLists;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWordLists(com.travel.common.config.ChatWordLists wordLists) {
+        this.wordLists = wordLists;
+    }
+ 
     public TravelWorkflowBuilder(
             PreferenceAnalysisAgent prefAgent,
             AttractionFilterAgent attrAgent,
@@ -209,6 +217,8 @@ public class TravelWorkflowBuilder {
             workflow.addNode("preference_analysis", prefAgent.getAgent().asNode(true, false));
             workflow.addNode("snapshot_preference",
                     SnapshotStateNode.action("preference_analysis", "preference", snapshotPort));
+            // 出行风格不臆测守卫：画像没有、用户没说 → 偏好产物里的 travelStyle 置空（先于下游与落库）
+            workflow.addNode("guard_preference", AsyncNodeAction.node_async(new GuardPreferenceNode()));
         }
         if (hasAttraction) {
             workflow.addNode("attraction_filter", attrAgent.getAgent().asNode(true, false));
@@ -249,7 +259,8 @@ public class TravelWorkflowBuilder {
         }
         if (hasPreference) {
             workflow.addEdge("preference_analysis", "snapshot_preference");
-            workflow.addEdge("snapshot_preference", "attraction_filter");
+            workflow.addEdge("snapshot_preference", "guard_preference");
+            workflow.addEdge("guard_preference", "attraction_filter");
         }
         if (hasAttraction && hasRoute) {
             workflow.addEdge("attraction_filter", "snapshot_attraction");
@@ -309,7 +320,7 @@ public class TravelWorkflowBuilder {
         workflow.addEdge("mindmap_output", END);
 
         int nodeCount = 2 + (full ? 2 : 0)
-                + (hasPreference ? 2 : 0) + (hasAttraction ? 2 : 0)
+                + (hasPreference ? 3 : 0) + (hasAttraction ? 2 : 0)
                 + (hasRoute ? 2 : 0) + (hasBudget ? 2 : 0) + (hasRetry ? 1 : 0)
                 + (hasConflict ? 2 : 0);
         log.info("TravelWorkflow 构建完成: {} 节点, resumeFrom={}（快照状态节点×{}）",
@@ -346,7 +357,25 @@ public class TravelWorkflowBuilder {
         return "budget_estimation";
     }
 
-    // ==================== 工具方法 ====================
+    /** 出行风格不臆测守卫节点：只改 preference 键；词表未装配或无变化=不写 state。 */
+    class GuardPreferenceNode implements NodeAction {
+        @Override
+        public Map<String, Object> apply(OverAllState state) {
+            if (wordLists == null) {
+                return Map.of();
+            }
+            Object raw = state.value("preference").orElse(null);
+            String userInput = state.value("userInput", "").toString();
+            if (!(raw instanceof String text) || text.isBlank()) {
+                return Map.of();
+            }
+            String guarded = com.travel.domain.agent.preference.TravelStyleGuard
+                    .stripFabricatedStyle(text, userInput, wordLists);
+            return guarded.equals(text) ? Map.of() : Map.of("preference", guarded);
+        }
+    }
+
+    // ==================== 工具方法 ==========================
 
     /**
      * 防御性读取 retryCount：兼容 Integer / Long / 其他 Number，避免类型污染导致

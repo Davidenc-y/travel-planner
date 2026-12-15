@@ -36,6 +36,14 @@ public class MeController {
     private final AdminAccessService adminAccessService;
     private final com.travel.domain.service.quota.UserQuotaService userQuotaService;
 
+    /** CY 追加轮（2026-12-15）：头像桶私有化后，浏览器需要可加载的签名地址（未装配=原样返回存储地址）。 */
+    private com.travel.planning.service.AvatarUrlSigner avatarUrlSigner;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAvatarUrlSigner(com.travel.planning.service.AvatarUrlSigner avatarUrlSigner) {
+        this.avatarUrlSigner = avatarUrlSigner;
+    }
+
     @GetMapping("/me")
     public R<Map<String, Object>> me() {
         Long userId = AuthUtils.resolveUserId();
@@ -46,7 +54,7 @@ public class MeController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", user.getId());
         m.put("username", user.getUsername());
-        m.put("avatar", user.getAvatar());
+        m.put("avatar", avatarUrlSigner == null ? user.getAvatar() : avatarUrlSigner.toLoadableUrl(user.getAvatar()));
         m.put("email", user.getEmail());
         m.put("phone", user.getPhone());
         // M11-3：管理员标识（前端据此显示可靠性看板入口）

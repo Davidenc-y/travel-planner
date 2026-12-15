@@ -66,6 +66,29 @@ public class ExplicitInputParser {
         return extracted.isEmpty() ? composed : extracted;
     }
 
+    /**
+     * CY 追加轮（2026-12-15）：只取【当前问题】尾段=用户本轮原话（右边界同 {@link #extractExplicitInput}）。
+     * 无标记返回 null（调用方回退既有口径）。用途：新建行程的目的地必须先看用户本轮原话——
+     * 实弹：锚定青岛的会话里说“再规划一个西安2日游”，偏好约束段带着锚定城的“青岛”，
+     * 而城市最长匹配并列时按清单顺序取胜（青岛排在西安前），行程被存成“青岛2日游”（内容却是西安的）。
+     */
+    public static String extractCurrentQuestion(String composed) {
+        if (composed == null) {
+            return null;
+        }
+        int qIdx = composed.lastIndexOf(Markers.CURRENT_QUESTION);
+        if (qIdx < 0) {
+            return null;
+        }
+        String tail = composed.substring(qIdx + Markers.CURRENT_QUESTION.length());
+        int dateIdx = tail.indexOf(Markers.CURRENT_DATE);
+        if (dateIdx >= 0) {
+            tail = tail.substring(0, dateIdx);
+        }
+        tail = tail.trim();
+        return tail.isEmpty() ? null : tail;
+    }
+
     /** 偏好约束段的右边界：下一个行首"【"标记或文本末尾。 */
     private static int nextMarkerEnd(String composed, int from) {
         int idx = composed.indexOf("\n【", from);

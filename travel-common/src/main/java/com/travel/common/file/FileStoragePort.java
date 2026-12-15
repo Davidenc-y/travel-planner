@@ -23,7 +23,8 @@ public interface FileStoragePort {
         return java.util.Optional.empty();
     }
 
-    /** CY-D3 op a1：清桶策略（置空=私有默认）；缺省空操作 */
+    /** CY-D3 op a1：清桶策略（置空=私有默认）；缺省空操作。
+     *  实现清除失败须抛出异常——审计面据此决定是否报告“已清除”，不得吞掉失败。 */
     default void clearBucketPolicy(String bucket) {
     }
 }

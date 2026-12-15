@@ -53,9 +53,36 @@ public abstract class AbstractSupervisorExecutor {
     /**
      * S-C2b：意图分级预算注入（W-AR-1 修型：两侧 setter 逐字同构，Z-4d 单点化）。
      */
+    /** 意图分级预算注入（W-AR-1 修型：两侧 setter 逐字同构，Z-4d 单点化）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setBudgetPresets(com.travel.domain.config.ChatBudgetPresets budgetPresets) {
         this.budgetPresets = budgetPresets;
+    }
+
+    /** 出行风格不臆测守卫的词表（未装配=守卫关闭，直构测试零行为）。 */
+    private com.travel.common.config.ChatWordLists wordLists;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWordLists(com.travel.common.config.ChatWordLists wordLists) {
+        this.wordLists = wordLists;
+    }
+
+    /**
+     * 图跑完后、渲染与落库前：偏好产物里的 travelStyle 若既不在用户画像里、用户也没说过，就置空
+     * （{@link com.travel.domain.agent.preference.TravelStyleGuard}）。只改 state 里的 preference 键。
+     */
+    void guardPreferenceStyle(com.alibaba.cloud.ai.graph.OverAllState state, String composedInput) {
+        if (state == null || wordLists == null) {
+            return;
+        }
+        Object raw = state.value("preference").orElse(null);
+        if (!(raw instanceof String text) || text.isBlank()) {
+            return;
+        }
+        String guarded = com.travel.domain.agent.preference.TravelStyleGuard.stripFabricatedStyle(text, composedInput, wordLists);
+        if (!guarded.equals(text)) {
+            state.updateState(java.util.Map.of("preference", guarded));
+        }
     }
 
     /** W-2b：重试轮跨轮 token 台账（key=scopeKey=clientMessageId 回退 requestId；E-48 规范 ConcurrentMap，轮 finally 清键；包级可见=单测直连） */

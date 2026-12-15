@@ -6,17 +6,24 @@
  *    按 NEXT_PUBLIC_MINIO_ACCESS_MODE 重写为代理/直连 URL；
  *  - presign 模式返回 presign 接口地址，由 SmartImage 异步换取签名 URL；
  *  - 其他 http(s)（AMap 原图等外部降级 URL）→ 原样直连；
- *  - 相对 bucket/object（内部）→ 同样按模式重写。
+ *  - 相对 bucket/object（内部）→ 同样按模式重写；
+ *  - 已带签名的 MinIO 地址（后端签发的私有桶头像，X-Amz-Signature）→ 原样直连：桶是私有的，
+ *    代理端点对私有桶只认服务间令牌，重写反而会把它改成加载不出来的地址（CY 追加轮，2026-12-15）。
  */
 
 const MINIO_ENDPOINT = process.env.NEXT_PUBLIC_MINIO_ENDPOINT || 'http://192.168.253.129:9000';
 const ACCESS_MODE = process.env.NEXT_PUBLIC_MINIO_ACCESS_MODE || 'proxy';
 const KNOWLEDGE_BASE = process.env.NEXT_PUBLIC_API_KNOWLEDGE || 'http://localhost:8082';
+const SIGNED_URL_MARK = 'X-Amz-Signature=';
 
 export function resolveImageSrc(src?: string | null): string | null {
   if (!src) return null;
   const s = src.trim();
   if (!s) return null;
+
+  if (s.includes(SIGNED_URL_MARK)) {
+    return s;
+  }
 
   if (s.startsWith('http://') || s.startsWith('https://')) {
     try {

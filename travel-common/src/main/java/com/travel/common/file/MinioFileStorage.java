@@ -1,6 +1,7 @@
 package com.travel.common.file;
 
 import io.minio.BucketExistsArgs;
+import io.minio.DeleteBucketPolicyArgs;
 import io.minio.GetBucketPolicyArgs;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.GetObjectArgs;
@@ -111,13 +112,24 @@ public class MinioFileStorage implements FileStoragePort {
         }
     }
 
-    /** CY-D3 op a1：清桶策略（置空=回私有默认）；失败仅 WARN（调用方审计面 fail-soft） */
+    /**
+     * CY-D3 op a1：清桶策略（回私有默认）。
+     * CY 追加轮（2026-12-15）：原实现用“空串策略”覆盖——MinIO 以“缺 Content-Length”拒绝，异常又被这里吞成一行 WARN，
+     * 上层照常记“已清除”。现改为删除桶策略（DeleteBucketPolicy）；服务端不支持时退而写一条零语句的策略；
+     * 仍失败则抛出，由审计面如实报告（不再吞）。
+     */
     @Override
     public void clearBucketPolicy(String bucket) {
         try {
-            client.setBucketPolicy(SetBucketPolicyArgs.builder().bucket(bucket).config("").build());
-        } catch (Exception e) {
-            log.warn("[MinIO] 清除桶策略失败: {} -> {}", bucket, e.getMessage());
+            client.deleteBucketPolicy(DeleteBucketPolicyArgs.builder().bucket(bucket).build());
+        } catch (Exception deleteFailure) {
+            try {
+                client.setBucketPolicy(SetBucketPolicyArgs.builder().bucket(bucket)
+                        .config("{\"Version\":\"2012-10-17\",\"Statement\":[]}").build());
+            } catch (Exception fallbackFailure) {
+                throw new IllegalStateException("清除桶策略失败: " + bucket + " -> "
+                        + fallbackFailure.getMessage(), fallbackFailure);
+            }
         }
     }
 }

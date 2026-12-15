@@ -529,17 +529,19 @@ travel:
         max-steps: 4
         wall-ms: 20000
         max-tokens: 4000
-      # CY 事故修复（2026-12-15）：PLANNING/REFINE 的 token 门 10000 → 48000。原值低于规划轮实测中位数
+      # CY 事故修复（2026-12-15）：PLANNING/REFINE 的 token 门 10000 → 48000 → 96000。原值低于规划轮实测中位数
       # （2026-12-14/15 实弹 69 轮：p50=12846、p95=29311、最大 33265），门从未真正拦过；
-      # 现定位为防失控上限（约为最大值的 1.4 倍），调用次数门见 TokenUsageInterceptor.modelCallsCapForSteps
+      # 现定位为防失控上限，调用次数门见 TokenUsageInterceptor.modelCallsCapForSteps。同日追加轮实测：同一会话第 4~5 轮
+      # 因携带多轮历史已达 25k~33k/轮，48000 离正常长会话太近——上调到 96000（约为长会话实测最大值的 2.9 倍、
+      # 单轮中位数的 7.5 倍；事故当天的失控请求是 150 万，96k 仍能把它拦在 6% 处）
       PLANNING:
         max-steps: 8
         wall-ms: 45000
-        max-tokens: 48000
+        max-tokens: 96000
       REFINE:
         max-steps: 8
         wall-ms: 45000
-        max-tokens: 48000
+        max-tokens: 96000
       RECALL:
         max-steps: 12
         wall-ms: 75000

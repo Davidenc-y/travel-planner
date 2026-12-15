@@ -50,8 +50,8 @@ public class ChatBudgetPresets {
 
     private BudgetPreset standard() {
         BudgetPreset preset = budgetPresets.get("PLANNING");
-        // 兜底值与 committed yml 的 PLANNING 档同值（防误配过宽）；Parity 测试锁两处一致
-        return preset != null ? preset : new BudgetPreset(8, 45_000L, 48_000);
+        // 兜底值与 committed yml 的 PLANNING 档同值（防误配过宽）；Parity 测试锁两处一致（2026-12-15 追加轮随 yml 上调到 96k）
+        return preset != null ? preset : new BudgetPreset(8, 45_000L, 96_000);
     }
 
     /**

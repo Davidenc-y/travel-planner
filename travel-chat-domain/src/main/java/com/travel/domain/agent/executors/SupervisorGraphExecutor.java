@@ -290,6 +290,8 @@ public final class SupervisorGraphExecutor extends AbstractSupervisorExecutor {
                             e -> !com.travel.domain.agent.guard.CircuitExemptions.exemptFromCircuit(e)));
             OverAllState finalState = future.get()
                     .orElseThrow(() -> new IllegalStateException("Supervisor 未返回最终状态"));
+            // 出行风格不臆测守卫（画像没有、用户没说 → 置空），先于渲染与落库
+            guardPreferenceStyle(finalState, userInput);
             // M6-42：等待期间发生取消 → 立即终止，不进入重试/直答/落库
             cancelActiveComposites(cancel, scope);  // CI-E3：中断检出即断链（组合面单元 future 全量 cancel(true)）
             cancel.throwIfCancelled();
